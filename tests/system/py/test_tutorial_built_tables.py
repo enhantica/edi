@@ -156,6 +156,7 @@ def built_table_style(tmp_path_factory):
     return result['docs']
 
 
+@pytest.mark.live_examples('The documentation is built with the examples that ship.')
 def test_built_display_tables_use_the_page_body_font(built_table_style):
     tables = built_table_style['frames']
     fonts = [font for table in tables for font in table['bodyText']]
@@ -164,6 +165,7 @@ def test_built_display_tables_use_the_page_body_font(built_table_style):
     )
 
 
+@pytest.mark.live_examples('The documentation is built with the examples that ship.')
 def test_built_chart_text_matches_the_markdown_paragraph_typography(built_table_style):
     values = built_table_style['chartText']
     assert values and all(value == built_table_style['paragraph'] for value in values), (
@@ -171,6 +173,7 @@ def test_built_chart_text_matches_the_markdown_paragraph_typography(built_table_
     )
 
 
+@pytest.mark.live_examples('The documentation is built with the examples that ship.')
 def test_built_display_table_links_use_the_site_colour_without_visited_changes(built_table_style):
     links = [link for table in built_table_style['frames'] for link in table['links']]
     assert links and built_table_style['link'], (
@@ -186,6 +189,7 @@ def test_built_display_table_links_use_the_site_colour_without_visited_changes(b
     ), 'Gate 9: no matching visited-link declaration changes the site link colour'
 
 
+@pytest.mark.live_examples('The documentation is built with the examples that ship.')
 def test_no_built_user_document_links_to_the_developer_site(built_site):
     wrong = []
     for page in built_site.rglob('*.html'):
@@ -200,6 +204,7 @@ def test_no_built_user_document_links_to_the_developer_site(built_site):
     )
 
 
+@pytest.mark.live_examples('The documentation is built with the examples that ship.')
 @pytest.mark.parametrize('case', cases_for('cli'))
 def test_each_command_line_tutorial_is_a_local_user_page(case, built_site):
     lessons = ROOT / 'docs/user/lessons'
@@ -219,6 +224,7 @@ def test_each_command_line_tutorial_is_a_local_user_page(case, built_site):
     )
 
 
+@pytest.mark.live_examples('The documentation is built with the examples that ship.')
 def test_built_colab_address_matches_the_published_lesson_download(built_site):
     page = built_site / f'python/tutorials/lessons/{LESSON}/index.html'
     soup = BeautifulSoup(page.read_text(), 'html.parser')
@@ -367,6 +373,7 @@ def assert_lesson_columns(page):
     ), 'Gate 3: each lesson has one linked title and cells matching the declared columns'
 
 
+@pytest.mark.live_examples('The documentation is built with the examples that ship.')
 @pytest.mark.parametrize(
     ('interface', 'folder'), [tuple(item[:2]) for item in RULES['interfaces']]
 )
@@ -374,11 +381,13 @@ def test_built_tutorial_table_section_order_matches_its_navigation(interface, fo
     assert_built_order((built_site / folder / 'tutorials/index.html').read_text(), interface)
 
 
+@pytest.mark.live_examples('The documentation is built with the examples that ship.')
 @pytest.mark.parametrize('folder', ['application', 'python', 'cli'])
 def test_built_interface_overview_lists_each_lesson_with_one_open_in_column(folder, built_site):
     assert_lesson_columns((built_site / folder / 'tutorials/index.html').read_text())
 
 
+@pytest.mark.live_examples('The documentation is built with the examples that ship.')
 @pytest.mark.parametrize(
     ('folder', 'interface'),
     [('user-guide', None), ('application', 'app'), ('python', 'python'), ('cli', 'cli')],
@@ -389,6 +398,7 @@ def test_built_lesson_table_lists_every_lesson_of_its_interface(folder, interfac
     )
 
 
+@pytest.mark.live_examples('The documentation is built with the examples that ship.')
 @pytest.mark.parametrize('folder', ['user-guide', 'application', 'python', 'cli'])
 def test_built_lesson_table_opens_each_lesson_in_its_declared_interfaces(folder, built_site):
     records = (ROOT / 'docs/user/lessons/records').glob('*.yml')

@@ -45,6 +45,7 @@ def official_site(tmp_path_factory):
     return root / 'website/_build'
 
 
+@pytest.mark.live_examples('The documentation is built with the examples that ship.')
 def test_every_built_page_prompt_and_llms_index_uses_official_addresses(official_site):
     paths = [*official_site.rglob('*.html'), official_site / 'llms.txt']
     errors = []
@@ -60,6 +61,7 @@ def test_every_built_page_prompt_and_llms_index_uses_official_addresses(official
     )
 
 
+@pytest.mark.live_examples('The documentation is built with the examples that ship.')
 @pytest.mark.parametrize('page', ['python/setup/index.html', 'cli/python/index.html'])
 def test_built_setup_pages_use_real_commands_and_public_imports(page, official_site):
     path = official_site / page
@@ -67,6 +69,7 @@ def test_built_setup_pages_use_real_commands_and_public_imports(page, official_s
     assert_setup(path.read_text(), install_routes=page.startswith('python/'))
 
 
+@pytest.mark.live_examples('The documentation is built with the examples that ship.')
 def test_all_official_links_resolve_in_the_corresponding_built_artifacts(official_site, tmp_path):
     app = os.environ.get('EDI_TUTORIAL_APP_ROOT')
     downloads = os.environ.get('EDI_TUTORIAL_DOWNLOAD_ROOT')

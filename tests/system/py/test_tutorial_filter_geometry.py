@@ -48,6 +48,7 @@ def assert_filter_geometry(group):
     )
 
 
+@pytest.mark.live_examples('The documentation is built with the examples that ship.')
 @pytest.mark.parametrize('interface', ['application', 'python', 'cli'])
 def test_built_interface_lists_share_the_five_selector_search_and_square_reset_layout(
     interface,

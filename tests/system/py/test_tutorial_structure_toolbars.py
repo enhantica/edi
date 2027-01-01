@@ -75,6 +75,7 @@ def structure_buttons(magnetic):
     return result
 
 
+@pytest.mark.live_examples('The documentation is built with the examples that ship.')
 @pytest.mark.parametrize(
     'surface', ['report-crystal', 'notebook-crystal', 'report-magnetic', 'notebook-magnetic']
 )
@@ -122,6 +123,7 @@ def test_structure_controls_order_icons_and_magnetic_controls_match_qml(surface,
             ), 'Gate 9: the structure toolbar uses each glyph from the shared app font'
 
 
+@pytest.mark.live_examples('The documentation is built with the examples that ship.')
 @pytest.mark.parametrize('surface', ['notebook-crystal', 'report-magnetic', 'notebook-magnetic'])
 def test_each_structure_view_has_the_separate_rightmost_save_image_group(surface, structure_views):
     check_save_group('report', {'report': structure_views[surface]})

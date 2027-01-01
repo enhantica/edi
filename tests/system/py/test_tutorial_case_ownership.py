@@ -119,6 +119,7 @@ def test_a_missing_manual_construction_action_cannot_be_replaced_by_an_example(m
     )
 
 
+@pytest.mark.live_examples('The search covers every published page, the example pages included.')
 def test_docs_do_not_link_to_or_list_the_removed_builtin_guides():
     stale = []
     for root in [SOURCE / 'docs/user', SOURCE / 'website/surfaces/docs']:
