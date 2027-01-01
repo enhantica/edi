@@ -3581,12 +3581,17 @@ Popup {
         controls.push(...found.controls);
     }
 
-    // Measured the same way for the width the card has and for any other, so two places are compared alike.
-    function heightAtWidth(width) {
+    // Closer in a small window whose card has a line more, so that a long last step still fits below its view.
+    function bodySpacing(close) {
+        return EaStyle.Sizes.fontPixelSize * (close ? 0.5 : 0.75);
+    }
+    // Measured the same way for the width the card has and for any other, so two places are compared alike. `help` and
+    // `close` are its targetHelp and needsRoom, which place() gives it only at the end.
+    function heightAtWidth(width, help, close) {
         let height = panel.topPadding + panel.bottomPadding;
         let visibleCount = 0;
         for (const child of cardBody.children) {
-            if (!child.visible)
+            if (child === helpLabel ? help === "" : !child.visible)
                 continue;
             const label = child === headingInk ? title : child === waitRow ? waitLabel : child;
             if ([title, instruction, helpLabel, waitLabel, endLabel].includes(label)) {
@@ -3594,7 +3599,7 @@ Popup {
                 wrapMeasure.font = label.font;
                 wrapMeasure.textFormat = label.textFormat;
                 wrapMeasure.wrapMode = label.wrapMode;
-                wrapMeasure.text = label.text;
+                wrapMeasure.text = label === helpLabel ? help : label.text;
                 wrapMeasure.width = Math.max(1, width - panel.leftPadding - panel.rightPadding - label.x - counter);
                 const measuredHeight = Math.ceil(wrapMeasure.implicitHeight);
                 height += label === title ? Math.max(measuredHeight, progress.implicitHeight) : measuredHeight;
@@ -3603,7 +3608,7 @@ Popup {
             }
             ++visibleCount;
         }
-        return height + Math.max(0, visibleCount - 1) * cardBody.spacing;
+        return height + Math.max(0, visibleCount - 1) * panel.bodySpacing(close);
     }
 
     // Where the arrow meets the frame's edge: at its middle, or level with `aim`.
@@ -3818,14 +3823,14 @@ Popup {
         return best;
     }
 
-    function fitBesideTarget(rect, width, top, bottom, wantedWidth) {
+    function fitBesideTarget(rect, width, top, bottom, wantedWidth, heightAt) {
         const areas = [Qt.rect(0, top, width, rect.y - top), Qt.rect(0, rect.y + rect.height, width, bottom - rect.y - rect.height), Qt.rect(0, top, rect.x, bottom - top), Qt.rect(rect.x + rect.width, top, width - rect.x - rect.width, bottom - top)];
         let best = null;
         for (const area of areas) {
             const cardWidth = Math.min(wantedWidth, area.width - 2);
             if (cardWidth < panel.instructionSize * 12 || area.height < panel.instructionSize * 4)
                 continue;
-            const cardHeight = Math.min(area.height - 2, panel.heightAtWidth(cardWidth));
+            const cardHeight = Math.min(area.height - 2, heightAt(cardWidth));
             const score = cardWidth * cardHeight;
             if (!best || score > best.score)
                 best = {
@@ -4001,8 +4006,10 @@ Popup {
         panel.placedTarget = item;
         const page = panel.current.page;
         const label = target && !item ? panel.pageLabel(window, page) : "";
-        panel.needsRoom = item !== null && panel.lacksRoom(item);
-        panel.targetHelp = panel.needsRoom ? qsTr("Make the window larger to see this.") : !target || item ? "" : label && EaGlobals.Vars.appBarCurrentIndex !== panel.pages[page] ? qsTr("Open the %1 page to find this control.").arg(label) : "";
+        // Worked out here and after the search, and given to the card once: its height follows them.
+        let needsRoom = item !== null && panel.lacksRoom(item);
+        const larger = qsTr("Make the window larger to see this.");
+        const pageHelp = !target || item ? "" : label && EaGlobals.Vars.appBarCurrentIndex !== panel.pages[page] ? qsTr("Open the %1 page to find this control.").arg(label) : "";
         panel.targetMissing = !!target && !item;
         panel.hideOutline();
 
@@ -4071,14 +4078,15 @@ Popup {
         };
         // Last, in a window narrower than the usual card, one as wide as the window: a long text fits below a view only so.
         const otherWidths = [32, 20, 36, 16].map(size => size * em).concat(width < 28 * em ? [width - em, width - em / 2] : []);
+        const heightAt = cardWidth => panel.heightAtWidth(cardWidth, needsRoom ? larger : pageHelp, needsRoom);
         let cardWidth = preferredWidth;
-        let position = panel.introducing ? null : panel.choosePlacement(geometry, sides, keepClear, plots, controls, cardWidth, panel.heightAtWidth(cardWidth));
+        let position = panel.introducing ? null : panel.choosePlacement(geometry, sides, keepClear, plots, controls, cardWidth, heightAt(cardWidth));
         if (!panel.introducing && panel.draggedStep !== panel.step && (!position || position.covered > 0 || (item && (!position.side || position.tier > 0)))) {
             // Try a taller or shorter card before giving up the fixed arrow. Keep the original font and padding.
             for (const candidateWidth of otherWidths) {
                 if (Math.abs(candidateWidth - preferredWidth) < 1)
                     continue;
-                const candidate = panel.choosePlacement(geometry, sides, keepClear, plots, controls, candidateWidth, panel.heightAtWidth(candidateWidth));
+                const candidate = panel.choosePlacement(geometry, sides, keepClear, plots, controls, candidateWidth, heightAt(candidateWidth));
                 if (candidate && panel.betterPlacement(candidate, position)) {
                     position = candidate;
                     cardWidth = candidateWidth;
@@ -4099,7 +4107,7 @@ Popup {
                     firm.push(...panel.listRoom(item));
                 const yielding = panel.yieldingRects(keepClear, controls, next);
                 for (const candidateWidth of [preferredWidth].concat(otherWidths)) {
-                    const candidate = panel.choosePlacement(geometry, sides, firm, plots, yielding, candidateWidth, panel.heightAtWidth(candidateWidth));
+                    const candidate = panel.choosePlacement(geometry, sides, firm, plots, yielding, candidateWidth, heightAt(candidateWidth));
                     if (candidate?.side && candidate.covered === 0 && (!nearest || candidate.tier < nearest.tier || (candidate.tier === nearest.tier && candidate.overControls < nearest.overControls))) {
                         nearest = candidate;
                         cardWidth = candidateWidth;
@@ -4113,13 +4121,13 @@ Popup {
             }
         }
         // A card that points at its control moves only to a better place, never to another as good.
-        const stands = item && !panel.introducing && panel.draggedStep !== panel.step ? panel.standingPlacement(r, keepClear, plots, controls) : null;
+        const stands = item && !panel.introducing && panel.draggedStep !== panel.step ? panel.standingPlacement(r, keepClear, plots, controls, heightAt) : null;
         if (stands && (!position?.side || position.covered > 0 || stands.level < level || (stands.level === level && panel.coversNoMore(stands, position)))) {
             position = stands;
             cardWidth = panel.placedWidth;
             level = stands.level;
         }
-        if (item && position && !panel.keepsClear(Qt.rect(position.x, position.y, cardWidth, panel.heightAtWidth(cardWidth)), Math.max(level, 1)))
+        if (item && position && !panel.keepsClear(Qt.rect(position.x, position.y, cardWidth, heightAt(cardWidth)), Math.max(level, 1)))
             position = null;
         panel.yielded = level > 0;
         panel.yieldedLast = level > 1;
@@ -4135,24 +4143,25 @@ Popup {
         const data = position ? [] : firm.filter(entry => !["appBar", "statusBar"].includes(entry.name)).map(entry => entry.rect).filter(rect => rect.width > 0 && rect.height > 0);
         const left = Math.min(...data.map(rect => rect.x)), top = Math.min(...data.map(rect => rect.y));
         const all = Qt.rect(left, top, Math.max(...data.map(rect => rect.x + rect.width)) - left, Math.max(...data.map(rect => rect.y + rect.height)) - top);
-        let compact = item && !position ? panel.fitBesideTarget(all, width, panel.room.top, reach.bottom, preferredWidth) : null;
+        let compact = item && !position ? panel.fitBesideTarget(all, width, panel.room.top, reach.bottom, preferredWidth, heightAt) : null;
         if (item && !position && (!compact || !panel.keepsClear(compact, 0))) {
             // No place is clear, as beside a view that fills the page: the card says so and stands over a bar, with the data
             // in sight, or where even that leaves no place, with its target.
-            panel.needsRoom = true;
-            panel.targetHelp = qsTr("Make the window larger to see this.");
-            compact = panel.fitBesideTarget(all, width, 0, height, preferredWidth) ?? panel.fitBesideTarget(r, width, 0, height, preferredWidth);
+            needsRoom = true;
+            compact = panel.fitBesideTarget(all, width, 0, height, preferredWidth, heightAt) ?? panel.fitBesideTarget(r, width, 0, height, preferredWidth, heightAt);
         }
         if (compact) {
             position = compact;
             cardWidth = compact.width;
         }
+        panel.needsRoom = needsRoom;
+        panel.targetHelp = needsRoom ? larger : pageHelp;
         // A text longer than the window scrolls in its card.
         const ends = panel.introducing ? Qt.point(em, height - em) : Qt.point(reach.top, reach.bottom);
         panel.placedHeightLimit = compact?.height ?? ends.y - ends.x;
         panel.anchored = !item || Boolean(position);
         panel.placedWidth = cardWidth;
-        panel.placedOrigin = position ? Qt.point(position.x, position.y) : Qt.point(Math.max(0, (width - cardWidth) / 2), Math.max(ends.x, (height - panel.heightAtWidth(cardWidth)) / 2));
+        panel.placedOrigin = position ? Qt.point(position.x, position.y) : Qt.point(Math.max(0, (width - cardWidth) / 2), Math.max(ends.x, (height - heightAt(cardWidth)) / 2));
         panel.side = position?.covered === 0 && item && e.width > 4 && e.height > 4 && !panel.cardMoved ? position.side : "";
         if (panel.side !== "") {
             panel.arrowAnchor = position.anchor;
@@ -4193,7 +4202,7 @@ Popup {
 
     // Where the card stands now, while it still points at the step's unmoved control and covers no more than it did;
     // else null.
-    function standingPlacement(rect, keepClear, plots, controls) {
+    function standingPlacement(rect, keepClear, plots, controls, heightAt) {
         const was = panel.standing;
         const overlay = Overlay.overlay;
         const same = (a, b) => a.width === b.width && a.height === b.height;
@@ -4206,7 +4215,7 @@ Popup {
         const retitled = panel.current.target.startsWith("statusBar.fit.") && ["above", "below"].includes(panel.side) && relabelled && met;
         if (!retitled && (was.rect.x !== rect.x || was.rect.y !== rect.y || !same(was.rect, rect)))
             return null;
-        const width = panel.placedWidth, height = panel.heightAtWidth(width);
+        const width = panel.placedWidth, height = heightAt(width);
         const vertical = panel.side === "above" || panel.side === "below";
         const along = vertical ? panel.arrowAnchor.x - width / 2 - panel.arrowOffset : panel.arrowAnchor.y - height / 2 - panel.arrowOffset;
         const origin = panel.originAtEdge(panel.side, panel.arrowAnchor, along, width, height);
@@ -5069,14 +5078,21 @@ Popup {
         interactive: contentHeight > height
         boundsBehavior: Flickable.StopAtBounds
         clip: interactive
-        ScrollBar.vertical: ScrollBar {}
+        // In the card's padding, and drawn for as long as the text is longer than the card.
+        ScrollBar.vertical: EaElements.ScrollBar {
+            objectName: "tutorial.scrollBar"
+            parent: cardScroll.parent
+            anchors.top: cardScroll.top
+            anchors.bottom: cardScroll.bottom
+            anchors.left: cardScroll.right
+            policy: cardScroll.interactive ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+        }
     }
 
     readonly property Column cardBody: Column {
         parent: cardScroll.contentItem
         width: panel.availableWidth
-        // Closer in a small window whose card has a line more, so that a long last step still fits below its view.
-        spacing: EaStyle.Sizes.fontPixelSize * (panel.needsRoom ? 0.5 : 0.75)
+        spacing: panel.bodySpacing(panel.needsRoom)
 
         // The step's title, and Step N of M at the right of the same line.
         Item {
@@ -5179,6 +5195,15 @@ Popup {
             height: 1
             color: AppColors.calloutBorder
         }
+        // Before the instruction, so that it is in sight in a card too low for its text.
+        EaElements.Label {
+            id: helpLabel
+            objectName: "tutorial.targetHelp"
+            visible: panel.targetHelp !== ""
+            width: parent.width
+            wrapMode: Text.WordWrap
+            text: panel.targetHelp
+        }
         EaElements.Label {
             id: instruction
             objectName: "tutorial.text"
@@ -5188,14 +5213,6 @@ Popup {
             // The steps are written in Markdown: bold controls, italics and code show as such.
             textFormat: Text.MarkdownText
             text: panel.shown ? panel.shown.text : ""
-        }
-        EaElements.Label {
-            id: helpLabel
-            objectName: "tutorial.targetHelp"
-            visible: panel.targetHelp !== ""
-            width: parent.width
-            wrapMode: Text.WordWrap
-            text: panel.targetHelp
         }
         // Why Next stayed here, until the step changes: an icon and the reason in the card's own text colour.
         Row {

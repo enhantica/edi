@@ -103,6 +103,29 @@ TestCase {
         }
         return faults.join("; ");
     }
+    // A card lower than its text shows a scroll bar beside it, painted in the card's padding; any other card shows none.
+    function verifyShowsMore(state) {
+        const scroll = panel.contentItem, at = card();
+        const thumb = drawn(findChild(panel.contentItem.parent, "tutorial.scrollBar")?.contentItem ?? null);
+        if (scroll.contentHeight <= scroll.height + 1) {
+            verify(!thumb, `${state}: a scroll bar with nothing to scroll`);
+            return;
+        }
+        verify(thumb, `${state}: the text goes on and no scroll bar says so`);
+        const x = thumb.x + thumb.width / 2, y = thumb.y + thumb.height / 2, text = drawn(findChild(scroll, "tutorial.text"));
+        verify(!Qt.colorEqual(grabImage(window.contentItem).pixel(Math.round(x), Math.round(y)), panel.fill), `${state}: no scroll bar is painted at ${x}, ${y}`);
+        verify(thumb.x + thumb.width <= at.x + at.width && thumb.y >= at.y && thumb.y + thumb.height <= at.y + at.height, `${state}: ${thumb} in ${at}`);
+        verify(!text || !meet(text, thumb), `${state}: the scroll bar lies over the text`);
+    }
+    // The line asking for a larger window is on the card as it first stands, whole and not scrolled to.
+    function verifyAsks(state) {
+        const label = named("tutorial.targetHelp")[0] ?? null, at = card();
+        verify(label && label.text.includes("larger"), `${state}: the card does not ask for a larger window`);
+        const line = drawn(label);
+        compare(panel.contentItem.contentY, 0);
+        verify(line.height >= label.contentHeight - 0.5, `${state}: ${line.height} of the line's ${label.contentHeight} are in sight`);
+        verify(line.x >= at.x && line.y >= at.y && line.x + line.width <= at.x + at.width && line.y + line.height <= at.y + at.height, `${state}: ${line} in ${at}`);
+    }
     // Scrolls the card to its end, as with the wheel; its last line and its buttons are then drawn on it.
     function verifyReaches(state, buttons = ["tutorial.stop", "tutorial.next"]) {
         const scroll = panel.contentItem, at = card();
@@ -196,12 +219,13 @@ TestCase {
             // Nothing between the bars is free there: the card stands over a bar and asks for a larger window. It waits for
             // the view to make room for it (ADR-0120).
             if (fills) {
-                verify(panel.targetHelp.includes("larger"), state);
+                verifyAsks(state);
                 expectFailContinue("", `${state}: waits for room below its view: ${wrong}`);
             } else {
                 compare(panel.targetHelp, "", state);
             }
             compare(wrong, "", state);
+            verifyShowsMore(state);
             verifyReaches(state);
         };
         resize(row.size);
@@ -415,6 +439,7 @@ TestCase {
             verifyInside("the last card");
             compare(fault(["appBar", "statusBar"]), "");
             compare(panel.contentItem.contentHeight > panel.contentItem.height + 1, long);
+            verifyShowsMore("the last card");
             verifyReaches("the last card", ["tutorial.discard", "tutorial.keep"]);
             const scroll = panel.contentItem;
             scroll.contentY = scroll.contentHeight - scroll.height;
