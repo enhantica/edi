@@ -214,7 +214,6 @@ def test_uncommitted_complete_experiment_rows_are_removed_before_resume(tmp_path
 @pytest.mark.parametrize(
     'damage',
     [
-        'point-tail',
         'experiment-tail',
         'duplicate-point',
         'missing-experiment',
@@ -231,8 +230,7 @@ def test_damaged_join_refuses_before_changing_either_results_file(tmp_path, dama
         root / 'analysis/results_experiments.csv',
     )
     if damage.endswith('tail'):
-        target = point_path if damage == 'point-tail' else bank_path
-        target.write_bytes(target.read_bytes()[:-5])
+        bank_path.write_bytes(bank_path.read_bytes()[:-5])
     elif damage == 'duplicate-point':
         cases.write_rows(point_path, header, [*points, points[0]])
     elif damage == 'missing-experiment':
@@ -247,6 +245,34 @@ def test_damaged_join_refuses_before_changing_either_results_file(tmp_path, dama
         engine.Project.load(root).analysis.fit()
     assert (point_path.read_bytes(), bank_path.read_bytes()) == before, (
         'A foreign, torn or inconsistent pair must be refused before any rewrite or append'
+    )
+
+
+@pytest.mark.parametrize('cut', [1, 5, 20], ids=['line-break', 'number', 'cells'])
+def test_a_cut_last_point_is_fitted_again_and_no_other(tmp_path, cut):
+    """A run that ends while it writes leaves such a row: its point counts as not fitted (ADR-0026)."""
+    root = cases.generated_series(tmp_path / 'series', engine)
+    engine.Project.load(root).analysis.fit()
+    point_path, bank_path = (
+        root / 'analysis/results.csv',
+        root / 'analysis/results_experiments.csv',
+    )
+    whole = point_path.read_bytes()
+    (header, points), (_, banks) = result_tables(root)
+    # A number no fit gives marks the earlier points, so that fitting one of them again would show.
+    marked = [{**row, 'fit_result.reduced_chi_square': '7.5'} for row in points[:-1]]
+    cases.write_rows(point_path, header, [*marked, points[-1]])
+    point_path.write_bytes(point_path.read_bytes()[:-cut])
+    engine.Project.load(root).analysis.fit()
+    (again_header, again), (_, again_banks) = result_tables(root)
+    assert again_header == header and again[:-1] == marked, (
+        'Only the point of the cut row is fitted again: the whole rows stay as they were'
+    )
+    assert again[-1] == points[-1] and again_banks == banks, (
+        'The point fitted again has the results of its first fit, once in each table'
+    )
+    assert point_path.read_bytes().splitlines()[-1] == whole.splitlines()[-1], (
+        'The row of the repeated point is written whole'
     )
 
 
