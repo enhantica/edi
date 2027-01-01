@@ -318,3 +318,85 @@ def test_calc_output_keeps_the_link_and_holds_the_series(tmp_path, calc):
     assert (
         '_data_source.collection_id east-data\n' in text and '_data.intensity_meas' not in text
     ), 'The new project links the measured data as the first one does'
+
+
+def test_a_second_calc_of_a_linked_scan_changes_nothing(tmp_path, calc):
+    project = cosio_scan(tmp_path, linked=True)
+    first = calc(project)
+    once = snapshot(project)
+    assert calc(project) == first, 'A second calc of the scan reports the same calculation'
+    assert snapshot(project) == once, 'The new series takes the place of the earlier one'
+
+
+def test_calc_output_of_a_linked_scan_keeps_its_link(tmp_path, calc):
+    held = cosio_scan(tmp_path / 'held', linked=False)
+    project = cosio_scan(tmp_path / 'linked', linked=True)
+    calc(held)
+    before = snapshot(project.parent)
+    output = tmp_path / 'calculated'
+    calc(project, '--output', output)
+    assert snapshot(project.parent) == before, (
+        'Calc into a new folder leaves the scan and its linked files as they were'
+    )
+    name = 'experiments/d20.edi'
+    text = (output / name).read_text()
+    assert rows_of(text) == rows_of((held / name).read_text()), (
+        'The new project holds the series of the held twin'
+    )
+    assert '_data_source.collection_id cosio-three\n' in text, (
+        'The new project links the scan files as the first one does'
+    )
+    assert '_data.intensity_meas' not in text, 'The new project holds no copy of the linked rows'
+
+
+def rows_of(text):
+    """The rows of the calculated series; an excluded point has no value."""
+    return [row.split() for row in series(text).splitlines() if row[:1].isdigit()]
+
+
+EARLIER = (
+    '# --- calculated series (crysta calc; regenerated on every run) ---\n'
+    'loop_\n_data_calc.point_id\n_data_calc.x\n_data_calc.intensity_calc\n'
+    '1 5001 41\n2 5002 42\n'
+)
+
+
+@pytest.mark.parametrize('options', [(), ('--output',)], ids=['in-place', 'output'])
+@pytest.mark.parametrize('fault', ['missing', 'changed'])
+@pytest.mark.parametrize('kind', ['pattern', 'mixed', 'scan'])
+def test_calc_refuses_linked_data_it_cannot_prove(
+    tmp_path, monkeypatch, capsys, kind, fault, options
+):
+    """A link names its data by their SHA-256 (ADR-0130), so other bytes are not that data."""
+    root = tmp_path / 'linked'
+    if kind == 'scan':
+        project = cosio_scan(root, linked=True)
+    else:
+        project = powder(root, ('east', 'west') if kind == 'mixed' else ('east',), ('east',))
+    for document in (project / 'experiments').glob('*.edi'):
+        # An earlier calc left a series: numbers no calculation here gives.
+        text = document.read_text(encoding='utf-8')
+        document.write_text(text + ('' if text.endswith('\n') else '\n') + EARLIER)
+    data = min((root / 'collection/data').rglob('*.*'))
+    if fault == 'missing':
+        data.unlink()
+    else:
+        was = data.read_bytes()
+        data.write_bytes(was.translate(bytes.maketrans(b'12345678', b'23456789')))
+        assert data.stat().st_size == len(was) and data.read_bytes() != was, (
+            'The changed file has the same size and other numbers'
+        )
+    before = snapshot(root)
+    output = tmp_path / 'calculated'
+    monkeypatch.setenv('EDI_CACHE_DIR', str(tmp_path / 'cache'))
+    monkeypatch.setenv('EDI_COLLECTION', str(root / 'collection'))
+    given = [*options, str(output)] if options else []
+    code = cli.main(['calc', str(project), *given])
+    report = capsys.readouterr()
+    assert code != 0, 'Calc refuses data that are not there or are not the linked ones'
+    assert report.err.strip(), 'Calc says why it refuses'
+    assert 'record=calc' not in report.out, 'A refused calc reports no calculation'
+    assert snapshot(root) == before, (
+        'A refused calc leaves every document as it was, an earlier series included'
+    )
+    assert not output.exists(), 'A refused calc leaves no new folder'
