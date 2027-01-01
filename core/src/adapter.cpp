@@ -4520,7 +4520,9 @@ std::vector<std::string> magnetic_setting_transforms(const Structure& s) {
     if (numbers.empty()) {
         return {};
     }
+    static std::mutex mutex;
     static std::map<int, std::vector<std::string>> cache;
+    const std::scoped_lock lock(mutex);
     const int number = numbers.front();
     if (const auto found = cache.find(number); found != cache.end()) {
         return found->second;
