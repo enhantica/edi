@@ -10052,7 +10052,7 @@ private slots:
             if (!closed) {
                 QTRY_VERIFY_WITH_TIMEOUT(ended(project), 240000);
                 QCOMPARE(project->scanSession()->index().fitted, std::size_t(found == "row" ? 1 : 3));
-                QCOMPARE(told.count(), found == "row" ? 1 : 0);
+                QTRY_COMPARE(told.count(), found == "row" ? 1 : 0);  // said once a window can show it
             }
         }
         const auto after = held();
