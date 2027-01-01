@@ -6,7 +6,8 @@ import QtTest
 
 import edi.app
 
-// A tutorial step whose control the user's own clicks have put out of reach: on another tab of Preferences.
+// A tutorial step whose control the user's own clicks have put out of reach: on another tab of Preferences or in a folded
+// group.
 TestCase {
     name: "TutorialControlOutOfReach"
     when: windowShown
@@ -61,6 +62,21 @@ TestCase {
         panel.begin(tutorial, false);
         tryVerify(() => panel.opened && !panel.settling, 15000);
     }
+    function steps(more) {
+        begin({
+            id: "test-reach",
+            title: "Test",
+            steps: more.map(([target, check, side]) => ({
+                        title: target,
+                        text: "A step of the test.",
+                        page: "experiment",
+                        target: target,
+                        check: check,
+                        tab: side ?? "basic"
+                    }))
+        });
+    }
+
     // Preferences opens on the tab used last, as the user left it or as the tour itself did the first time.
     function test_the_tour_of_preferences_shows_its_tabs_data() {
         return [
@@ -106,5 +122,44 @@ TestCase {
         click("preferences.tab.projects");
         wait(1000);
         compare(tab(), "preferences.tab.projects");
+    }
+
+    function fold(name) {
+        const group = item(name);
+        verify(group.collapsible);
+        if (!group.collapsed)
+            mouseClick(group, 60, 10);
+        tryVerify(() => group.collapsed, 3000, `${name} folded by a click on its title`);
+    }
+    function test_next_opens_a_menu_in_a_folded_group_data() {
+        return [
+            {
+                tag: "the online database",
+                target: "experiments.load.experimentWeb",
+                check: "web-dialog:experiment",
+                done: () => item("onlineLoad.source") !== null
+            },
+            {
+                tag: "the menu",
+                target: "experiments.load",
+                check: "menu:experiments.load.experimentWeb",
+                done: () => item("experiments.load.experimentWeb") !== null
+            }
+        ];
+    }
+    function test_next_opens_a_menu_in_a_folded_group(data) {
+        steps([["", ""], [data.target, data.check], ["", ""]]);
+        fold("group.experiments");
+        panel.forward();
+        settled(1);
+        tryCompare(item("group.experiments"), "collapsed", false);
+        // Folded again with the card standing, Next still does the step.
+        fold("group.experiments");
+        wait(600);
+        verify(item("group.experiments").collapsed, "the group stays as the user has it");
+        panel.forward();
+        tryVerify(data.done, 10000);
+        settled(2);
+        keyClick(Qt.Key_Escape);
     }
 }

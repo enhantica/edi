@@ -55,6 +55,7 @@ the app's emulated actions; the step scripts written now are what that player wi
   outside the window cannot be opened. A page or tab the user chooses meanwhile stays.
   In an open window with tabs of its own (Preferences), the tab that holds the step's control, or the ones it reads, is
   chosen as well: the window opens on the tab used last.
+  For an entry of a menu, the group of the button that opens the menu is unfolded, and again when Next opens the menu.
 - No step lands on a disabled control in the loaded project unless the control is disabled by design there, and then its
   text says when it becomes enabled (Stacked and Map: when the experiment is a scan). A step on a sidebar tab with no
   controls yet says only "<Tab>: not used on this page yet."; a step on a tab with controls names them. Every group the

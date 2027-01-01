@@ -1020,6 +1020,7 @@ Popup {
             {
                 // "structures.load.web": the Load ▾ menu holding that entry, opened by its button.
                 const button = panel.menuButton(argument);
+                panel.unfold(button);
                 if (button !== null && button.enabled)
                     panel.press(button);
                 return;
@@ -2204,6 +2205,12 @@ Popup {
         panel.revealTries = 0;
         panel.present(panel.sideOfStep(window));
         panel.openTabs(window, item);
+        // An entry of a closed menu is not there: the button that opens the menu is brought into view instead.
+        const instead = item ? null : /^(structures|experiments)\.(load|instrument)\./.test(panel.current.target) ? panel.menuButton(panel.current.target) : null;
+        if (instead) {
+            panel.unfold(instead);
+            panel.scrollToControl(instead);
+        }
         panel.askConstraint();
         panel.toOpen = panel.current.open === true;
         panel.tabToOpen = true;
@@ -2421,10 +2428,7 @@ Popup {
                 panel.revealedToolbar = toolbar;
             return;
         }
-        for (const group of ancestors) {
-            if (group instanceof SideBarGroup && group.collapsible && group.collapsed && group.visible && (group !== item || !action))
-                group.collapsed = false;
-        }
+        panel.unfold(item, action);
         let target = item;
         if (near) {
             const table = panel.tableOf(near);
@@ -2456,6 +2460,13 @@ Popup {
             panel.present(side);
     }
 
+    // The folded groups `item` is in opened, itself too unless the step asks the user to open it.
+    function unfold(item, besideItself = false) {
+        for (const group of panel.ancestors(item)) {
+            if (group instanceof SideBarGroup && group.collapsible && group.collapsed && group.visible && (group !== item || !besideItself))
+                group.collapsed = false;
+        }
+    }
     function scrollToControl(item) {
         for (let parent = item.parent; parent !== null; parent = parent.parent) {
             const viewport = parent as Flickable;
@@ -4916,6 +4927,7 @@ Popup {
                 // The page, then its Load ▾ menu once the page has built it and it can load.
                 AppState.open(panel.pages[job.kind === "structure" ? "structure" : "experiment"]);
                 const load = panel.menuButton(panel.webEntries[job.kind]);
+                panel.unfold(load);
                 if (load !== null && load.enabled && ItemLocator.shown(load)) {
                     panel.press(load);
                     RunLog.note(`tutorial download ${job.kind} ${job.entry}: Load menu opened`);
