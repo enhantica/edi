@@ -334,15 +334,16 @@ void RecoveryEntry::run() {
 bool RecoveryEntry::close() {
     {
         const std::lock_guard guard(put_);  // a copy being put in place is in place before this returns
+        // The mark goes before the writer can see the entry closed and delete it: a start that finds the mark deletes
+        // the entry rather than offer it.
+        if (!marked_) {
+            QFile mark(QDir(root()).filePath(id_ + QStringLiteral(".closed")));
+            if (mark.open(QIODevice::WriteOnly) && mark.flush()) marked_ = true;
+            else
+                qCWarning(lcApp, "recovery copy %s not marked deleted: %s", qUtf8Printable(id_),
+                          qUtf8Printable(mark.errorString()));
+        }
         closed_ = true;
-    }
-    // The mark goes before the deletion is acknowledged: a start that finds it deletes the entry rather than offer it.
-    if (!marked_) {
-        QFile mark(QDir(root()).filePath(id_ + QStringLiteral(".closed")));
-        if (mark.open(QIODevice::WriteOnly) && mark.flush()) marked_ = true;
-        else
-            qCWarning(lcApp, "recovery copy %s not marked deleted: %s", qUtf8Printable(id_),
-                      qUtf8Printable(mark.errorString()));
     }
     {
         const std::lock_guard lock(queue_);

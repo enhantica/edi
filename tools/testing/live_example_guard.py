@@ -4,10 +4,13 @@
 import os
 import sys
 from collections.abc import Iterator
+from types import FrameType
 
 import edi
 import pytest
 
+from tests.fixtures.scan_app.build_probe import fingerprint
+from tests.fixtures.scan_timing.contract import source_hashes
 from tools.testing.project_fixtures import APP_DIR, CLI_DIR, ROOT, published_example_ids
 
 ROOTS = tuple(os.path.normcase(str(ROOT / path)) for path in (CLI_DIR, APP_DIR))
@@ -16,6 +19,9 @@ PUBLISHED_IDS_CALLERS = {
     str(ROOT / 'tests/integration/py/test_example_catalogue.py'),
     str(ROOT / 'tests/system/slow/test_live_example_quality.py'),
 }
+# A receipt binds a program to every source file it was built from, examples included. These two
+# hash the whole tree and return only names and digests, so no test takes its input from them.
+SOURCE_FINGERPRINTS = {fingerprint.__code__, source_hashes.__code__}
 COPIES = {
     'shutil.copyfile',
     'shutil.copytree',
@@ -27,6 +33,15 @@ COPIES = {
 
 class LiveExampleAccessError(RuntimeError):
     """An unmarked Python test attempted to use shipped examples."""
+
+
+def fingerprints_sources(frame: FrameType | None) -> bool:
+    """Whether the access comes from a source fingerprint, below the library's own frames."""
+    while frame is not None:
+        if frame.f_code in SOURCE_FINGERPRINTS:
+            return True
+        frame = frame.f_back
+    return False
 
 
 class ExampleGuard:
@@ -70,6 +85,8 @@ class ExampleGuard:
                 for candidate in (absolute, resolved)
                 for root in ROOTS
             ):
+                if fingerprints_sources(sys._getframe(1)):
+                    return
                 owner = self.item.nodeid if self.item is not None else 'test collection or setup'
                 raise LiveExampleAccessError(
                     f'{owner}: live example {event} {absolute}; use the fixed input '

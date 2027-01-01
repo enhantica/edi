@@ -123,6 +123,51 @@ def test_native_scan_save_known_red_needs_both_suites_and_the_exact_failure():
     assert not scan_save_outcomes.listed_failures(complete, -6, {node: entry}, 'Linux')
 
 
+@pytest.mark.parametrize('fault', ['', 'did not finish', 'was skipped'])
+def test_a_scan_save_run_is_compared_with_its_own_list(tmp_path, capsys, fault):
+    runner = tmp_path / 'edi_scan_save_tests'
+    runner.write_text(
+        f"""#!/usr/bin/env python3
+import sys
+for suite in ('ScanSaveTests', 'SetAsideFolderTests'):
+    if '-datatags' in sys.argv:
+        print(suite, 'saves', 'a folder (b)')
+    elif suite == 'ScanSaveTests' or {fault!r} != 'did not finish':
+        kind = 'SKIP' if suite != 'ScanSaveTests' and {fault!r} == 'was skipped' else 'PASS'
+        print(f'{{kind}}   : {{suite}}::saves(a folder (b))')
+        print(f'********* Finished testing of {{suite}} *********')
+""",
+        encoding='utf-8',
+    )
+    runner.chmod(0o755)
+    assert scan_save_outcomes.main(str(runner)) == bool(fault), 'Exit zero alone is no proof'
+    named = [line for line in capsys.readouterr().out.splitlines() if 'not proven' in line]
+    assert (fault in named[0] and 'SetAsideFolderTests' in named[0]) if fault else not named
+
+
+@pytest.mark.parametrize(
+    ('second', 'expected'),
+    [
+        (['S::b'], []),
+        (['S::b', 'S::c'], ['S::c is 0 times in its list']),
+        (['S::c'], ['S::b is in no starts', 'S::c is 0 times in its list']),
+    ],
+    ids=['agree', 'only one start finds a case', 'the starts find different cases'],
+)
+def test_the_whole_list_and_the_starts_agree(monkeypatch, second, expected):
+    monkeypatch.delenv('EDI_NATIVE_MACOS', raising=False)
+    monkeypatch.setenv('EDI_NATIVE_LINUX', 'night')
+    groups = {'body': {'part': 'assistant', 'starts': {'program': 2}}}
+    monkeypatch.setattr(run_report.ci_shard, 'table', lambda: {'qt_programs': groups})
+    monkeypatch.setattr(run_report.ci_shard, 'plan', lambda *_a, **_kw: [{'units': ['body']}])
+    lists = {'qt_list': ['S::a'], 'qt_inventory': ['S::a', 'S::b']}, {'qt_list': second}
+    parts = [
+        {'platform': 'Linux', 'part': f'assistant 1/1 program start {number}', 'qt': qt}
+        for number, qt in enumerate(lists, 1)
+    ]
+    assert run_report.qt_plan_problems(parts) == [f'Linux program: {text}' for text in expected]
+
+
 def test_a_report_without_its_last_line_is_not_complete():
     cut = QT[: QT.index('PASS   : edi_app::Tabs::test_rows(three)')]
     assert qt_tier.parse(cut)[1] is False
@@ -214,6 +259,244 @@ def test_a_started_test_without_an_end_is_unfinished(tmp_path, monkeypatch):
         'tests/unit/cpp/test_a.cpp::bad': ('failed', 'a.cpp:3: x==4'),
         'tests/unit/cpp/b.cpp::crash': ('unfinished', 'the part stopped while this test ran'),
     }
+
+
+@pytest.mark.parametrize('mode', ['cut', 'late', 'setup', 'complete', 'cleanup', 'unstarted'])
+def test_report_counts_native_programs_cut_after_listing(tmp_path, monkeypatch, capsys, mode):
+    runner = tmp_path / 'edi_online_search_tests'
+    runner.write_text(
+        """#!/usr/bin/env python3
+import os
+import signal
+import sys
+import time
+
+if '-datatags' in sys.argv:
+    print('OnlineSearchMore fetch (first) choice')
+    print('OnlineSearchMore fetch later')
+    print('OnlineSearchMore page')
+    sys.exit(0)
+
+mode = os.environ['NATIVE_CONTROL']
+if mode == 'setup':
+    print('FAIL!  : OnlineSearchMore::initTestCase() setup failed')
+    sys.exit(1)
+print('INFO   : OnlineSearchMore::fetch() entering', flush=True)
+print('PASS   : OnlineSearchMore::fetch((first) choice)', flush=True)
+if mode == 'cut':
+    os.kill(os.getpid(), signal.SIGTERM)
+if mode == 'late':
+    time.sleep(60)
+print('PASS   : OnlineSearchMore::fetch(later)')
+print('INFO   : OnlineSearchMore::page() entering')
+print('PASS   : OnlineSearchMore::page()')
+if mode == 'cleanup':
+    print('FAIL!  : OnlineSearchMore::cleanupTestCase() cleanup failed')
+    sys.exit(1)
+""",
+        encoding='utf-8',
+    )
+    runner.chmod(0o755)
+    monkeypatch.setenv('EDI_OUTCOME_PLATFORM', 'Linux')
+    monkeypatch.setenv('EDI_OUTCOME_PART', 'assistant controls 2/5')
+    monkeypatch.setenv('EDI_OUTCOMES', str(tmp_path / 'outcomes-Linux-test-2-1'))
+    monkeypatch.setenv('NATIVE_CONTROL', mode)
+    assert outcomes.main(['qt-list', str(runner)]) == 0, 'List the whole program before it runs'
+    if mode == 'late':
+        monkeypatch.setenv('EDI_JOB_DEADLINE', str(time.time() + 1))
+    if mode != 'unstarted':
+        status = outcomes.main(['qt-run', str(runner)])
+        assert (status == 0) == (mode == 'complete'), 'The wrapper preserves the program result'
+
+    monkeypatch.setattr(run_report, 'bind', lambda records, *_: (records, []))
+    args = SimpleNamespace(outcomes=tmp_path, one_platform=True, previous='', save='', summary='')
+    status = run_report.report_outcomes(args, [], [])
+    report = capsys.readouterr().out
+    assert (status == 0) == (mode == 'complete'), (
+        'Only the fully counted program passes the report'
+    )
+    if mode == 'cut':
+        assert (
+            'did not finish. these rows have no result: '
+            'OnlineSearchMore::fetch[later], OnlineSearchMore::page' in report
+        ), 'Keep the recorded exact tag and name both missing rows of the cut start'
+    elif mode == 'late':
+        kept = outcomes.read(next((tmp_path / 'outcomes-Linux-test-2-1').iterdir()))['outcomes']
+        assert {row['id']: row['outcome'] for row in kept} == {
+            'OnlineSearchMore::fetch[(first) choice]': 'passed',
+            'OnlineSearchMore::fetch[later]': 'unfinished',
+            'OnlineSearchMore::page': 'not run',
+        }, 'The job limit stops the program and names each case it did not reach'
+        assert 'OnlineSearchMore::page' in report, 'and the report names them'
+    elif mode in {'setup', 'unstarted'}:
+        assert 'these rows have no result: OnlineSearchMore::fetch[(first) choice]' in report, (
+            'All listed rows remain expected when the body never starts'
+        )
+    if mode != 'complete':
+        assert 'Linux assistant controls 2/5 edi_online_search_tests start 1:' in report, (
+            'The affected platform, part, program and start have a red line of their own'
+        )
+    if mode == 'unstarted':
+        assert 'did not start' in report, 'Distinguish a program start the step never reached'
+    if mode == 'cleanup':
+        assert 'start 1: exited 1' in report, 'A nonzero end remains red when all bodies finished'
+
+
+def test_the_shard_plan_requires_a_missing_native_start(monkeypatch):
+    monkeypatch.setenv('EDI_NATIVE_MACOS', 'push')
+    monkeypatch.setattr(
+        run_report.ci_shard, 'plan', lambda *_args, **_kw: [{'units': ['assistant_ui']}]
+    )
+    prefix = 'assistant interface 1/1 edi_assistant_ui_tests start'
+    parts = [
+        {
+            'platform': 'macOS',
+            'part': f'{prefix} 1',
+            'qt': {'qt_inventory': ['Suite::a', 'Suite::b'], 'qt_list': ['Suite::a']},
+        },
+        {'platform': 'macOS', 'part': f'{prefix} 3', 'qt': {'qt_list': ['Suite::b']}},
+    ]
+    assert run_report.qt_plan_problems(parts) == [f'macOS {prefix} 2: no native outcome record'], (
+        'The split list requires start two even when it kept no record'
+    )
+
+
+@pytest.mark.parametrize('fault', ['', 'new tag', 'repeated group'])
+def test_whole_native_inventory_catches_unassigned_and_repeated_cases(
+    tmp_path, monkeypatch, capsys, fault
+):
+    runner = tmp_path / 'edi_assistant_ui_tests'
+    runner.write_text(
+        """#!/usr/bin/env python3
+import os
+import sys
+
+function = 'fitSequenceGoesOnPastFcjFromZero'
+if '--companion-suites' in sys.argv:
+    cases = [('Companion', 'connects', '')]
+else:
+    tags = ['Show actions off', 'Show actions on']
+    if os.environ.get('NATIVE_CONTROL') == 'new tag':
+        tags.append('Show actions delayed')
+    cases = [('Assistant', function, tag) for tag in tags]
+for suite, name, tag in cases:
+    if '-datatags' in sys.argv:
+        print(f'{suite} {name} {tag}'.rstrip())
+    elif not tag or f'{name}:{tag}' in sys.argv:
+        print(f'PASS   : {suite}::{name}({tag})')
+""",
+        encoding='utf-8',
+    )
+    runner.chmod(0o755)
+    records = tmp_path / 'outcomes-Linux-test-1-1'
+    monkeypatch.setenv('EDI_OUTCOMES', str(records))
+    monkeypatch.setenv('EDI_OUTCOME_PLATFORM', 'Linux')
+    monkeypatch.setenv('EDI_NATIVE_LINUX', 'night')
+    monkeypatch.setenv('NATIVE_CONTROL', fault)
+    groups = {
+        'ordinary': {'part': 'assistant interface', 'starts': {runner.name: 2}},
+        'shown': {'part': 'assistant shown fit', 'starts': {runner.name: 1}},
+    }
+    monkeypatch.setattr(run_report.ci_shard, 'table', lambda: {'qt_programs': groups})
+    monkeypatch.setattr(
+        run_report.ci_shard, 'plan', lambda *_args, **_kw: [{'units': [unit]} for unit in groups]
+    )
+    function = 'fitSequenceGoesOnPastFcjFromZero'
+    ending = 'off' if fault == 'repeated group' else 'on'
+    for label, number, selector in (
+        ('assistant interface 1/2', '1', f'{function}:Show actions off'),
+        ('assistant interface 1/2', '2', '--companion-suites'),
+        ('assistant shown fit 2/2', '1', f'{function}:Show actions {ending}'),
+    ):
+        monkeypatch.setenv('EDI_OUTCOME_PART', label)
+        monkeypatch.setenv('EDI_OUTCOME_START', number)
+        if label == 'assistant interface 1/2' and number == '1':
+            monkeypatch.setenv('EDI_OUTCOME_QT_INVENTORY', 'companions')
+        else:
+            monkeypatch.delenv('EDI_OUTCOME_QT_INVENTORY', raising=False)
+        assert outcomes.qt_list(str(runner), [selector]) == 0, 'Each start lists its own selection'
+        assert outcomes.qt_run(str(runner), [selector]) == 0, 'Every scheduled native case passes'
+
+    parts = [outcomes.read(path) for path in records.glob('*.jsonl')]
+    assert len(parts) == 3, 'All expected numbered starts returned'
+    assert all(not run_report.qt_problem(part) for part in parts), (
+        'Each start would pass its own reconciliation'
+    )
+    inventories = [part['qt']['qt_inventory'] for part in parts if 'qt_inventory' in part['qt']]
+    assert len(inventories) == 1 and 'Companion::connects' in inventories[0], (
+        'The owning part retains one unfiltered inventory including the companions'
+    )
+    report = SimpleNamespace(
+        outcomes=tmp_path, one_platform=True, previous='', save='', summary=''
+    )
+    monkeypatch.setattr(run_report, 'bind', lambda records, *_: (records, []))
+    status = run_report.report_outcomes(report, [], [])
+    output = capsys.readouterr().out
+    case = f'Linux {runner.name}: Assistant::{function}'
+    expected = {
+        '': [],
+        'new tag': [f'{case}[Show actions delayed] is in no starts'],
+        'repeated group': [
+            f'{case}[Show actions off] is in 2 starts',
+            f'{case}[Show actions on] is in no starts',
+        ],
+    }
+    assert status == bool(fault), 'Only exact ownership of the program cases is green'
+    assert [
+        line.removeprefix('no result: ')
+        for line in output.splitlines()
+        if line.startswith(f'no result: {case}')
+    ] == expected[fault], 'The report names every missing or repeated case of the program'
+
+
+def test_qt_start_does_not_inherit_the_previous_invocations_results(tmp_path, monkeypatch):
+    monkeypatch.setenv('EDI_OUTCOME_PLATFORM', 'Linux')
+    monkeypatch.setenv('EDI_OUTCOME_PART', 'assistant interface 1/1')
+    monkeypatch.setenv('EDI_OUTCOMES', str(tmp_path))
+    parts = []
+    for number, tag in enumerate(('off', 'on'), 1):
+        monkeypatch.setenv('EDI_OUTCOME_START', str(number))
+        target = outcomes.qt_writer('edi_assistant_ui_tests')
+        case = f'Suite::fit[{tag}]'
+        with target.file:
+            target.write({'qt_list': [case]})
+            if number == 1:
+                target.write({'qt_begin': 1})
+                target.end(case, 'passed', 0.1)
+                target.write({'qt_end': 2, 'qt_status': 0})
+        parts.append(outcomes.read(target.path))
+    problems, _ = run_report.account([], parts)
+    assert problems == [
+        (
+            'Linux assistant interface 1/1 edi_assistant_ui_tests start 2: '
+            'did not start. these rows have no result: Suite::fit[on]'
+        )
+    ], 'Completing the off-tag start cannot be mistaken for entering the on-tag start'
+
+
+def test_native_skips_need_an_alternate_pass_and_cannot_replace_a_prior_pass():
+    name = 'OnlineSearchMore::fetch[later]'
+    skipped = {'id': name, 'outcome': 'skipped', 'duration': 0.1}
+    part = {
+        'platform': 'Linux',
+        'part': 'assistant 1/1 start 1',
+        'attempt': 1,
+        'qt': {'qt_list': [name], 'qt_begin': 1, 'qt_end': 2, 'qt_status': 0},
+        'outcomes': [skipped],
+    }
+    options = {'head': 'repair', 'expected': [], 'parts': [part], 'witnesses': [], 'previous': []}
+    assert run_report.reconcile(**options) == [
+        f'Linux: {name}: skipped here, and no other platform passed it'
+    ], 'A native skip needs the same alternate pass as an ordinary listed test'
+    alternate = {**part, 'platform': 'macOS', 'outcomes': [{**skipped, 'outcome': 'passed'}]}
+    covered = {**options, 'parts': [part, alternate]}
+    assert run_report.reconcile(**covered) == [], (
+        'A same-run alternate pass covers the native skip'
+    )
+    prior = [{**skipped, 'platform': 'Linux', 'outcome': 'passed'}]
+    assert run_report.reconcile(**{**covered, 'previous': prior}) == [
+        f'Linux: {name}: skipped here, and passed here in the last run'
+    ], 'An older same-platform pass still blocks a new native skip'
 
 
 def test_a_line_cut_by_a_lost_machine_ends_the_record(tmp_path):
@@ -399,7 +682,7 @@ def test_a_matrix_job_cancelled_in_the_newest_attempt_stays_red(monkeypatch):
 @pytest.mark.parametrize(
     ('job', 'conclusion'),
     [
-        ('system · Linux · ${{ matrix.part }}/24', 'cancelled'),
+        ('system · Linux · ${{ matrix.part }}/44', 'cancelled'),
         ('test · macOS · ${{ matrix.shard }}', 'cancelled'),
         ('docs', 'failure'),
         # A name without a title of its own could be any job's, so nothing replaces it.

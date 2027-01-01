@@ -344,7 +344,7 @@ TestCase {
         compare(marker.color, Style.Colors.themeAccent, "The selector Start marker retains the accent colour");
     }
     function test_template_order_in_selector_current_line_and_popup() {
-        const folder = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project"));
+        const folder = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/projects/pd-neut-cwl_cosio-d20_scan-3f/project"));
         const name = "all594687";
         const source = SettingsProof.text(folder, "analysis/analysis.edi");
         verify(source.length > 0 && !source.includes("_sequential_fit.template_file"),

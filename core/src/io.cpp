@@ -6857,7 +6857,8 @@ std::vector<std::string> registered_peak_types() {
 // Only save value-readback retains its prior relaxed reference role; ordinary
 // construction-state GUI restoration always validates links to held structures.
 enum class ProjectLoadPolicy { Complete, Construction, SavedValues };
-std::string text_field_paragraphs(const std::vector<std::string>& lines);  // defined below
+std::string text_field_paragraphs(const std::vector<std::string>& lines,
+                                  bool keep_returns);  // defined below
 
 namespace {
 // While a file's text is applied (project_with_file_text with a sourced sink), each of the loader's warnings is given
@@ -7111,7 +7112,9 @@ static bool read_project_record(Project& project, const fs::path& root, const st
                     if (item.text_field) {
                         if (!item.text_closed)
                             throw IoError(std::string("project.edi ").append(tag).append(" has an unterminated text field: ").append(record_where));
-                        restored.emplace(tag, text_field_paragraphs(item.text));
+                        restored.emplace(
+                            tag, text_field_paragraphs(item.text,
+                                                       std::string_view(field) == "description"));
                         break;
                     }
                     restored.emplace(tag, record_lexical_value(item.value, 0, tag, record_where));
@@ -8504,25 +8507,31 @@ static Project load_project_folder(const std::string& given, const WarningSink& 
     return project;
 }
 
-// A semicolon text field's lines as one text: a line break inside a paragraph is a space, an empty line a
-// paragraph break (crysta's ADR on display metadata, item 12).
-std::string text_field_paragraphs(const std::vector<std::string>& lines) {
+// A semicolon text field's lines as one text: a line break inside a paragraph is a space, an empty
+// line a paragraph break (crysta's ADR on display metadata, item 12). `keep_returns`: the
+// empty lines before and after the words are Returns of the text, which a save writes so for a
+// description; the first line is the opening semicolon's own.
+std::string text_field_paragraphs(const std::vector<std::string>& lines, bool keep_returns) {
     std::string text;
     std::size_t breaks = 0;
+    bool opening = true;
     for (std::string line : lines) {
         while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t')) {
             line.pop_back();
         }
         if (line.empty()) {
-            breaks += text.empty() ? 0U : 1U;
+            breaks += (text.empty() && !keep_returns) || opening ? 0U : 1U;
+            opening = false;
             continue;
         }
-        if (!text.empty()) {
+        opening = false;
+        if (!text.empty() || breaks > 0) {
             text += breaks > 0 ? std::string(breaks, '\n') : std::string(" ");
         }
         breaks = 0;
         text += line;
     }
+    if (keep_returns) text.append(breaks, '\n');
     return text;
 }
 

@@ -1,0 +1,70 @@
+# The web app for trials during development, https://enhantica.github.io/edi/webapp/: a stored build of pages.yml, if
+# wanted with the start page of another branch. Started by hand from dev or main, the only branches the github-pages
+# environment takes. It touches neither easydiffraction.org nor app.easydiffraction.org (ADR-0065).
+name: Development web app
+run-name: Development web app · ${{ inputs.artifact }}${{ inputs.page-files && format(' · start page of {0}', inputs.page-files) || '' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      artifact:
+        description: The number of a pages-webapp artifact of the Docs site workflow
+        required: true
+      digest:
+        description: Its digest, sha256:...
+        required: true
+      page-files:
+        description: A branch or commit whose start page files replace the build's (optional)
+        default: ''
+
+permissions: {}
+
+concurrency:
+  group: dev-webapp
+  cancel-in-progress: false
+
+jobs:
+  assemble:
+    name: assemble the development site
+    if: github.repository == 'enhantica/edi'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      artifact: dev-site-${{ github.run_attempt }}
+    steps:
+      # Every branch, for the start page's files.
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - name: Check the build and put the site together
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT: ${{ inputs.artifact }}
+          DIGEST: ${{ inputs.digest }}
+          PAGE_FILES: ${{ inputs.page-files }}
+        run: >-
+          python3 tools/ci/dev_webapp.py --repo "$GITHUB_REPOSITORY" --artifact="$ARTIFACT" --digest="$DIGEST"
+          --page-files="$PAGE_FILES" --site dev-site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          name: dev-site-${{ github.run_attempt }}
+          path: dev-site
+          retention-days: 1
+
+  deploy:
+    name: deploy the development site
+    needs: assemble
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment: github-pages
+    steps:
+      - uses: actions/deploy-pages@v4
+        with:
+          artifact_name: ${{ needs.assemble.outputs.artifact }}

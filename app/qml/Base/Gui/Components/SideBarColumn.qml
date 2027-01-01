@@ -179,6 +179,22 @@ Flickable {
 
     // ── Folding ─────────────────────────────────────────────────────────
 
+    // The group whose icon is drawn at a point of the sidebar, while the icons stand in a line or move there; or null.
+    function iconAt(point: point): var {
+        let found = null, nearest = lineAbove.iconStep / 2;
+        for (const group of groups) {
+            const icon = group.titleIcon;
+            if (group.textShown === 1 || !group.iconFits || !icon.visible)
+                continue;
+            const middle = icon.mapToItem(sideBarColumn, icon.width / 2, icon.height / 2);
+            const away = Math.abs(point.x - middle.x);
+            if (away <= nearest && Math.abs(point.y - middle.y) <= titleHeight / 2) {
+                found = group;
+                nearest = away;
+            }
+        }
+        return found;
+    }
     // Every open group folded, except those pinned beside the open one.
     function foldAll() {
         const open = openGroup;

@@ -129,8 +129,12 @@ a value outside its documented range.
    project compares the number of points in the record with that of its powder data, and notices what is changed after
    opening. As nothing proves the result current (`fit_known_current`), a save leaves its figures and adds no columns;
    the next fit writes both. While a fit is outdated, by a value,
-   its points, a weight, the model or a part that is gone (`fit_outdated`), a save leaves its record as it was, beside the fit's files
-   (`analysis/results.csv`, `analysis/results_experiments.csv`), which no save changes (ADR-0026). The
+   its points, a weight, the model or a part that is gone (`fit_outdated`), a save leaves its record as it was, beside
+   the fit's files (`analysis/results.csv`, `analysis/results_experiments.csv`). A save is no new fit: it calculates nothing for these
+   two files and keeps them byte for byte, but for two changes of form. A file of an older version gets the present
+   names and units, where a number changes only by the exact factor between the units; the project's own files change
+   units only when you save ([ADR-0129](0129-crystallite-size-and-strain-per-phase.md) point 10). And when a scan
+   whose data lie outside the project is saved in another place, its rows name those files from there. The
    tutorials' "open the saved result" and the assistant's `fit_result_current` ask the same condition. Other measured
    data end the fit instead: its result is cleared, so there are no numbers and nothing to call outdated.
    So does everything else the fitted pattern depends on (2026-12-31), while the project is open: a fixed value, such as

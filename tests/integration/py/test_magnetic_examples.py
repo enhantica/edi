@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[3]
 CLI = ROOT / 'docs/user/cli'
 
 
+@pytest.mark.live_examples('The shipped magnetic examples keep their records and inputs.')
 @pytest.mark.parametrize(
     ('name', 'execution'),
     [
@@ -68,6 +69,7 @@ def test_magnetic_examples_have_records_and_documentation(name, execution):
         )
 
 
+@pytest.mark.live_examples('The shipped magnetic examples keep their records and inputs.')
 def test_low_temperature_fit_record_has_independent_moment_sanity_bounds():
     # Packet gate 10: these are broad physical sanity bounds, never powder-moment correctness pins.
     path = CLI / 'pd-neut-cwl_cosio-d20_2k/expected.json'
@@ -125,6 +127,7 @@ def test_low_temperature_fit_record_has_independent_moment_sanity_bounds():
     )
 
 
+@pytest.mark.live_examples('The shipped magnetic examples keep their records and inputs.')
 @pytest.mark.parametrize('name', ['pd-neut-cwl_cosio-d20_2k', 'pd-neut-cwl_cosio-d20_scan-213f'])
 def test_magnetic_examples_share_cobalt_displacements_and_exclude_only_dead_cell(name, tmp_path):
     directory = CLI / name / 'project'
@@ -178,6 +181,7 @@ def test_magnetic_examples_share_cobalt_displacements_and_exclude_only_dead_cell
             )
 
 
+@pytest.mark.live_examples('The shipped magnetic examples keep their records and inputs.')
 def test_extended_scan_retains_the_original_files_and_reverses_the_full_sequence():
     before = CLI / 'pd-neut-cwl_cosio-d20_scan-162f/project/experiments/d20_scan'
     after = CLI / 'pd-neut-cwl_cosio-d20_scan-213f/project'
@@ -198,6 +202,7 @@ def test_extended_scan_retains_the_original_files_and_reverses_the_full_sequence
     )
 
 
+@pytest.mark.live_examples('The shipped magnetic examples keep their records and inputs.')
 def test_preview_example_background_leaves_the_first_magnetic_peak_unpinned():
     path = CLI / 'pd-neut-cwl_cosio-d20_2k/project/experiments/d20.edi'
     values = reference.columns(path.read_text())

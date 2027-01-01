@@ -40,6 +40,7 @@ SCOPES = {
 }
 
 
+@pytest.mark.live_examples('The shipped examples must not use the removed field.')
 @pytest.mark.parametrize('group', SCOPES)
 def test_removed_absorption_field_is_absent_from_every_public_surface(group):
     found = violations(ROOT, SCOPES[group])
