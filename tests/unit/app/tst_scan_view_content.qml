@@ -1371,8 +1371,10 @@ Rectangle {
             }
             const left = Math.min(...tools.map(item => item.mapToItem(chart, 0, 0).x));
             const right = Math.max(...tools.map(item => item.mapToItem(chart, item.width, 0).x));
-            const layer = named("layer"), centre = chart.width / 2;
-            verify(Math.abs((left + right) / 2 - centre) <= 1, "The drawn toolbar controls share the chart and dataset selector's horizontal centre" + "; expectedSelectorCentre=" + centre + " readLineCentre=" + ((left + right) / 2) + " readExtents=" + JSON.stringify([left, right]) + " plot=" + JSON.stringify({
+            // The selector row ends one unit from the right edge and starts two from the left (ADR-0017).
+            const unit = Style.Sizes.fontPixelSize;
+            const layer = named("layer"), centre = (2 * unit + chart.width - unit) / 2;
+            verify(Math.abs((left + right) / 2 - centre) <= 1, "The drawn toolbar controls share the dataset selector row's horizontal centre" + "; expectedSelectorCentre=" + centre + " readLineCentre=" + ((left + right) / 2) + " readExtents=" + JSON.stringify([left, right]) + " plot=" + JSON.stringify({
                 left: layer.mapToItem(chart, 0, 0).x,
                 width: layer.width
             }) + " tools=" + JSON.stringify(tools.map(item => ({
@@ -4610,10 +4612,12 @@ Rectangle {
         }
 
         function test_held_duplicate_keeps_the_banked_model_data() {
+            // The measured rows all state 1, so nobody measured it: each takes the square root of its count (ADR-0126).
+            const root19981 = Math.sqrt(19981);
             return [
-                {tag: "plain", duplicate: [[12010, 1, 0], [12010, 19981, 1]], kept: [12010, 1, 0]},
-                {tag: "nexus", duplicate: [[12010, 1, 0], [12010, 19981, 1]], kept: [12010, 1, 0]},
-                {tag: "copy-reopen", duplicate: [[12010, 1, 0], [12010, 19981, 1]], kept: [12010, 1, 0]},
+                {tag: "plain", duplicate: [[12010, 1, 0], [12010, 19981, 1]], kept: [12010, 19981, root19981]},
+                {tag: "nexus", duplicate: [[12010, 1, 0], [12010, 19981, 1]], kept: [12010, 19981, root19981]},
+                {tag: "copy-reopen", duplicate: [[12010, 1, 0], [12010, 19981, 1]], kept: [12010, 19981, root19981]},
                 {tag: "zero-first", duplicate: [[12010, 0, 0], [12010, 41, 2]], kept: [12010, 41, 2]},
                 {tag: "measured-first", duplicate: [[12010, 41, 2], [12010, 1, 0]], kept: [12010, 41, 2]}
             ];
@@ -4621,13 +4625,15 @@ Rectangle {
 
         function test_held_duplicate_keeps_the_banked_model(data) {
             const root = SettingsProof.copyProject(FixedExamples.fixtureSource("pd-neut-tof_ncaf-wish"));
-            const incoming = Array.from({length: 21}, (_, i) => [12000 + i, 1, 1]);
+            // The new data hold the kept count once, so only a wrong choice between the two rows changes the model:
+            // the area would differ a thousandfold for the first three.
+            const incoming = Array.from({length: 21}, (_, i) => i === 10 && data.kept[1] === 19981 ? data.kept : [12000 + i, 1, 1]);
             const held = [...incoming.slice(0, 10), ...data.duplicate, ...incoming.slice(11)];
             const expected = [...incoming.slice(0, 10), data.kept, ...incoming.slice(11)];
             const nexus = data.tag === "nexus"
                 ? ApplicationInfo.localPath(Probe.repoUrl("tests/fixtures/gsas_measured/held-duplicate.nxs")) : "";
-            // The retained positive placeholder gives dev an area of 20. The other
-            // two orders retain a count of 41 for an area of 60. The incoming area is 20.
+            // The measured count of 19981 gives both an area of 20000; its placeholder would give the held data 20.
+            // The other two orders retain a count of 41 for an area of 60. The incoming area is 20.
             const outcome = loadBankedUnitRows(root, held, expected, incoming,
                 {nexus, copy: data.tag === "copy-reopen", checkMembership: true});
             compare(outcome.after, outcome.before,
@@ -4636,7 +4642,7 @@ Rectangle {
                 [x, count, sigma, sigma > 0 ? "incl" : "excl", sigma > 0, sigma > 0]);
             for (const [phase, rows] of outcome.heldStates)
                 compare(rows, expectedRows,
-                    "At " + phase + " the first positive count is shown and only a measured row enters the fitted pattern");
+                    "At " + phase + " the first measured row of a repeated position is shown and enters the fitted pattern");
         }
 
         function loadBankedUnitRows(root, held, heldObservations, incoming, options = {}) {
