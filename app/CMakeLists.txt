@@ -212,6 +212,7 @@ qt_add_qml_module(edi_app_module
         src/data_file_types.hpp
         src/file_families_list.hpp src/file_families_list.cpp
         src/file_places.hpp src/file_places.cpp
+        src/file_state.hpp src/file_state.cpp
         src/scan_files.hpp
         src/online_search.hpp src/online_search.cpp
         src/online_values.hpp

@@ -155,8 +155,25 @@ void ScanSession::relocate(std::shared_ptr<const edi::Project> snapshot,const QS
     source_=std::move(snapshot);
 }
 
+// Whether the extract rules read the same values from the same files in both.
+static bool same_extraction(const edi::ScanDatasets& a, const edi::Project* source_a, const edi::ScanDatasets& b,
+                            const edi::Project* source_b) {
+    if (source_a == nullptr || source_b == nullptr || a.files != b.files || a.point_files != b.point_files ||
+        fs::path(a.directory).lexically_normal() != fs::path(b.directory).lexically_normal()) {
+        return false;
+    }
+    return std::equal(source_a->sequential_fit.extract.begin(), source_a->sequential_fit.extract.end(),
+                      source_b->sequential_fit.extract.begin(), source_b->sequential_fit.extract.end(),
+                      [](const auto& x, const auto& y) {
+                          return x->id == y->id && x->target == y->target && x->pattern == y->pattern &&
+                                 x->required == y->required;
+                      });
+}
+
 void ScanSession::take(ScanSession& listing) {
     stopMetadata();
+    // A save changes no data file: the values read from them stay, and no file is opened again for them.
+    const bool kept = same_extraction(datasets_, source_.get(), listing.datasets_, listing.source_.get());
     datasets_ = std::move(listing.datasets_);
     ++datasets_revision_;
     places_ = std::move(listing.places_);
@@ -164,13 +181,16 @@ void ScanSession::take(ScanSession& listing) {
     bank_rule_ = std::move(listing.bank_rule_);
     run_ = std::move(listing.run_);
     source_ = std::move(listing.source_);
-    metadata_.assign(datasets_.files.size(), std::nullopt);
+    if (!kept) {
+        metadata_.assign(datasets_.files.size(), std::nullopt);
+        loaded_.clear();
+    }
     asked_.assign(datasets_.files.size(), false);
+    for (const int dataset : loaded_) asked_[static_cast<std::size_t>(dataset)] = true;
     in_flight_.assign(datasets_.files.size(), false);
     wanted_.clear();
     template_wanted_.clear();
     metadata_errors_.clear();
-    loaded_.clear();
     // A new generation, as a listing is: a read still in flight from before delivers nothing.
     ++metadata_generation_;
     reading_ = false;
@@ -570,8 +590,9 @@ namespace {
 
 // The run record waits here while the Undo of a single fit replaces it, so a failure can put it back; a failure that
 // cannot leaves it here, and the refusal says so. One directory per replacement, never reused.
-fs::path set_aside_dir(const edi::Project& project, const std::string& name) {
-    return analysis_dir(project) / ".edi-set-aside" / name;
+fs::path set_aside_dir(const edi::Project& project, const std::string& name = {}) {
+    const fs::path place = working_root(project) / ScanSession::setAsidePlace().toStdString();
+    return name.empty() ? place : place / name;
 }
 
 std::string fresh_name(const char* kind) {
@@ -609,6 +630,31 @@ void drop_set_aside(const fs::path& aside) {
     std::error_code error;
     (void)crysta::output::remove_all(aside, error);
     (void)crysta::output::remove(place, error);  // once nothing is set aside
+}
+
+// The rows of a results file under its header; none when it is no regular file.
+std::ptrdiff_t result_rows(const fs::path& results) {
+    std::error_code error;
+    if (fs::symlink_status(results, error).type() != fs::file_type::regular) return 0;
+    std::ifstream in(results, std::ios::binary);
+    std::ptrdiff_t lines = 0;
+    for (std::string line; std::getline(in, line);) lines += line.find(',') != std::string::npos ? 1 : 0;
+    return std::max<std::ptrdiff_t>(lines - 1, 0);
+}
+
+// What the versions up to 26.20 set aside for an Undo, and left behind when they ended: the results a Reset or a new run
+// took away ("taken-"), and those an Undo put others in place of ("replaced-").
+bool earlier_set_aside(const std::string& name) { return name.starts_with("taken-") || name.starts_with("replaced-"); }
+
+// Whether `aside` holds result files and nothing else: no link, no folder, no file edi did not put there.
+bool only_result_files(const fs::path& aside) {
+    for (const auto& each : fs::directory_iterator(aside)) {
+        const std::string name = each.path().filename().string();
+        if (fs::symlink_status(each.path()).type() != fs::file_type::regular ||
+            std::ranges::none_of(kResultFiles, [&name](const char* known) { return name == known; }))
+            return false;
+    }
+    return true;
 }
 
 // A parametric fit publishes the result files as one set: one it interrupted is settled first, and reading the files
@@ -690,11 +736,21 @@ void ScanSession::dropCleared(const Cleared& taken) {
     if (!taken.aside.empty()) drop_set_aside(fs::path(taken.aside));
 }
 
+void ScanSession::leaveSetAsideOut(const std::string& folder) {
+    const fs::path place = fs::path(folder) / setAsidePlace().toStdString();
+    if (!foreign_step({place.parent_path()}).empty()) return;
+    std::error_code error;
+    // A link or a file in its place goes alone, and what the link names stays.
+    if (foreign_step({place}).empty()) (void)crysta::output::remove_all(place, error);
+    else (void)crysta::output::remove(place, error);
+    if (error) throw fs::filesystem_error("cannot leave out the results set aside", place, error);
+}
+
 ScanSession::SetAside ScanSession::setAside(const edi::Project& project) const {
     SetAside answer;
     if (project.path.empty() && project.scan_data_root.empty()) return answer;
     const fs::path directory = analysis_dir(project);
-    const fs::path place = directory / ".edi-set-aside";
+    const fs::path place = set_aside_dir(project);
     // Only folders of the project's own are taken up. A link, or a file in their place, stays as it is.
     const auto foreign = [&answer](const fs::path& step) {
         answer.foreign.append(QDir::toNativeSeparators(QString::fromStdString(step.string())));
@@ -705,12 +761,29 @@ ScanSession::SetAside ScanSession::setAside(const edi::Project& project) const {
             foreign(step);
             return answer;
         }
-        std::vector<fs::path> left;
+        std::vector<fs::path> left, earlier;
         for (const auto& each : fs::directory_iterator(place)) {
-            if (!each.path().filename().string().starts_with("results-")) continue;
+            const std::string name = each.path().filename().string();
+            if (earlier_set_aside(name)) {
+                earlier.push_back(each.path());
+                continue;
+            }
+            if (!name.starts_with("results-")) continue;
             if (foreign_step({each.path()}).empty()) left.push_back(each.path());
             else foreign(each.path());
         }
+        // No Undo reaches these any more. They go when the project's own results have as many rows, or when they hold
+        // nothing; what else is there may be the only result of a file, so it stays and the app says where.
+        std::ranges::sort(earlier);
+        const std::ptrdiff_t rows = earlier.empty() ? 0 : result_rows(directory / "results.csv");
+        for (const fs::path& aside : earlier) {
+            if (foreign_step({aside}).empty() && (fs::is_empty(aside) || (rows > 0 && only_result_files(aside) &&
+                                                                    result_rows(aside / "results.csv") <= rows)))
+                drop_set_aside(aside);
+            else
+                answer.earlier.append(QDir::toNativeSeparators(QString::fromStdString(aside.string())));
+        }
+        if (!fs::exists(fs::symlink_status(place))) return answer;
         std::ranges::sort(left);  // the newest last
         const bool replaced = !left.empty() && holdsNewResults(project);
         for (auto aside = left.rbegin(); aside != left.rend(); ++aside) {
