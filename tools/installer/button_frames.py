@@ -159,6 +159,16 @@ class Picture:
         return (rows[0][0] + rows[-1][1]) / 2
 
 
+def capital(picture: Picture, widget: QWidget, area: QRect, column: float) -> float:
+    """The middle of the capital starting at `column` of `area`, from the area's top."""
+    letter = QRect(area)
+    letter.setLeft(area.x() + int(column) - 1)
+    letter.setWidth(6)
+    # From its top, as the tail of a Q or a letter touching it reaches lower than a capital does.
+    top = picture.runs(letter, across=False, least=15)[0][0]
+    return top + QFontMetricsF(widget.font()).capHeight() / 2
+
+
 def button_middle(picture: Picture, button: QPushButton, rect: QRect) -> float | None:
     """How far a button's capital stands below its icon's middle; None without an icon."""
     inside = rect.adjusted(4, 4, -4, -4)
@@ -168,12 +178,7 @@ def button_middle(picture: Picture, button: QPushButton, rect: QRect) -> float |
     if not apart:
         return None
     icon = (drawn[0][0], drawn[apart[0] - 1][1])
-    letter = QRect(inside)
-    letter.setLeft(inside.x() + int(drawn[apart[0]][0]) - 1)
-    letter.setWidth(8)
-    # From the letter's top, as the tail of a Q or a p beside it reaches lower than a capital does.
-    top = picture.runs(letter, across=False)[0][0]
-    return top + QFontMetricsF(button.font()).capHeight() / 2 - picture.middle(inside, icon, 15)
+    return capital(picture, button, inside, drawn[apart[0]][0]) - picture.middle(inside, icon, 15)
 
 
 def frames(title: str, window: QWidget, buttons: list[QPushButton]) -> bool:
@@ -289,7 +294,8 @@ def rows(title: str, page: QWidget) -> tuple[bool, list]:
         off = middle - band.y()
         name = picture.runs(QRect(27, band.y(), 300, 24), across=True)[0]
         size = picture.runs(QRect(500, band.y(), 118, 24), across=True)[-1]
-        text = picture.middle(QRect(27, band.y(), 300, 24), name) - off
+        label = page.findChild(QLabel)
+        text = capital(picture, label, QRect(27, band.y(), 300, 24), name[0]) - off
         unit = picture.middle(QRect(500, band.y(), 118, 24), size) - off
         step = middle - seen[-1] if seen else 32
         level &= abs(step - 32) <= 0.5 and max(abs(text), abs(unit)) <= 1
