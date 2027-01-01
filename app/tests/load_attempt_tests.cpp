@@ -973,6 +973,36 @@ private slots:
         if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) || file.write(text.toUtf8()) <= 0) return {};
         return folder;
     }
+    // A number with its unit (a scan's temperature) at rest and in a column made narrower and narrower: the unit stays, and
+    // the digits go by the rules of a number without one.
+    void aNumberKeepsItsNamedUnit_data() {
+        QTest::addColumn<QStringList>("shown");
+        const auto row = [](const char* text, const QStringList& shown) { QTest::newRow(text) << shown; };
+        // Without room for one digit it stays 1.5, as without a unit.
+        row("1.5 K", {QStringLiteral("1.5 K"), QStringLiteral("2 K"), QStringLiteral("1.5 K")});
+        row("295 K", {QStringLiteral("295 K")});
+        row("300.0 K", {QStringLiteral("300 K")});
+        row("0.00005 GPa", {QStringLiteral("5×10⁻⁵ GPa")});
+        row("12.50(3) K", {QStringLiteral("12.500(30) K"), QStringLiteral("12.500 K"), QStringLiteral("12.50 K"), QStringLiteral("12.5 K"), QStringLiteral("13 K")});
+        row("497.3790 K", {QStringLiteral("497.379 K"), QStringLiteral("497.38 K"), QStringLiteral("497.4 K"), QStringLiteral("497 K")});
+        row("unreadable", {QStringLiteral("unreadable")});
+    }
+    void aNumberKeepsItsNamedUnit() {
+        QFETCH(QStringList, shown);
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\nimport edi.app\nItem { FontMetrics { id: metrics; font.pixelSize: 13 }\n"
+                          "function shown(written) { const text = NumberText.resting(written, undefined, true), all = [];\n"
+                          "for (let room = 200; room > 1; room -= 0.5) {\n"
+                          "const one = NumberText.rowValue(NumberText.numberOf(text, true), text, room, metrics, false, true);\n"
+                          "if (all[all.length - 1] !== one) all.push(one); }\nreturn all.join('|'); } }", QUrl());
+        QScopedPointer<QObject> owner(component.create());
+        QVERIFY2(owner, qPrintable(component.errorString()));
+        QVariant all;
+        QMetaObject::invokeMethod(owner.data(), "shown", Q_RETURN_ARG(QVariant, all), Q_ARG(QVariant, QString::fromLatin1(QTest::currentDataTag())));
+        QCOMPARE(all.toString(), shown.join(QLatin1Char('|')));
+    }
     // A cell never shows a number wider than its room while a rounding of it, with one significant digit at least and all
     // its digits before the point, fits: 3.8909 is 4 where 3.9 is too wide.
     void aNumberFitsWhereARoundingOfItDoes_data() {
