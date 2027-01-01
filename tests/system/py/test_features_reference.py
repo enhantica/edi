@@ -97,6 +97,7 @@ def check_partial_cells(page):
                 label = cell.label()
                 assert re.search(
                     r'\b(missing|unfinished|pending|planned|todo|only|without|lacks?|'
+                    r'cannot|'
                     r'not yet|not implemented|not available|not supported|does not|limited to|'
                     r'drops?|omits?|loses?|lost)\b',
                     label,
@@ -114,6 +115,7 @@ def check_partial_cells(page):
                     'feature',
                     'support',
                     'not',
+                    'cannot',
                     'yet',
                     'implemented',
                     'available',

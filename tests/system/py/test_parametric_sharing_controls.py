@@ -119,7 +119,7 @@ def _mask_badged_slider_tooltip(qml):
 _NO_BYPASS = {
     'Base/Gui/Style/Colors.qml': "'#F48FB1'",
     'Globals/NumberText.qml': (
-        'return item.fileValue !== "" && (uncertainty > 0 && item.fileSu !== "" || '
+        'return item.fileValue !== "" && (item.fileSu !== "" && !item.suUndefined || '
         'significantDigitsOf(item.fileValue) <= digits) ? item.fileValue : '
         'parameter(item.value, uncertainty, digits)'
     ),
