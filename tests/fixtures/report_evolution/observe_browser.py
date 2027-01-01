@@ -1,7 +1,6 @@
 """Observe actual saved HTML plot data and layout in an installed browser."""
 
 import argparse
-import contextlib
 import json
 import os
 import queue
@@ -15,6 +14,8 @@ import time
 from html.parser import HTMLParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+from tests.system.py.test_tutorial_pattern_toolbar import chromium
 
 OBSERVER = r"""<script>
 const errors = [];
@@ -163,35 +164,25 @@ def _observed_html(
 
 
 def _browser_launch(browser, profile, url, require_structure_rendering):
-    if require_structure_rendering and 'firefox' in Path(browser).name:
-        (profile / 'user.js').write_text('user_pref("webgl.force-enabled", true);\n')
+    # Chromium draws WebGL in software, so a structure needs neither a graphics card nor a display.
+    drawing = (
+        ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
+        if require_structure_rendering
+        else ['--disable-gpu']
+    )
     args = (
         [browser, '--headless', '--no-remote', '--profile', str(profile), url]
         if 'firefox' in Path(browser).name
         else [
             browser,
             '--headless',
-            '--disable-gpu',
+            *drawing,
             '--no-first-run',
             f'--user-data-dir={profile}',
             url,
         ]
     )
-    use_display = require_structure_rendering and sys.platform.startswith('linux')
     environment = {**os.environ, 'MOZ_HEADLESS': '1'}
-    if use_display:
-        # Headless Firefox has no WebGL context on Linux. Use the native gates' real
-        # Xwayland/Mesa display and the installed browser, never a canvas substitute.
-        if '--headless' in args:
-            args.remove('--headless')
-        environment.pop('MOZ_HEADLESS', None)
-        # The installed browser uses the host's EGL, separate from the Qt test host's libraries.
-        environment.pop('LD_LIBRARY_PATH', None)
-        args = [
-            'bash',
-            str(Path(__file__).resolve().parents[3] / 'tests/fixtures/scan_views/run.sh'),
-            *args,
-        ]
     # The native runner's report-writer fault shim must stay in that runner. Firefox's
     # sandbox also forks processes; loading the writer interposer there can crash them.
     fault_directory = environment.get('EDI_REPORT_ACCEPTANCE_PRELOADED')
@@ -206,23 +197,29 @@ def _browser_launch(browser, profile, url, require_structure_rendering):
                 environment[key] = ':'.join(libraries)
             else:
                 environment.pop(key, None)
-    return args, environment, use_display
+    return args, environment
 
 
-def _stop_browser(process, use_display):
-    def send(sig):
-        if use_display:
-            with contextlib.suppress(ProcessLookupError):
-                os.killpg(process.pid, sig)
-        else:
-            process.send_signal(sig)
-
-    send(signal.SIGTERM)
+def _stop_browser(process):
+    process.send_signal(signal.SIGTERM)
     try:
         process.wait(timeout=3)
     except subprocess.TimeoutExpired:
-        send(signal.SIGKILL)
+        process.send_signal(signal.SIGKILL)
         process.wait(timeout=3)
+
+
+def _browser(require_structure_rendering):
+    if require_structure_rendering and sys.platform.startswith('linux'):
+        return chromium()
+    candidates = [shutil.which(name) for name in ('firefox', 'chromium', 'google-chrome')]
+    candidates += [
+        '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+        '/Applications/Firefox.app/Contents/MacOS/firefox',
+    ]
+    return next(
+        (candidate for candidate in candidates if candidate and Path(candidate).is_file()), None
+    )
 
 
 def observe(
@@ -249,14 +246,7 @@ def observe(
         or not set(viewports) <= {'wide', 'narrow'}
     ):
         raise ValueError('Browser viewports must name a nonempty distinct tuple of wide or narrow')
-    candidates = [shutil.which(name) for name in ('firefox', 'chromium', 'google-chrome')]
-    candidates += [
-        '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-        '/Applications/Firefox.app/Contents/MacOS/firefox',
-    ]
-    browser = next(
-        (candidate for candidate in candidates if candidate and Path(candidate).is_file()), None
-    )
+    browser = _browser(require_structure_rendering)
     if not browser:
         raise RuntimeError('The actual HTML layout observer requires Firefox or Chromium')
     documents = {
@@ -312,9 +302,7 @@ def observe(
             profile = Path(directory) / 'profile'
             profile.mkdir()
             url = f'http://127.0.0.1:{server.server_port}/'
-            args, environment, use_display = _browser_launch(
-                browser, profile, url, require_structure_rendering
-            )
+            args, environment = _browser_launch(browser, profile, url, require_structure_rendering)
             with (Path(directory) / 'browser.log').open('w+b') as log:
                 try:
                     process = subprocess.Popen(
@@ -322,14 +310,13 @@ def observe(
                         stdout=log,
                         stderr=log,
                         env=environment,
-                        start_new_session=use_display,
                     )
                     try:
                         # Allow browser startup and both frames to load on slower CI runners.
                         # Each page still has its own drawing deadline.
                         return receive_pages(received, process, time.monotonic() + 60, viewports)
                     finally:
-                        _stop_browser(process, use_display)
+                        _stop_browser(process)
                 finally:
                     if diagnostics is not None:
                         log.seek(0, os.SEEK_END)
