@@ -56,7 +56,7 @@
         },
         {
           "title": "Read the free parameters",
-          "text": "The **Parameters** table shows the free instrument terms of **standard**, its 2θ offset, sample displacement, W, X, Y and the asymmetry S/L, with its scale and background. U and V are fixed at 0, and a constraint keeps D/L equal to S/L. The cell of **annealed** is fixed.",
+          "text": "The **Parameters** table shows the free instrument terms of **standard**, its 2θ offset, sample displacement, W, X, Y and the asymmetry S/L, with its background. Its scale is fixed at 1, U and V are fixed at 0, and a constraint keeps D/L equal to S/L. The cell of **annealed** is fixed.",
           "page": "analysis",
           "target": "parameters.list",
           "tab": "basic"

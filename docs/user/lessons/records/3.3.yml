@@ -532,7 +532,7 @@ steps:
       1.30.
     page: analysis
     target: chart.view.residual
-  explain: In the lower panel of the pattern chart the residual stays near its zero line, from about −169 to +239 counts.
+  explain: In the lower panel of the pattern chart the residual stays near its zero line, from about −170 to +239 counts.
     Its largest values sit at the tallest peak, near 39.5° in 2θ. Rwp 7.22 % is the saved `_fit_result.prof_wr_factor` 0.072172.
 - id: step-13
   action: Save the fitted project as lbco_hrpt_fitted.
