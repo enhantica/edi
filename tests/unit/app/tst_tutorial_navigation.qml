@@ -330,7 +330,7 @@ TestCase {
             OnboardingProbe.advanceClock(fast ? 150 : 16);
             OnboardingProbe.incubate(app);
             return label.text === expected;
-        }, 5000, "Every actual navigation input publishes the requested step and total after its injected transition");
+        }, cardLimit, "Every actual navigation input publishes the requested step and total after its injected transition");
     }
     function next(number, total) {
         press(one(panel, "tutorial.next"), "Next at step " + (number - 1));
@@ -1256,9 +1256,20 @@ TestCase {
         panel.show();
         settleCard();
     }
+    // A window the row before opened would take this row's first click.
+    function closeDialogs() {
+        for (const dialog of Probe.visibleDialogs(app)) {
+            dialog.close();
+            tryVerify(() => {
+                OnboardingProbe.advanceClock(100);
+                return !dialog.visible;
+            }, 2000, "The window of an earlier card closes: " + dialog.objectName);
+        }
+    }
     function isolateLessonStep(data, selectStep = true, exampleOverride = "") {
         // Placement and predecessor checks isolate a script step in the real host.
         // Sequential user navigation has its own gate; this does not pretend to replay it.
+        closeDialogs();
         const steps = scripts().find(entry => entry.id === data.tutorial).steps;
         const step = steps[data.index];
         if (data.tutorial === "tour-preferences" && step.target.startsWith("preferences.")) {
@@ -1284,7 +1295,8 @@ TestCase {
         }
         const prefix = placementDialogPrefix(steps, data.index);
         const opener = prefix >= 0 ? steps[prefix] : placementMenuOpener(steps, data.index);
-        const loadRow = /^experiments\.loadData\.(\d+)$/.exec((opener ?? step).target);
+        // The card before the Load button stands on the same empty row.
+        const loadRow = [opener ?? step, steps[data.index + 1]].map(card => /^experiments\.loadData\.(\d+)$/.exec(card?.target ?? "")).find(row => row) ?? null;
         const unmeasured = loadRow !== null;
         const example = exampleOverride || (step.target === "entry.question.ok" ? "pd-neut-cwl_lbco-hrpt" : stepExample(data.tutorial, steps, data.index));
         const scanned = step.target.startsWith("evolution.") && data.tutorial in placementFixtures().fittedDatasets;
@@ -1308,6 +1320,12 @@ TestCase {
             tryCompare(Session.project.currentExperiment, "name", shown.check.slice("shown-experiment:".length), 2000,
                 "The isolated step shows the experiment the learner chose before it");
             settleTour();
+        }
+        for (const card of steps.slice(0, data.index).filter(card => (card.check || "").startsWith("reflection-excluded:"))) {
+            // The learner has left this reflection out with its Fit cell; its group is there only since.
+            const [h, k, l] = card.check.slice("reflection-excluded:".length).split(" ").map(Number);
+            if (!Session.project.currentExperiment.reflectionExcluded(h, k, l))
+                Session.project.currentExperiment.toggleExcludedReflection(h, k, l);
         }
         if (data.tutorial === "lesson-3.16") {
             // Recreate the model state the learner reaches before this card.
@@ -1336,9 +1354,7 @@ TestCase {
                 && steps.slice(0, data.index).some(card => card.target === "assistant.toggle")) {
             assistantPlacement(steps, data);
         } else if (prefix >= 0) {
-            for (const dialog of Probe.visibleDialogs(app))
-                if (dialog.contentItem)
-                    SettingsProof.key(dialog.contentItem, Qt.Key_Escape);
+            closeDialogs();
             selectAuthoredStep(prefix);
             panel.show();
             settleCard();
@@ -1805,6 +1821,16 @@ TestCase {
             return item && !sidebarFieldGroup(item).collapsed;
         }, 5000, "Arrival opens the owning sidebar group and exposes its one rendered field: " + label);
         settleCard();
+        try {
+            tryVerify(() => {
+                OnboardingProbe.advanceClock(100);
+                OnboardingProbe.incubate(app);
+                return panel.outlineBox?.visible;
+            }, 5000, "The frame comes back with the card: " + label);
+        } finally {
+            if (!panel.outlineBox?.visible)
+                console.info("FRAME_STATE " + route + " " + cardState());
+        }
         const field = sidebarFieldBounds(item, label), frame = targetFrame();
         verify(Ui.exposed(item) && Ui.rendered(panel.outlineBox)
             && field.right > field.left && field.bottom > field.top,
@@ -1830,14 +1856,26 @@ TestCase {
         }, 5000, direction + " reaches the named authored step");
         return expectSidebarArrival(step, group.objectName, direction);
     }
+    // ADR-0064: the card of a control that is not on the page is not drawn.
+    function cardRests() {
+        OnboardingProbe.advanceClock(100);
+        OnboardingProbe.incubate(app);
+        return !panel.settling && panel.shownStep === panel.step && (panel.opacity === 1 || panel.targetAbsent);
+    }
     function jumpToStep(index) {
+        const lesson = panel.tutorial.id, step = scripts().find(entry => entry.id === lesson).steps[index];
+        if (step.target === "createProject.name" && Session.project !== null) {
+            // The learner has no project open here. With one, Next takes the step before for done.
+            endLesson();
+            AppState.open(AppState.Page.Home);
+            finishPages();
+            openLessonNameDialog(lesson);
+            settleCard();
+            return;
+        }
         selectAuthoredStep(index);
         panel.show();
-        tryVerify(() => {
-            OnboardingProbe.advanceClock(100);
-            OnboardingProbe.incubate(app);
-            return !panel.settling && panel.shownStep === panel.step && (panel.opacity === 1 || panel.targetAbsent);
-        }, cardLimit, "The step is shown, or its control is not there yet");
+        tryVerify(cardRests, cardLimit, "The step is shown, or its control is not there yet");
         if (panel.targetAbsent && panel.current.target.startsWith("fit.results.")) {
             // The dialog of the saved fit, opened as the placement of its steps opens it.
             discoverStepControl(panel.current);
@@ -1856,8 +1894,12 @@ TestCase {
     function checkSidebarReturnRoutes(step, index, group, observe = () => {}) {
         if (index + panel.firstStep + 1 < panel.steps.length) {
             jumpToStep(index + 1);
-            const reached = checkSidebarArrival(step, index, group, "Back", () =>
-                press(one(panel, "tutorial.back"), "Back to the sidebar field", false, false));
+            const reached = checkSidebarArrival(step, index, group, "Back", () => {
+                press(one(panel, "tutorial.back"), "Back to the sidebar field", false, false);
+                // ADR-0064: the window the following card opened may still cover this control. The learner closes it.
+                if (!Probe.visibleDialogs(app).some(dialog => dialog.contentItem && Render.descendants(dialog.contentItem).includes(requiredTargetItems(step.target)[0])))
+                    closeDialogs();
+            });
             observe("Back", reached);
         }
         // Go elsewhere first, so even a jump from the last card is a step change.
@@ -1994,20 +2036,28 @@ TestCase {
         // The independent scene rectangle excludes the title even when the
         // production locator resolves a titled field wrapper.
         const step = scripts().find(entry => entry.id === data.tutorial).steps[data.index];
-        if (/^(appBar|workflow|mainArea|statusBar)\./.test(step.target) || wholeViewStep(step))
-            return; // A page or global description or a whole view is not an input-field target.
-        if (/\.list$/.test(step.target))
-            return; // The card explains the table: its first cell's field is not what the pointer aims at.
+        if (/^(appBar|workflow|mainArea|statusBar)\./.test(step.target) || wholeViewStep(step)) {
+            pointerMeasured(data, step, "a page or a whole view");
+            return;
+        }
+        if (/\.list$/.test(step.target)) {
+            // The card explains the table: its first cell's field is not what the pointer aims at.
+            pointerMeasured(data, step, "a table");
+            return;
+        }
         const backgroundPosition = step.target.startsWith("background.position.");
         // The lesson selects the row before its position card. Prepare that
         // viewport before measuring the card's first placement.
         const steps = isolateLessonStep(data, !backgroundPosition && data.tutorial !== "lesson-3.16");
         const found = discoverStepControl(steps[data.index]);
-        const inputs = inputFields(found.item);
+        const inputs = inputFields(found.item, true);
         if (backgroundPosition)
             compare(inputs.length, 1, "The revealed background position has one rendered editable input");
-        if (!inputs.length)
-            return; // The rule applies to fields and combo boxes, not page descriptions.
+        if (!inputs.length) {
+            // The rule applies to fields and combo boxes, not page descriptions.
+            pointerMeasured(data, step, "no input");
+            return;
+        }
         const input = inputs[0], surface = input.background;
         Ui.scrollIntoView(surface);
         selectAuthoredStep(data.index);
@@ -2033,6 +2083,12 @@ TestCase {
         verify(Ui.rendered(surface), "The target input surface is actually visible");
         compare(authoredStep, data.index, "A placement census leaves the explicitly selected authored step unchanged");
         centredOn(surface, step.target);
+        pointerMeasured(data, step);
+    }
+    // Says what a case measured, so that one without an input does not pass unseen.
+    function pointerMeasured(data, step, nothing = "") {
+        console.info("TUTORIAL_FIELD_POINTER " + JSON.stringify({id: data.tutorial, step: data.index + 1, target: step.target,
+            measured: nothing === "", nothing: nothing}));
     }
 
     function relativeLuminance(c) {
@@ -2055,7 +2111,9 @@ TestCase {
         try {
             Style.Colors.theme = data.theme === "light" ? Style.Colors.LightTheme : Style.Colors.DarkTheme;
             start("interface");
+            settleCard();
             const rendered = outline(), body = rendered.shape;
+            app.update();
             verify(waitForRendering(body), "The single callout shape is painted in the selected theme");
             const fill = rendered.path.fillColor, border = rendered.path.strokeColor;
             compare(fill.a, 1, "The callout uses a fully opaque background in both themes");
@@ -3144,11 +3202,23 @@ TestCase {
             return;
         // The card waits up to six real seconds for its control to stay in place, and then fades in over several
         // painted frames. A busy machine paints few of them, so the limit is far above what a user waits.
-        tryVerify(() => {
-            OnboardingProbe.advanceClock(100);
-            OnboardingProbe.incubate(app);
-            return settled();
-        }, cardLimit, "The card finishes moving to its step before it is measured");
+        try {
+            tryVerify(() => {
+                OnboardingProbe.advanceClock(100);
+                OnboardingProbe.incubate(app);
+                return settled();
+            }, cardLimit, "The card finishes moving to its step before it is measured");
+        } finally {
+            if (!settled())
+                console.info("CARD_STATE", cardState());
+        }
+    }
+    function cardState() {
+        const dialogs = Probe.visibleDialogs(app).map(dialog => dialog.objectName || String(dialog));
+        return JSON.stringify({target: panel.current?.target, step: panel.step, shownStep: panel.shownStep,
+            settling: panel.settling, opacity: panel.opacity, targetAbsent: panel.targetAbsent, covered: panel.covered, dialogs,
+            fade: panel.fade, anchored: panel.anchored, starting: panel.starting, hidden: panel.inspectionCardHidden,
+            placed: panel.placedTargetRect, card: Qt.rect(panel.x, panel.y, panel.width, panel.height)});
     }
     function proveStepContext(step, currentPageOnly = false) {
         if (!currentPageOnly)
