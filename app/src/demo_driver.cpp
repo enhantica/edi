@@ -1251,12 +1251,11 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
             steps_.push_back({name + "6-unpinned", {structure, basic, "group.cell.pin"}});
         }
     }
-    // An example from an online collection (ADR-0068), opened from the Examples list, the list searched down to the
-    // rows that fit the sidebar. Run only when asked (`--demo-only collection-`), with EDI_ONLINE_SOURCES naming the
-    // fixture collections under tests/fixtures/online_sources.
+    // The Examples list beside an online collection (ADR-0068): the catalogue's cases alone, searched down to the rows
+    // that fit the sidebar. Run only when asked (`--demo-only collection-`), with EDI_ONLINE_SOURCES naming the fixture
+    // collections under tests/fixtures/online_sources, whose project is no case and so is not listed.
     if (only.startsWith(QLatin1String("collection-"))) {
         steps_.push_back({"collection-1-list", start + QStringList{"appBar.tab.project", basic, "examples.search", "type:HRPT"}});
-        steps_.push_back({"collection-2-opened", {"examples.open.lbco-hrpt-project"}});
     }
     // The Report page's sidebar, Main and Text, in both themes. Run only when asked (`--demo-only report-sidebar-`).
     if (only.startsWith(QLatin1String("report-sidebar-"))) {
