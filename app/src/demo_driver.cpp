@@ -5976,7 +5976,10 @@ void DemoDriver::next_action() {
         }
         if (action.startsWith(QLatin1String("timed-fit:"))) {
             const QStringList parts = action.split(QLatin1Char(':'));
-            timed_fit_then([this] { next_action(); }, parts.value(1).toInt(), parts.size() > 2 ? parts.at(2).toInt() : -1);
+            // The fit ends while its result is still being shown, when the project takes no change; a user's press comes after
+            // that, and so does the next action.
+            timed_fit_then([this] { QTimer::singleShot(0, this, [this] { next_action(); }); }, parts.value(1).toInt(),
+                           parts.size() > 2 ? parts.at(2).toInt() : -1);
             return;
         }
         // The scan files read so far, for the desk check of edi ADR-0102 rule 6: the total, the reads since the last
@@ -8857,18 +8860,14 @@ void DemoDriver::timed_fit_then(const std::function<void()>& next, int files, in
         // The fit's time ends with the fit: a display catching up draws on after it, and is waited for before the
         // next action.
         const qint64 ms = timer_.elapsed();
-        // The signal comes while the result is still being shown, when the project takes no change; a user's press comes
-        // after that, and so does the next action.
-        QTimer::singleShot(0, this, [this, next, files, refusal, ms] {
-            drawn_then([this, next, files, refusal, ms] {
-                QString problem = refusal->isEmpty() ? scan_work(files) : QStringLiteral("refused: ") + *refusal;
-                if (!problem.isEmpty()) {
-                    fail(QStringLiteral("step %1: the timed fit did not do its work: %2").arg(steps_[current_].image, problem));
-                    return;
-                }
-                record_time(QStringLiteral("fit"), ms);
-                next();
-            });
+        drawn_then([this, next, files, refusal, ms] {
+            QString problem = refusal->isEmpty() ? scan_work(files) : QStringLiteral("refused: ") + *refusal;
+            if (!problem.isEmpty()) {
+                fail(QStringLiteral("step %1: the timed fit did not do its work: %2").arg(steps_[current_].image, problem));
+                return;
+            }
+            record_time(QStringLiteral("fit"), ms);
+            next();
         });
     };
     connections->push_back(connect(fit, &FitViewModel::scanFinished, this, [this] { delay_then_record(); }));
