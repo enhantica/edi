@@ -296,6 +296,13 @@
           "open": true
         },
         {
+          "title": "Extra tab",
+          "text": "Extra: not used on this page yet.",
+          "page": "report",
+          "target": "sideBar.tab.extras",
+          "open": true
+        },
+        {
           "title": "Save the report",
           "text": "On the **Main** tab, **Save report** saves the report as HTML, PDF or CIF (lesson 3.4). A saved file's name turns red when the project has changed since or the file is gone; save again to bring it up to date.",
           "page": "report",
