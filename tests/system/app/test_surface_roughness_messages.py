@@ -382,6 +382,9 @@ def check_selectors_and_series_report(folder):
         'The independent selector fixture has one bank with a real physical failure'
     )
     banks.save()
+    assert file_coefficient(independent) == 0.489998, (
+        'Rounding puts the coefficient of the bank fitted alone below the authored Bragg sine'
+    )
     legacy = folder / 'legacy'
     specimen(legacy, 'legacy-factors', route='sequential')
     assert not (legacy / 'analysis/results.csv').exists(), 'The older template has no fitted row'
@@ -595,7 +598,7 @@ def check_selected_single_fit_handoff(folder):
     folder.mkdir()
     source, saved = folder / 'joint', folder / 'saved'
     bad, good = folder / 'bad.csv', folder / 'good.csv'
-    specimen(source, 'rounding-hides-line', route='joint')
+    specimen(source, 'rounding-hides-line', route='one-bank')
     (folder / 'input.json').write_text(
         json.dumps({
             'selectedBank': {
@@ -608,6 +611,9 @@ def check_selected_single_fit_handoff(folder):
     )
     (folder / 'handoffs.jsonl').touch()
     run_notice_case(folder, 'test_selected_single_fit_does_not_inherit_the_other_bank')
+    assert file_coefficient(saved) == 0.489998, (
+        'Rounding puts the coefficient of the bank fitted alone below the authored Bragg sine'
+    )
     receipts = {
         row['label']: row
         for row in map(json.loads, (folder / 'handoffs.jsonl').read_text().splitlines())
