@@ -32,6 +32,9 @@
   const data = window.ediIntroWords;
   const season = typeof homeSeasons === "undefined" ? null : homeSeasons.forDay(homeSeasons.browserDay());
   const haveHat = typeof decemberIntro !== "undefined" && typeof decemberHatSvg !== "undefined";
+  const snow = typeof januarySnow === "undefined" || typeof januarySnowFrames === "undefined" ||
+    typeof decemberIntro === "undefined" ? null : januarySnow(januarySnowFrames);
+  const dark = document.documentElement.dataset.scheme === "dark";
 
   if (season?.idle === "cuff-flex" && haveHat && data) {
     const hat = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -40,6 +43,48 @@
     hat.classList.add("splash-hat");
     hat.innerHTML = decemberHatSvg.resting(decemberIntro, "splash-hat", 0, 0, data.frame);
     splash.appendChild(hat);
+  }
+
+  // January's snow in front of the mark or behind it, at the given moments, each drawn once into its own tile.
+  // `unit` is a hundredth of the mark's diameter in pixels.
+  function snowTiles(moments, front, unit) {
+    const columns = Math.min(8, moments.length);
+    const ratio = window.devicePixelRatio || 1;
+    const width = Math.ceil(snow.bounds.width * unit);
+    const height = Math.ceil(snow.bounds.height * unit);
+    const tileWidth = Math.ceil(width * ratio);
+    const tileHeight = Math.ceil(height * ratio);
+    const canvas = document.createElement("canvas");
+    canvas.width = tileWidth * columns;
+    canvas.height = tileHeight * Math.ceil(moments.length / columns);
+    canvas.style.cssText = `position: absolute; left: 0; top: 0; will-change: transform;
+      width: ${canvas.width / ratio}px; height: ${canvas.height / ratio}px`;
+    const context = canvas.getContext("2d");
+    moments.forEach(({ time, markShift }, index) => {
+      context.save();
+      context.translate(index % columns * tileWidth, Math.floor(index / columns) * tileHeight);
+      context.beginPath();
+      context.rect(0, 0, tileWidth, tileHeight);
+      context.clip();
+      context.scale(unit * ratio, unit * ratio);
+      context.translate(-snow.bounds.left, -snow.bounds.top);
+      snow.paint(context, time, front, dark, markShift);
+      context.restore();
+    });
+    return { canvas, width, height, columns, stepX: tileWidth / ratio, stepY: tileHeight / ratio };
+  }
+
+  if (season?.idle === "snow-bank" && snow && data) {
+    const unit = splash.getBoundingClientRect().width * data.frame / data.width / 100;
+    for (const front of [false, true]) {
+      const { canvas } = snowTiles([{ time: snow.atRest, markShift: 0 }], front, unit);
+      canvas.style.left = `${snow.bounds.left * unit}px`;
+      canvas.style.top = `${snow.bounds.top * unit}px`;
+      canvas.style.pointerEvents = "none";
+      canvas.setAttribute("aria-hidden", "true");
+      if (front) splash.append(canvas);
+      else splash.prepend(canvas);
+    }
   }
 
   function stored() {
@@ -291,6 +336,39 @@
     })), start, seasonal.duration);
   }
 
+  // The snow lies where the logo lands, behind the words and the mark and in front of them. Every moment is drawn
+  // before the intro starts, so the compositor only moves from tile to tile.
+  function snowBank(seasonal, frames, markSize, start) {
+    const unit = markSize / 100;
+    const distance = seasonal.rollDistance(end.left, markSize) / markSize;
+    const moments = [];
+    const tileAt = frames.map(({ elapsed, pose }) => {
+      const time = snow.recordedTime(elapsed, distance);
+      const last = moments.at(-1);
+      // Once the flakes are down the snow only settles by a hair, so a few moments show it.
+      const pause = time > snow.lastMove && time < snow.atRest ? 0.1 : 0;
+      if (!last || time > Math.max(snow.firstMove, last.time + pause)) moments.push({ time, markShift: pose.x / unit });
+      return moments.length - 1;
+    });
+    for (const front of [false, true]) {
+      const tiles = snowTiles(moments, front, unit);
+      const viewport = document.createElement("div");
+      viewport.style.cssText = `position: absolute; overflow: hidden; pointer-events: none;
+        width: ${tiles.width}px; height: ${tiles.height}px`;
+      viewport.setAttribute("aria-hidden", "true");
+      position(viewport, end.left + snow.bounds.left * unit, end.top + snow.bounds.top * unit);
+      viewport.append(tiles.canvas);
+      if (front) layer.append(viewport);
+      else layer.prepend(viewport);
+      play(viewport, [{ opacity: 0 }, { opacity: 1 }], start + 250, 250);
+      play(tiles.canvas, frames.map(({ offset }, index) => ({
+        offset, easing: "steps(1, end)",
+        transform: `translate(${-(tileAt[index] % tiles.columns) * tiles.stepX}px,
+          ${-Math.floor(tileAt[index] / tiles.columns) * tiles.stepY}px)`,
+      })), start, seasonal.duration);
+    }
+  }
+
   // The tagline, centred on the page, "easy" laid out in SemiBold.
   const w = data.words;
   const lineWidth = (w.making.advance + w.diffraction.advance + w.middle.advance + w.easyBold.advance) * scale;
@@ -349,6 +427,7 @@
   layer.appendChild(mark);
   const seasonalEffects = {
     "snowy-cuff-long": haveHat ? { motion: decemberIntro, overlay: seasonalHat } : null,
+    "snow-bank": snow ? { motion: { ...decemberIntro, duration: snow.duration }, overlay: snowBank } : null,
   };
   const effect = season && seasonalEffects[season.intro];
   const seasonal = effect && effect.motion;

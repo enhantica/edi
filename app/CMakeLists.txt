@@ -121,6 +121,7 @@ set_source_files_properties(qml/Globals/AppState.qml qml/Globals/DialogFolders.q
                             qml/Style/AppColors.qml qml/Style/AppSizes.qml qml/Components/AssistantWorkingClock.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 # Keep the browser scripts as QML resources imported explicitly by path.
 set_source_files_properties(qml/Components/HomeSeasons.js qml/Components/DecemberIntro.js
+                            qml/Components/JanuarySnow.js qml/Components/JanuarySnowFrames.js
                             PROPERTIES QT_QML_SKIP_QMLDIR_ENTRY TRUE)
 qt_add_library(edi_app_module STATIC)
 qt_add_qml_module(edi_app_module
@@ -339,6 +340,9 @@ qt_add_qml_module(edi_app_module
         qml/Components/DecemberIntro.js
         qml/Components/DecemberHat.qml
         qml/Components/DecemberIdleHat.qml
+        qml/Components/JanuarySnow.js
+        qml/Components/JanuarySnowFrames.js
+        qml/Components/JanuarySnowLayer.qml
         qml/Components/IconLink.qml
         qml/Components/AssistantDownloadLink.qml
         qml/Components/MissingComponentDialog.qml
