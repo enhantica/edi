@@ -2224,6 +2224,13 @@ UNMEASURED:not-produced-by-this-run	tests/integration/cpp/test_rank_selection.cp
 UNMEASURED:awaiting-ci	tests/integration/cpp/test_rank_selection.cpp::A reopened exact fit gives no advice for its unknown uncertainty
 0.028	tests/integration/cpp/test_rank_selection.cpp::An ordinary edit omits an untouched undetermined parameter from history
 UNMEASURED:awaiting-ci	tests/integration/cpp/test_rank_selection.cpp::Undo and Redo of a fit bring back the advice for undetermined values
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_removed_names.cpp::Undo of a removed experiment brings its names back in their order and Redo takes them again
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_removed_names.cpp::a second structure gives a short alias its full name and Undo gives the short one back
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_removed_names.cpp::an added experiment changes no alias of another and Undo leaves them
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_removed_names.cpp::an alias that named nothing before a removal stays and is refused as before
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_removed_names.cpp::an edit that fails leaves every alias and constraint
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_removed_names.cpp::an edit that removes nothing leaves the written names byte for byte
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_removed_names.cpp::names of what stays follow an experiment that data of another name replace
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_rename_mode_rows.cpp::a renamed magnetic site keeps its modes and its pattern
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_rename_mode_rows.cpp::a renamed magnetic site keeps its modes through a save
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_rename_mode_rows.cpp::modes switched off come back unchanged after a site is renamed
@@ -2712,7 +2719,7 @@ UNMEASURED:awaiting-ci-replay	tests/integration/py/test_assistant_matrix_held_va
 0.010	tests/integration/py/test_assistant_voice_installer.py::test_model_is_installed_only_with_the_opt_in_voice_component[linux]
 0.010	tests/integration/py/test_assistant_voice_installer.py::test_model_is_installed_only_with_the_opt_in_voice_component[macos]
 0.010	tests/integration/py/test_assistant_voice_installer.py::test_model_is_installed_only_with_the_opt_in_voice_component[windows]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_assistant_voice_installer.py::test_voice_choice_follows_all_assistant_choices
+UNMEASURED:awaiting-ci	tests/integration/py/test_assistant_voice_installer.py::test_voice_choice_follows_all_assistant_choices
 UNMEASURED:failed-in-this-run	tests/integration/py/test_background_basis_presence.py::test_clearing_minus_one_basis_refreshes_derives_and_round_trips[reload-chebyshev-x_max]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_background_basis_presence.py::test_clearing_minus_one_basis_refreshes_derives_and_round_trips[reload-chebyshev-x_min]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_background_basis_presence.py::test_clearing_minus_one_basis_refreshes_derives_and_round_trips[reload-polynomial-origin]
@@ -238655,7 +238662,11 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_installer_identity.py::t
 0.000	tests/integration/py/test_installer_identity.py::test_signing_enablement_keeps_pr_builds_unsigned[macos-]
 0.000	tests/integration/py/test_installer_identity.py::test_signing_enablement_keeps_pr_builds_unsigned[windows-1]
 0.000	tests/integration/py/test_installer_identity.py::test_signing_enablement_keeps_pr_builds_unsigned[windows-]
-1.810	tests/integration/py/test_installer_identity.py::test_three_page_install_choices_gate_components_license_and_sizes
+UNMEASURED:awaiting-ci	tests/integration/py/test_installer_identity.py::test_three_page_install_choices_gate_components_license_and_sizes[claude]
+UNMEASURED:awaiting-ci	tests/integration/py/test_installer_identity.py::test_three_page_install_choices_gate_components_license_and_sizes[offline-claude]
+UNMEASURED:awaiting-ci	tests/integration/py/test_installer_identity.py::test_three_page_install_choices_gate_components_license_and_sizes[offline]
+UNMEASURED:awaiting-ci	tests/integration/py/test_installer_identity.py::test_three_page_install_choices_gate_components_license_and_sizes[plain]
+UNMEASURED:awaiting-ci	tests/integration/py/test_installer_identity.py::test_three_page_install_choices_gate_components_license_and_sizes[unknown-voice]
 0.000	tests/integration/py/test_installer_identity.py::test_windows_installation_defaults[AdminTargetDir-@ApplicationsDirX64@/EasyDiffraction]
 0.000	tests/integration/py/test_installer_identity.py::test_windows_installation_defaults[StartMenuDir-EasyDiffraction]
 0.000	tests/integration/py/test_installer_identity.py::test_windows_installation_defaults[TargetDir-@ApplicationsDirUser@/EasyDiffraction]
@@ -242599,6 +242610,47 @@ UNMEASURED:not-completed-in-this-run	tests/integration/py/test_release_reference
 0.020	tests/integration/py/test_removed_absorption_surfaces.py::test_removed_absorption_field_is_absent_from_every_public_surface[gui]
 0.000	tests/integration/py/test_removed_absorption_surfaces.py::test_removed_absorption_field_is_absent_from_every_public_surface[parameters]
 0.010	tests/integration/py/test_removed_absorption_surfaces.py::test_removed_absorption_field_is_absent_from_every_public_surface[python_surface]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_a_refused_removal_leaves_every_name[a structure still linked]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_a_refused_removal_leaves_every_name[no such atom]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_a_refused_removal_leaves_every_name[no such background]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_a_refused_removal_leaves_every_name[no such experiment]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_a_refused_removal_leaves_every_name[no such peak profile]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_a_refused_removal_leaves_every_name[no such phase]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_a_refused_removal_leaves_every_name[no such structure]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_a_removal_after_a_rename_takes_the_aliases_under_the_new_names
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_a_removal_that_touches_no_name_says_nothing_about_names
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_a_removed_moment_takes_its_names_along
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_a_short_alias_gets_its_full_name_when_a_second_block_is_added
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_an_alias_is_still_found_when_one_structure_is_left
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_an_alias_never_reads_the_structure_that_replaced_its_own[full]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_an_alias_never_reads_the_structure_that_replaced_its_own[short]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_an_edit_of_a_value_does_no_more_work_with_aliases
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_an_edit_that_removes_nothing_leaves_the_names_as_they_were_written[choice of the same]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_an_edit_that_removes_nothing_leaves_the_names_as_they_were_written[choice]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_an_edit_that_removes_nothing_leaves_the_names_as_they_were_written[flag]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_an_edit_that_removes_nothing_leaves_the_names_as_they_were_written[text]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_an_experiment_file_deleted_by_hand_names_what_to_delete
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_an_experiment_takes_its_names_in_either_spelling[long]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_an_experiment_takes_its_names_in_either_spelling[short]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_another_model_takes_the_names_only_the_old_one_had[absorption]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_another_model_takes_the_names_only_the_old_one_had[displacement type]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_another_model_takes_the_names_only_the_old_one_had[extinction]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_another_model_takes_the_names_only_the_old_one_had[peak profile]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_another_model_takes_the_names_only_the_old_one_had[surface roughness]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_auto_fit_keeps_the_constraints_of_the_user[crystal-ticked]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_auto_fit_keeps_the_constraints_of_the_user[crystal-unticked]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_auto_fit_keeps_the_constraints_of_the_user[powder-ticked]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_auto_fit_keeps_the_constraints_of_the_user[powder-unticked]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_d1a_goes_with_its_names_and_the_rest_calculates_fits_and_saves
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_the_work_of_a_removal_does_not_grow_with_the_aliases
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_two_constraints_with_one_expression_go_together
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_what_leaves_takes_its_names_and_leaves_the_others[atom site]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_what_leaves_takes_its_names_and_leaves_the_others[background type]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_what_leaves_takes_its_names_and_leaves_the_others[experiment replaced]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_what_leaves_takes_its_names_and_leaves_the_others[experiment]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_what_leaves_takes_its_names_and_leaves_the_others[phase]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_what_leaves_takes_its_names_and_leaves_the_others[structure]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_what_leaves_takes_its_names_and_leaves_the_others[texture row]
 0.020	tests/integration/py/test_rename_namespace.py::test_datablock_rename_preserves_namespace_and_category_tokens[absorption-False-aliases-sequential]
 0.020	tests/integration/py/test_rename_namespace.py::test_datablock_rename_preserves_namespace_and_category_tokens[absorption-False-aliases-single]
 0.020	tests/integration/py/test_rename_namespace.py::test_datablock_rename_preserves_namespace_and_category_tokens[absorption-False-correlations-sequential]
@@ -344797,6 +344849,13 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_plain_data_app.py::test_scan_
 1.103	tests/system/py/test_plain_data_app.py::test_single_fit_in_scan_shows_saves_and_undoes_its_own_matrix[fresh-sequential]
 UNMEASURED:awaiting-candidate-run	tests/system/py/test_plain_data_app.py::test_single_fit_in_scan_shows_saves_and_undoes_its_own_matrix[fresh-template-independent]
 UNMEASURED:awaiting-candidate-run	tests/system/py/test_plain_data_app.py::test_single_fit_in_scan_shows_saves_and_undoes_its_own_matrix[fresh-template-sequential]
+UNMEASURED:awaiting-ci	tests/system/py/test_plain_data_app.py::test_zero_is_a_background_only_of_data_around_zero[rows_0-0-True]
+UNMEASURED:awaiting-ci	tests/system/py/test_plain_data_app.py::test_zero_is_a_background_only_of_data_around_zero[rows_1-0.5-True]
+UNMEASURED:awaiting-ci	tests/system/py/test_plain_data_app.py::test_zero_is_a_background_only_of_data_around_zero[rows_2--0.5-False]
+UNMEASURED:awaiting-ci	tests/system/py/test_plain_data_app.py::test_zero_is_a_background_only_of_data_around_zero[rows_3-0-False]
+UNMEASURED:awaiting-ci	tests/system/py/test_plain_data_app.py::test_zero_is_a_background_only_of_data_around_zero[rows_4-5-False]
+UNMEASURED:awaiting-ci	tests/system/py/test_plain_data_app.py::test_zero_is_a_background_only_of_data_around_zero[rows_5-0-False]
+UNMEASURED:awaiting-ci	tests/system/py/test_plain_data_app.py::test_zero_is_a_background_only_of_data_around_zero[rows_6-0-True]
 UNMEASURED:failed-in-this-run	tests/system/py/test_plain_strain_round_trip.py::test_a_converted_constraint_keeps_its_value_form_and_curve[abs]
 UNMEASURED:failed-in-this-run	tests/system/py/test_plain_strain_round_trip.py::test_a_converted_constraint_keeps_its_value_form_and_curve[brackets]
 UNMEASURED:failed-in-this-run	tests/system/py/test_plain_strain_round_trip.py::test_a_converted_constraint_keeps_its_value_form_and_curve[constant-function]
@@ -354375,10 +354434,10 @@ UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_nexus_unit_signs.cpp::anot
 0.000	tests/unit/cpp/test_online_link_protocol.cpp::Online ranges align interior and cross-block reads
 0.006	tests/unit/cpp/test_program_export_publication.cpp::Project export refuses unlisted files before publication
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_refused_phase_removal.cpp::a link refused its new structure for a texture row already there stays as it was
-UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_refused_phase_removal.cpp::a refused removal keeps the recorded fit start of the phase that stays
-UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_refused_phase_removal.cpp::a structure a later experiment holds back keeps the relations of an earlier one
+UNMEASURED:awaiting-ci	tests/unit/cpp/test_refused_phase_removal.cpp::a phase an alias holds back keeps its relations
+UNMEASURED:awaiting-ci	tests/unit/cpp/test_refused_phase_removal.cpp::a structure goes with its aliases in every experiment and its copies of the relation
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_refused_phase_removal.cpp::a switch refused for another relation keeps the rows it was to remove
-UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_refused_phase_removal.cpp::without the alias that holds it back the structure goes with its copies of the relation
+UNMEASURED:awaiting-ci	tests/unit/cpp/test_refused_phase_removal.cpp::the recorded fit start moves to the phase that stays only once the other is removed
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_rename_alias.cpp::a refused alias rename, or a name no expression can hold, leaves the constraints alone
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_rename_alias.cpp::a renamed alias is renamed in the constraints, whole names only
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_rename_alias.cpp::undo and redo of an alias rename bring the constraint along

@@ -2054,7 +2054,7 @@ bool FitViewModel::undo() {
         owner_.keepSavedPlace(*back);
         back->report_files = project.report_files;
     }
-    auto edit = whole || started ? edi::Edit::replace_project(project, std::move(*back))
+    auto edit = whole || started ? edi::Edit::replace_project(project, std::move(*back)).as_held()
                 : input ? edi::Edit::undo_fit_to(project, target.before, nullptr) : edi::Edit::undo_fit(project);
     if (!whole && !started)
         for (const auto& [experiment, before] : backgrounds)

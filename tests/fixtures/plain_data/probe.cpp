@@ -325,20 +325,6 @@ QJsonObject rename_lifecycle(const QString& fixture, const QString& work, const 
     else {
         view.removeStructure(0);
         result["removalRefusal"] = view.lastError();
-        if (!view.lastError().isEmpty()) {
-            // The app names the alias to remove first: every one that reads the texture row.
-            result["refused"] = reference_state(view.project());
-            for (int i = static_cast<int>(view.project().aliases.size()) - 1; i >= 0; --i)
-                if (view.project()
-                        .aliases[static_cast<std::size_t>(i)]
-                        ->parameter_unique_name.value()
-                        .find(".preferred_orientation.") != std::string::npos)
-                    view.analysis()->aliases()->remove(i);
-            settle_projection(view);
-            result["beforeRemoval"] = reference_state(view.project());
-            view.removeStructure(0);
-            result["secondRefusal"] = view.lastError();
-        }
         result["removed"] = reference_state(view.project());
         result["structuresLeft"] = static_cast<int>(view.project().structures.size());
         view.undo();
