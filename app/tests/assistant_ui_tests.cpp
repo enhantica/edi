@@ -560,6 +560,7 @@ void answerWithAClick(QQuickWindow& window, const QString& name, bool yes, QObje
             QQmlExpression ask(qmlContext(dialog), dialog, yes ? "standardButton(Dialog.Ok)" : "standardButton(Dialog.Cancel)");
             auto* button = qobject_cast<QQuickItem*>(ask.evaluate().value<QObject*>());
             if (!button || !button->isVisible() || !button->isEnabled()) continue;
+            if (!takesPresses(*window)) return;  // a click while something slides is not taken, so look again
             look->stop();
             look->deleteLater();
             if (answered) answered();
@@ -8534,7 +8535,7 @@ private slots:
                 };
                 QVERIFY(!reportPage());
                 std::optional<QPointF> at;
-                QTRY_VERIFY2(takesPresses(window), "The chat has slid back before the user presses");
+                QTRY_VERIFY2_WITH_TIMEOUT(takesPresses(window), "The chat has slid back before the user presses", 2000);
                 QTRY_VERIFY([&] { at = linkPoint(); return at.has_value(); }());
                 QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, at->toPoint());
                 QTRY_VERIFY(reportPage());
@@ -14122,10 +14123,10 @@ private slots:
             QTRY_VERIFY_WITH_TIMEOUT(!fit->running() && !session.project()->calculating(), 30000);
             QQuickItem *tab = nullptr, *button = nullptr;
             QTRY_VERIFY(take(tab, namedItem(window.contentItem(), "appBar.tab.analysis")) && tab->isEnabled());
-            QTRY_VERIFY2(takesPresses(window), "The chat has slid back before the user presses");
+            QTRY_VERIFY2_WITH_TIMEOUT(takesPresses(window), "The chat has slid back before the user presses", 2000);
             QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, sceneBox(*tab).center().toPoint());
             QTRY_VERIFY(take(button, namedItem(window.contentItem(), "statusBar.fit.button")) && button->isVisible() && button->isEnabled());
-            QTRY_VERIFY2(takesPresses(window), "The page stands before the user presses");
+            QTRY_VERIFY2_WITH_TIMEOUT(takesPresses(window), "The page stands before the user presses", 2000);
             QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, sceneBox(*button).center().toPoint());
             QTRY_VERIFY(fit->running());
             // A connection made after this ends each turn without a tool call.

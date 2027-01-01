@@ -99,9 +99,21 @@ function withoutEndPoints(text) {
     return text.replace(/(^|[ \t])(-?\d+)\.(?=[ \t(]|$)/gm, "$1$2");
 }
 
-// The single items a file gives with such a point, and the text does not, though the reference has them.
+// Where the text and the given file differ in such a point: a single item that lost it though the reference has it, and
+// a single item or a table's number that got one the file does not give.
 function lostEndPoints(text, source, reference) {
     const held = text.split("\n"), known = withoutEndPoints(reference).split("\n");
     return source.split("\n").filter(line => /^_\S+[ \t]+-?\d+\.$/.test(line) &&
-        known.includes(withoutEndPoints(line)) && !held.includes(line));
+        known.includes(withoutEndPoints(line)) && !held.includes(line)).concat(addedEndPoints(text, source));
+}
+function pointed(text) {
+    return text.split(/[\s(]+/).filter(word => /^-?\d+\.$/.test(word));
+}
+function addedEndPoints(text, source) {
+    const plain = line => line.trim().replace(/[ \t]+/g, " ");
+    const given = new Set(source.split("\n").map(plain));
+    const numbers = new Set(pointed(source));
+    return text.split("\n").filter(line => /^_\S+[ \t]+-?\d+\.$/.test(line) ? !given.has(plain(line)) :
+        pointed(line).some(number => !numbers.has(number)))
+        .map(line => "added: " + line);
 }
