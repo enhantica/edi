@@ -181,9 +181,24 @@ Column {
         visible: group.crystalAxes
         defaultInfoText: qsTr("No atom sites yet")
         sourceModel: group.moments
-        // Columns that do not fit scroll, the site's label kept in view (ADR-0103).
+        // Narrowed to its numbers' shortest whole forms, it scrolls sideways, the row number and the label kept in view
+        // (ADR-0103, as Atom sites).
         scrollsInSidebar: true
+        narrowsFirst: true
         pinnedColumns: 2
+        // As the cells below show them.
+        columnNumbers: {
+            const component = role => row => group.moments.text(row, "ion") === "none" ? "" : NumberText.shown(group.moments.item(row, role), group.significantDigits);
+            const angle = k => row => group.degrees(group.formText(group.moments.components(row, "spherical"), k));
+            return {
+                3: component("mx"),
+                4: component("my"),
+                5: component("mz"),
+                6: row => group.modulusText(group.moments.components(row, "crystal_axes")),
+                7: angle(1),
+                8: angle(2)
+            };
+        }
 
         // The symmetry form takes what the equal component columns leave, right-aligned like the components, so it
         // stands clear of |M| (the owner, 2026-11-03).
@@ -407,9 +422,23 @@ Column {
         visible: !group.crystalAxes
         defaultInfoText: qsTr("No atom sites yet")
         sourceModel: group.moments
-        // Columns that do not fit scroll, the site's label kept in view (ADR-0103).
+        // Narrowed to its numbers' shortest whole forms, it scrolls sideways, the row number and the label kept in view
+        // (ADR-0103, as Atom sites).
         scrollsInSidebar: true
+        narrowsFirst: true
         pinnedColumns: 2
+        // As the cells below show them.
+        columnNumbers: {
+            const shown = k => row => group.formText(group.moments.components(row, group.form), k);
+            const numbers = {
+                3: shown(0),
+                4: shown(1),
+                5: shown(2)
+            };
+            if (!converted.spherical)
+                numbers[6] = row => group.modulusText(group.moments.components(row, group.form));
+            return numbers;
+        }
 
         readonly property bool spherical: group.form === "spherical"
         // The Cartesian titles; the spherical ones are the parameters' own (app/data/parameter_names.tsv).
