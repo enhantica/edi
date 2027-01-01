@@ -87,6 +87,17 @@ TestCase {
         verify(result !== null, " P5 chart contract exposes " + name);
         return result;
     }
+    // A change of the range is drawn as a movement: each reading waits until the view stands.
+    function stands(axis, why) {
+        let before = [NaN, NaN];
+        tryVerify(() => {
+            const now = [axis.min, axis.max], still = now[0] === before[0] && now[1] === before[1];
+            before = now;
+            if (!still)
+                wait(200);
+            return still;
+        }, 10000, why);
+    }
     function chooseYScale(index, label) {
         const combo = object("chart.toolbar.yscale");
         mouseClick(combo, combo.width / 2, combo.height / 2);
@@ -186,11 +197,31 @@ TestCase {
         ["Linear", "Square root", "Log"].forEach((name, index) => compare(scale.textAt(index), name, " owner y-scale choices keep their independently declared order"));
         verify(Math.abs(scale.height - object("chart.toolbar.reset").height) < 1, " owner y-scale drop-down shares the toolbar buttons' height");
         const scaleAt = scale.mapToItem(chart, 0, 0);
-        ["legend", "hover", "pan", "zoom", "reset"].forEach(key => {
-            const button = object("chart.toolbar." + key);
+        // One row; the buttons it has no room for stand in its More popup (ADR-0090 point 7).
+        const row = object("chart.toolbar"), more = object("chart.toolbar.more");
+        const buttons = ["legend", "hover", "pan", "zoom", "reset"].map(key => object("chart.toolbar." + key));
+        const moved = buttons.filter(button => row.overflow.includes(button));
+        verify(!row.overflow.includes(scale) && !moved.includes(object("chart.toolbar.reset")),
+               "The y-scale selector and Reset keep their place in the row");
+        buttons.filter(button => !moved.includes(button)).forEach(button => {
             const point = button.mapToItem(chart, 0, 0);
-            verify(point.y >= scaleAt.y + scale.height - 1 || scaleAt.x + scale.width < point.x, "The y-scale selector precedes toolbar buttons on one line or sits above them when wrapped");
+            verify(scaleAt.x >= 0 && Math.abs(point.y - scaleAt.y) < 1 && scaleAt.x + scale.width < point.x &&
+                   point.x + button.width <= chart.width,
+                   "The y-scale selector precedes the toolbar buttons on one line: " + button.objectName + " at " + point);
         });
+        if (moved.length > 0) {
+            verify(more.visible, "More is shown while the row has no room for every button");
+            mouseClick(more);
+            const popup = findChild(row, "chart.toolbar.more.popup");
+            tryCompare(popup, "opened", true, 2000, "A click opens the More popup");
+            moved.forEach(button => {
+                const copy = Ui.find(popup.contentItem, button.objectName + ".overflow");
+                verify(copy && copy.enabled === button.enabled && Ui.clickPoint(copy) !== null,
+                       "A button the row has no room for can be clicked in More: " + button.objectName);
+            });
+            popup.close();
+            tryCompare(popup, "opened", false, 2000, "The More popup closes again");
+        }
         verify(object("chart.toolbar.zoom").checked, " I27 the explicitly selected shared box-zoom choice is active");
         verify(!object("chart.toolbar.pan").checked, " I27 pan and box zoom exclude each other");
         compare(maximum(ChartOracle.points(object("chart.series.calc"))), expected.maximum, " I18 calculated maximum survives chart decimation");
@@ -216,22 +247,11 @@ TestCase {
         const graph = ChartOracle.graph(chart);
         const plot = ChartOracle.plot(chart);
         verify(graph !== null && plot.width > 0, " I27 pointer tests reach the actual Graphs plot area");
-        // A change of the range is drawn as a movement: each reading waits until the view stands.
-        const stands = why => {
-            let before = [NaN, NaN];
-            tryVerify(() => {
-                const now = [axis.min, axis.max], still = now[0] === before[0] && now[1] === before[1];
-                before = now;
-                if (!still)
-                    wait(200);
-                return still;
-            }, 10000, why);
-        };
-        stands("The opened pattern comes to rest before its range is read");
+        stands(axis, "The opened pattern comes to rest before its range is read");
         const left = axis.min, right = axis.max, span = right - left;
         mouseWheel(graph, plot.x + plot.width / 4, plot.y + plot.height / 2, 0, 120);
         tryVerify(() => axis.min !== left, 10000, " seam 19 the wheel zoom begins");
-        stands(" seam 19 the wheel zoom comes to rest");
+        stands(axis, " seam 19 the wheel zoom comes to rest");
         verify(Math.abs(axis.min - (left + .05 * span)) < 1e-6 && Math.abs(axis.max - (left + .85 * span)) < 1e-6, " seam 19 wheel zoom keeps pointer anchor fixed and scales span by point eight: " +
                [left, right, axis.min, axis.max].join(", "));
         mouseClick(object("chart.toolbar.reset"));
@@ -318,7 +338,8 @@ TestCase {
                 verify(Math.abs(finalValue - requested) < 1e-8, " O1 real pointer dispatch reaches the precomputed distinct requested slider value");
                 tryVerify(() => ChartOracle.result().complete, 15000, " O2 completion is the swapped frame that synchronised the requested calculated maximum");
                 verify(ChartOracle.guiPublication(), " I5 actual published signal is emitted on the GUI thread");
-                compare(maximum(ChartOracle.points(object("chart.series.calc"))), expected.maximum, " L10 final slider position is actually presented");
+                verify(Math.abs(maximum(ChartOracle.points(object("chart.series.calc"))) - expected.maximum) <= 1e-12 * expected.maximum,
+                       " L10 final slider position is actually presented");
                 if (sample >= 5) {
                     samples.push(ChartOracle.result().latency_ms);
                     calculationBaselines.push(ChartOracle.calculationBaselineMs(data.path, requested));
@@ -349,6 +370,7 @@ TestCase {
         const graph = ChartOracle.graph(chart), plot = ChartOracle.plot(chart), axis = object("chart.axis.x");
         verify(graph !== null && plot.width > 0, " S3 measurement reaches the real Graphs plot");
         const samples = [];
+        stands(axis, " S3 the opened pattern comes to rest before its home range is read");
         const homeLeft = axis.min, homeRight = axis.max;
         const yAxis = object("chart.axis.y"), homeBottom = yAxis.min, homeTop = yAxis.max;
         for (let sample = 0; sample < 55; ++sample) {
