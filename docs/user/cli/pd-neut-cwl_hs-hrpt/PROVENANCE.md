@@ -68,8 +68,21 @@ another start or result, the project's files and this section hold. One fit from
 
 A second fit from the result changes χ² by less than 0.03 %.
 
-These values of the other program stay the reference, and the fit from the new start misses their limits:
+### Values of FullProf for the former model
 
-| | Reference | edi now | Limit |
-| --- | --- | --- | --- |
-| R<sub>wp</sub> | 0.053 | 0.05022375 | 0.0027 |
+`expected.json` keeps these values of FullProf under `references`, with their limits. They are compared with a fit of
+the former example, kept unchanged in `tests/fixtures/projects/pd-neut-cwl_hs-hrpt`. They belong to the former model.
+The project now frees the slope of the mixing (`mixing_eta_1`), fixes the asymmetry coefficient a₁ at 0, has nine
+background points instead of ten, and fits 10–160° instead of the whole pattern.
+
+| | FullProf | Limit | edi, former model | edi, present model |
+| --- | --- | --- | --- | --- |
+| R<sub>wp</sub> | 0.053 | 0.0027 | 0.05300751 | 0.05022375 |
+| Zn, B iso (asymmetry-off) | 0.3275919 | 0.13 | 0.276981 | 0.1443287 |
+| Cu, B iso (asymmetry-off) | 1.556277 | 0.083 | 1.527908 | 1.386025 |
+| O, B iso (asymmetry-off) | 1.132403 | 0.08 | 1.096298 | 0.9158604 |
+| Cl, B iso (asymmetry-off) | 1.460644 | 0.081 | 1.399229 | 1.20052 |
+| H, B iso (asymmetry-off) | 2.560813 | 0.087 | 2.496715 | 2.347752 |
+
+From the former start the present model ends at the same reduced χ² (1.984), so the model makes the difference, not
+the start.
