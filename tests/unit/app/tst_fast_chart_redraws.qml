@@ -163,7 +163,10 @@ Item {
                 verify(SettingsProof.key(selector, Qt.Key_Down), "The real selector navigates to fit waits independently of its menu position");
             verify(SettingsProof.key(selector, Qt.Key_Return), "The open pattern-update selector commits Every pattern through real keyboard input");
             tryCompare(Session.project.fit, "patternUpdates", 0, 1000, "Real keyboard input can choose Every pattern before returning to Adaptive");
+            // A list that is still closing takes no click and no key.
+            tryCompare(selector.popup, "visible", false, 2000, "The list of the last choice has closed");
             Ui.click(test, Probe, win, "analysis.patternUpdates");
+            tryCompare(selector.popup, "opened", true, 2000, "The list is open again before its keys");
             mouseMove(win.contentItem, win.width - 1, win.height - 1);
             verify(SettingsProof.key(selector, Qt.Key_Home), "The reopened pattern-update selector receives Home through its actual window");
             for (let i = 0; i < adaptive; ++i)
@@ -743,8 +746,9 @@ Item {
                 popup.close();
                 tryCompare(popup, "visible", false, 2000, "The toolbar popup releases the chart before the next case");
             }
-            verify(Math.abs((left + right) / 2 - chart.width / 2) <= 1,
-                   "The independent toolbar row is centred in the actual chart: " + JSON.stringify({left, right, width: chart.width}));
+            // ADR-0017: the selector row ends one em from the main area's right edge, and the toolbar is centred under it.
+            verify(selectorBox.width > 0 && Math.abs((left + right) / 2 - (selectorBox.x + selectorBox.width / 2)) <= 1,
+                   "The independent toolbar row is centred under the block selector's row: " + JSON.stringify({left, right, selector: [selectorBox.x, selectorBox.width], width: chart.width}));
         }
         Component {
             id: delayedViewportWidth
