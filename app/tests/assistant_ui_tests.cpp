@@ -560,6 +560,7 @@ void answerWithAClick(QQuickWindow& window, const QString& name, bool yes, QObje
             QQmlExpression ask(qmlContext(dialog), dialog, yes ? "standardButton(Dialog.Ok)" : "standardButton(Dialog.Cancel)");
             auto* button = qobject_cast<QQuickItem*>(ask.evaluate().value<QObject*>());
             if (!button || !button->isVisible() || !button->isEnabled()) continue;
+            if (!takesPresses(*window)) return;  // a click while something slides is not taken, so look again
             look->stop();
             look->deleteLater();
             if (answered) answered();
