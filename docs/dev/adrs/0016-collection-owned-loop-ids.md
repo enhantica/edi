@@ -190,6 +190,7 @@ The breaker reverted it. designs ownership as one mechanism shared with crysta.
      reader asks `Block::mark` or `Loop::mark` and never compares the decoded text. Where a number, a named value or an
      operation belongs, `refuse_quoted_mark` refuses a quoted mark, naming the item. A parent's transform and setting
      and a magnetic group's names and OG number keep it as text: a CIF import takes it so, and a save has written it.
+     A parent's symbol and number read it as not given, for the same reason, and the next save leaves it out.
 
 7. **One naming policy for files.**
    - **Core.** edi core's `entity_path` is defined in `adapter.cpp`, the one crysta contact, as a call into crysta's

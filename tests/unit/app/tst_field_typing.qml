@@ -197,11 +197,11 @@ TestCase {
             dismiss(input);
         verify(Session.project.canUndo, "Changing the spelling alone records a real edit");
         compare(field.item.value, 0.5, "The spelling edit keeps the numerical wavelength");
-        compare(field.text, "0.50", "The wide fixed input shows the exact typed token");
+        compare(field.text, "0.5", "The fixed input at rest shows no zero at the end");
 
         const cell = findControl({page: "analysis", group: "parameters", table: "parameters.list",
                                   parameter: identity, original: 0.5});
-        compare(cell.text, "0.50", "The Analysis value shows the same fixed token");
+        compare(cell.text, "0.5", "The Analysis value shows no zero at the end either");
         Ui.click(test, Probe, appWindow, "appBar.tab.experiment");
         Ui.click(test, Probe, appWindow, "sideBar.tab.text");
         let editor = null;
