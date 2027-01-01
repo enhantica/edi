@@ -1024,6 +1024,7 @@
 "tests/system/slow/test_auto_fit_cell_examples.py::test_auto_fit_keeps_useful_profile_terms[pd-neut-tof_ncaf-wish-5bank_start-fullprof]": 12.0,
 "tests/system/slow/test_auto_fit_cell_examples.py::test_auto_fit_keeps_useful_profile_terms[pd-neut-tof_ncaf-wish]": 19.8,
 "tests/system/slow/test_auto_fit_negative_b_examples.py": 1.86,
+"tests/system/slow/test_catalogue_every_fixed_value.py": 30,
 "tests/system/slow/test_fit_sequence_one_fit.py": 3.69,
 "tests/system/slow/test_fit_sequence_one_fit.py::test_a_dataset_that_pays_for_the_others_is_named_and_the_result_stands": 24.7,
 "tests/system/slow/test_fit_sequence_one_fit.py::test_a_refused_fit_of_the_widths_costs_no_group": 32.8,

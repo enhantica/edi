@@ -7,6 +7,7 @@
 // in its one undo step.
 
 #include <cstddef>
+#include <map>
 #include <optional>
 #include <string>
 #include <utility>
@@ -181,6 +182,7 @@ struct DataLoadOutcome {
     std::vector<UnmeasuredLine> unmeasured;  ///< the points never measured, those a stored region covers included
     bool background_estimated = false;
     bool background_replaced = false;  ///< the experiment had a background, and the estimate has other values
+    bool fitted_background_replaced = false;  ///< and a fit had given it values
     bool background_kept = false;  ///< the step was off on an experiment estimating its background: the points stay
     std::string background_note;   ///< why the calculated peaks were used or not, or why no estimate was made
     std::optional<CommonScaleOutcome> scaled;  ///< when the scale step ran, for an experiment with measured data
@@ -219,7 +221,10 @@ void set_essential_values(BraggPdExperiment& experiment, const Project& project,
 /// untouched. A step that is off writes nothing: a background already estimated automatically keeps its points and
 /// records them as the estimate's for the new data, as fitted points are after a fit (ADR-0040). The steps after the
 /// essential values do nothing for an experiment without measured data; the background step touches no other
-/// experiment of `project`.
+/// experiment of `project`. `fitted`: fitted_backgrounds of the project before the load, which clears the fit's list; its
+/// values find the experiment again, as a load can rename it. Without it, `project` is asked as it is.
+DataLoadOutcome apply_load_options(Project& project, std::size_t index, const DataLoadOptions& options,
+                                   const std::map<std::string, std::vector<double>>& fitted);
 DataLoadOutcome apply_load_options(Project& project, std::size_t index, const DataLoadOptions& options);
 
 }  // namespace edi

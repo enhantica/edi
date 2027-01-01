@@ -109,6 +109,22 @@ def test_a_refused_fit_of_the_widths_costs_no_group(tmp_path):
     )
 
 
+def held_gaussian_w(report):
+    """The W of the one hold of the Gaussian width, which names each of its three terms."""
+    rows = {
+        row['path'].rpartition('.')[2]: row
+        for row in report['held']
+        if row['rule'] == 'physical_check:width_gauss'
+    }
+    named = [row['path'] for row in report['held'] if row['rule'] == 'physical_check:width_gauss']
+    assert len(named) == 3 and rows.keys() == {
+        'broad_gauss_u',
+        'broad_gauss_v',
+        'broad_gauss_w',
+    }, 'The hold of the Gaussian width names U, V and W, each once'
+    return rows['broad_gauss_w']
+
+
 def test_the_joint_ceria_example_ends_no_higher_than_without_the_limits(tmp_path):
     # Where the sequence ended when a fit did not yet follow the limits of the model. It then ended
     # at 4.6357 instead, because a held limit correlates U and V of the standard's Gaussian width
@@ -126,8 +142,8 @@ def test_the_joint_ceria_example_ends_no_higher_than_without_the_limits(tmp_path
     assert not widths, 'No Lorentzian term is given up for a correlation that a limit causes'
     # With all three width terms fitted the pattern would end with a squared Gaussian width below
     # zero. That fit is the one to compare. The run ends with W tied to the others.
-    (row,) = [row for row in report['held'] if row['rule'] == 'physical_check:width_gauss']
-    assert row['path'].endswith('.broad_gauss_w') and row['value'] > row['fitted'], (
+    row = held_gaussian_w(report)
+    assert row['value'] > row['fitted'], (
         'W is higher than fitted, because a width would be lost with less'
     )
     assert row['chi_square_fitted'] <= without_limits, (
@@ -213,8 +229,8 @@ def test_the_ceria_standard_is_fitted_through_after_a_plain_fit(tmp_path):
     plain_sum = plain.reduced_chi_square * (report['n_points'] - n_free)
     # With all three width terms fitted the pattern would end with a squared Gaussian width below
     # zero. That fit is the one to compare. The run ends with W tied to the others.
-    (row,) = [row for row in report['held'] if row['rule'] == 'physical_check:width_gauss']
-    assert row['path'].endswith('.broad_gauss_w') and row['value'] > row['fitted'], (
+    row = held_gaussian_w(report)
+    assert row['value'] > row['fitted'], (
         'W is higher than fitted, because a width would be lost with less'
     )
     with_it = row['chi_square_fitted'] * (report['n_points'] - report['n_free'] - 1)

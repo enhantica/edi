@@ -1240,6 +1240,9 @@ def assert_cli_project_inventory(ids):
     )
     hrpt = cli / 'pd-neut-cwl_lbco-hrpt'
     hrpt_archive = cli / 'pd-neut-cwl_lbco-hrpt_h5'
+    # The published folder starts away from its result since 6e9d5b1fe and the archive does not,
+    # so the archive's fit is compared with the fixed copy of the folder it was packed from.
+    hrpt_fixed = ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt'
     assert archive_members(hrpt_archive / 'project.h5') == sorted(
         path.relative_to(hrpt / 'project').as_posix()
         for path in (hrpt / 'project').rglob('*')
@@ -1247,7 +1250,7 @@ def assert_cli_project_inventory(ids):
     ), 'The NeXus case contains the full HRPT project inventory'
     assert (
         json.loads((hrpt_archive / 'expected.json').read_text())['quantities']
-        == json.loads((hrpt / 'expected.json').read_text())['quantities']
+        == json.loads((hrpt_fixed / 'expected.json').read_text())['quantities']
     ), 'The HRPT archive parity regression retains the folder references and regression pins'
 
 

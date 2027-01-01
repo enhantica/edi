@@ -146,7 +146,8 @@ def test_census_names_each_new_defect_even_while_unrelated_tables_are_pending(
         label = '_c34_unclassified_cif'
         changed = original + '\nconst char* c34_probe_tag = "_c34_unclassified_cif";\n'
     elif escape == 'container':
-        label = 'PeakCategory'
+        # 126ad0a49 gave the base of the profile a name of its own; its category is this one.
+        label = 'PeakProfileCategory'
         changed = original.replace(
             'double cutoff_fwhm = 20.0;', 'std::vector<double> cutoff_fwhm;'
         )

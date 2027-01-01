@@ -790,7 +790,7 @@ def _assert_core_inventory(observed, expected, cadence):
 
 @pytest.mark.parametrize(
     ('cadence', 'total', 'before', 'core_count'),
-    [('night', 63, 2, 54), ('pr', 6, 0, 5)],
+    [('night', 77, 2, 54), ('pr', 6, 0, 5)],
     ids=['night', 'pr'],
 )
 def test_linux_core_plan_routes_every_test_to_one_outer_part(

@@ -495,11 +495,12 @@ def test_foreign_folder_results_survive_open_and_unanswered_start(accidents):
     root, harness = accidents
     target = project(root / 'foreign-path')
     data = files(target)
-    # A negative measured point gives the producing run a real scan note.
+    # A negative point without an uncertainty of its own is left out, which the run notes.
     pattern = target / 'experiments/d20_scan/all594687.dat'
     text = pattern.read_text()
-    assert '25.0953           548.061' in text, 'The fixture supplies the authored scan point'
-    pattern.write_text(text.replace('25.0953           548.061', '25.0953            -1.000', 1))
+    point = '25.0953           548.061      10.128'
+    assert point in text, 'The fixture supplies the authored scan point'
+    pattern.write_text(text.replace(point, '25.0953            -1.000       0.000', 1))
     produced = harness.invoke('run', target)
     assert produced['entered'] and produced['ended'] and produced['completed'] == len(data), (
         'The app produces a complete generation before the data link changes'
