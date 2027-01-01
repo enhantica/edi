@@ -7756,11 +7756,16 @@ const PlainDataRows* calibrated_bank(PlainDataLoad& load, const PlainDataRows& r
     return matched;
 }
 
-// The instrument values the file gives preset their fields, which stay editable.
+// The instrument values the file gives preset their fields, which stay editable. Another number than the one held ends
+// its uncertainty, as a typed one does (ADR-0152): no fit gave it.
 void take_preset(BraggPdExperiment& into, const InstrumentPreset& preset) {
     InstrumentBase& instrument = into.instrument;
+    const auto take = [](Parameter& parameter, double value) {
+        put_value(parameter, value);
+        take_value(parameter, value);
+    };
     if (preset.wavelength && instrument.setup_wavelength) {
-        take_value(*instrument.setup_wavelength, *preset.wavelength);
+        take(*instrument.setup_wavelength, *preset.wavelength);
         instrument.setup_wavelength->placeholder = false;  // the file supplied it
     }
     // A tube's second line and its ratio, both 0 for a beam of one wavelength, as an X-ray experiment holds them.
@@ -7775,14 +7780,14 @@ void take_preset(BraggPdExperiment& into, const InstrumentPreset& preset) {
         instrument.setup_wavelength_2 = second;
         instrument.setup_wavelength_2_to_1_ratio = ratio;
     }
-    if (preset.d_to_tof_offset) take_value(instrument.calib_d_to_tof_offset, *preset.d_to_tof_offset);
+    if (preset.d_to_tof_offset) take(instrument.calib_d_to_tof_offset, *preset.d_to_tof_offset);
     if (preset.d_to_tof_linear) {
-        take_value(instrument.calib_d_to_tof_linear, *preset.d_to_tof_linear);
+        take(instrument.calib_d_to_tof_linear, *preset.d_to_tof_linear);
         instrument.calib_d_to_tof_linear.placeholder = false;  // the file supplied it
     }
-    if (preset.d_to_tof_quadratic) take_value(instrument.calib_d_to_tof_quadratic, *preset.d_to_tof_quadratic);
-    if (preset.d_to_tof_reciprocal) take_value(instrument.calib_d_to_tof_reciprocal, *preset.d_to_tof_reciprocal);
-    if (preset.twotheta_bank) take_value(instrument.setup_twotheta_bank, *preset.twotheta_bank);
+    if (preset.d_to_tof_quadratic) take(instrument.calib_d_to_tof_quadratic, *preset.d_to_tof_quadratic);
+    if (preset.d_to_tof_reciprocal) take(instrument.calib_d_to_tof_reciprocal, *preset.d_to_tof_reciprocal);
+    if (preset.twotheta_bank) take(instrument.setup_twotheta_bank, *preset.twotheta_bank);
 }
 
 // A conversion loaded over that of `held`, which `into` still has: a term a fit gave stays, and the file's goes from the

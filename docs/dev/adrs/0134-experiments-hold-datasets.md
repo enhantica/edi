@@ -48,8 +48,10 @@ Experiment sets (ADR-0087) tie parameters across experiments of a series point; 
    experiment. Replacing measured data in a banked dataset replaces all its banks and retains its dataset ID.
    A bank that the file holds again keeps its own block in every file format; a new bank starts from the selected one.
    Its d-to-TOF conversion (offset, DIFC, DIFA and DIFB) is taken from the file term by term, except a term a fit gave,
-   which stays (the owner, 2027-01-01). The same holds for an experiment of one pattern and for the template of a scan.
+   which stays (the owner, 2027-01-01). The same holds for an experiment of one pattern and for the template of a scan
+   or a series.
    A fit gave the value when it has an uncertainty, or when it is still the value in the fit's list, as one fixed since.
+   Another number from the file ends the uncertainty of the one it replaces, as a typed one does (ADR-0152).
    Once the data of that fit are replaced and the project is saved, nothing tells this of a fixed value, and the file's is
    taken. Messages names what was kept, and every value the file replaced, in one line each. A GSAS file's own rule is
    in ADR-0136.

@@ -121,10 +121,11 @@ experiment per bank, named `<name>_bank<k>` or `<name>_<group>`, each with its o
 calibration. In Python,
 `ExperimentFactory.banks_from_data_path` returns those experiments.
 
-Loaded again over measured data, such a file brings new points, and its offset, DIFC, DIFA and DIFB replace those of the
-experiment or bank. A value that came from a fit stays. Messages says which values were kept and gives the old number of
-each one replaced. If you fixed a fitted value, loaded other data and saved the project, a later load takes the file's
-value: nothing in the saved project shows any more that it was fitted.
+Loaded again over measured data, such a file brings new points, and its TOF offset, TOF linear (DIFC), TOF quadratic
+(DIFA) and TOF reciprocal (DIFB) replace those of the experiment or bank. A value that came from a fit stays. Messages
+says which values were kept and gives the old number of each one replaced. If you fixed a fitted value, loaded other data
+and saved the project, a later load takes the file's value: nothing in the saved project shows any more that it was
+fitted.
 
 Banks loaded together, from one file or from several, are put in order once: the highest detector angle first. The angle
 comes from the file, also from a heading such as `tth 152.911deg, DIFC 20752.1` in an `.xye` file, which

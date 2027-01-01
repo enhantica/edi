@@ -201,6 +201,17 @@ TEST_CASE("a term of the calibration a fit gave stays when data are loaded over 
             CHECK(loaded_over(opened, load).kept == std::vector<std::string>{kLinear});
         }
     }
+    SUBCASE("one fitted, in the template of a series, which has another name") {
+        own.calib_d_to_tof_linear.uncertainty = crysta::Uncertainty::known(0.02);
+        edi::BraggPdExperiment first = *project.experiments.front();
+        first.name = "series_a";
+        edi::DatasetBanks over;
+        over.fitted.emplace("series_a", edi::fitted_conversion(project, *project.experiments.front()));
+        load = edi::experiment_with_read(first, one_pattern(first), false, over);
+        REQUIRE(load.calibration.size() == 1);
+        CHECK(load.calibration.front().kept == std::vector<std::string>{kLinear});
+        CHECK(load.experiment.instrument.calib_d_to_tof_linear.value.get() == 7476.91);
+    }
     SUBCASE("a new experiment started from a fitted one takes the file's, and nothing is told") {
         own.calib_d_to_tof_linear.uncertainty = crysta::Uncertainty::known(0.02);
         const auto& told = loaded_over(project, load, true);
@@ -232,4 +243,54 @@ TEST_CASE("each bank's own fitted calibration stays") {
     REQUIRE(load.calibration.size() == 2);
     CHECK(load.calibration[0].replaced == std::vector<std::pair<std::string, double>>{{kLinear, 8000.0}});
     CHECK(load.calibration[1].kept == std::vector<std::string>{kLinear});
+}
+
+TEST_CASE("a number of the file is not a fitted one") {
+    const ExampleCopy copy("pd-neut-tof_si-sepd");
+    edi::Project project = edi::load_project(copy.root());
+    edi::BraggPdExperiment& held = *project.experiments.front();
+    edi::Parameter& linear = held.instrument.calib_d_to_tof_linear;
+    edi::assign_value(linear, 7476.91);
+    linear.uncertainty = crysta::Uncertainty::known(0.02);
+    // The loaded experiment in the project, and the next load over it: it takes the file's number again.
+    const auto next_takes_the_files = [&project](const edi::BraggPdExperiment& loaded) {
+        CHECK(loaded.instrument.calib_d_to_tof_linear.uncertainty.get().is_none());
+        project.experiments.assign({std::make_shared<edi::BraggPdExperiment>(loaded)});
+        project.adopt_experiments();
+        edi::clear_fit_result(project);
+        edi::assign_value(project.experiments.front()->instrument.calib_d_to_tof_offset, 1.0);
+        CHECK(edi::fitted_conversion(project, *project.experiments.front()).empty());
+    };
+
+    SUBCASE("a file of several banks over one fitted pattern") {
+        const edi::PlainDataLoad load = edi::experiment_with_read(held, two_patterns(held, "bank1", "bank2"), false,
+                                                                  edi::dataset_banks(project, held));
+        CHECK(load.experiment.instrument.calib_d_to_tof_linear.value.get() == 7000.0);
+        CHECK(load.more.front().instrument.calib_d_to_tof_linear.uncertainty.get().is_none());
+        next_takes_the_files(load.experiment);
+    }
+    SUBCASE("a first load, without data before it") {
+        held.data.reset();
+        held.calculation_only = true;
+        next_takes_the_files(edi::experiment_with_read(held, one_pattern(held), false, edi::dataset_banks(project, held)).experiment);
+    }
+    SUBCASE("a load that is not told what a fit gave") {
+        next_takes_the_files(edi::experiment_with_read(held, one_pattern(held), false).experiment);
+    }
+    SUBCASE("a bank the dataset did not have") {
+        linear.uncertainty = crysta::Uncertainty::none();
+        const std::vector<Block> banks = put(project, edi::experiment_with_read(held, two_patterns(held, "bank1", "bank2"), false));
+        edi::assign_value(banks[0]->instrument.calib_d_to_tof_linear, 8000.0);
+        banks[0]->instrument.calib_d_to_tof_linear.uncertainty = crysta::Uncertainty::known(0.5);
+        const edi::PlainDataLoad load = edi::experiment_with_read(*banks[0], two_patterns(*banks[0], "bank1", "bank3"), false,
+                                                                  edi::dataset_banks(project, *banks[0]));
+        CHECK(load.experiment.instrument.calib_d_to_tof_linear.value.get() == 8000.0);
+        next_takes_the_files(load.more.front());
+    }
+    SUBCASE("the same number keeps its uncertainty") {
+        edi::assign_value(linear, 7000.0);
+        linear.uncertainty = crysta::Uncertainty::known(0.02);
+        const edi::PlainDataLoad load = edi::experiment_with_read(held, one_pattern(held), false);
+        CHECK(!load.experiment.instrument.calib_d_to_tof_linear.uncertainty.get().is_none());
+    }
 }

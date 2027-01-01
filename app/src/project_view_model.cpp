@@ -4981,11 +4981,15 @@ void ProjectViewModel::prepareSeriesJob(SeriesJob& job, const std::shared_ptr<co
             const std::string path = (std::filesystem::path(from.toStdString()) / groups[g].files.front()).string();
             // The user's own file gives the detector's angle and calibration too, where it has them.
             const auto own = chosen.find(groups[g].files.front());
+            // The first is the experiment itself, as on banks is each: what a fit gave it stays. The others are its copies.
+            edi::DatasetBanks over;
+            if (g == 0 || !banks.empty())
+                over.fitted.emplace(next->experiments[g]->name.value(), edi::fitted_conversion(*base, *base->experiments[g]));
             edi::PlainDataLoad read = edi::experiment_with_plain_data(
-                *next->experiments[g], own == chosen.end() ? path : own->second, path, false);
+                *next->experiments[g], own == chosen.end() ? path : own->second, path, false, over);
             if (const auto& data = next->experiments[g]->data; !banks.empty() && data)
                 edi::follow_intensity_unit(read.experiment, *data);
-            gsas.continued = {true};  // the first is the experiment itself, the others are its copies
+            if (g == 0) gsas.over(read);
             gsas.add(read, QString::fromStdString(std::filesystem::path(own == chosen.end() ? path : own->second).filename().string()));
             detectors.push_back(read.bin_counts);
             held.push_back(std::make_shared<edi::BraggPdExperiment>(std::move(read.experiment)));
