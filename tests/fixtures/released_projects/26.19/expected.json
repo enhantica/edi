@@ -1,0 +1,382 @@
+{
+ "version": "26.19",
+ "command": "python -I tests/fixtures/released_projects/generate.py 26.19 easydiffraction-26.19-cp312-abi3-linux_x86_64.whl",
+ "wheel_sha256": "dfba12b82ddca7cbde9f92cb9a08c3cb034d143843470f355af3399fce56ddde",
+ "projects": {
+  "parent_marks": {
+   "structures": [
+    "ordinary_both_unknown",
+    "ordinary_number_none",
+    "ordinary_number_unknown",
+    "ordinary_symbol_none",
+    "ordinary_symbol_unknown"
+   ],
+   "datasets": {
+    "bank": {
+     "points": 41,
+     "chi_square": 121319.92181652687
+    }
+   },
+   "free": []
+  },
+  "fitted": {
+   "structures": [
+    "phase"
+   ],
+   "datasets": {
+    "bank": {
+     "points": 73,
+     "chi_square": 289.98669168112866
+    }
+   },
+   "free": [
+    [
+     3.23,
+     0.16
+    ],
+    [
+     21.5,
+     2.0
+    ]
+   ]
+  },
+  "scan": {
+   "structures": [
+    "phase"
+   ],
+   "datasets": {
+    "bank": {
+     "points": 73,
+     "chi_square": 1139.3434980948343
+    }
+   },
+   "free": [
+    [
+     1.0,
+     null
+    ],
+    [
+     20.0,
+     null
+    ]
+   ]
+  },
+  "zero_counts": {
+   "structures": [
+    "phase"
+   ],
+   "datasets": {
+    "bank": {
+     "points": 73,
+     "chi_square": 124446.65423907514
+    }
+   },
+   "free": [
+    [
+     1.0,
+     null
+    ],
+    [
+     20.0,
+     null
+    ]
+   ]
+  },
+  "mixed_displacements": {
+   "structures": [
+    "phase"
+   ],
+   "datasets": {
+    "bank": {
+     "points": 73,
+     "chi_square": 236.71515796300514
+    }
+   },
+   "free": [
+    [
+     1.54,
+     0.16
+    ],
+    [
+     3.96,
+     0.18
+    ],
+    [
+     21.7,
+     1.8
+    ]
+   ]
+  },
+  "magnetic": {
+   "structures": [
+    "Ho2BaNiO5_14_80"
+   ],
+   "datasets": {
+    "pattern": {
+     "points": 400,
+     "chi_square": 160971.35852535983
+    }
+   },
+   "free": [
+    [
+     0.53582,
+     null
+    ],
+    [
+     -3.14238,
+     null
+    ],
+    [
+     -0.42992,
+     null
+    ],
+    [
+     25.49544,
+     null
+    ],
+    [
+     -1.588,
+     null
+    ],
+    [
+     0.99,
+     null
+    ],
+    [
+     2.678,
+     null
+    ],
+    [
+     2.16937,
+     null
+    ],
+    [
+     -1.38436,
+     null
+    ],
+    [
+     0.474191,
+     null
+    ],
+    [
+     0.03867,
+     null
+    ],
+    [
+     0.08394,
+     null
+    ],
+    [
+     3.14715,
+     null
+    ],
+    [
+     6368.03,
+     null
+    ],
+    [
+     -140.937,
+     null
+    ],
+    [
+     414.215,
+     null
+    ]
+   ]
+  },
+  "le_bail": {
+   "structures": [
+    "lbco"
+   ],
+   "datasets": {
+    "hrpt": {
+     "points": 3098,
+     "chi_square": 220356.3085184991
+    }
+   },
+   "free": [
+    [
+     3.88,
+     null
+    ],
+    [
+     0.5,
+     null
+    ],
+    [
+     0.5,
+     null
+    ],
+    [
+     0.5,
+     null
+    ],
+    [
+     0.08,
+     null
+    ],
+    [
+     -0.1,
+     null
+    ],
+    [
+     0.1,
+     null
+    ],
+    [
+     0.08,
+     null
+    ],
+    [
+     0.3,
+     null
+    ],
+    [
+     9.0,
+     null
+    ],
+    [
+     160.0,
+     null
+    ],
+    [
+     160.0,
+     null
+    ],
+    [
+     160.0,
+     null
+    ],
+    [
+     160.0,
+     null
+    ],
+    [
+     160.0,
+     null
+    ]
+   ]
+  },
+  "strain_coefficients": {
+   "structures": [
+    "LaMnO3"
+   ],
+   "datasets": {
+    "pattern": {
+     "points": 2279,
+     "chi_square": 6229.370545125913
+    }
+   },
+   "free": [
+    [
+     5.53649,
+     null
+    ],
+    [
+     5.74712,
+     null
+    ],
+    [
+     7.69263,
+     null
+    ],
+    [
+     -0.0077,
+     null
+    ],
+    [
+     0.04912,
+     null
+    ],
+    [
+     0.33691,
+     null
+    ],
+    [
+     0.19811,
+     null
+    ],
+    [
+     0.07428,
+     null
+    ],
+    [
+     0.48722,
+     null
+    ],
+    [
+     0.49241,
+     null
+    ],
+    [
+     0.72563,
+     null
+    ],
+    [
+     0.30655,
+     null
+    ],
+    [
+     0.03845,
+     null
+    ],
+    [
+     0.41641,
+     null
+    ],
+    [
+     0.169298,
+     null
+    ],
+    [
+     -0.193726,
+     null
+    ],
+    [
+     0.088766,
+     null
+    ],
+    [
+     0.00056,
+     null
+    ],
+    [
+     0.0868129,
+     null
+    ],
+    [
+     0.033741,
+     null
+    ],
+    [
+     1656.18,
+     null
+    ],
+    [
+     20.087,
+     null
+    ],
+    [
+     -5.177,
+     null
+    ],
+    [
+     17.454,
+     null
+    ],
+    [
+     -12.181,
+     null
+    ],
+    [
+     0.871,
+     null
+    ],
+    [
+     1.504,
+     null
+    ]
+   ]
+  }
+ }
+}

@@ -1,0 +1,132 @@
+{
+ "version": "26.20.2",
+ "command": "python -I tests/fixtures/released_projects/generate.py 26.20.2 easydiffraction-26.20.2-cp312-abi3-linux_x86_64.whl",
+ "wheel_sha256": "787e3084d25902e913ae0c6a85419f9f2a1346c8aacfacc45ae022c9996081bc",
+ "projects": {
+  "parent_marks": {
+   "structures": [
+    "ordinary_both_unknown",
+    "ordinary_number_none",
+    "ordinary_number_unknown",
+    "ordinary_symbol_none",
+    "ordinary_symbol_unknown"
+   ],
+   "datasets": {
+    "bank": {
+     "points": 41,
+     "chi_square": 121319.92181652687
+    }
+   },
+   "free": []
+  },
+  "fitted": {
+   "structures": [
+    "phase"
+   ],
+   "datasets": {
+    "bank": {
+     "points": 73,
+     "chi_square": 289.98669168112866
+    }
+   },
+   "free": [
+    [
+     3.23,
+     0.16
+    ],
+    [
+     21.5,
+     2.0
+    ]
+   ]
+  },
+  "scan": {
+   "structures": [
+    "phase"
+   ],
+   "datasets": {
+    "bank": {
+     "points": 73,
+     "chi_square": 1139.3434980948343
+    }
+   },
+   "free": [
+    [
+     1.0,
+     null
+    ],
+    [
+     20.0,
+     null
+    ]
+   ]
+  },
+  "zero_counts": {
+   "structures": [
+    "phase"
+   ],
+   "datasets": {
+    "bank": {
+     "points": 73,
+     "chi_square": 124446.65423907514
+    }
+   },
+   "free": [
+    [
+     1.0,
+     null
+    ],
+    [
+     20.0,
+     null
+    ]
+   ]
+  },
+  "not_measured": {
+   "structures": [
+    "phase"
+   ],
+   "datasets": {
+    "bank": {
+     "points": 70,
+     "chi_square": 1139.3434980948343
+    }
+   },
+   "free": [
+    [
+     1.0,
+     null
+    ],
+    [
+     20.0,
+     null
+    ]
+   ]
+  },
+  "mixed_displacements": {
+   "structures": [
+    "phase"
+   ],
+   "datasets": {
+    "bank": {
+     "points": 73,
+     "chi_square": 236.71515796300514
+    }
+   },
+   "free": [
+    [
+     1.54,
+     0.16
+    ],
+    [
+     3.96,
+     0.18
+    ],
+    [
+     21.7,
+     1.8
+    ]
+   ]
+  }
+ }
+}

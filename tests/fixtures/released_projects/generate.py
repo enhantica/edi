@@ -1,24 +1,34 @@
 """Write the small projects of one released version with that version's own wheel.
 
-Unpack the published wheel into a folder and run, for example,
+Download the published wheel and run, for example,
 
-    PYTHONPATH=wheel-26.21 python tests/fixtures/released_projects/generate.py 26.21
+    python -I tests/fixtures/released_projects/generate.py 26.21 easydiffraction-26.21-*.whl
 
-`import edi` then is the release, so every file and every number in `expected.json` is its own
-output. Do not run it with the code under test.
+The script unpacks the wheel and imports `edi` from it, so every file and every number in
+`expected.json` is the release's own output. Another version than the one named is refused.
 """
 
+import hashlib
 import json
 import shutil
+import subprocess
 import sys
+import tarfile
 import tempfile
+from importlib import metadata
+from io import BytesIO
 from pathlib import Path
+
+if __name__ == '__main__':
+    WHEEL = tempfile.TemporaryDirectory()
+    shutil.unpack_archive(sys.argv[2], WHEEL.name, 'zip')
+    sys.path.insert(0, WHEEL.name)
 
 import edi
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-COMMAND = 'PYTHONPATH=wheel-{0} python tests/fixtures/released_projects/generate.py {0}'
+COMMAND = 'python -I tests/fixtures/released_projects/generate.py {} {}'
 # A structure whose CIF holds a mark in quotes where its parent belongs.
 ORDINARY = """data_{name}
 _cell_length_a 4
@@ -196,7 +206,14 @@ def parent_marks(_):
                 print(f'{prefix}_{name} is not imported: {refusal}')
     links = '\n'.join(f'{structure.name} 1' for structure in project.structures)
     points = '\n'.join(f'{13 + 0.25 * step:g} {20 + step} 5' for step in range(41))
-    project.experiments.add_from_cif_str(PATTERN.format(links=links, points=points))
+    pattern = PATTERN.format(links=links, points=points)
+    try:
+        project.experiments.add_from_cif_str(pattern)
+    except edi.IoError:  # 2026.11.14 asks for the offset of the angle
+        offset = '_diffrn_radiation_wavelength.value 1.54\n_pd_calib.2theta_offset 0\n'
+        project.experiments.add_from_cif_str(
+            pattern.replace('_diffrn_radiation_wavelength.value 1.54\n', offset)
+        )
     return project
 
 
@@ -224,7 +241,7 @@ def zero_counts(root):
 
 
 def not_measured(root):
-    """Keep three points without an uncertainty, which 26.21 was the first to open."""
+    """Keep three points without an uncertainty, which 26.20.2 was the first to open."""
     points = rows(
         counts(400), lambda index, value: 0 if index < 3 else f'{max(value, 1) ** 0.5:.3f}'
     )
@@ -259,18 +276,6 @@ _report_file.digest
 html small.html 2026-12-20T10:00:00Z 2026-12-20T09:00:00Z 6934ae4d8f553636
 """,
 }
-TIE = b"""
-loop_
-_alias.id
-_alias.parameter_unique_name
-a phase.atom_site.A.adp_iso
-b phase.atom_site.B.adp_iso
-
-loop_
-_constraint.id
-_constraint.expression
-tie "b = a"
-"""
 
 
 def replaced(files, path, old, new):
@@ -309,7 +314,7 @@ def project_files(name):
         replaced(files, structure, atom, atom + b'B Fe 0.5 0.5 0.5 b 1 1 0.5 Uiso\n')
     if name == 'tied_scan':
         mode = b'_fitting_mode.type sequential\n'
-        replaced(files, analysis, mode, mode + TIE)
+        replaced(files, analysis, mode, mode + TIE.encode())
     if name not in {'fitted', 'untied_scan'}:
         files.update(SAVED_REPORT)
     return files
@@ -323,7 +328,45 @@ CASES = {
     'not_measured': not_measured,
     'mixed_displacements': mixed_displacements,
 }
-ONLY_26_21 = ('not_measured', 'mixed_displacements')
+OPENS_NOT_MEASURED = ('26.20.2', '26.21')
+
+# Small examples of the releases, one for each kind the projects above do not have.
+EXAMPLES = {
+    '2026.11.14': {
+        'single_crystal': 'sc-neut-cwl_pr2nio4-5c2',
+        'anisotropic_displacements': 'sc-neut-cwl_tb2ti2o7-heidi_anisotropic-adp',
+        'time_of_flight': 'pd-neut-tof_diamond-dream_mcstas',
+        'x_ray_doublet': 'pd-xray-cwl_lam7o3-p021',
+        'two_vectors_asymmetric_peaks': 'pd-neut-cwl_cosio-d20_2k',
+    },
+    '26.19': {
+        'magnetic': 'pd-neut-cwl_ho2banio5-d1b',
+        'le_bail': 'pd-neut-cwl_lbco-hrpt_le-bail',
+        'strain_coefficients': 'pd-neut-cwl_lamn-3t2',
+    },
+}
+
+
+def example(version, name, folder):
+    """Open an example as the release shipped it, from its tag."""
+    source = f'docs/user/cli/{name}/project'
+    archive = subprocess.check_output(
+        ['git', 'archive', f'v{version}', source], cwd=HERE.parents[2], timeout=60
+    )
+    with tarfile.open(fileobj=BytesIO(archive)) as tar:
+        tar.extractall(folder, filter='data')
+    project = edi.Project.load(str(folder / source))
+    project.analysis.calculate()
+    return project
+
+
+def free_parameters(project):
+    """Return the value and uncertainty of each free parameter, in the project's order."""
+    return [
+        [parameter.value, parameter.uncertainty or None]
+        for parameter in project.parameters
+        if parameter.free
+    ]
 
 
 def facts(project):
@@ -331,11 +374,13 @@ def facts(project):
     project.analysis.calculate()
     banks = {}
     for experiment in project.experiments:
+        # A single crystal has a list of reflections in place of a pattern.
+        table = experiment.data if hasattr(experiment.data, 'intensity_calc') else experiment.refln
         measured, calculated, su = (
-            np.asarray(getattr(experiment.data, column), dtype=float)
+            np.asarray(getattr(table, column), dtype=float)
             for column in ('intensity_meas', 'intensity_calc', 'intensity_meas_su')
         )
-        used = su > 0
+        used = (su > 0) & np.isfinite(calculated)  # an excluded point is not calculated
         residual = (measured[used] - calculated[used]) / su[used]
         banks[experiment.name] = {
             'points': int(used.sum()),
@@ -344,18 +389,31 @@ def facts(project):
     return {'structures': sorted(s.name for s in project.structures), 'datasets': banks}
 
 
-def main(version):
+def main(version, wheel):
+    if metadata.version('easydiffraction') != version:
+        raise SystemExit(f'{wheel} is not version {version}')
     target = HERE / version
     shutil.rmtree(target, ignore_errors=True)
-    expected = {'version': version, 'command': COMMAND.format(version), 'projects': {}}
+    expected = {
+        'version': version,
+        'command': COMMAND.format(version, wheel.name),
+        'wheel_sha256': hashlib.sha256(wheel.read_bytes()).hexdigest(),
+        'projects': {},
+    }
     for name, write in CASES.items():
-        if name in ONLY_26_21 and version != '26.21':
+        if name == 'not_measured' and version not in OPENS_NOT_MEASURED:
             continue
         with tempfile.TemporaryDirectory() as folder:
             write(Path(folder) / 'input').save_as(str(target / name))
         expected['projects'][name] = facts(edi.Project.load(str(target / name)))
+    for name, source in EXAMPLES.get(version, {}).items():
+        with tempfile.TemporaryDirectory() as folder:
+            example(version, source, Path(folder)).save_as(str(target / name))
+        expected['projects'][name] = facts(edi.Project.load(str(target / name)))
+    for name, record in expected['projects'].items():
+        record['free'] = free_parameters(edi.Project.load(str(target / name)))
     (target / 'expected.json').write_text(json.dumps(expected, indent=1) + '\n')
 
 
 if __name__ == '__main__':
-    main(sys.argv[1])
+    main(sys.argv[1], Path(sys.argv[2]))

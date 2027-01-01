@@ -5,6 +5,7 @@ Each folder of `tests/fixtures/released_projects` is the output of one published
 """
 
 import argparse
+import csv
 import json
 import shutil
 import subprocess
@@ -16,14 +17,28 @@ import gemmi
 import pytest
 from edi.__main__ import build_parser
 
-from tests.fixtures.released_projects.generate import NAME, NUMBER, PARENTS, facts, project_files
+from tests.fixtures.released_projects.generate import (
+    EXAMPLES,
+    NAME,
+    NUMBER,
+    PARENTS,
+    facts,
+    free_parameters,
+    project_files,
+)
 
 RELEASES = Path(__file__).resolve().parents[2] / 'fixtures/released_projects'
 EXPECTED = {
     path.parent.name: json.loads(path.read_text()) for path in RELEASES.glob('*/expected.json')
 }
+# The free strain coefficient, in FullProf's unit then and in 1/A^4 now, 4e-12 times it (ADR-0129).
+CONVERTED = {1656.18: 6.62472e-9}
 # A B tied to a U opens, but nothing is calculated, fitted or saved before its repair (ADR-0024).
-UNREPAIRED = [('26.21', 'mixed_displacements')]
+UNREPAIRED = [
+    (version, 'mixed_displacements')
+    for version in sorted(EXPECTED)
+    if 'mixed_displacements' in EXPECTED[version]['projects']
+]
 PROJECTS = [
     (version, name)
     for version in sorted(EXPECTED)
@@ -53,6 +68,12 @@ def same_facts(project, version, name):
         assert found['datasets'][dataset]['chi_square'] == pytest.approx(
             numbers['chi_square'], rel=1e-6
         ), f'{dataset} has the chi-square that {version} itself calculated'
+    if 'free' in expected:
+        now = [CONVERTED.get(value, value) for value, _ in expected['free']]
+        then = [su for _, su in expected['free']]
+        assert free_parameters(project) == [list(row) for row in zip(now, then, strict=True)], (
+            f'Every free parameter has the value and uncertainty {version} gave it'
+        )
 
 
 def parent_tokens(folder):
@@ -67,9 +88,9 @@ def parent_tokens(folder):
     }
 
 
-@pytest.mark.parametrize(('version', 'name'), UNREPAIRED)
-def test_project_left_out_of_the_calculated_ones_is_one_the_held_cases_run(version, name):
-    release = RELEASES / version / name
+def test_project_left_out_of_the_calculated_ones_is_one_the_held_cases_run():
+    name = 'mixed_displacements'
+    release = RELEASES / '26.21' / name
     saved = {path.relative_to(release).as_posix(): text for path, text in files(release).items()}
     assert saved and saved.items() <= project_files(name).items(), (
         'The cases of a project that waits for its repair run on the files this release saved'
@@ -77,12 +98,17 @@ def test_project_left_out_of_the_calculated_ones_is_one_the_held_cases_run(versi
 
 
 def test_every_listed_release_has_its_projects():
-    assert set(EXPECTED) == {'26.17', '26.18.2', '26.20', '26.21'}, (
-        'A release keeps its projects here once it has them'
-    )
+    assert set(EXPECTED) == {
+        '2026.11.14',
+        '2026.11.31',
+        *('26.17', '26.18.2', '26.19', '26.20', '26.20.2', '26.21'),
+    }, 'A release keeps its projects here once it has them'
     for version, record in EXPECTED.items():
         assert record['version'] == version and version in record['command'], (
             'Every set of projects names the version and the command that wrote it'
+        )
+        assert EXAMPLES.get(version, {}).keys() <= record['projects'].keys(), (
+            'The examples chosen for a version are in its set'
         )
 
 
@@ -97,6 +123,24 @@ def test_project_of_a_release_is_the_same_after_a_save(version, name, tmp_path):
     saved = tmp_path / 'saved'
     edi.Project.load(str(copied(version, name, tmp_path))).save_as(str(saved))
     same_facts(edi.Project.load(str(saved)), version, name)
+
+
+@pytest.mark.parametrize('version', sorted(EXPECTED))
+def test_results_of_a_released_scan_are_kept_by_a_save(version, tmp_path):
+    released = copied(version, 'scan', tmp_path)
+    saved = tmp_path / 'saved'
+    edi.Project.load(str(released)).save_as(str(saved))
+
+    def results(folder):
+        with (folder / 'analysis/results.csv').open(encoding='utf-8', newline='') as stream:
+            return list(csv.DictReader(stream))
+
+    before, after = results(released), results(saved)
+    assert len(before) == 3, 'The release fitted the three files of the scan'
+    for old, new in zip(before, after, strict=True):
+        assert {name: new.get(name) for name in old} == old, (
+            f'Each row of the scan keeps what {version} wrote'
+        )
 
 
 @pytest.mark.parametrize('version', sorted(EXPECTED))
@@ -216,6 +260,24 @@ def test_project_with_a_b_tied_to_a_u_opens_and_waits_for_its_repair(name, tmp_p
     project.report.save_html(str(outside))
     assert '</html>' in outside.read_text(encoding='utf-8'), 'A page outside the project is saved'
     assert files(released) == before, 'The page outside leaves every byte of the project'
+
+
+@pytest.mark.parametrize(('version', 'name'), UNREPAIRED)
+def test_b_tied_to_a_u_by_any_release_opens_and_waits_for_its_repair(version, name, tmp_path):
+    released = copied(version, name, tmp_path)
+    before = files(released)
+    with pytest.warns(UserWarning, match="constraint 'tie' mixes"):
+        project = edi.Project.load(str(released))
+    assert [row[:3] for row in parameters(project)] == [
+        row[:3] for row in untied(released, tmp_path)
+    ], f'The project of {version} opens with every value and uncertainty its files hold'
+    saved = tmp_path / 'saved'
+    for act in (project.analysis.calculate, project.save, lambda: project.save_as(str(saved))):
+        with pytest.raises(ValueError, match="constraint 'tie' mixes"):
+            act()
+    assert files(released) == before and not saved.exists(), (
+        f'Nothing of the project of {version} is written before the repair'
+    )
 
 
 @pytest.mark.skipif(sys.platform == 'win32', reason='Windows links only for an administrator')
