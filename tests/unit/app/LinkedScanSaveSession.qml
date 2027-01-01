@@ -65,6 +65,14 @@ OnlineLoadSession {
     function check_link() { saves("link"); }
     function check_copy() { saves("copy"); }
 
+    // Undo of the last change, whether a save came after it or not.
+    function check_undo() {
+        verify(Session.project.canUndo, "There is a change to undo");
+        Session.project.undo();
+        tryVerify(() => settled(), 5000, "Undo ends");
+        record();
+    }
+
     // Each dataset is shown once: its own file is read and its points are there.
     function check_visit() {
         check_open();
