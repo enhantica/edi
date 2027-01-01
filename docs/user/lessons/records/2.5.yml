@@ -123,14 +123,14 @@ steps:
     page: analysis
     target: constraint.remove.2
     tab: extras
-    check: rows-at-most:constraints.append=4
+    check: rows-at-most:constraints.append=5
   - title: Remove the occ_Ni1 alias
     text: 'In **Aliases**, click the remove button of **occ_Ni1**, the alias that constraint used. You add it again before
       you write the constraint. Keep **occ_Li1**: other constraints use it.'
     page: analysis
     target: alias.remove.6
     tab: extras
-    check: rows-at-most:aliases.append=7
+    check: rows-at-most:aliases.append=9
   explain: 'The example already holds the equation this lesson builds, constraint 3 `occ_Ni1 = 1 - occ_Li1`, and the alias
     occ_Ni1 it uses. Removing both sets up the exercise. Keep occ_Li1: constraints 4 and 5 use it.'
 - id: step-02
@@ -199,19 +199,19 @@ steps:
     page: analysis
     target: aliases.append
     tab: extras
-    check: rows:aliases.append=8
+    check: rows:aliases.append=10
   - title: Name the alias occ_Ni1
     text: Enter `occ_Ni1` as the id of the new alias.
     page: analysis
-    target: alias.id.7
+    target: alias.id.9
     tab: extras
-    check: field:alias.id.7=occ_Ni1
+    check: field:alias.id.9=occ_Ni1
   - title: Pick the Ni1 occupancy
     text: Choose **lmo.atom_site.Ni1.occupancy** as its parameter.
     page: analysis
-    target: alias.parameter.7
+    target: alias.parameter.9
     tab: extras
-    check: pick:alias.parameter.7=lmo.atom_site.Ni1.occupancy
+    check: pick:alias.parameter.9=lmo.atom_site.Ni1.occupancy
   explain: occ_Ni1 names the occupancy of Ni1.
 - id: step-05
   action: Enter the equation occ_Ni1 = 1 - occ_Li1.
@@ -239,19 +239,19 @@ steps:
     page: analysis
     target: constraints.append
     tab: extras
-    check: rows:constraints.append=5
+    check: rows:constraints.append=6
   - title: Number the constraint 3
     text: Enter `3` as the id of the new constraint.
     page: analysis
-    target: constraint.id.4
+    target: constraint.id.5
     tab: extras
-    check: field:constraint.id.4=3
+    check: field:constraint.id.5=3
   - title: Enter the equation
     text: 'Enter `occ_Ni1 = 1 - occ_Li1` as its expression: Ni fills what Li leaves of the site.'
     page: analysis
-    target: constraint.expression.4
+    target: constraint.expression.5
     tab: extras
-    check: field:constraint.expression.4=occ_Ni1 = 1 - occ_Li1
+    check: field:constraint.expression.5=occ_Ni1 = 1 - occ_Li1
   explain: 'Ni fills what Li leaves of the site. Constraints 1 and 2 tie B iso values. Constraints 4 and 5 set the a site
     from Li1: Li2 takes 1 - occ_Li1 and Ni2 takes occ_Li1. With constraint 3, the free occupancy of Li1 sets all four occupancies.'
 - id: step-06
