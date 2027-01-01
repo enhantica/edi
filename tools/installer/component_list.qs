@@ -131,12 +131,14 @@ function listTable(parts, minor, dark) {
     var downloads = listDownloads(parts);
     function row(above, height, below, box, name, download, disk, there) {
         var pad = "padding: " + above + "px 0 " + below + "px 0; ";
+        // A text line stands a pixel above the middle of an image beside it, so the texts begin a pixel lower.
+        var low = "padding: " + (above + 1) + "px 0 " + (below - 1) + "px 0; ";
         function size(text, grey) {
-            return '<td width="' + LIST_COLUMN + '" align="right" valign="middle" style="' + pad
+            return '<td width="' + LIST_COLUMN + '" align="right" valign="middle" style="' + low
                 + (grey ? "color: " + minor : "") + '">' + text.replace(" ", "&nbsp;") + "</td>";
         }
         return '<tr><td width="' + (LIST_EDGE + LIST_BOX + 7) + '" valign="middle" style="' + pad + "padding-left: "
-            + LIST_EDGE + 'px; font-size: 1px">' + box + '</td><td valign="middle" style="' + pad + '">' + name + "</td>"
+            + LIST_EDGE + 'px; font-size: 1px">' + box + '</td><td valign="middle" style="' + low + '">' + name + "</td>"
             + (downloads ? size(download, box === "" || there) : "") + size(disk, box === "")
             + '<td width="' + LIST_EDGE + '" style="' + pad + 'font-size: 1px"><img style="vertical-align: top"'
             + ' src=":/metadata/edi/strut.png" width="1" height="' + height + '"></td></tr>';

@@ -338,6 +338,7 @@ rows stood closer on Ready to apply your changes than on Change components. Ever
 components, Ready to apply your changes, Ready to update) now has two columns, **Download** and **On disk**, headed in
 the minor grey and right aligned, and the same rows: 32 px from row to row, a 16 px box, the name on the box's middle.
 
+- The style sheet sets the text at 14 px on every page, whatever the system's own size is.
 - Sizes have one decimal ("87.9 MB", "1.1 GB", "42.6 GB"), in steps of 1000.
 - Download is the packed size in the repository (the Framework's `CompressedSize`). A part that is there already says
   "installed" in grey instead, also when it is about to be removed; an update downloads its new version.
