@@ -247625,6 +247625,39 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.p
 UNMEASURED:awaiting-ci	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_unchanged_report_survives_switching_pages]
 UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_unshareable_rows_explain_why]
 UNMEASURED:unlisted-threshold-breach	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_wide_stack_keeps_clearance_at_both_extremes]
+0.640	tests/system/app/test_save_carried_scan.py::test_a_file_another_program_changes_during_a_save_is_not_lost[after its last reading-replace-other size]
+UNMEASURED:failed-in-this-run	tests/system/app/test_save_carried_scan.py::test_a_file_another_program_changes_during_a_save_is_not_lost[after its last reading-replace-same size]
+0.610	tests/system/app/test_save_carried_scan.py::test_a_file_another_program_changes_during_a_save_is_not_lost[after its last reading-write-other size]
+0.710	tests/system/app/test_save_carried_scan.py::test_a_file_another_program_changes_during_a_save_is_not_lost[after its last reading-write-same size]
+0.720	tests/system/app/test_save_carried_scan.py::test_a_file_another_program_changes_during_a_save_is_not_lost[at its last reading-replace-other size]
+UNMEASURED:failed-in-this-run	tests/system/app/test_save_carried_scan.py::test_a_file_another_program_changes_during_a_save_is_not_lost[at its last reading-replace-same size]
+0.870	tests/system/app/test_save_carried_scan.py::test_a_file_another_program_changes_during_a_save_is_not_lost[at its last reading-write-other size]
+0.720	tests/system/app/test_save_carried_scan.py::test_a_file_another_program_changes_during_a_save_is_not_lost[at its last reading-write-same size]
+1.020	tests/system/app/test_save_carried_scan.py::test_a_file_another_program_changes_during_a_save_is_not_lost[before the save reads it-replace-other size]
+0.780	tests/system/app/test_save_carried_scan.py::test_a_file_another_program_changes_during_a_save_is_not_lost[before the save reads it-replace-same size]
+0.620	tests/system/app/test_save_carried_scan.py::test_a_file_another_program_changes_during_a_save_is_not_lost[before the save reads it-write-other size]
+0.743	tests/system/app/test_save_carried_scan.py::test_a_file_another_program_changes_during_a_save_is_not_lost[before the save reads it-write-same size]
+0.710	tests/system/app/test_save_carried_scan.py::test_a_file_another_program_changes_during_a_save_is_not_lost[just before the swap-replace-other size]
+UNMEASURED:failed-in-this-run	tests/system/app/test_save_carried_scan.py::test_a_file_another_program_changes_during_a_save_is_not_lost[just before the swap-replace-same size]
+0.730	tests/system/app/test_save_carried_scan.py::test_a_file_another_program_changes_during_a_save_is_not_lost[just before the swap-write-other size]
+0.820	tests/system/app/test_save_carried_scan.py::test_a_file_another_program_changes_during_a_save_is_not_lost[just before the swap-write-same size]
+0.790	tests/system/app/test_save_carried_scan.py::test_a_file_another_program_changes_during_a_save_is_not_lost[once it is in the stage-replace-other size]
+UNMEASURED:failed-in-this-run	tests/system/app/test_save_carried_scan.py::test_a_file_another_program_changes_during_a_save_is_not_lost[once it is in the stage-replace-same size]
+0.930	tests/system/app/test_save_carried_scan.py::test_a_file_another_program_changes_during_a_save_is_not_lost[once it is in the stage-write-other size]
+0.800	tests/system/app/test_save_carried_scan.py::test_a_file_another_program_changes_during_a_save_is_not_lost[once it is in the stage-write-same size]
+0.720	tests/system/app/test_save_carried_scan.py::test_a_file_with_another_name_is_the_projects_own_after_a_save[outside]
+0.770	tests/system/app/test_save_carried_scan.py::test_a_file_with_another_name_is_the_projects_own_after_a_save[set aside]
+0.720	tests/system/app/test_save_carried_scan.py::test_a_folder_that_takes_no_hard_links_saves_the_same_files
+2.120	tests/system/app/test_save_carried_scan.py::test_a_program_that_ends_during_a_save_leaves_the_old_project[in the swap]
+1.930	tests/system/app/test_save_carried_scan.py::test_a_program_that_ends_during_a_save_leaves_the_old_project[just before the swap]
+1.970	tests/system/app/test_save_carried_scan.py::test_a_program_that_ends_during_a_save_leaves_the_old_project[once it is in the stage]
+1.890	tests/system/app/test_save_carried_scan.py::test_a_save_reads_each_of_many_files_twice
+1.090	tests/system/app/test_save_carried_scan.py::test_a_save_that_fails_late_leaves_the_old_project[after its last reading]
+1.470	tests/system/app/test_save_carried_scan.py::test_a_save_that_fails_late_leaves_the_old_project[in the swap]
+1.070	tests/system/app/test_save_carried_scan.py::test_a_save_that_fails_late_leaves_the_old_project[just before the swap]
+2.300	tests/system/app/test_save_carried_scan.py::test_repeated_saves_keep_the_files_and_a_copy_has_its_own[copy]
+2.230	tests/system/app/test_save_carried_scan.py::test_repeated_saves_keep_the_files_and_a_copy_has_its_own[folder]
+2.480	tests/system/app/test_save_carried_scan.py::test_repeated_saves_keep_the_files_and_a_copy_has_its_own[zip]
 1.350	tests/system/app/test_save_linked_scan.py::test_a_copy_without_one_of_its_files_leaves_nothing_behind[1]
 0.860	tests/system/app/test_save_linked_scan.py::test_a_copy_without_one_of_its_files_leaves_nothing_behind[2]
 1.980	tests/system/app/test_save_linked_scan.py::test_a_copying_save_copies_every_file_byte_for_byte
@@ -358066,6 +358099,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 17.026	tests/system/app/test_monoclinic_sidebar.py
 # module-cost: 12.650	tests/system/app/test_rendered_caption_capitalisation.py
 # module-cost: 84.777	tests/system/app/test_replaced_data_drawn.py
+# module-cost: 2.167	tests/system/app/test_save_carried_scan.py
 # module-cost: 1.510	tests/system/app/test_save_linked_scan.py
 # module-cost: 52.130	tests/system/app/test_shown_assistant_create_draft.py
 # module-cost: 1.215	tests/system/app/test_shown_press_hits.py
