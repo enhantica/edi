@@ -45,7 +45,8 @@ are notebook calls, not report sections; the owner asked for all three in edi's 
    them. A scan's report holds its template dataset's sections, the evolution charts and the template's correlations,
    and nothing of the other datasets. Parameters is the table of fitted parameters, after a fit only, the same in the
    web page, the PDF and a notebook's fit results: the Analysis page's columns (#, name, start, value, unit, s.u.,
-   change, min, max), the block written before the name where the app draws its icon. The template dataset is the declared one, else the first of the scan's files;
+   change, min, max), the block written before the name where the app draws its icon. They are those the fit's own list
+   names (ADR-0152), whatever is marked Free since. The template dataset is the declared one, else the first of the scan's files;
    its correlations are the pairs the fit record keeps for it (ADR-0034), so a report from the saved files shows the
    same pairs as one made in the app.
 4. **Charts are the core's outputs.** For each experiment the builder captures the pattern (the d axis is a capture

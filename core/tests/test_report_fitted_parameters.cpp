@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <string>
 
+#include "edi/categories.hpp"
 #include "edi/io.hpp"
 #include "edi/report_html.hpp"
 #include "edi/report_model.hpp"
@@ -78,4 +79,30 @@ TEST_CASE("the report of a joint fit tells two patterns' parameters apart") {
         CHECK(count(text, "\nexpt_s2 \u00B7 TOF offset\n") == 1);
         CHECK(count(text, "\nferrite \u00B7 Fe B iso\n") == 1);
     }
+}
+
+TEST_CASE("a Free mark changed after the fit does not change what the report lists as fitted") {
+    const ExampleCopy copy("pd-neut-cwl_lbco-hrpt");
+    edi::Project project = edi::load_project(copy.root());
+    project.fit();
+    const std::string fitted = fitted_section(edi::report_html(edi::build_report(project, {})));
+    REQUIRE(count(fitted, "\nlbco \u00B7 Co B iso\n") == 1);
+
+    std::size_t changed = 0;
+    for (const edi::NamedSlot& slot : edi::named_slots(project)) {
+        const bool freed = slot.unique_name == "hrpt.instrument_profile.broad_lorentz_x";
+        if (!freed && slot.unique_name != "lbco.atom_site.Co.adp_iso") continue;
+        REQUIRE(slot.parameter->free.get() != freed);
+        slot.parameter->free = freed;
+        ++changed;
+    }
+    REQUIRE(changed == 2);
+    CHECK(fitted_section(edi::report_html(edi::build_report(project, {}))) == fitted);
+
+    // As the saved project opens again.
+    edi::save_project(project, copy.root());
+    const edi::Project opened = edi::load_project(copy.root());
+    const std::string reopened = fitted_section(edi::report_html(edi::build_report(opened, {})));
+    CHECK(count(reopened, "\nlbco \u00B7 Co B iso\n") == 1);
+    CHECK(count(reopened, "\n") == count(fitted, "\n"));
 }

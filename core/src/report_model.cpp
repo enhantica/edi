@@ -1502,14 +1502,10 @@ std::vector<ReportEvolution> evolution_of(const Project& scan, const std::string
     return out;
 }
 
-// A parameter's bound as the tables write it: `-inf` or `inf` when there is none.
-std::string bound_text(const std::string& uid, double bound) {
+// A parameter's bound as the app's Analysis table writes it: `-inf` or `inf` when there is none.
+std::string bound_text(double bound) {
     if (std::isinf(bound)) return std::string(bound < 0 ? "-inf" : "inf");
-    try {
-        return file_text(uid, bound);
-    } catch (const std::invalid_argument&) {
-        return shortest(bound);
-    }
+    return table_number(bound, std::format("{:.6g}", bound), true);
 }
 
 // A parameter's dictionary item and its numbers as the parameter table writes them.
@@ -1519,7 +1515,10 @@ void add_cells(ReportParameter& row, const Parameter& parameter, const std::stri
         if (row.name.empty()) row.name = parameter.spec->name;
         if (row.category.empty()) row.category = parameter.spec->category;
         // Each number in its shorter form (table_value_su, table_number).
-        const FileText text = file_text(parameter, rule);
+        FileText text = file_text(parameter, rule);
+        // The file gives a fixed value no s.u.; the table keeps the one of the fit that varied it.
+        if (text.su.empty() && row.su && *row.su != 0.0 && std::isfinite(*row.su))
+            text = fitted_text(row.uid, row.value, *row.su, rule);
         // A value with an s.u. keeps the rounding the s.u. gives it; one without has three significant digits.
         if (row.su && *row.su != 0.0 && std::isfinite(*row.su)) {
             std::tie(row.value_cell, row.su_cell) = table_value_su(row.value, text.value, text.su, true, rule);
@@ -1529,8 +1528,8 @@ void add_cells(ReportParameter& row, const Parameter& parameter, const std::stri
         }
         // The start in the item's display format, as the CLI table writes it (one rule for every form).
         if (row.start) row.start_cell = table_number(*row.start, display_text(row.uid, *row.start, type), true);
-        row.min_cell = bound_text(row.uid, parameter.spec->range.min);
-        row.max_cell = bound_text(row.uid, parameter.spec->range.max);
+        row.min_cell = bound_text(parameter.spec->range.min);
+        row.max_cell = bound_text(parameter.spec->range.max);
     } else {
         row.value_cell = table_number(row.value, shortest(row.value), true);
         if (row.su) row.su_cell = table_number(*row.su, shortest(*row.su), true);
@@ -1549,6 +1548,9 @@ void add_parameters(ReportModel& model, const Project& project, const ActiveView
     }
     const std::unordered_map<const Parameter*, SuMarks> marks =
         marked ? su_marks(project) : std::unordered_map<const Parameter*, SuMarks>();
+    // What the fit varied, as the app's table marks it: a Free mark changed since the fit is the next one's.
+    const std::set<std::string> varied =
+        dataset_fit ? std::set<std::string>() : marked_now(const_cast<Project&>(project));  // only read
     for (const NamedParameter& named : named_parameters(project)) {
         if (!view.shown(named.parameter)) continue;
         const Parameter& parameter = *named.parameter;
@@ -1562,7 +1564,12 @@ void add_parameters(ReportModel& model, const Project& project, const ActiveView
                                     parameter.free.get(),
                                     !fittable.contains(named.unique_name) || fittable.at(named.unique_name)});
         ReportParameter& row = model.parameters.back();
-        row.fitted = dataset_fit ? shown_fitted(project.fit_result, named.unique_name) : row.free;
+        row.fitted = dataset_fit ? shown_fitted(project.fit_result, named.unique_name)
+                                 : varied.contains(named.unique_name);
+        // A value fixed after the fit is saved without its s.u., which the fit's own list keeps.
+        if (const FittedParameter* member = project.fit_result.member(named.unique_name);
+            marked && row.fitted && su.is_none() && member != nullptr)
+            row.su = member->uncertainty.get().number();
         if (const auto mark = marks.find(&parameter); mark != marks.end()) {
             row.su_poor = mark->second.poorly_determined;
             row.su_partner = mark->second.partner;
