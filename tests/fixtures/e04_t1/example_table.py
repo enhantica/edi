@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import statistics
 from decimal import Decimal
 from fnmatch import fnmatch
@@ -733,11 +734,23 @@ def page_text():
     return f'{HEAD}var frozen = {{"cases": [\n{rows}\n]}};\n'
 
 
+def lesson_starts():
+    """The examples that are built into the app itself."""
+    text = (ROOT / 'app/CMakeLists.txt').read_text(encoding='utf-8')
+    return re.search(r'set\(_lesson_starts ([^)]+)\)', text).group(1).split()
+
+
 def list_text():
-    """The examples the app lists, and each one's project files as they are now."""
+    """The examples the app lists, and the rows of those built into it, as they are now.
+
+    The tested app opens the others from a collection that tools/ci/app-test.sh makes of the fixed
+    copies, so their rows are those of oracle.js.
+    """
     names = table()['app_ids']
     lines = [f'"ids": {json.dumps(names, indent=2)}']
-    read = [project_rows({'id': name}, LIVE) for name in names]
+    inside = lesson_starts()
+    assert set(inside) <= set(names), 'The app lists every example that is built into it'
+    read = [project_rows({'id': name}, LIVE) for name in inside]
     for key, values in (
         ('projects', [project for project, _ in read]),
         ('corpus', [row for _, experiments in read for row in experiments]),

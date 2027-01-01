@@ -13904,16 +13904,14 @@ private slots:
         if (QTest::currentTestFailed()) return;
         QCOMPARE(out.size(), 1);
         qInfo().noquote() << QJsonDocument(out.at(0)).toJson(QJsonDocument::Compact).left(600);
-        const auto report = out.at(0).value("report").toObject();
-        QCOMPARE(report.value("status").toString(), QString("refused"));
-        QCOMPARE(report.value("reason").toString(), QString("no_eligible_parameter"));
-        // The moments depend on a magnetic scale that is neither tied nor fitted, so the report names it.
+        // Before: the refusal was looked for in a report. After: in the answer itself, with its words, since a fit refused
+        // before its first step has no report. The moments depend on the magnetic scale, so the answer names its phase.
+        QCOMPARE(out.at(0).value("status").toString(), QString("refused"));
         QCOMPARE(subset.size(), 1);
-        const auto held = report.value("held").toArray();
-        QVERIFY(std::any_of(held.begin(), held.end(), [&](const auto& row) {
-            return row.toObject().value("path") == subset.at(0) &&
-                   row.toObject().value("rule").toString() == "structure.scale:magnetic_scale_relation_alone";
-        }));
+        QVERIFY(subset.at(0).toString().contains("ceb6_55_360"));
+        const QString message = out.at(0).value("message").toString();
+        QVERIFY2(message.startsWith("There is nothing to fit."), qPrintable(message));
+        QVERIFY2(message.contains("scale of the magnetic phase ceb6_55_360 is held"), qPrintable(message));
         QCOMPARE(after, before);
         QVERIFY(!follows);
         QVERIFY2(left == opened, qPrintable(stagedDifference(opened, left)));

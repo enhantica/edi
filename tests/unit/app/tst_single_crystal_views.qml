@@ -1287,7 +1287,8 @@ TestCase {
         tryVerify(() => Math.abs(Ui.page(appWindow).mapToItem(appWindow.contentItem, 0, 0).x) < 1, 3000, "The report workflow must finish entering the real viewport before preview inspection");
         const preview = Review.find(Ui.page(appWindow), "report.preview");
         verify(preview !== null, "The actual Report workflow must expose its live production preview");
-        tryVerify(() => preview.model.experiments && preview.model.experiments.length === 1, 5000, "The report model must contain its fitted single-crystal experiment");
+        // Before: the first model with the experiment, which may be the outline without charts. After: the whole report.
+        tryVerify(() => project.report.complete && preview.model.experiments && preview.model.experiments.length === 1, 5000, "The complete report must contain its fitted single-crystal experiment");
         verify(waitForPolish(preview), "The report preview delegates must finish layout after the page transition");
         return {
             location: location,

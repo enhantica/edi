@@ -70,8 +70,17 @@ TestCase {
         const onLabel = area.mapToItem(header, point.x, point.y);
         verify(onLabel.x >= 0 && onLabel.x < header.width && onLabel.y >= 0 && onLabel.y < header.height,
                "The Free click target lies on its visible label");
-        mouseMove(area, point.x, point.y);
-        tryCompare(header, "color", EaStyle.Colors.themeAccent, 2000, "Hover must accent the actual free header");
+        // Before: one move to the header. After: it is followed, since in a narrower window it still slides to its place
+        // for a moment after the columns are fitted. A header that stays under the pointer gets no second move.
+        let pointed = null;
+        tryVerify(() => {
+            const place = area.mapToItem(appWindow.contentItem, point.x, point.y);
+            if (pointed === null || place.x !== pointed.x || place.y !== pointed.y) {
+                pointed = place;
+                mouseMove(area, point.x, point.y);
+            }
+            return Qt.colorEqual(header.color, EaStyle.Colors.themeAccent);
+        }, 2000, "Hover must accent the actual free header");
         if (emptyController) {
             // The empty model has no batch target. Check its actual menu state;
             // nonempty actors separately exercise the real header's mouse route.
