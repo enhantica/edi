@@ -337355,8 +337355,10 @@ UNMEASURED:awaiting-linux-ci-measurement	tests/system/py/test_current_row_input.
 UNMEASURED:awaiting-linux-ci-measurement	tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[assistant.accounts.list-cells-light]
 UNMEASURED:known-red-awaiting-product-fix	tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[assistant.choice.efforts-cells-dark]
 UNMEASURED:known-red-awaiting-product-fix	tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[assistant.choice.efforts-cells-light]
+UNMEASURED:awaiting-ci	tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[assistant.choice.efforts-escape-light]
 UNMEASURED:known-red-awaiting-product-fix	tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[assistant.choice.models-cells-dark]
 UNMEASURED:known-red-awaiting-product-fix	tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[assistant.choice.models-cells-light]
+UNMEASURED:awaiting-ci	tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[assistant.choice.models-escape-light]
 UNMEASURED:awaiting-linux-ci-measurement	tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[assistant.sessions.list-cells-dark]
 UNMEASURED:awaiting-linux-ci-measurement	tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[assistant.sessions.list-cells-light]
 UNMEASURED:failed-in-this-run	tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[atomSiteAdps.list-background-dark]
@@ -345301,6 +345303,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_project_file_text_contract.py
 0.800	tests/system/py/test_project_file_text_contract.py::test_real_text_tab_actor[ProjectText::test_report_asks_for_location]
 0.910	tests/system/py/test_project_file_text_contract.py::test_real_text_tab_actor[ProjectText::test_report_is_written_inside_opened_zip]
 0.740	tests/system/py/test_project_file_text_contract.py::test_real_text_tab_actor[ProjectText::test_syntax_colours]
+0.000	tests/system/py/test_project_output_source_boundary.py::test_a_digit_separator_hides_no_file_operation
+0.020	tests/system/py/test_project_output_source_boundary.py::test_a_new_call_beside_a_known_fault_is_refused
 0.030	tests/system/py/test_project_output_source_boundary.py::test_additions_in_every_production_source_reach_the_scan[declared-writer-native]
 0.040	tests/system/py/test_project_output_source_boundary.py::test_additions_in_every_production_source_reach_the_scan[declared-writer-python]
 0.020	tests/system/py/test_project_output_source_boundary.py::test_additions_in_every_production_source_reach_the_scan[existing-allowed-native]
@@ -345309,6 +345313,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_project_file_text_contract.py
 0.040	tests/system/py/test_project_output_source_boundary.py::test_additions_in_every_production_source_reach_the_scan[existing-nonwriter-python]
 0.000	tests/system/py/test_project_output_source_boundary.py::test_additions_in_every_production_source_reach_the_scan[new-source-native]
 0.000	tests/system/py/test_project_output_source_boundary.py::test_additions_in_every_production_source_reach_the_scan[new-source-python]
+0.010	tests/system/py/test_project_output_source_boundary.py::test_an_admitted_class_admits_only_the_listed_calls_of_its_function
+0.000	tests/system/py/test_project_output_source_boundary.py::test_every_admitted_writer_names_its_function_and_a_class_of_the_decision
 0.000	tests/system/py/test_project_output_source_boundary.py::test_every_native_output_primitive_and_alias_is_refused[native-00]
 0.000	tests/system/py/test_project_output_source_boundary.py::test_every_native_output_primitive_and_alias_is_refused[native-01]
 0.000	tests/system/py/test_project_output_source_boundary.py::test_every_native_output_primitive_and_alias_is_refused[native-02]
@@ -345355,6 +345361,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_project_file_text_contract.py
 0.000	tests/system/py/test_project_output_source_boundary.py::test_every_python_output_primitive_and_alias_is_refused[python-16]
 0.000	tests/system/py/test_project_output_source_boundary.py::test_every_python_output_primitive_and_alias_is_refused[python-17]
 0.000	tests/system/py/test_project_output_source_boundary.py::test_new_output_source_is_scanned_and_only_the_named_helper_is_allowed
+UNMEASURED:failed-in-this-run	tests/system/py/test_project_output_source_boundary.py::test_no_writer_joins_the_known_faults
 0.000	tests/system/py/test_project_output_source_boundary.py::test_operation_catalog_retains_each_reviewed_bounded_exception
 0.030	tests/system/py/test_project_output_source_boundary.py::test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write[app/src/analysis_view_model.cpp]
 0.020	tests/system/py/test_project_output_source_boundary.py::test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write[app/src/analysis_view_model.hpp]
@@ -345393,6 +345400,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_project_file_text_contract.py
 0.000	tests/system/py/test_project_output_source_boundary.py::test_reads_comments_literals_diagnostics_and_helper_calls_remain_valid[literal]
 0.000	tests/system/py/test_project_output_source_boundary.py::test_reads_comments_literals_diagnostics_and_helper_calls_remain_valid[read-fopen]
 0.000	tests/system/py/test_project_output_source_boundary.py::test_reads_comments_literals_diagnostics_and_helper_calls_remain_valid[read-open]
+0.000	tests/system/py/test_project_output_source_boundary.py::test_the_writer_table_has_no_room_for_another_call
 0.000	tests/system/py/test_project_output_source_boundary.py::test_user_selected_result_exception_cannot_hide_an_additional_writer
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_page_readiness.py::test_background_build_keeps_rendering_within_the_frame_ceiling[cold-example]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_page_readiness.py::test_background_build_keeps_rendering_within_the_frame_ceiling[cold-folder]
@@ -358133,6 +358141,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 5.586	tests/system/py/test_project_archive_app.py
 # module-cost: 5.190	tests/system/py/test_project_creation_overwrite.py
 # module-cost: 21.952	tests/system/py/test_project_dialog_lifecycle.py
+# module-cost: 3.661	tests/system/py/test_project_output_source_boundary.py
 # module-cost: 64.280	tests/system/py/test_project_page_readiness.py
 # module-cost: 138.678	tests/system/py/test_project_tooltip_style.py
 # module-cost: 18.185	tests/system/py/test_project_transactions.py

@@ -26,13 +26,14 @@ TestCase {
     function openBackgroundWindow() {
         appWindow = application.createObject(null);
         verify(appWindow !== null, "Read-only acceptance must use the production app window");
-        // The authored rows overflow a compact sidebar on any test screen.
+        // Wide enough for the sidebar beside the main view (edi ADR-0103), and low enough that the authored rows
+        // overflow the sidebar on any test screen.
         appWindow.showNormal();
-        appWindow.width = 800;
+        appWindow.width = 1280;
         appWindow.height = 768;
-        tryCompare(appWindow, "width", 800, 2000, "The background fixture opens at 800 px wide");
+        tryCompare(appWindow, "width", 1280, 2000, "The background fixture opens at 1280 px wide");
         tryCompare(appWindow, "height", 768, 2000, "The background fixture opens at 768 px high");
-        verify(waitForRendering(appWindow.contentItem), "The 800 × 768 background window must render");
+        verify(waitForRendering(appWindow.contentItem), "The 1280 × 768 background window must render");
     }
     function control(name) {
         const result = Ui.find(Ui.page(appWindow), name, true);

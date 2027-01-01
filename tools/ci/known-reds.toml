@@ -638,15 +638,6 @@ error = "AssertionError tests/system/app/test_release_application_behavior.py:21
 issue = "508"
 
 [[test]]
-nodeid = "tests/system/py/test_parametric_sharing_controls.py::test_current_parameter_values_use_the_status_badge_renderers"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_parametric_sharing_controls.py:92"
-issue = "508"
-
-[[test]]
 nodeid = "tests/system/py/test_simulation_parameter_filters.py::test_analysis_filter_availability_and_real_selection[simulation]"
 platforms = ["Linux"]
 owner = "slot D"
@@ -1133,15 +1124,6 @@ error = "AssertionError tests/system/py/test_project_page_readiness.py:122"
 issue = "533"
 
 [[test]]
-nodeid = "tests/unit/app/tst_structure_description.qml::LegacyStructurePersistence::test_legacy_saved_project_regression_pin_retains_bytes"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-error = "tests/unit/app/tst_structure_description.qml(305) () 'Legacy save/reload preserves every member byte outside its two clock values"
-
-[[test]]
 nodeid = "tests/system/py/test_docs_image_reference.py::test_required_image_slots_and_decoding_reach_the_browser_witness[None]"
 platforms = ["Linux"]
 owner = "slot B"
@@ -1310,82 +1292,10 @@ expires = 2027-01-15
 nodeid = "tests/system/py/test_project_output_source_boundary.py::test_project_output_sources_use_only_shared_output_helpers"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "The search counts remove() of a list as the removal of a file."
+reason = "The undo of an assistant's trial, the copies into a scan and the assistant's work report write into the open project without the engine."
 issue = "526"
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:71"
-
-[[test]]
-nodeid = "tests/system/py/test_project_output_source_boundary.py::test_additions_in_every_production_source_reach_the_scan[existing-nonwriter-native]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The search counts remove() of a list as the removal of a file."
-issue = "526"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:255"
-
-[[test]]
-nodeid = "tests/system/py/test_project_output_source_boundary.py::test_additions_in_every_production_source_reach_the_scan[existing-allowed-native]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The search counts remove() of a list as the removal of a file."
-issue = "526"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:255"
-
-[[test]]
-nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write[app/src/demo_driver.cpp]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The search counts remove() of a list as the removal of a file."
-issue = "526"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:291"
-
-[[test]]
-nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write[app/src/engine_setup.cpp]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The search counts remove() of a list as the removal of a file."
-issue = "526"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:291"
-
-[[test]]
-nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write[app/src/session.cpp]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The search counts remove() of a list as the removal of a file."
-issue = "526"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:291"
-
-[[test]]
-nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write[app/src/web_files.cpp]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The search counts remove() of a list as the removal of a file."
-issue = "526"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:291"
-
-[[test]]
-nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write[core/src/adapter.cpp]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The search counts remove() of a list as the removal of a file."
-issue = "526"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:291"
-
-[[test]]
-nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write[core/src/io.cpp]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The search counts remove() of a list as the removal of a file."
-issue = "526"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:291"
+error = "AssertionError tests/system/py/test_project_output_source_boundary.py:129"
 
 [[test]]
 nodeid = "tests/system/slow/assistant_fit_fullprof.py::test_standard_fit_adopts_fullprof_parameter_population[pd-neut-tof_cecoal-polaris_chebyshev]"
