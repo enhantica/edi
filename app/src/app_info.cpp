@@ -10248,23 +10248,6 @@ QJSValue ApplicationInfo::reportTableWidth() const {
     if (panelUsageTruth(panelUsageContextRead(f, "windowed"))) extra = controlStylePixel(f);
     return panelUsageAdd(f, bordered, extra);
 }
-void ApplicationInfo::reportTableRowsChanged() const {
-    const auto f = panelUsageEngine(this);
-    for (int row = 0; panelUsageReady(f) && assistantRelation(f, QJSValue(double(row)), panelUsageRead(f, panelUsageContextRead(f, "rows"), "length"), 0); ++row) {
-        const auto cellsRow = textIndex(f, panelUsageContextRead(f, "rows"), QJSValue(double(row)));
-        const auto cells = panelUsageMemberCall(f, cellsRow, "join", {assistantContextField(f, "table", "cellSeparator")});
-        if (assistantRelation(f, QJSValue(double(row)), assistantContextField(f, "rowModel", "count"), 0)) projectInvoke(f, "rowModel", "setProperty", {QJSValue(double(row)), QJSValue(QStringLiteral("cells")), cells});
-        else {
-            auto item = panelUsageLiteral(f); panelUsageWrite(f, item.value, "cells", cells); projectInvoke(f, "rowModel", "append", {panelUsageComplete(f, item)});
-        }
-    }
-    const auto count = assistantContextField(f, "rowModel", "count"), length = panelUsageRead(f, panelUsageContextRead(f, "rows"), "length");
-    if (assistantRelation(f, count, length, 1)) {
-        const auto model = panelUsageContextRead(f, "rowModel"), at = panelUsageRead(f, panelUsageContextRead(f, "rows"), "length");
-        const auto present = assistantContextField(f, "rowModel", "count"), wanted = panelUsageRead(f, panelUsageContextRead(f, "rows"), "length");
-        panelUsageMemberCall(f, model, "remove", {at, viewArithmetic(f, present, wanted, 0)});
-    }
-}
 QJSValue ApplicationInfo::reportCorrelationLabelWidth() const {
     const auto f = panelUsageEngine(this); const auto font = assistantContextField(f, "metrics", "font"); Q_UNUSED(font)
     QJSValue widest(0);
@@ -12735,6 +12718,8 @@ QJSValue ApplicationInfo::workflowPageTurn(const QJSValue& loader) const {
     const auto earlier = panelUsageDeferredMemberCall(f, loaders, "slice", [&] { return QJSValueList{QJSValue(0), panelUsageMemberCall(f, panelUsageContextRead(f, "pageLoaders"), "indexOf", {loader})}; });
     return panelUsageMemberCall(f, earlier, "every", {panelUsageClosure(f, 383, {}, 1)});
 }
+// NOLINTNEXTLINE(readability-convert-member-functions-to-static): called from QML
+void ApplicationInfo::workflowPartLater(QObject* loader) const { edi_app::add_later_tab(loader); }
 void ApplicationInfo::workflowProjectChanging() const {
     const auto f = panelUsageEngine(this);
     const bool replaces = !assistantContextField(f, "Session", "project").isNull();

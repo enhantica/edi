@@ -194,6 +194,11 @@ class PageIncubation : public QObject, public QQmlIncubationController {
     void add_page(QObject* loader) {
         if (loader != nullptr && !pages_.contains(loader)) pages_.append(loader);
     }
+    // A Loader inside a page that is built after it.
+    void add_tab(QObject* loader) {
+        tabs_.removeAll(nullptr);
+        if (loader != nullptr && !tabs_.contains(loader)) tabs_.append(loader);
+    }
     // What a page's Loader, or a Loader inside a page that stays, let go of before it was finished is deleted now, not
     // when the event loop is next idle: its bindings still run, and once its Loader builds something else they reach an
     // incubator that is freed. A finished page may have a click under way: it is no child any more and goes later.
@@ -208,7 +213,7 @@ class PageIncubation : public QObject, public QQmlIncubationController {
     void start_next_project() {
         given_up_ = false;
         since_.restart();
-        if (pages_with(kLoading) == 0 || !hold_collections()) release_collections();
+        if (!loading() || !hold_collections()) release_collections();
     }
 
     // A finished page that nobody opened yet can go once the next project is drawn: its destruction takes 0.15 to 0.2 s.
@@ -224,7 +229,7 @@ class PageIncubation : public QObject, public QQmlIncubationController {
    private:
     // The state is read anew each time. The tick after the last slice lets go: the calls that follow a page are done.
     void tick() {
-        if (incubatingObjectCount() > 0 && pages_with(kLoading) > 0) {
+        if (incubatingObjectCount() > 0 && loading()) {
             if (!hold_collections()) return;
         } else {
             release_collections();
@@ -265,10 +270,11 @@ class PageIncubation : public QObject, public QQmlIncubationController {
     }
     // Loader.Ready and Loader.Loading.
     static constexpr int kReady = 1, kLoading = 2;
-    [[nodiscard]] qsizetype pages_with(int status) const {
+    static qsizetype with(const QList<QPointer<QObject>>& loaders, int status) {
         return std::ranges::count_if(
-            pages_, [status](const auto& page) { return page && page->property("status").toInt() == status; });
+            loaders, [status](const auto& loader) { return loader && loader->property("status").toInt() == status; });
     }
+    [[nodiscard]] bool loading() const { return with(pages_, kLoading) + with(tabs_, kLoading) > 0; }
 
     // A collection that is running is finished first: it does not know what is built from here on. Then none is due, by
     // the two marks the engine starts one at; its flag gcBlocked does not serve, since it also says that one runs. The
@@ -306,15 +312,17 @@ class PageIncubation : public QObject, public QQmlIncubationController {
     void trace_hold() const {
         EDI_UI_TRACE("collections", {{"held", held_},
                                      {"given_up", given_up_},
-                                     {"loading", pages_with(kLoading)},
-                                     {"ready", pages_with(kReady)}});
+                                     {"loading", with(pages_, kLoading)},
+                                     {"ready", with(pages_, kReady)},
+                                     {"tabs_loading", with(tabs_, kLoading)},
+                                     {"tabs_ready", with(tabs_, kReady)}});
     }
 
     // As large as the engine's own arithmetic allows: it multiplies the first by 200 and the second by 3.
     static constexpr std::size_t kSlotsNeverDue = std::numeric_limits<std::size_t>::max() / 200;
     static constexpr std::size_t kLimitNeverDue = std::numeric_limits<std::size_t>::max() / 4;
     QTimer timer_;
-    QList<QPointer<QObject>> pages_;
+    QList<QPointer<QObject>> pages_, tabs_;
     QPointer<QObject> retired_;
     QElapsedTimer since_, slide_;
     bool held_ = false, given_up_ = false;
@@ -440,6 +448,9 @@ static PageIncubation* page_incubation(const QQmlEngine* engine) {
 }
 void add_workflow_page(QObject* loader) {
     if (auto* pages = page_incubation(qmlEngine(loader))) pages->add_page(loader);
+}
+void add_later_tab(QObject* loader) {
+    if (auto* pages = page_incubation(qmlEngine(loader))) pages->add_tab(loader);
 }
 void retire_page_after_frame(QObject* page) {
     if (page == nullptr) return;  // not built yet

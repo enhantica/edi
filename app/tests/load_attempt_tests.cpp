@@ -18573,7 +18573,8 @@ private slots:
     void unfinishedTabGoesBeforeTheNextProject_data() {
         QTest::addColumn<QString>("tab");
         QTest::addColumn<QString>("way");
-        for (const char* const tab : {"extras", "info"})
+        // Tools holds only a note on this page: it is built in less than a step and reads nothing of the project.
+        for (const char* const tab : {"extras", "info", "settings"})
             for (const char* const way : {"close, open", "open, open", "close"})
                 QTest::addRow("%s: %s", tab, way) << QStringLiteral("sideBar.content.") + tab << QString::fromLatin1(way);
     }
@@ -18621,12 +18622,13 @@ private slots:
                 if (!child->inherits("QQuickLoader")) return child;
             return nullptr;
         };
-        const auto build = [&building](const auto& until) {
+        const auto build = [&](const auto& until) {
             QElapsedTimer waited;
             waited.start();
             for (int step = 1; !until() && waited.elapsed() < 30000; ++step) {
-                std::atomic<bool> on = false;
-                building.incubateWhile(&on);  // the smallest piece
+                // The tab comes after its page, and after a replaced project also after the other pages (ADR-0052).
+                // The steps are short, so that it is met half built, but not the smallest: those would take a minute.
+                building.incubateFor(2);
                 if (step % 20 == 0) QCoreApplication::processEvents();
             }
             return until();
@@ -18677,15 +18679,37 @@ private slots:
         QCOMPARE(page->childItems().value(0), kept.data());
         QVERIFY(build([&] { return page->property("status").toInt() == kReady; }));
         QCOMPARE(page->property("item").value<QObject*>(), static_cast<QObject*>(kept.data()));
-        QCOMPARE(loader()->property("status").toInt(), kReady);
-        int rows = 0;
+        // The page is there before its closed tabs, which are built once it is drawn (ADR-0052). After a replaced project
+        // the other pages can come first, so this goes on in the app's own slices and not in the smallest pieces.
+        const auto there = [&] {
+            QQuickItem* const at = loader();
+            return at != nullptr && at->property("status").toInt() == kReady;
+        };
+        QElapsedTimer waited;
+        waited.start();
+        while (!there() && waited.elapsed() < 30000) {
+            building.incubateFor(50);
+            QCoreApplication::processEvents();
+        }
+        QVERIFY2(there(), "The tab is built again after its page");
+        QVERIFY2(loader()->property("item").value<QObject*>() != nullptr, "The tab that is ready holds its content");
+        int rows = 0, saved = 0;
         QList<QQuickItem*> items{loader()};
         while (!items.isEmpty()) {
             QQuickItem* const item = items.takeLast();
-            if (item->objectName().startsWith(QStringLiteral("group."))) ++rows;
             items << item->childItems();
+            if (!item->objectName().startsWith(QStringLiteral("group."))) continue;
+            ++rows;
+            if (item->objectName() == QStringLiteral("group.save_data")) {
+                ++saved;
+                QCOMPARE(item->property("project").value<QObject*>(), static_cast<QObject*>(session->project()));
+            }
         }
-        QCOMPARE(rows > 0, session->project() != nullptr);
+        // Extra and Info have a group for each category of the project. Settings has its one group also without a project.
+        if (tab.endsWith(QStringLiteral("settings")))
+            QCOMPARE(saved, 1);
+        else
+            QCOMPARE(rows > 0, session->project() != nullptr);
     }
     // What adds, removes or replaces something is refused at once during a shown fit, before a file is read, and says so.
     void shownFitRefusesBeforeAnyWork() {

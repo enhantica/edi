@@ -38,6 +38,7 @@ WorkflowPage {
     }
 
     pageName: "project"
+    tabsFollow: true
     defaultInfo: created ? "" : qsTr("No project yet")
     mainTabs: [
         IconTabButton {
@@ -59,7 +60,9 @@ WorkflowPage {
     basicItem: Component {
         EaComponents.SideBarColumn {
             GetStartedGroup {}
-            ExamplesGroup {}
+            ExamplesGroup {
+                rowsDue: page.restDue
+            }
             RecentProjectsGroup {}
         }
     }
