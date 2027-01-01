@@ -167,7 +167,7 @@ steps:
     target: chart.toolbar.xaxis
     check: pick:chart.toolbar.xaxis=TOF
   explain: The same points run from d = 0.2675 to 4.0150 Å, and the tallest one sits at d = 3.136 Å. That is a measured grid
-    point. The calculated Si 111 reflection is at 3.1356 Å, in the reflection table.
+    point. The calculated Si 111 reflection is at 3.1350 Å, in the reflection table.
 - id: step-04
   action: Identify the d-to-TOF coefficients.
   interfaces:
@@ -194,7 +194,7 @@ steps:
     tab: basic
     target: group.instrument
   explain: 'TOF = offset + linear · d + quadratic · d² + reciprocal / d. Here the offset is 0 µs, linear 7476.91 µs/Å, quadratic
-    −1.54 µs/Å² and reciprocal 0 µs·Å. The linear term carries most of it: Si 111 at 3.1356 Å lands near 23430 µs.'
+    −1.54 µs/Å² and reciprocal 0 µs·Å. The linear term carries most of it: Si 111 at 3.1350 Å lands near 23425 µs.'
 - id: step-05
   action: Identify the peak profile.
   interfaces:
@@ -281,7 +281,7 @@ steps:
     8.4 µs earlier. On the d axis, which is converted from TOF with these coefficients, it moves the measured points by 8.4
     µs ÷ 7476.91 µs/Å, about 0.001 Å.'
 results:
-- The tallest measured point is at 23435 µs, or d = 3.136 Å. The calculated Si 111 reflection is at d = 3.1356 Å.
+- The tallest measured point is at 23435 µs, or d = 3.136 Å. The calculated Si 111 reflection is at d = 3.1350 Å.
 - The fitted offset is `-8.416(82)` µs and the held linear coefficient `7476.91` µs/Å. On the command line they are `_instrument.calib_d_to_tof_offset`
   and `_instrument.calib_d_to_tof_linear` in `si/experiments/sepd.edi`.
 - A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters, points and rows match exactly.
