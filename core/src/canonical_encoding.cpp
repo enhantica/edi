@@ -116,21 +116,22 @@ template<class Output>
 void put_parameter(Output& out, double value, Scope scope, bool companion = false) = delete;
 
 template<class Output>
-void put_parameter(Output& out, const Parameter& parameter, Scope scope, bool companion = false) {
+void put_parameter(Output& out, const Parameter& parameter, [[maybe_unused]] Scope scope,
+                   [[maybe_unused]] bool companion = false) {
     if constexpr (kModelOnly<Output>) {
         out.take(parameter);
-        return;
-    }
-    // Values alone: -0 calculates as 0, and a value shown and typed back in a field comes back as 0.
-    const double value = parameter.value;
-    put_double(out, scope == Scope::CalculationValues && value == 0.0 ? 0.0 : value);
-    if (scope == Scope::CalculationInputs) {
-        put_u64(out, parameter.epoch.value());  // review 9 F1: every admitted write
-    }
-    if (scope == Scope::Everything) {
-        if (companion) out += parameter.uncertainty.get().is_none() ? '-' : parameter.uncertainty.get().is_known() ? 'U' : '?';
-        put_double(out, parameter.uncertainty.value_or(0.0));
-        out += parameter.free ? '1' : '0';
+    } else {
+        // Values alone: -0 calculates as 0, and a value shown and typed back in a field comes back as 0.
+        const double value = parameter.value;
+        put_double(out, scope == Scope::CalculationValues && value == 0.0 ? 0.0 : value);
+        if (scope == Scope::CalculationInputs) {
+            put_u64(out, parameter.epoch.value());  // review 9 F1: every admitted write
+        }
+        if (scope == Scope::Everything) {
+            if (companion) out += parameter.uncertainty.get().is_none() ? '-' : parameter.uncertainty.get().is_known() ? 'U' : '?';
+            put_double(out, parameter.uncertainty.value_or(0.0));
+            out += parameter.free ? '1' : '0';
+        }
     }
 }
 
@@ -145,7 +146,9 @@ void put_optional_parameter(Output& out, const OptionalParameter& parameter,
 template<class Output>
 void put_phase_scales(Output& out, const ExperimentBase& experiment, Scope scope) {
     for (const auto& link : experiment.linked_structures) {  // one scale per linked structure
-        if (kModelOnly<Output> && !link->enabled.get()) continue;
+        if constexpr (kModelOnly<Output>) {
+            if (!link->enabled.get()) continue;
+        }
         put_parameter(out, link->scale, scope);
         // A time-of-flight phase's extinction; none adds nothing.
         if (link->has_extinction()) {
@@ -204,29 +207,30 @@ void put_single_crystal(Output& out, const ExperimentBase& experiment, Scope sco
     }
     put_text(out, experiment.extinction.type.value_or(""));
     put_text(out, experiment.extinction.mosaic_distribution.value_or(""));
-    if (kModelOnly<Output>) return;  // which reflections there are is a matter of the fit's points
-    out += experiment.reflections ? 'R' : '-';
-    if (experiment.reflections) {
-        put_u64(out, experiment.reflections->size());
-        // Ragged columns, which no calculation accepts, still encode without reading past one.
-        const std::size_t whole = std::min({experiment.reflections->index_h.size(),
-                                            experiment.reflections->index_k.size(),
-                                            experiment.reflections->index_l.size()});
-        for (std::size_t row = 0; row < whole; ++row) {
-            put_u64(out, static_cast<std::uint64_t>(
-                             static_cast<std::int64_t>(experiment.reflections->index_h[row])));
-            put_u64(out, static_cast<std::uint64_t>(
-                             static_cast<std::int64_t>(experiment.reflections->index_k[row])));
-            put_u64(out, static_cast<std::uint64_t>(
-                             static_cast<std::int64_t>(experiment.reflections->index_l[row])));
-        }
-        if (whole != experiment.reflections->index_h.size() || whole != experiment.reflections->index_k.size() ||
-            whole != experiment.reflections->index_l.size()) {
-            put_u64(out, experiment.reflections->index_k.size());
-            put_u64(out, experiment.reflections->index_l.size());
-        }
-        for (const double wavelength : experiment.reflections->wavelength) {
-            put_double(out, wavelength);
+    if constexpr (!kModelOnly<Output>) {  // which reflections there are is a matter of the fit's points
+        out += experiment.reflections ? 'R' : '-';
+        if (experiment.reflections) {
+            put_u64(out, experiment.reflections->size());
+            // Ragged columns, which no calculation accepts, still encode without reading past one.
+            const std::size_t whole = std::min({experiment.reflections->index_h.size(),
+                                                experiment.reflections->index_k.size(),
+                                                experiment.reflections->index_l.size()});
+            for (std::size_t row = 0; row < whole; ++row) {
+                put_u64(out, static_cast<std::uint64_t>(
+                                 static_cast<std::int64_t>(experiment.reflections->index_h[row])));
+                put_u64(out, static_cast<std::uint64_t>(
+                                 static_cast<std::int64_t>(experiment.reflections->index_k[row])));
+                put_u64(out, static_cast<std::uint64_t>(
+                                 static_cast<std::int64_t>(experiment.reflections->index_l[row])));
+            }
+            if (whole != experiment.reflections->index_h.size() || whole != experiment.reflections->index_k.size() ||
+                whole != experiment.reflections->index_l.size()) {
+                put_u64(out, experiment.reflections->index_k.size());
+                put_u64(out, experiment.reflections->index_l.size());
+            }
+            for (const double wavelength : experiment.reflections->wavelength) {
+                put_double(out, wavelength);
+            }
         }
     }
 }
@@ -346,11 +350,14 @@ void put_constant_wavelength_peak(Output& out, const ExperimentBase& experiment,
 template<class Output>
 void put_phase_names(Output& out, const ExperimentBase& experiment) {
     for (const auto& link : experiment.linked_structures) {
-        if (kModelOnly<Output> && !link->enabled.get()) continue;
+        if constexpr (kModelOnly<Output>) {
+            if (!link->enabled.get()) continue;
+        }
         put_name(out, link->structure_id.value());
-        if (kModelOnly<Output>) continue;
-        if (experiment.linked_structures.size() > 1 || !link->enabled.get()) {
-            put_text(out, link->enabled.get() ? "enabled" : "disabled");
+        if constexpr (!kModelOnly<Output>) {
+            if (experiment.linked_structures.size() > 1 || !link->enabled.get()) {
+                put_text(out, link->enabled.get() ? "enabled" : "disabled");
+            }
         }
     }
 }
@@ -542,12 +549,12 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
     if (scope == Scope::Everything) {
         put_double(out, experiment.dataset_weight);  // joint-fit weighting, never a calculation input
     }
-    if (!kModelOnly<Output>) put_excluded_regions(out, experiment);
+    if constexpr (!kModelOnly<Output>) put_excluded_regions(out, experiment);
     put_resolution_items(out, experiment, scope);
     put_width_laws(out, experiment);
-    if (!kModelOnly<Output>) put_extracted_intensities(out, experiment, scope);  // the fit's own result
+    if constexpr (!kModelOnly<Output>) put_extracted_intensities(out, experiment, scope);  // the fit's own result
     put_special_reflections(out, experiment, scope);
-    if (!kModelOnly<Output>) put_background_estimate(out, experiment);  // its points tell
+    if constexpr (!kModelOnly<Output>) put_background_estimate(out, experiment);  // its points tell
     // A simulated single crystal's resolution limit decides which reflections it calculates.
     // Written only when declared, so every other experiment's encoding stays as it was.
     if (experiment.sin_theta_over_lambda_max.has_value()) {
@@ -647,10 +654,13 @@ void put_structure(Output& out, const Structure& structure, Scope scope) {
     // The code changes the resolved setting
     put_text(out, structure.space_group.coord_system_code);
     // The number says the symbol again, and may be filled in later.
-    const bool numbered = !kModelOnly<Output> && structure.space_group.it_number;
-    out += numbered ? 'N' : '-';
-    if (numbered) {
-        put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(*structure.space_group.it_number)));
+    if constexpr (kModelOnly<Output>) {
+        out += '-';
+    } else {
+        out += structure.space_group.it_number ? 'N' : '-';
+        if (structure.space_group.it_number) {
+            put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(*structure.space_group.it_number)));
+        }
     }
     const auto& declared_companions = structure.fixed_target_uncertainty_companions;
     const bool companions = scope == Scope::Everything && !declared_companions.empty();
@@ -669,7 +679,7 @@ void put_structure(Output& out, const Structure& structure, Scope scope) {
         const AtomSite& site = *site_item;
         put_name(out, site.id.value());
         put_text(out, site.type_symbol);
-        if (!kModelOnly<Output>) put_text(out, site.wyckoff_letter);  // the coordinates and the symbol give it
+        if constexpr (!kModelOnly<Output>) put_text(out, site.wyckoff_letter);  // the coordinates and the symbol give it
         put_text(out, site.adp_type);  // An input of F and the pattern
         put_parameter(out, site.fract_x, scope, companions);
         put_parameter(out, site.fract_y, scope, companions);
