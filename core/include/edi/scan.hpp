@@ -559,6 +559,10 @@ std::string linked_template_file(const Project& project);
 /// Makes the linked experiment hold `linked_template_file`'s data, read from the prepared folder.
 void read_linked_template(Project& project);
 
+/// For a calculation of a linked scan whose prepared experiment holds no data yet, as one naming no template file does:
+/// its data are then the first file's. `_sequential_fit.template_file` and the fit record stay as they are.
+void read_linked_scan_start(Project& project);
+
 /// The `analysis/results.csv` column of a parameter's unique name: the same name, except that an instrument
 /// parameter drops its `calib_` or `setup_` prefix, as diffraction-lib's results name it (`d20.instrument.twotheta_offset`).
 std::string scan_results_column(const std::string& unique_name);

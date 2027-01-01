@@ -353245,6 +353245,20 @@ UNMEASURED:awaiting-ci	tests/test_calc_and_fit_records.py::test_independent_fits
 0.290	tests/test_calc_and_fit_records.py::test_the_report_names_the_file_that_holds_a_bank
 UNMEASURED:awaiting-ci	tests/test_calc_and_fit_records.py::test_the_start_of_a_fit_counts_a_held_pattern
 0.222	tests/test_calc_and_fit_records.py::test_two_calcs_into_one_output_leave_one_whole_project
+0.470	tests/test_calc_linked_data.py::test_a_dry_run_writes_nothing[named start]
+0.660	tests/test_calc_linked_data.py::test_a_dry_run_writes_nothing[no named start]
+0.210	tests/test_calc_linked_data.py::test_data_that_do_not_come_are_refused[named start-changed-in place]
+0.660	tests/test_calc_linked_data.py::test_data_that_do_not_come_are_refused[named start-changed-output]
+0.190	tests/test_calc_linked_data.py::test_data_that_do_not_come_are_refused[named start-missing-in place]
+0.550	tests/test_calc_linked_data.py::test_data_that_do_not_come_are_refused[named start-missing-output]
+0.190	tests/test_calc_linked_data.py::test_data_that_do_not_come_are_refused[no named start-changed-in place]
+0.590	tests/test_calc_linked_data.py::test_data_that_do_not_come_are_refused[no named start-changed-output]
+0.270	tests/test_calc_linked_data.py::test_data_that_do_not_come_are_refused[no named start-missing-in place]
+0.800	tests/test_calc_linked_data.py::test_data_that_do_not_come_are_refused[no named start-missing-output]
+1.070	tests/test_calc_linked_data.py::test_output_leaves_the_source_as_it_was[named start]
+2.030	tests/test_calc_linked_data.py::test_output_leaves_the_source_as_it_was[no named start]
+1.080	tests/test_calc_linked_data.py::test_the_series_goes_into_the_project_s_own_document[named start]
+1.000	tests/test_calc_linked_data.py::test_the_series_goes_into_the_project_s_own_document[no named start]
 0.040	tests/test_calibration_writes.py::test_a_stored_group_is_dropped_when_its_activation_is_refused
 0.030	tests/test_calibration_writes.py::test_activation_admits_a_valid_pair_in_either_order[order0]
 0.030	tests/test_calibration_writes.py::test_activation_admits_a_valid_pair_in_either_order[order1]

@@ -10386,11 +10386,9 @@ std::string linked_template_file(const Project& project) {
     return project.experiments.size() == 1 ? project.sequential_fit.template_file : linked->data_file;
 }
 
-void read_linked_template(Project& project) {
-    const std::string file = linked_template_file(project);
-    if (file.empty()) return;
-    if (project.experiments.size() == 1) return set_scan_template_file(project, file);
-    if (!plain_file_name(file)) throw std::invalid_argument("_data_source.file_name '" + file + "' is not a file name");
+namespace {
+// Makes the experiment linking the scan hold `file`'s data, read from the prepared folder.
+void read_linked_scan_file(Project& project, const std::string& file) {
     const BraggPdExperiment* linked = linked_scan_experiment(project);
     for (const auto& experiment : project.experiments) {
         if (experiment.get() != linked) continue;
@@ -10400,6 +10398,22 @@ void read_linked_template(Project& project) {
         experiment->data = std::move(data);
         experiment->calculation_only = false;
     }
+}
+}  // namespace
+
+void read_linked_template(Project& project) {
+    const std::string file = linked_template_file(project);
+    if (file.empty()) return;
+    if (project.experiments.size() == 1) return set_scan_template_file(project, file);
+    if (!plain_file_name(file)) throw std::invalid_argument("_data_source.file_name '" + file + "' is not a file name");
+    read_linked_scan_file(project, file);
+}
+
+void read_linked_scan_start(Project& project) {
+    const BraggPdExperiment* linked = linked_scan_experiment(project);
+    if (linked == nullptr || project.experiments.size() != 1 || holds_measured_data(*linked)) return;
+    const std::string file = effective_scan_template_file(project);
+    if (!file.empty()) read_linked_scan_file(project, file);
 }
 
 std::string scan_results_column(const std::string& unique_name) {
