@@ -2327,9 +2327,20 @@ TestCase {
             index = steps.findIndex(step => step.target === target && !step.check);
             verify(index >= 0, "Each scientific lesson has its independently identified explanation with no action check");
             verify(Examples.fixture(Session, example), "The explanation timing witness uses the original saved scientific model");
-            selectAuthoredStep(index);
+            // The type of an experiment is explained in the dialog that the step before it opens.
+            const opener = steps[index - 1].check === "shown:" + target ? steps[index - 1] : null;
+            selectAuthoredStep(opener ? index - 1 : index);
             panel.show();
-            settleTour();
+            settleCard();
+            if (opener) {
+                press(one(app, opener.target), "Open the dialog that the card explains");
+                tryVerify(() => {
+                    OnboardingProbe.advanceClock(100);
+                    OnboardingProbe.incubate(app);
+                    return authoredStep === index;
+                }, 2000, "Opening the dialog brings the card that explains it");
+                settleCard();
+            }
         }
         OnboardingProbe.startClock();
         clockTicks = 0;
@@ -2916,6 +2927,8 @@ TestCase {
             Ui.click(test, Probe, app, "home.start");
             settleTour();
             createLessonProject("dew");
+            // The last card stands at a control that only a project with a structure and data has.
+            prepareLessonProject(data.lesson);
         }
         // An example has no folder until it is saved: its location is a sentence, not a path.
         const destination = Session.needsSaveAs ? "" : Session.projectLocation;
@@ -3053,7 +3066,9 @@ TestCase {
         verify(!OnboardingProbe.isRemembered(Session.project), "User creation makes a separate tutorial project");
         if (data.ending === "last") {
             // Completion ownership is orthogonal to scientific fitting; the
-            // recipe actor covers those actions. Enter the real final control.
+            // recipe actor covers those actions. Enter the real final control,
+            // which only a project with a structure and data has.
+            prepareLessonProject(data.lesson);
             selectAuthoredStep(steps.length - 1);
             panel.show();
             settleTour();
@@ -4003,6 +4018,8 @@ TestCase {
     }
     function test_last_step_keeps_next_visible_and_disabled(data) {
         start(data.lesson);
+        if (data.lesson !== "interface")
+            prepareLessonProject(data.lesson);
         const steps = scripts().find(entry => entry.id === data.lesson).steps;
         selectAuthoredStep(steps.length - 1);
         panel.show();
@@ -5355,7 +5372,8 @@ TestCase {
     }
     Component {
         id: coveringDialog
-        Dialog {
+        // Every dialog of the app is one of these, and it tells the tutorial that it is open.
+        AppDialog {
             objectName: "test.unexpectedDialog"
             title: "Another window"
             standardButtons: Dialog.Close
