@@ -86,9 +86,7 @@
       ],
       "plan": "team_pro, free-tier, TEAM",
       "plan_label": "Team Pro, Free Tier, TEAM",
-      "initial": "SS",
-      "identity": "ß<b>@example.invalid",
-      "plan_visible": true
+      "identity": "ß<b>@example.invalid"
     },
     "update": {
       "rateLimits": {
@@ -135,9 +133,7 @@
       ],
       "plan": "enterprise_team",
       "plan_label": "Enterprise Team",
-      "initial": "SS",
-      "identity": "ß<b>@example.invalid",
-      "plan_visible": true
+      "identity": "ß<b>@example.invalid"
     }
   },
   {
@@ -193,9 +189,7 @@
       ],
       "plan": "𐐨_pro-TEAM",
       "plan_label": "𐐨 Pro TEAM",
-      "initial": "\ud801",
-      "identity": "𐐨@example.invalid",
-      "plan_visible": true
+      "identity": "𐐨@example.invalid"
     }
   },
   {
@@ -230,9 +224,7 @@
       "percent": [],
       "plan": "_--",
       "plan_label": " ",
-      "initial": "",
-      "identity": "Account email unavailable",
-      "plan_visible": true
+      "identity": "Account email unavailable"
     }
   },
   {
@@ -274,9 +266,7 @@
       "percent": [],
       "plan": "",
       "plan_label": "",
-      "initial": "\ud83e",
-      "identity": "🧪@example.invalid",
-      "plan_visible": false
+      "identity": "🧪@example.invalid"
     }
   }
 ]
