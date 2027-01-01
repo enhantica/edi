@@ -941,7 +941,7 @@
 "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[named_parameter_rows_survive_view_changes:lesson-3.5-filtered-ascending]": 21.7,
 "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[named_parameter_rows_survive_view_changes:lesson-3.5-filtered-descending]": 18.9,
 "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[next_advances_after_each_stated_state:interface]": 48.7,
-"tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[next_opens_the_steps_tabs_after_the_user_left_them:lesson-2.3-10]": 12.1,
+"tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[next_opens_the_steps_tabs_after_the_user_left_them:lesson-3.9]": 25.6,
 "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[pointer_directions_have_one_size_and_never_enter_the_target]": 106.8,
 "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[status_strip_stays_fixed_and_drives_the_same_tutorial:interface-3]": 10.7,
 "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[status_strip_stays_fixed_and_drives_the_same_tutorial:lesson-2.1-1]": 13.8,

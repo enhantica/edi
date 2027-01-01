@@ -262,8 +262,8 @@ steps:
     is `biso_Ba = biso_La`. These are the checkpoints to recover after Undo.'
 results:
 - Compare the fit with the manual fit. After Undo, recover cell length a = 3.88 Å and the constraint `biso_Ba = biso_La`.
-- '`_fit_result.reduced_chi_square 1.29993` from saved `lbco-post-tie/analysis/analysis.edi`.'
-- '`_fit_result.prof_wr_factor 0.072172` from saved `lbco-post-tie/analysis/analysis.edi`.'
+- '`_fit_result.reduced_chi_square 1.29993`, the value the fit of lesson 3.3 saves; a fit with the same free parameters ends there.'
+- '`_fit_result.prof_wr_factor 0.072172`, also from the fit of lesson 3.3.'
 data:
 - Catalogue project `pd-neut-cwl_lbco-hrpt` → `projects/pd-neut-cwl_lbco-hrpt.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 - Catalogue input `tutorial-lbco` → `structures/tutorial-lbco.cif`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
