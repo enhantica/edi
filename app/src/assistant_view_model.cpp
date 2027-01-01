@@ -12738,8 +12738,12 @@ struct AssistantViewModel::State {
             // is told, so the result describes the project as it is left.
             if (!native_call) throw std::runtime_error("Auto fit is no longer current");
             const NativeCall& call = *native_call;
-            auto told = native_fit_callback(run->fit, call);
             const QPointer<AssistantViewModel> receiver(&owner);
+            auto told = [this, receiver, run, answer = native_fit_callback(run->fit, call)](const edi::FitReport& report, bool presented) {
+                answer(report, presented);
+                // The playback has ended: a fit that runs later is not its own.
+                if (receiver && receiver->state_.get() == this && visible_sequence == run) visible_sequence.reset();
+            };
             auto completion = [this, receiver, run, told = std::move(told)](const edi::FitReport& report, bool presented) noexcept {
                 // A stopped sequence ends cancelled, which counts as adopted for a single fit; its own report says
                 // whether it wrote anything.
