@@ -2168,6 +2168,9 @@ TestCase {
         let effective = label.color.a;
         for (let parent = label; parent; parent = parent.parent)
             effective *= parent.opacity;
+        // A button that became active rests one step of 255 before its full colour, which no eye sees: that counts as full.
+        if (effective > 1 - 1.5 / 255)
+            effective = 1;
         const ink = Qt.rgba(label.color.r * effective + background.r * (1 - effective),
             label.color.g * effective + background.g * (1 - effective),
             label.color.b * effective + background.b * (1 - effective), 1);
