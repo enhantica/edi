@@ -113,6 +113,21 @@ def historical_project_title(data, expected, source):
     return re.sub(unspecified, rb'\1"Untitled Project"', data, count=1)
 
 
+def without_kept_mark(data, source):
+    """Check that a metadata line with a bare `.` is saved as it stood, then pad it as before."""
+    source_row = Path(source) / 'project.edi'
+    given = source_row.read_bytes() if source_row.is_file() else b''
+    for tag in re.findall(rb'(?m)^(_metadata\.\w+)[ \t]+\.[ \t]*$', given):
+        line = re.search(rb'(?m)^' + re.escape(tag) + rb'[ \t]+\.[ \t]*$', given)[0]
+        # Before: the save wrote the line anew, its value in the common column.
+        # After: the line stays (ADR-0048).
+        assert re.findall(rb'(?m)^' + re.escape(tag) + rb'\b[^\n]*$', data) == [line], (
+            'A metadata line that says not applicable is saved as it stands in the file'
+        )
+        data = data.replace(line, tag.ljust(27) + b'.')
+    return data
+
+
 def description_record(tag, value):
     """Render the immutable single-paragraph example text, folded as crysta folds it."""
     value_bytes = value.encode()
@@ -275,6 +290,7 @@ def normalized_saved_files(root, *, order_reference=None, source=None, fitted_id
                 content,
             )
             if order_reference is not None and source is not None:
+                content = without_kept_mark(content, source)
                 content = historical_project_title(content, order_reference[relative], source)
                 content = historical_saved_description(content, source)
         if relative == 'analysis/analysis.edi':

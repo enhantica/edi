@@ -2780,7 +2780,7 @@
       "_space_group_symop_magn_centering.xyz",
       "_space_group_symop_magn_operation.xyz"
     ],
-    "core/src/canonical_encoding.cpp:put_parameter:void put_parameter(Output& out, const Parameter& parameter, Scope scope, bool companion = false)": [
+    "core/src/canonical_encoding.cpp:put_parameter:void put_parameter(Output& out, const Parameter& parameter, [[maybe_unused]] Scope scope, [[maybe_unused]] bool companion = false)": [
       "_atom_site_moment.crystalaxis_x",
       "_atom_site_moment.crystalaxis_y",
       "_atom_site_moment.crystalaxis_z",

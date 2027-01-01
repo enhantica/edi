@@ -2603,12 +2603,37 @@ Window {
     // The same digits where the computer writes a decimal comma.
     void numbersReadTheSameWithADecimalComma() {
         const std::string before = std::setlocale(LC_NUMERIC, nullptr);
-        const auto back = qScopeGuard([&] { std::setlocale(LC_NUMERIC, before.c_str()); });
-        const char* const names[] = {"de_DE.UTF-8", "de_DE.utf8", "de_DE", "de-DE", "fr_FR.UTF-8", "da_DK.UTF-8"};
-        const bool comma = std::any_of(std::begin(names), std::end(names), [](const char* name) {
-            return std::setlocale(LC_NUMERIC, name) != nullptr && std::string(std::localeconv()->decimal_point) == ",";
+        const QByteArray folders = qgetenv("LOCPATH");
+        const bool had_folders = qEnvironmentVariableIsSet("LOCPATH");
+        const auto back = qScopeGuard([&] {
+            if (had_folders) qputenv("LOCPATH", folders);
+            else qunsetenv("LOCPATH");
+            std::setlocale(LC_NUMERIC, before.c_str());
         });
-        if (!comma) QSKIP("no locale with a decimal comma on this computer");
+        const auto comma = [](const char* name) {
+            return std::setlocale(LC_NUMERIC, name) != nullptr && std::string(std::localeconv()->decimal_point) == ",";
+        };
+        const char* const names[] = {"de_DE.UTF-8", "de_DE.utf8", "de_DE", "de-DE", "fr_FR.UTF-8", "da_DK.UTF-8"};
+        if (!std::any_of(std::begin(names), std::end(names), comma)) {
+#if defined(__linux__)
+            // A Linux computer may have English alone, so the case makes a locale that writes a comma.
+            const QTemporaryDir made;
+            QVERIFY(made.isValid());
+            QFile source(made.filePath(QStringLiteral("source")));
+            QVERIFY(source.open(QIODevice::WriteOnly));
+            source.write("comment_char %\nescape_char /\nLC_NUMERIC\ndecimal_point \"<U002C>\"\nthousands_sep \"\"\ngrouping -1\nEND LC_NUMERIC\n");
+            source.close();
+            QProcess compiler;  // it warns of the parts the source leaves out
+            compiler.start(QStringLiteral("localedef"), {QStringLiteral("-c"), QStringLiteral("-i"), source.fileName(), QStringLiteral("-f"),
+                                                         QStringLiteral("UTF-8"), made.filePath(QStringLiteral("comma"))});
+            QVERIFY2(compiler.waitForFinished(), qPrintable(compiler.errorString()));
+            const QByteArray told = compiler.readAllStandardError();
+            qputenv("LOCPATH", QFile::encodeName(made.path()));
+            QVERIFY2(comma("comma"), told.constData());
+#else
+            QSKIP("no locale with a decimal comma on this computer");
+#endif
+        }
         QCOMPARE(edi::typed_number_text("1.5"), std::string("1.5"));
         const auto typed = [](const char* text) {
             const std::string plain = edi::typed_number_text(text);

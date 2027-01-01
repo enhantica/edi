@@ -388,6 +388,13 @@ void batch_with_different_primaries(bool restricted, bool fallback = false) {
     CHECK_MESSAGE(inspect(reopened) == published,
                   "Reopen retains the complete order rows and separate free and held identities");
 
+    // Before: the files' zero counts, which a fit refuses now. After: counts near the calculated pattern.
+    reopened.calculate();
+    for (const auto& bank : reopened.experiments) {
+        std::vector<double> counts = bank->data->intensity_calc.values();
+        for (double& count : counts) count = std::round(1.1 * std::abs(count)) + 1.0;
+        bank->data->intensity_meas = counts;
+    }
     reopened.minimizer_max_iterations = 1;
     for (std::size_t i = 0; i < batch->size(); ++i) {
         const auto active = batch->name(i);

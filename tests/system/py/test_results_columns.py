@@ -87,7 +87,16 @@ def test_a_fit_writes_every_value_it_varied(fits, case):
 def test_a_scan_writes_every_value_it_varied(tmp_path, fits, case):
     _, names = fits(case)
     scan = results_columns.project(tmp_path, f'scan-{case}')
-    edi.Project.load(scan).analysis.fit()
+    project = edi.Project.load(scan)
+    project.analysis.fit()
+    if case.startswith('crystal-'):
+        # Before: results of a scan of crystals. After: a scan reads patterns alone, so it names
+        # each file of reflections with the reason and writes no results.
+        refused = dict(project._scan_notes()['refused'])
+        assert set(refused) == {'01.hkl', '02.hkl'}, f'The scan names both files: {refused}'
+        assert all('expected `x y [sy]`' in why for why in refused.values()), refused
+        assert not (scan / 'analysis/results.csv').exists(), 'Nothing was fitted'
+        return
     wrong = {}
     for name, (_, uncertainty) in names.items():
         rows = cells(scan, name)
