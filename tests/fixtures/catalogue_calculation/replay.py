@@ -25,6 +25,10 @@ HEIDI = 'sc-neut-cwl_cosio-heidi'
 # its unmeasured points and the CoSiO crystal named the order of its experiments.
 CHANGED = {CERIA, HEIDI, 'pd-neut-cwl_yap-spodi_3k', 'pd-xray-cwl_sucrose-11bm'}
 
+# Points the detector did not measure, written with intensity -1 and uncertainty 0. They were left
+# out when the pattern was recorded and are now kept without weight.
+UNMEASURED = {'pd-xray-cwl_latp-bm01_scan': 195}
+
 
 def entries():
     return [row['id'] for row in fixture_manifest()['cli'] if row['executing']]
@@ -58,6 +62,17 @@ def earlier_example(root, name):
     return root
 
 
+def measured_values(name, data):
+    """The calculated intensities at the points the detector measured."""
+    points = list(
+        zip(data.intensity_calc, data.intensity_meas, data.intensity_meas_su, strict=True)
+    )
+    values = [calc for calc, meas, su in points if (meas, su) != (-1, 0)]
+    if len(points) - len(values) != UNMEASURED[name]:
+        raise ValueError(f'{name}: {len(points) - len(values)} points are marked as not measured')
+    return values
+
+
 def calculated(name, project_path):
     report = io.StringIO()
     banks = []
@@ -69,6 +84,8 @@ def calculated(name, project_path):
             values = (
                 block.refln.intensity_calc if block.data is None else block.data.intensity_calc
             )
+            if name in UNMEASURED:
+                values = measured_values(name, block.data)
             banks.append({
                 'name': block.name,
                 'points': len(values),
@@ -83,7 +100,7 @@ def calculated(name, project_path):
         raise ValueError(f'{name}: CLI calc exited {status}')
     record = dict(line.split('=', 1) for line in report.getvalue().splitlines() if '=' in line)
     points = int(record['n_points'])
-    if points <= 0 or points != sum(bank['points'] for bank in banks):
+    if points <= 0 or points != sum(bank['points'] for bank in banks) + UNMEASURED.get(name, 0):
         raise ValueError(f'{name}: CLI point count does not account for every calculated bank')
     return {'checksum': record['checksum'], 'banks': banks}
 

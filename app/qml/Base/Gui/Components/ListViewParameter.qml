@@ -11,7 +11,7 @@ import EasyApplication.Gui.Elements as EaElements
 import edi.app
 
 // A parameter cell of a ListViewDelegate row: the value, bold when it is
-// fitted, with a context menu (right click or press and hold) showing its
+// fitted, with a menu that a click opens (clickOpensMenu) showing its
 // name, value, units, uncertainty and fit toggle. The menu is made the first
 // time it opens, as a list can hold many parameters.
 EaElements.TextInput {

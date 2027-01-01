@@ -134,11 +134,17 @@ def _with_recorded_folders(name, data):
 
 def _before_refit(name, later):
     """The capture as the format changes knew it: a later engine's refit replaced all of them."""
+    # The renewed factors of the saved projects came after every change of the report's format.
+    renewal = later['saved_factor_renewal']
+    captured = _restore_regeneration(
+        name,
+        (ROOT / name).read_bytes(),
+        renewal['after_sha256'],
+        renewal['before_sha256'].get(name),
+    )
     data = _restore_regeneration(
         name,
-        project_stephens_units(
-            name, _with_recorded_folders(name, (ROOT / name).read_bytes()), inverse=True
-        ),
+        project_stephens_units(name, _with_recorded_folders(name, captured), inverse=True),
         later['wish_constraint_recapture']['sha256'],
         later['refit']['after_sha256'].get(name),
     )

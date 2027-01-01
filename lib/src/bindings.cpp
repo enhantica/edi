@@ -606,9 +606,8 @@ static void assign_optional_parameter_slot(edi::OptionalParameter& field,
         return;
     }
     const bool absent = !field;
-    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): a value came in
-    if (absent) {
-        field = edi::Parameter(*incoming_value(incoming));
+    if (const std::optional<double> number = incoming_value(incoming); absent && number) {
+        field = edi::Parameter(*number);
         field->given = edi::shortest_text(field->value.get());
     }
     field->spec = &spec;
