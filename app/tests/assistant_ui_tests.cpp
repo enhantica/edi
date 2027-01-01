@@ -7813,10 +7813,13 @@ private slots:
         const QString file = QString::fromStdString(dir) + "/experiments/d20.edi";
         QString text = fileText(file);
         QVERIFY(text.contains("_peak_profile.function cwl_tch_pseudo_voigt\n"));
-        QVERIFY(text.contains("_instrument_profile.broad_lorentz_y 0\n"));
+        // Found by its name: how the file writes the number is no part of this case.
+        const auto lorentz = QRegularExpression(R"(^_instrument_profile\.broad_lorentz_y[ \t]+(\S+)\n)", QRegularExpression::MultilineOption)
+                                 .match(text);
+        QVERIFY2(lorentz.hasMatch(), "The project names its Lorentzian width");
+        QCOMPARE(lorentz.captured(1).section('(', 0, 0).toDouble(), 0.0);
         text.replace("_peak_profile.function cwl_tch_pseudo_voigt\n", "_peak_profile.function cwl_tch_pseudo_voigt_fcj\n");
-        text.replace("_instrument_profile.broad_lorentz_y 0\n",
-                     "_instrument_profile.broad_lorentz_y 0\n_instrument_profile.asym_fcj_sl 0\n_instrument_profile.asym_fcj_dl 0\n");
+        text.replace(lorentz.captured(), lorentz.captured() + "_instrument_profile.asym_fcj_sl 0\n_instrument_profile.asym_fcj_dl 0\n");
         QFile out(file);
         QVERIFY(out.open(QIODevice::WriteOnly | QIODevice::Truncate));
         out.write(text.toUtf8());
@@ -14125,8 +14128,12 @@ private slots:
             QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, sceneBox(*tab).center().toPoint());
             QTRY_VERIFY(take(button, namedItem(window.contentItem(), "statusBar.fit.button")) && button->isVisible() && button->isEnabled());
             QTRY_VERIFY2_WITH_TIMEOUT(takesPresses(window), "The page stands before the user presses", 2000);
+            // A short fit may end before the next look, so its start is heard.
+            bool started = false;
+            const auto hears = connect(fit, &edi_app::FitViewModel::runningChanged, this, [&] { started = started || fit->running(); });
+            const auto deaf = qScopeGuard([&] { QObject::disconnect(hears); });
             QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, sceneBox(*button).center().toPoint());
-            QTRY_VERIFY(fit->running());
+            QTRY_VERIFY2(started, "The user's own fit starts");
             // A connection made after this ends each turn without a tool call.
             qputenv("EDI_UI_TURN_END", R"({"status":"completed","error":null})");
             if (disconnect) assistant->disconnectAccount();

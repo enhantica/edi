@@ -418,11 +418,37 @@ def stage_gsas_zero_count(mailbox, project, case):
             'positiveRows': [(x, y, math.sqrt(y)) for x, y, _ in first if y]
             if case.endswith('counting')
             else first,
+            'zeroRows': [(x, 0, 0) for x, _, _ in bad],
+            'healthyRows': healthy,
+            'leaf': f'{1000 + bad_point}-1' if banked else f'detector-{bad_point}',
             'laterRows': later,
             'laterMean': expected_mean,
         }),
         encoding='ascii',
     )
+
+
+def check_zero_file_is_in_no_fit(project, case):
+    """The file of zero counts has no row in the results; the scan's notes name it as skipped."""
+    with (project / 'analysis/results.csv').open(newline='') as handle:
+        rows = list(csv.DictReader(handle))
+    with (project / 'analysis/scan-notes.csv').open(newline='') as handle:
+        notes = list(csv.DictReader(handle))
+    skipped = {Path(note['file_path']).stem for note in notes if note['skipped_dataset'] == 'True'}
+    (row,) = rows
+    assert row['fit_result.success'] == 'True', 'The fit of the healthy file succeeded'
+    if case.startswith('banked'):
+        assert row['point'] == '1002', 'Only the position without a bank of zeros is fitted'
+        assert skipped == {'1001-1', '1001-2'}, (
+            'The notes name both files of the position left out'
+        )
+        assert all(
+            "'1001-1.xye' has no intensity above zero" in note['refusal'] for note in notes
+        ), 'The notes name the bank of zeros as the reason'
+        return
+    bad, good = ('2', '1') if 'later' in case else ('1', '2')
+    assert Path(row['file_path']).stem == f'detector-{good}', 'Only the healthy file is fitted'
+    assert skipped == {f'detector-{bad}'}, 'The notes name the file of zeros, and only that one'
 
 
 @pytest.mark.parametrize(
@@ -442,15 +468,12 @@ def test_gsas_zero_count_cannot_make_dead_rows_measured(tmp_path, case):
     mailbox, project = tmp_path / 'host', tmp_path / 'project'
     mailbox.mkdir()
     stage_gsas_zero_count(mailbox, project, case)
-    before = snapshot(project)
     with run_online_host(
         mailbox, load_groups_only=True, session_type='GsasMeasuredSession', failure_entries=False
     ) as host:
         host.check('zero_count_cannot_measure_bank')
     if case.endswith('refused'):
-        assert snapshot(project) == before, (
-            'A bank without measured positive counts leaves the project and its scan copies intact'
-        )
+        check_zero_file_is_in_no_fit(project, case)
 
 
 def test_plain_duplicate_fit_uses_only_the_measured_retained_rows(tmp_path):
