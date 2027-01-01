@@ -32,8 +32,9 @@ TestCase {
     function appProjects() {
         const ids = expectedAppIds();
         return ids.map(id => {
-            // The app opens each example as it is now, so the expected values are read from the same files.
-            const project = Selection.live.projects.find(candidate => candidate.id === id);
+            // Before: every example's values as they are now. After: those of the files the tested app opens, which are
+            // the fixed copies for all but the few examples built into it.
+            const project = Selection.live.projects.find(candidate => candidate.id === id) ?? Oracle.frozen.projects.find(candidate => candidate.id === id);
             verify(project !== undefined, "Every declared catalogue row has a project population witness: " + id);
             return project;
         });
@@ -451,7 +452,8 @@ TestCase {
         dialog.close();
     }
     function test_bundled_xray_example_opens_by_real_input() {
-        const expected = Selection.live.projects.find(p => p.id === "pd-xray-cwl_lam7o3-p021");
+        // Before: its values as they are now. After: those of the files the tested app opens.
+        const expected = appProjects().find(project => project.id === "pd-xray-cwl_lam7o3-p021");
         openPublished(expected.id);
         verify(Session.hasProject, "owner X-ray record: selecting the bundled X-ray example opens it");
         const s = Session.project.currentStructure, e = Session.project.currentExperiment;
