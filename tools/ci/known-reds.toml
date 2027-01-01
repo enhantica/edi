@@ -643,7 +643,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t9.qml(348) (D#) ' O# S# completion is the requested range in a synchronised swapped frame' returned FALSE. ()"
+error = "tests/unit/app/tst_e04_t9.qml(363) (D#) ' O# S# completion is the requested range in a synchronised swapped frame' returned FALSE. ()"
 issue = "508"
 
 [[test]]
