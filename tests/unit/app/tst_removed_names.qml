@@ -64,7 +64,7 @@ TestCase {
     }
     // The messages listed that name `word`.
     function told(word) {
-        return Probe.rows(Session.loadWarnings).map(row => row.text).filter(text => new RegExp("(^|\\W)" + word + "(\\W|$)").test(text));
+        return Probe.rows(Session.loadWarnings).map(row => row.message).filter(text => new RegExp("(^|\\W)" + word + "(\\W|$)").test(text));
     }
 
     function test_the_question_names_what_goes_and_messages_do_not_repeat_it() {

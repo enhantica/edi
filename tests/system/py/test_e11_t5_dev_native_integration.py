@@ -19056,10 +19056,11 @@ def test_original_alias_search_focus_after_prior_filter_to_collapsed_extras_pres
                 and not any(fact['kind'] == 'choice_activated' for fact in facts)
             ), 'Manual takeover keeps the first target and makes no later choice or relation'
             assert value.get('status') == 'partial' and value.get('message') == (
-                f'The request ended because the row of alias {provisional["id"]} is in use. '
-                f'The row stays and still points at {provisional["parameter"]}. '
+                # First, so that a long reason cannot cut it off.
                 'The user may have taken the last step back: read the present value before saying '
-                'what was kept.'
+                'what was kept. '
+                f'The request ended because the row of alias {provisional["id"]} is in use. '
+                f'The row stays and still points at {provisional["parameter"]}.'
             ), 'The partial answer identifies the retained alias and asks to reread after Undo'
             notice = observation.get('notice') or ''
             assert (

@@ -1,0 +1,2 @@
+point,experiment,file_path,file_size,file_modified,fit_result.chi_square,fit_result.n_data_points,background.0.coef,background.0.coef.uncertainty,background.1.coef,background.1.coef.uncertainty,background.2.coef,background.2.coef.uncertainty,linked_structure.cosio.weight_fraction,linked_structure.cosio.weight_fraction.uncertainty,fit_result.r_p,fit_result.r_wp,fit_result.r_exp,fit_result.r_bragg.cosio
+fit,d20,experiments/d20.edi,145754,1798777093806132853,260000,1418,367.6,3.8,-139.9,5.7,-17.8,5.6,1,nan,0.146304,0.260029,0.0190682,0.328579
