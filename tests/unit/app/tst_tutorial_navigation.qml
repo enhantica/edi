@@ -1,4 +1,4 @@
-// live_examples: The visible example filters must agree with the release vocabulary.
+// live_examples: The example filters must agree with the release vocabulary, and a lesson is checked on the shipped example it opens (edi ADR-0080).
 // SPDX-License-Identifier: BSD-3-Clause
 import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
@@ -1145,7 +1145,7 @@ TestCase {
             verify(caseId, "The independent roster declares the 3T2 placement project for lesson 3.16");
         if (caseId || fittedResults) {
             const path = fittedResults ? Probe.repoUrl("tests/fixtures/fit_tables/five")
-                : ExampleRoots.fixedUrl(caseId + "/project");
+                : Probe.repoUrl(ExampleRoots.liveCli(caseId + "/project"));
             const location = SettingsProof.copyProject(path);
             if (scanned)
                 seedFittedScan(location, caseId, fixture.fittedDatasets[id], fixture.fittedScanInputs[id]);
