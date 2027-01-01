@@ -2488,6 +2488,35 @@ TestCase {
             verify(Geometry.pointDistance(paintedPointer().tip, targetBox) <= 4, "The next callout pointer reaches its live target after modal destruction");
         }
     }
+    // The other tests wait far longer than a user should, so this one holds the fade to its normal time, on the app's own
+    // clock. A frame counts for at most 30 ms of the 150 ms fade: the frames are counted on every machine, and the time
+    // is compared where no painted frame took longer than that, which is what a free machine means here.
+    function test_a_card_fades_in_its_normal_time() {
+        start("interface");
+        settleCard();
+        OnboardingProbe.stopClock();
+        const frames = [], note = () => frames.push({at: Date.now(), fade: panel.fade}), from = panel.shownStep;
+        app.frameSwapped.connect(note);
+        try {
+            mouseClick(one(panel, "tutorial.next"));
+            tryVerify(() => panel.shownStep === from + 1 && panel.fade === 1 && !AppState.cardMoving, cardLimit, "Next brings the following card");
+        } finally {
+            app.frameSwapped.disconnect(note);
+        }
+        const told = JSON.stringify(frames.map(frame => [frame.at - frames[0].at, Number(frame.fade.toFixed(2))]));
+        const gone = frames.findIndex(frame => frame.fade === 0), back = frames.findIndex((frame, i) => i > gone && frame.fade > 0);
+        const leaves = frames.findIndex(frame => frame.fade < 1), whole = frames.findIndex((frame, i) => i >= back && frame.fade === 1);
+        verify(leaves > 0 && gone > leaves && back > gone && whole > back, "The card fades out, is gone and fades in, frame by frame: " + told);
+        for (const [name, first, last] of [["out", leaves - 1, gone], ["in", back - 1, whole]]) {
+            const spans = frames.slice(first + 1, last + 1).map((frame, i) => frame.at - frames[first + i].at);
+            const longest = Math.max(...spans), total = frames[last].at - frames[first].at;
+            const typical = Math.min(30, total / spans.length), free = longest <= 30;
+            console.info("CARD_FADE " + JSON.stringify({name, spans, total, free}));
+            verify(spans.length <= Math.ceil(150 / typical) + 2, `The card fades ${name} in the frames 150 ms hold: ${told}`);
+            if (free)
+                verify(total <= 150 + 3 * longest, `On a free machine the card fades ${name} in 150 ms: ${told}`);
+        }
+    }
     function observeColdTutorialCard(step, trigger, label) {
         const since = Date.now();
         let first, painted;
