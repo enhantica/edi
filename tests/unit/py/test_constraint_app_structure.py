@@ -265,7 +265,8 @@ def assert_shared_preview_route(apply_edit, write_edit):
     publication = re.search(
         r'\btry\s*\{\s*'
         r'if\s*\(!applying_view_ && !applying_setting_\)\s*noteShownBeforeEdit\(\);\s*'
-        r'(?:const\s+[^;{}]+;\s*)*'
+        # Values read before the edit; one is an empty map, so their text may hold braces.
+        r'(?:const\s+[^;]+;\s*)*'
         # A project not calculated yet is copied first, for an edit whose calculation is refused.
         r'if\s*\(!calculated_once_ && !uncalculated_ && !applying_view_\)\s*'
         r'uncalculated_ = std::make_unique<edi::Project>\(\*project_\);\s*'
