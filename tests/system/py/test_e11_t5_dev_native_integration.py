@@ -844,6 +844,12 @@ def _unique_named_object_expression(name, candidates, *, exposed=False):
     )
 
 
+def _wait_for_closed_dialogs(actor):
+    # A dialog fades out for about 0.2 s and keeps the focus until then: a click meanwhile does not
+    # reach the field behind it, nor does what is typed next.
+    actor.until(lambda _value: not qml(actor, 'AppState.dialogOpen'))
+
+
 def _unique_input_control(value, name, *, fully=False):
     # Actual C++ observations, not a second Python geometry computation.
     rows = [
@@ -13702,6 +13708,7 @@ def test_declining_unapproved_other_project_session_preserves_original_before_op
             'The conversation that was chosen comes back with the project it was held with'
         )
         turns = len(_session_wire(actor, 'turn/start'))
+        _wait_for_closed_dialogs(actor)
         actor.command('click', name='assistant.composer')
         actor.command('manual_text', text='Go on with the first project.')
         actor.until(
@@ -17411,6 +17418,7 @@ def test_original_share_wait_cannot_approve_changed_or_cancelled_input(
                     for row in value['ui']['controls']
                 )
             )
+            _wait_for_closed_dialogs(actor)
             actor.command('click', name='assistant.composer')
             actor.command('manual_text', text=' Changed by the user before readiness.')
             assert (
