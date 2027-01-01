@@ -43,12 +43,13 @@ against a table of all fitted parameters there, as each already stands with its 
    "2026-12-08 21:45 UTC+01:00"; the owner, 2026-12-08).
 3. **Sections, in order:** Project summary, Analysis (software, minimizer, fitting mode, fit result, then Correlations
    and, for a scan, Evolution), Structures, Experiments. The options remove sections and never reorder them. Each
-   fitted value stands with its s.u. in its own group, and no table repeats them all (the owner, 2027-01-01). A value
-   fixed after its fit keeps that fit's s.u. there, by the rule of the app's table (ADR-0152). A scan's report holds
-   its template dataset's sections, the evolution charts and the template's correlations, and nothing of the other
-   datasets. The template dataset is the declared one, else the first of the scan's files; its correlations are the
-   pairs the fit record keeps for it (ADR-0034), so a report from the saved files shows the same pairs as one made in
-   the app.
+   fitted value stands with its s.u. in its own group, and no table repeats them all (the owner, 2027-01-01). That
+   holds for every group a fit can vary: a magnetic structure's moments, mode amplitudes and form factors, a phase's
+   extinction, the special reflections and the corrections to an instrument file's terms too. A value fixed after its
+   fit keeps that fit's s.u. there, by the rule of the app's table (ADR-0152). A scan's report holds its template
+   dataset's sections, the evolution charts and the template's correlations, and nothing of the other datasets. The
+   template dataset is the declared one, else the first of the scan's files; its correlations are the pairs the fit
+   record keeps for it (ADR-0034), so a report from the saved files shows the same pairs as one made in the app.
 4. **Charts are the core's outputs.** For each experiment the builder captures the pattern (the d axis is a capture
    choice: x from `_pd_data.d_spacing`, ascending, and each tick at its `_refln.position` mapped to d as the points are,
    so it meets its peak as on the native axis, its readout keeping `_refln.d_spacing`), applies the options to that

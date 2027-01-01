@@ -5,6 +5,8 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "edi/categories.hpp"
 #include "edi/display.hpp"
@@ -51,6 +53,22 @@ std::set<std::string> group_texts(const edi::ReportModel& model, const std::stri
     return texts;
 }
 
+// The fitted values of `project` whose text with its s.u. is missing from their group.
+std::vector<std::string> missing(const edi::Project& project, const std::set<std::string>& groups) {
+    const edi::ReportModel model = edi::build_report(project, {});
+    std::vector<std::string> out;
+    std::set<std::string> seen;
+    for (const edi::ReportParameter& row : model.parameters) {
+        if (!row.fitted || !groups.contains(row.category)) continue;
+        seen.insert(row.category);
+        if (row.text.find('(') == std::string::npos || !group_texts(model, row.datablock, row.category).contains(row.text))
+            out.push_back(row.unique_name + " " + row.text);
+    }
+    for (const std::string& group : groups)
+        if (!seen.contains(group)) out.push_back("nothing fitted in " + group);
+    return out;
+}
+
 // The text of a page without its tags, which align the digits of a column.
 std::string plain(const std::string& html) {
     std::string text;
@@ -75,6 +93,38 @@ TEST_CASE("the report has no table of all fitted parameters") {
         CHECK(html.find(">Fitted parameters</h3>") == std::string::npos);
         CHECK(html.find(">Parameters</h3>") == std::string::npos);
     }
+}
+
+TEST_CASE("every fitted value of a magnetic structure stands with its s.u. in its group") {
+    for (const auto& [example, groups] :
+         {std::pair<const char*, std::set<std::string>>{"pd-neut-cwl_cosio-d20_2k",
+                                                        {"atom_site_moment", "magnetic_form_factor", "atom_site"}},
+          std::pair<const char*, std::set<std::string>>{"pd-neut-cwl_ceb6-d20", {"iso_magneticmode"}}}) {
+        CAPTURE(example);
+        const ExampleCopy copy(example);
+        edi::Project project = edi::load_project(copy.root());
+        project.fit();
+        edi::save_project(project, copy.root());
+        const edi::Project opened = edi::load_project(copy.root());
+        CHECK(missing(opened, groups) == std::vector<std::string>{});
+    }
+}
+
+TEST_CASE("what a fit varies without a group on its page stands in the report too") {
+    const ExampleCopy copy("pd-neut-tof_ho2bacuo5-wish");
+    const edi::Project project = edi::load_project(copy.root());
+    edi::ReportOptions options;
+    options.hidden = {"charts", "correlations", "reflections", "data", "evolution"};
+    const edi::ReportModel model = edi::build_report(project, options);
+    std::set<std::string> found;
+    for (const edi::ReportParameter& row : model.parameters) {
+        const std::string name = row.unique_name.substr(row.unique_name.rfind('.') + 1);
+        if (!row.free || (row.category != "special_reflection" && name != "extinction")) continue;
+        CAPTURE(row.unique_name);
+        CHECK(group_texts(model, row.datablock, row.category).contains(row.text));
+        found.insert(name);
+    }
+    CHECK(found == std::set<std::string>{"broad_gauss_sigma_0", "broad_lorentz_gamma_0", "calib_d_to_tof_offset", "extinction"});
 }
 
 TEST_CASE("a value fixed after its fit keeps the fit's s.u. in its group and in the app's list") {
