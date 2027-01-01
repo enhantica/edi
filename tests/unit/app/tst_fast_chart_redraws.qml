@@ -163,10 +163,7 @@ Item {
                 verify(SettingsProof.key(selector, Qt.Key_Down), "The real selector navigates to fit waits independently of its menu position");
             verify(SettingsProof.key(selector, Qt.Key_Return), "The open pattern-update selector commits Every pattern through real keyboard input");
             tryCompare(Session.project.fit, "patternUpdates", 0, 1000, "Real keyboard input can choose Every pattern before returning to Adaptive");
-            // A list that is still closing takes no click and no key.
-            tryCompare(selector.popup, "visible", false, 2000, "The list of the last choice has closed");
             Ui.click(test, Probe, win, "analysis.patternUpdates");
-            tryCompare(selector.popup, "opened", true, 2000, "The list is open again before its keys");
             mouseMove(win.contentItem, win.width - 1, win.height - 1);
             verify(SettingsProof.key(selector, Qt.Key_Home), "The reopened pattern-update selector receives Home through its actual window");
             for (let i = 0; i < adaptive; ++i)

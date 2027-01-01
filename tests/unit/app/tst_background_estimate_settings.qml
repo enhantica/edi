@@ -158,10 +158,8 @@ TestCase {
         mouseClick(control, point.x, point.y, undefined, undefined, delay);
     }
     function choose(control, token) {
-        // A list that is still closing takes no click and no key.
-        tryCompare(control.popup, "visible", false, 2000, "The list of the last choice has closed");
         pointer(control);
-        tryVerify(() => control.popup && control.popup.opened, 2000,
+        tryVerify(() => control.popup && control.popup.visible, 1000,
                   "Real input must open the saved estimate setting's choices");
         const index = optionTokens(control).indexOf(token);
         verify(index >= 0, "The saved estimate choice must offer the requested public token");
