@@ -95,7 +95,7 @@ def test_the_command_line_names_a_skipped_file_of_zeros(tmp_path, place):
         assert result.returncode == 0, 'The other files are fitted'
         left_out = [line for line in said.splitlines() if re.search(LEFT_OUT, line)]
         assert any(zero[0] in line for line in left_out), (
-            f'One line names the skipped file {zero[0]} and says that or why it was left out: {said}'
+            f'One line names the skipped file {zero[0]} and that or why it was skipped: {said}'
         )
         assert not any(
             name in line for line in left_out for name in zero_counts.FILES if name not in zero
