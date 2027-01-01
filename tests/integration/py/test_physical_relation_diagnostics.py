@@ -98,3 +98,56 @@ def test_physical_relation_refusal_keeps_domain_diagnostics(tmp_path, family, en
     assert parameters[2].value == pytest.approx(expected, abs=1e-13), (
         'ADR-0078 a valid retry must retain the closed-form physical value without clamping'
     )
+
+
+@pytest.mark.parametrize('family', FAMILIES)
+def test_an_edit_beside_a_failing_relation_goes_in_and_every_use_refuses(tmp_path, family):
+    """An edit is refused only for the problem it adds; every use names the one that stands.
+
+    Before: a new alias was refused for the relation that fails already. After: it is taken, and
+    calculating and saving refuse (ADR-0024).
+    """
+    root = trial_domains.write(tmp_path / 'input', family, source_kind='chain')
+    project = edi.Project.load(root)
+    source, _, target = _parameters(project, family)
+    files = {p.relative_to(root): p.read_bytes() for p in root.rglob('*.edi')}
+    source.value = 0.4
+    was = target.value
+    cell = project.structures['phase'].cell
+    project.analysis.aliases.create(id='edge', param=cell.length_c)
+    assert 'edge' in project.analysis.aliases.names, (
+        f'ADR-0024 an alias that adds no problem is taken beside the failing relation of {family}'
+    )
+    for use in (project.calculate, project.save):
+        with pytest.raises(edi.DomainValidationError, match='domain_relation') as caught:
+            use()
+        assert trial_domains.CASES[family][0] in str(caught.value), (
+            f'ADR-0078 {use.__name__} names the value that the failing relation drives'
+        )
+    assert files == {p.relative_to(root): p.read_bytes() for p in root.rglob('*.edi')}, (
+        'ADR-0078 a refused save leaves the files as they were'
+    )
+    # A second relation with a problem of its own: an angle or a polarization outside its range.
+    field, outside = (
+        ('setup_polarization_coefficient', 1.6)
+        if family == 'monochromator'
+        else ('setup_monochromator_twotheta', 200)
+    )
+    second = getattr(project.experiments['bank'].instrument, field)
+    project.analysis.aliases.create(id='second', param=second)
+    with pytest.raises(edi.DomainValidationError, match='second_relation') as caught:
+        project.analysis.constraints.create(
+            id='second_relation', expression=f'second = 0 * source + {outside}'
+        )
+    assert f'bank.instrument.{field}' in str(caught.value), (
+        'ADR-0024 the refusal names the value that the second relation drives'
+    )
+    assert 'domain_relation' not in str(caught.value), (
+        'ADR-0024 the refusal is for the problem the edit adds, not for the one before it'
+    )
+    assert 'second_relation' not in project.analysis.constraints.names, (
+        'ADR-0024 a second relation that cannot hold is refused and rolled back'
+    )
+    assert target.value == was, 'ADR-0078 no refusal writes the value that the relation drives'
+    source.value = 0.1
+    project.calculate()
