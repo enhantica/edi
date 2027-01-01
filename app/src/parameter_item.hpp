@@ -322,6 +322,7 @@ class ParameterItem : public QObject {
     void announceNumbers(int changed, bool was_outside, bool had_uncertainty);
     void refreshFileText();
     void refreshStart();
+    double tableUncertainty() const;
 
     ProjectEditor& editor_;
     std::string given_;  // the parameter's given text when the item's own texts were last read

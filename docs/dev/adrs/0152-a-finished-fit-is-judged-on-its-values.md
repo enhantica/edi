@@ -102,7 +102,8 @@ a value outside its documented range.
    count. What follows takes what its source has now, always: the fit's list never outranks it. So the fit's own
    number typed back has no uncertainty, and nothing that follows from it has one, in the open project as in its
    reopened files; only Undo brings it back. A fitted value that was fixed when the project was saved is written
-   without its uncertainty, so after opening neither it nor what follows from it alone has one. What a constraint
+   without its uncertainty, so after opening neither it nor what follows from it alone has one. The Report and the
+   table still show the one the fit's list has for it, as long as it is fixed with its fitted value. What a constraint
    computes from it and other sources still takes its uncertainty and correlations from the fit's list, as long as it is
    fixed with its fitted value and another source has an uncertainty; the others alone would give a number no fit found
    (2026-12-25). Freed again without a new fit it counts as typed, and the fitted value typed back into a fixed one

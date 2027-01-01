@@ -1,17 +1,36 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "chart_models.hpp"
 
+#include <QCoreApplication>
 #include <QEvent>
+#include <QLatin1StringView>
 
 namespace edi_app {
 
+namespace {
+// A Loader and a Repeater take a chart out of its window before they destroy it. What Qt Graphs had queued for the
+// chart's axes at its last frame then ran without a window and logged a critical message, for each frame and chart.
+// A chart put into a window again gets a new frame, which queues it again.
+void drop_queued_axes(const QQuickItem& view) {
+    for (QQuickItem* item : view.childItems())
+        if (QLatin1StringView(item->metaObject()->className()) == QLatin1StringView("AxisRenderer"))
+            QCoreApplication::removePostedEvents(item, QEvent::MetaCall);
+}
+}  // namespace
+
 void ChartHoverGuard::setView(QQuickItem* view) {
     if (view_ == view) return;
-    if (view_) view_->removeEventFilter(this);
+    if (view_) {
+        view_->removeEventFilter(this);
+        disconnect(view_, nullptr, this, nullptr);
+    }
     view_ = view;
     if (view_) {
         view_->setAcceptHoverEvents(false);
         view_->installEventFilter(this);
+        connect(view_, &QQuickItem::windowChanged, this, [this](const QQuickWindow* window) {
+            if (window == nullptr && view_) drop_queued_axes(*view_);
+        });
     }
     emit viewChanged();
 }

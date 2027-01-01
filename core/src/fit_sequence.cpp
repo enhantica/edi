@@ -6832,6 +6832,24 @@ std::set<std::string> marked_now(Project& shown) {
     return marked;
 }
 
+crysta::Uncertainty table_uncertainty(const Project& shown, const Parameter& parameter, const std::string& unique_name,
+                                      const std::function<const std::set<std::string>&()>& marked) {
+    const crysta::Uncertainty& own = parameter.uncertainty.get();
+    // A scan dataset's values are not those of the list.
+    if (!own.is_none() || parameter.free.get() || !shown.fit_result.shown_fitted_names.empty()) return own;
+    const FittedParameter* member = shown.fit_result.member(unique_name);
+    if (member == nullptr && shown.sequential_fit.shared.empty()) return own;
+    if (!marked().contains(unique_name)) return own;
+    if (member != nullptr) return member->uncertainty.get();
+    // The list has one row for a shared group, whose members are all varied.
+    auto& held = const_cast<Project&>(shown);  // only read
+    const std::vector<Parameter*> group = shared_group(held, const_cast<Parameter&>(parameter));
+    for (const NamedSlot& slot : named_slots(held))
+        if (std::ranges::find(group, slot.parameter) != group.end())
+            if (const FittedParameter* row = shown.fit_result.member(slot.unique_name)) return row->uncertainty.get();
+    return own;
+}
+
 bool names_fitted(const Project& fitted) { return !fitted.fit_result.members.empty(); }
 
 bool widths_unjudged(const Project& fitted) {

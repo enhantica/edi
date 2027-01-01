@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "edi/hdf5_blocks.hpp"
 #include "edi/report_model.hpp"
+#include "identity_bridge.hpp"
 #include "utc_time.hpp"
 
 #include <algorithm>
@@ -41,6 +42,7 @@
 #include "edi/pattern_export.hpp"
 #include "edi/fittability.hpp"
 #include "edi/io.hpp"
+#include "edi/magnetic_cell.hpp"
 #include "edi/model.hpp"
 #include "edi/palette.hpp"
 #include "edi/report.hpp"
@@ -86,16 +88,17 @@ std::string local_now() {
 }
 
 // A parameter's number as every surface shows it (the dictionary bridge): a value the space group fixes as its
-// fraction, one with an s.u. in the project's spelling, any other by its dictionary format.
-ReportValue value_of(const Parameter& parameter, const std::string& rule, std::string_view variant = {}) {
+// fraction, one with an s.u. in the project's spelling, any other by its dictionary format. `su` is the one shown for it
+// (table_uncertainty).
+ReportValue value_of(const Parameter& parameter, const crysta::Uncertainty& su, const std::string& rule,
+                     std::string_view variant = {}) {
     ReportValue out;
     out.value = parameter.value.get();
-    const crysta::Uncertainty& su = parameter.uncertainty.get();
     if (su.is_known() && *su != 0.0 && std::isfinite(out.value) &&
         parameter.dependence != Dependence::SymmetryFixed) {
         out.su.emplace(*su);
     }
-    out.text = parameter.spec != nullptr ? display_text(parameter, rule, variant) : shortest(out.value);
+    out.text = parameter.spec != nullptr ? display_text(parameter, su, rule, variant) : shortest(out.value);
     // Very large or small numbers in scientific notation, as the parameter tables write them (owner record
     // 2026-11-09).
     out.text = table_text(out.value, out.text, true);
@@ -107,19 +110,31 @@ ReportValue value_of(const Parameter& parameter, const std::string& rule, std::s
 struct ValueCells {
     std::string rule;
     std::unordered_set<const Parameter*> undetermined;
+    std::unordered_map<const Parameter*, crysta::Uncertainty> listed;  // fixed since its fit: the s.u. the fit's list has
     std::string operator()(const Parameter& parameter, std::string_view variant = {}) const {
-        if (!undetermined.contains(&parameter)) return value_of(parameter, rule, variant).text;
+        if (!undetermined.contains(&parameter)) {
+            const auto found = listed.find(&parameter);
+            return value_of(parameter, found != listed.end() ? found->second : parameter.uncertainty.get(), rule, variant).text;
+        }
         const double value = parameter.value.get();
         return table_text(value, undetermined_text(value), true) + " (" + std::string(kUndefinedSu) + ")";
     }
 };
 
 ValueCells value_cells(const Project& project, const std::string& rule, bool marked) {
-    ValueCells out{rule, {}};
+    ValueCells out{rule, {}, {}};
     if (!marked) return out;
+    std::optional<std::set<std::string>> varied;
+    const auto marks = [&]() -> const auto& {
+        if (!varied) varied = marked_now(const_cast<Project&>(project));  // only read
+        return *varied;
+    };
     for (const NamedParameter& named : named_parameters(project)) {
         if (su_undetermined(*named.parameter)) {
             out.undetermined.insert(named.parameter);
+        } else if (named.parameter->uncertainty.get().is_none() && !named.parameter->free.get()) {
+            crysta::Uncertainty su = table_uncertainty(project, *named.parameter, named.unique_name, marks);
+            if (su.is_known() && *su != 0.0) out.listed.emplace(named.parameter, std::move(su));
         }
     }
     return out;
@@ -575,6 +590,69 @@ std::pair<std::string, std::string> axis_of(const PdDataBase& data) {
     return {shown_label(uid), units_label(uid)};
 }
 
+// The moment of each site: its components, and for one given by its modulus and two angles those too.
+void add_moments(ReportCategory& next, const Structure& structure, const ValueCells& value_cell) {
+    const auto& moments = structure.atom_site_moment;
+    const bool spherical = std::any_of(moments.begin(), moments.end(), [](const auto& row) { return row->spherical_form.get(); });
+    next.table.columns = {header("atom_site_moment.label"), header("atom_site_moment.crystalaxis_x"),
+                          header("atom_site_moment.crystalaxis_y"), header("atom_site_moment.crystalaxis_z")};
+    if (spherical) {
+        for (const char* uid : {"atom_site_moment.spherical_modulus", "atom_site_moment.spherical_polar",
+                                "atom_site_moment.spherical_azimuthal"})
+            next.table.columns.push_back(header(uid));
+    }
+    for (const auto& row : moments) {
+        std::vector<std::string> cells{row->id.value()};
+        for (const Parameter* component : row->parameters()) cells.push_back(value_cell(*component));
+        if (spherical) {
+            for (const Parameter* input : row->spherical_parameters())
+                cells.push_back(row->spherical_form.get() ? value_cell(*input) : std::string());
+        }
+        next.table.rows.push_back(std::move(cells));
+    }
+}
+
+// The magnetic form factor of each atom type, with the coefficients its approximation uses.
+void add_form_factors(ReportCategory& next, const Structure& structure, const ValueCells& value_cell) {
+    next.table.columns = {header("magnetic_form_factor.type_symbol"), header("magnetic_form_factor.ion"),
+                          header("magnetic_form_factor.approximation"), header("magnetic_form_factor.j2_coefficient"),
+                          header("magnetic_form_factor.j4_coefficient"), header("magnetic_form_factor.j6_coefficient")};
+    for (const auto& row : structure.magnetic_form_factors) {
+        const std::string& approximation = row->approximation.value();
+        std::size_t used = 3;
+        std::string shown = approximation;
+        try {
+            used = detail::magnetic_coefficients_used(approximation);
+            shown = option_label("magnetic_form_factor.approximation", approximation);
+        } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch): a word crysta refuses is shown as it is
+        }
+        std::vector<std::string> cells{row->id.value(), row->ion.value(), shown};
+        for (const Parameter* coefficient : row->parameters())
+            cells.push_back(cells.size() - 3 < used ? value_cell(*coefficient) : std::string());
+        next.table.rows.push_back(std::move(cells));
+    }
+}
+
+// The amplitudes of one type of symmetry mode, each with its number and the label the file gives it.
+void add_modes(ReportCategory& next, const std::string& id, const Structure& structure, const ValueCells& value_cell) {
+    std::map<std::string, std::string> labels;
+    if (id == "iso_magneticmode") {
+        for (const MagneticModeLabel& mode : magnetic_mode_labels(structure)) labels.emplace(mode.number, mode.label);
+    } else {
+        try {
+            for (const DistortionModeRow& mode : distortion_mode_rows(structure))
+                if ("iso_" + mode.type + "mode" == id) labels.emplace(mode.number, mode.label);
+        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the amplitudes stay, by their numbers
+        }
+    }
+    next.table.columns = {header(id + ".id"), header(id + ".label"), header(id + ".value")};
+    for (const auto& row : structure.mode_amplitudes) {
+        if ("iso_" + row->type() + "mode" != id) continue;
+        const auto found = labels.find(row->number());
+        next.table.rows.push_back({row->number(), found != labels.end() ? found->second : std::string(), value_cell(row->value)});
+    }
+}
+
 // A structure's categories in its page's order, filled as the page shows them; a loop without rows is left out. The
 // category walk takes a structure that can be edited; the builder only reads through it.
 ReportStructure structure_of(const Structure& structure, const ValueCells& value_cell) {
@@ -668,6 +746,12 @@ ReportStructure structure_of(const Structure& structure, const ValueCells& value
             for (const auto& [type, length] : structure.scattering_lengths_fm.get()) {
                 next.table.rows.push_back({type, formatted("scattering_length.length_fm", length)});
             }
+        } else if (listed.id == "atom_site_moment") {
+            add_moments(next, structure, value_cell);
+        } else if (listed.id == "magnetic_form_factor") {
+            add_form_factors(next, structure, value_cell);
+        } else if (listed.id.starts_with("iso_") && listed.id.ends_with("mode")) {
+            add_modes(next, listed.id, structure, value_cell);
         }
         if (!next.rows.empty() || !next.table.rows.empty()) {
             out.categories.push_back(std::move(next));
@@ -1027,6 +1111,22 @@ void add_calculated_reflections(ReportExperiment& out, const BraggPdExperiment& 
     }
 }
 
+// The reflections with a width and a position of their own. They have no group on the page; their values are in Analysis.
+void add_special_reflections(ReportExperiment& out, const BraggPdExperiment& experiment, const ValueCells& value_cell) {
+    ReportCategory next = category("special_reflection");
+    for (const char* item : {"structure_id", "index_h", "index_k", "index_l", "broad_gauss_sigma_0", "broad_lorentz_gamma_0",
+                             "calib_d_to_tof_offset"})
+        next.table.columns.push_back(header(std::string("special_reflection.") + item));
+    for (const auto& row : experiment.special_reflections) {
+        if (!ActiveView::links_of(experiment, row->structure_id.value())) continue;
+        std::vector<std::string> cells{row->structure_id.value()};
+        for (const int index : {row->index_h.get(), row->index_k.get(), row->index_l.get()}) cells.push_back(std::to_string(index));
+        for (const Parameter* value : row->parameters()) cells.push_back(value_cell(*value));
+        next.table.rows.push_back(std::move(cells));
+    }
+    if (!next.table.rows.empty()) out.categories.push_back(std::move(next));
+}
+
 // An experiment's categories in its page's order, filled as the page shows them, and its calculated reflections when
 // they describe the model; a loop without rows is left out.
 // The two flags say whether Contents shows the two long tables: one it leaves out is not made.
@@ -1035,7 +1135,7 @@ ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& 
     auto& walked = const_cast<BraggPdExperiment&>(experiment);  // NOLINT(cppcoreguidelines-pro-type-const-cast)
     ReportExperiment out;
     out.id = experiment.name.value();
-    for (const Category& listed : experiment_categories(walked)) {
+    for (const Category& listed : experiment_categories(walked, true)) {
         if (listed.id == "instrument" && listed.fields.empty()) {
             continue;  // a time-of-flight single crystal's: no instrument parameter to report
         }
@@ -1064,10 +1164,15 @@ ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& 
         } else if (listed.id == "background") {
             add_background(next, experiment, value_cell);
         } else if (listed.id == "linked_structure") {
-            next.table.columns = {header("linked_structure.structure_id"), header("linked_structure.scale")};
             // A disabled link is in no report table: the view's links.
-            for (const LinkedStructure* link : ActiveView::links_of(experiment)) {
-                next.table.rows.push_back({link->structure_id.value(), value_cell(link->scale)});
+            const auto links = ActiveView::links_of(experiment);
+            const bool extinction = std::any_of(links.begin(), links.end(), [](const auto* link) { return link->has_extinction(); });
+            next.table.columns = {header("linked_structure.structure_id"), header("linked_structure.scale")};
+            if (extinction) next.table.columns.push_back(header("linked_structure.extinction"));
+            for (const LinkedStructure* link : links) {
+                std::vector<std::string> cells{link->structure_id.value(), value_cell(link->scale)};
+                if (extinction) cells.push_back(link->has_extinction() ? value_cell(link->extinction) : std::string());
+                next.table.rows.push_back(std::move(cells));
             }
         } else if (listed.id == "excluded_region") {
             add_excluded_regions(next, experiment);
@@ -1085,6 +1190,7 @@ ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& 
             out.categories.push_back(std::move(next));
         }
     }
+    add_special_reflections(out, experiment, value_cell);
     if (experiment.reflections.has_value()) {
         add_measured_reflections(out, project, experiment, *experiment.reflections, reflections_shown);
         return out;
@@ -1523,7 +1629,7 @@ void add_cells(ReportParameter& row, const Parameter& parameter, const std::stri
         if (row.name.empty()) row.name = parameter.spec->name;
         if (row.category.empty()) row.category = parameter.spec->category;
         // Each number in its shorter form (table_value_su, table_number).
-        const FileText text = file_text(parameter, rule);
+        const FileText text = table_spelling(parameter, row.su.value_or(0.0), rule);
         // A value with an s.u. keeps the rounding the s.u. gives it; one without has three significant digits.
         if (row.su && *row.su != 0.0 && std::isfinite(*row.su)) {
             std::tie(row.value_cell, row.su_cell) = table_value_su(row.value, text.value, text.su, true, rule);
@@ -1553,20 +1659,26 @@ void add_parameters(ReportModel& model, const Project& project, const ActiveView
     }
     const std::unordered_map<const Parameter*, SuMarks> marks =
         marked ? su_marks(project) : std::unordered_map<const Parameter*, SuMarks>();
+    // What the fit varied, as the app's table marks it: a Free mark changed since the fit is the next one's.
+    const std::set<std::string> varied =
+        dataset_fit ? std::set<std::string>() : marked_now(const_cast<Project&>(project));  // only read
     for (const NamedParameter& named : named_parameters(project)) {
         if (!view.shown(named.parameter)) continue;
         const Parameter& parameter = *named.parameter;
-        const crysta::Uncertainty& su = parameter.uncertainty.get();
+        const crysta::Uncertainty su =
+            marked ? table_uncertainty(project, parameter, named.unique_name, [&varied]() -> const auto& { return varied; })
+                   : parameter.uncertainty.get();
         const auto variant = variants.find(&parameter);
         const std::string type = variant != variants.end() ? variant->second : std::string();
         model.parameters.push_back({named.unique_name, label_of(parameter, named.unique_name, type),
                                     parameter.value.get(), su.number(),
-                                    value_of(parameter, rule, type).text, units_of(parameter, type),
+                                    value_of(parameter, su, rule, type).text, units_of(parameter, type),
                                     marked || project.fit_result.member(named.unique_name) == nullptr ? parameter.start_value.get() : std::nullopt,
                                     parameter.free.get(),
                                     !fittable.contains(named.unique_name) || fittable.at(named.unique_name)});
         ReportParameter& row = model.parameters.back();
-        row.fitted = dataset_fit ? shown_fitted(project.fit_result, named.unique_name) : row.free;
+        row.fitted = dataset_fit ? shown_fitted(project.fit_result, named.unique_name)
+                                 : varied.contains(named.unique_name);
         if (const auto mark = marks.find(&parameter); mark != marks.end()) {
             row.su_poor = mark->second.poorly_determined;
             row.su_partner = mark->second.partner;

@@ -14,7 +14,8 @@
 namespace edi_app {
 
 // Graphs keeps raw series pointers in its hover renderer beyond a series' removal.
-// ChartView routes pointer readouts through edi's MouseAreas instead (ADR-0044).
+// ChartView routes pointer readouts through edi's MouseAreas instead (ADR-0044). It also drops what Graphs has queued
+// for a chart that leaves its window.
 class ChartHoverGuard : public QObject {
     Q_OBJECT
     QML_ELEMENT

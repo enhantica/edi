@@ -622,13 +622,17 @@ std::string with_output_categories(const std::string& edited, const std::string&
 }
 
 std::string display_text(const Parameter& parameter, const std::string& su_rule, std::string_view variant, bool exact) {
+    return display_text(parameter, parameter.uncertainty.get(), su_rule, variant, exact);
+}
+
+std::string display_text(const Parameter& parameter, const crysta::Uncertainty& su, const std::string& su_rule,
+                         std::string_view variant, bool exact) {
     const crysta::DictionaryItem& found = item(uid_of(spec_of(parameter)));
     // A size or strain coefficient as its file spells it: 6.52e-9(84).
     const crysta::FileNumbers numbers(found.uid == "microstructure_size_coefficient.value" ||
                                       found.uid == "microstructure_strain_coefficient.value");
-    const crysta::Uncertainty& su = parameter.uncertainty.get();
     if (exact && su.is_known() && *su != 0.0) return crysta::exact_value_iucr_su(parameter.value, *su, rule_of(su_rule));
-    return crysta::display_text(parameter.value, parameter.uncertainty.get().number(),
+    return crysta::display_text(parameter.value, su.number(),
                                 parameter.dependence == Dependence::SymmetryFixed, found, rule_of(su_rule),
                                 variant);
 }
@@ -751,6 +755,14 @@ FileText fitted_text(std::string_view uid, double value, double su, const std::s
     const crysta::WrittenText text =
         crysta::written_text(value, su, true, crysta::Dependence::Independent, item(uid), rule_of(su_rule));
     return {text.value, text.su};
+}
+
+FileText table_spelling(const Parameter& parameter, double su, const std::string& su_rule) {
+    FileText text = file_text(parameter, su_rule);
+    if (text.su.empty() && su != 0.0 && std::isfinite(su) && !parameter.free.get() &&
+        parameter.dependence == Dependence::Independent)
+        text = fitted_text(uid_of(*parameter.spec), parameter.value.get(), su, su_rule);
+    return text;
 }
 
 std::unordered_map<const Parameter*, std::string> parameter_variants(const Structure& structure) {
