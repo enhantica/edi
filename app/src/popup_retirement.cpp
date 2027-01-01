@@ -27,6 +27,13 @@ void PopupRetirement::retire(QObject* object) const {
     d->lastActiveFocusItem = nullptr;
 }
 
+void PopupRetirement::leaveFocus(QObject* object) const {
+    auto* popup = qobject_cast<QQuickPopup*>(object);
+    if (popup == nullptr) return;
+    QQuickPopupPrivate* d = QQuickPopupPrivate::get(popup);
+    if (d->transitionState == QQuickPopupPrivate::ExitTransition) d->hadActiveFocusBeforeExitTransition = false;
+}
+
 void PopupRetirement::finish(QObject* object) const {
     auto* popup = qobject_cast<QQuickPopup*>(object);
     if (popup == nullptr) return;

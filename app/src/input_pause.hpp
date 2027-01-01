@@ -42,10 +42,12 @@ class InputPause : public QObject {
         clock_ = clock;
         emit clockChanged();
     }
-    // A pause under way is not made longer. `mover`, the button that started the move, goes on answering.
-    Q_INVOKABLE void start(int milliseconds, QQuickItem* mover) {
+    // A pause under way is not made longer. `mover`, the button that started the move, goes on answering. Without
+    // `keys` what the user types goes on to its text field.
+    Q_INVOKABLE void start(int milliseconds, QQuickItem* mover, bool keys) {
         if (active_) return;
         mover_ = mover;
+        keys_ = keys;
         until_ = now() + milliseconds;
         limit_.start(milliseconds);
         QCoreApplication::instance()->installEventFilter(this);  // before every other filter
@@ -69,7 +71,7 @@ class InputPause : public QObject {
         if (event->type() == QEvent::Shortcut) return paused && !passing_.contains(receiver);
         if (!event->spontaneous()) return false;
         switch (event->type()) {
-        case QEvent::KeyPress:
+        case QEvent::KeyPress: return paused && keys_;
         case QEvent::ContextMenu: return paused;
         case QEvent::Wheel:
         case QEvent::NativeGesture: return paused && !passes(static_cast<QPointerEvent*>(event)->points().first());
@@ -146,6 +148,7 @@ class InputPause : public QObject {
     }
 
     bool active_ = false;
+    bool keys_ = true;
     QJSValue clock_;
     double until_ = 0.0;
     QTimer limit_;

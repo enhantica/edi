@@ -992,14 +992,22 @@ EaComponents.ApplicationWindow {
         property: "assistantLeaves"
         value: window.assistantPanelVisible && (!window.assistantPanelShown || AppState.assistantAway)
     }
+    Binding {
+        target: AppState
+        property: "typedIn"
+        value: window.textFocused && !window.activeFocusItem.readOnly ? window.activeFocusItem : null
+    }
     // A side that goes out of sight keeps what is typed there (AppState.holdTyping) and gives up the focus, which
-    // would otherwise stay with a control nobody sees; Tab goes on from the button that shows the side again.
+    // would otherwise stay with a control nobody sees; Tab goes on from the button that shows the side again. Under an
+    // assistant that opened by itself the field keeps the focus (ADR-0108 §3).
     function leaveHiddenSide(): void {
         const item = window.activeFocusItem;
         if (item === null)
             return;
         const side = AppState.sideOf(item);
         if (side === "side" ? AppState.sideUsable : side !== "main" || AppState.mainShown)
+            return;
+        if (AppState.assistantInFront && !AppState.assistantActs && !window.chatAsked && AppState.typedIn === item)
             return;
         AppState.holdTyping(item);
         if (side === "main" || !AppState.sideShown)
@@ -1013,17 +1021,24 @@ EaComponents.ApplicationWindow {
         function onMainShownChanged() {
             window.leaveHiddenSide();
         }
+        function onAssistantActsChanged() {
+            window.leaveHiddenSide();
+        }
     }
     onAssistantCurrentPageChanged: Qt.callLater(AppState.giveBackTyping)
     // A press on one of the two buttons, before it closes the menu a value is typed into (ApplicationInfo): the text is
     // kept, and given back if the press hides nothing.
     function pressedAt(x: real, y: real): void {
         const over = button => button.visible && button.contains(button.mapFromItem(null, x, y));
-        if (over(sideBarToggle) || over(assistantToggle))
+        heldByPress = over(sideBarToggle) || over(assistantToggle);
+        if (heldByPress)
             AppState.holdTyping(window.activeFocusItem);
     }
+    property bool heldByPress: false
     function pressEnded(): void {
-        Qt.callLater(AppState.giveBackTyping);
+        if (heldByPress)
+            Qt.callLater(AppState.giveBackTyping);
+        heldByPress = false;
     }
     // The width steps as last measured, so a chosen width mode holds before any project's table is laid out, and kept
     // whenever a table notes them again (the owner, 2026-11-22).

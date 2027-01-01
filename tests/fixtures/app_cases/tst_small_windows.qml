@@ -1664,6 +1664,154 @@ TestCase {
         keyClick(Qt.Key_Escape);
         compare(Session.project.currentStructure.cell.lengthA.value, before);
     }
+    // An assistant that opens or closes by itself leaves what is being typed alone.
+    Component {
+        id: textField
+        TextInput {
+            objectName: "typedElsewhere"
+            x: 20
+            y: 20
+            z: 1000
+            width: 100
+            height: 30
+        }
+    }
+    function test_the_assistant_by_itself_leaves_typing_data() {
+        return [
+            {
+                tag: "sidebar, wide",
+                width: 1400
+            },
+            {
+                tag: "sidebar, small",
+                width: 800
+            },
+            {
+                tag: "main view, wide",
+                width: 1400,
+                inMain: true
+            },
+            {
+                tag: "main view, small",
+                width: 800,
+                inMain: true
+            },
+        ];
+    }
+    function test_the_assistant_by_itself_leaves_typing(data) {
+        if (!ApplicationInfo.assistantBuilt || !ApplicationInfo.assistantAvailable)
+            skip("the assistant is not available here");
+        openStructure();
+        window.requestActivate();
+        tryVerify(() => window.active);
+        resize(data.width);
+        if (data.width === 800 && !data.inMain) {
+            press(button);
+            alone(side, main);
+        }
+        const length = Session.project.currentStructure.cell.lengthA;
+        const before = length.value;
+        const editor = data.inMain ? textField.createObject(main) : openEditor();
+        if (data.inMain)
+            editor.forceActiveFocus();
+        type("4.");
+        Preferences.assistantShown = true;
+        type("1");
+        tryVerify(() => AppState.assistantInFront && !AppState.moving);
+        wait(300);
+        type("2");
+        compare(editor.text, "4.12");
+        verify(editor.activeFocus);
+        Preferences.assistantShown = false;
+        type("3");
+        tryVerify(() => !AppState.assistantLeaves && !AppState.moving);
+        wait(300);
+        type("4");
+        compare(editor.text, "4.1234");
+        verify(editor.activeFocus && editor.visible);
+        compare(length.value, before);
+        if (data.inMain)
+            editor.destroy();
+        else
+            keyClick(Qt.Key_Escape);
+    }
+    function test_typing_elsewhere_is_not_interrupted_data() {
+        return [
+            {
+                tag: "closed, wide",
+                width: 1400,
+                closed: true
+            },
+            {
+                tag: "opened by itself, wide",
+                width: 1400
+            },
+            {
+                tag: "opened by itself, small",
+                width: 800
+            },
+            {
+                tag: "opened by the user, wide",
+                width: 1400,
+                user: true
+            },
+            {
+                tag: "opened by the user, small",
+                width: 800,
+                user: true
+            },
+        ];
+    }
+    function test_typing_elsewhere_is_not_interrupted(data) {
+        const robot = findChild(window, "assistant.toggle");
+        if (!ApplicationInfo.assistantBuilt || !ApplicationInfo.assistantAvailable)
+            skip("the assistant is not available here");
+        openStructure();
+        window.requestActivate();
+        tryVerify(() => window.active);
+        resize(data.width);
+        if (data.width === 800) {
+            press(button);
+            alone(side, main);
+        }
+        const length = Session.project.currentStructure.cell.lengthA;
+        const before = length.value;
+        const editor = openEditor();
+        type("-");
+        if (data.user)
+            press(robot);
+        else
+            Preferences.assistantShown = !data.closed;
+        tryVerify(() => AppState.assistantInFront === !data.closed && !AppState.moving);
+        wait(300);
+        const other = textField.createObject(window.contentItem);
+        mouseClick(other);
+        tryVerify(() => other.activeFocus);
+        type("7");
+        Preferences.assistantShown = false;
+        type("8");
+        tryVerify(() => !AppState.assistantLeaves && !AppState.moving);
+        wait(300);
+        type("9");
+        compare(other.text, "789");
+        verify(other.activeFocus && !editor.activeFocus);
+        mouseClick(other);
+        wait(100);
+        type("0");
+        compare(other.text, "7890");
+        other.destroy();
+        // The first field goes on where it was left, and takes its text again.
+        if (data.user) {
+            compare(openEditor(), editor);
+            compare(editor.text, "-");
+            editor.text = "";
+            type("4.5");
+            keyClick(Qt.Key_Return);
+            tryCompare(length, "value", 4.5);
+            Session.project.undo();
+        }
+        compare(length.value, before);
+    }
     // Export is in the sidebar, which hides the preview in a small window: the saved report has its charts all the same.
     Image {
         id: figure

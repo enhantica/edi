@@ -213,7 +213,8 @@ QtObject {
     // It is moved as it is, over the main view, which gets its new width once: when the sidebar stands, or before it
     // leaves. Where the assistant comes or goes with it, only the assistant's sheet moves.
     readonly property bool sideDrawn: sideStands || slid > 0 && !behindAssistant
-    readonly property bool mainDrawn: !AppSizes.oneSide || !sideStands
+    // A text typed in the main view keeps its focus under an assistant that opened by itself.
+    readonly property bool mainDrawn: !AppSizes.oneSide || !sideStands || assistantInFront && typedIn !== null && sideOf(typedIn) === "main"
     // How much of the sidebar is in, by the same curve both ways, so that a slide can turn round from where it is.
     readonly property real sideIn: Math.sqrt(1 - (1 - slid) * (1 - slid))
     property bool sideStands: false
@@ -238,7 +239,7 @@ QtObject {
     onCardMovingChanged: pause(cardMoving)
     function pause(begins: bool): void {
         if (begins)
-            InputPause.start(movingLimit, mover);
+            InputPause.start(movingLimit, mover, mover !== null || typedIn === null);
         else if (!sideMoving && !sheetMoving && !cardMoving)
             InputPause.stop();
     }
@@ -341,6 +342,9 @@ QtObject {
 
     // Text being typed on a side that goes out of sight stays as it is, neither taken nor given up, and has the focus
     // again when its side is back. One editor for each side; `popupOwner` is the cell whose menu an editor is in.
+    // `typedIn` is the text field with the keyboard: while there is one, no other gets its text back.
+    property Item typedIn: null
+    onTypedInChanged: Qt.callLater(endHold)
     property Item heldInSide: null
     property Item heldInMain: null
     // The assistant is on its way out: Qt moves the focus once more when it is gone, so typing comes back after that.
@@ -377,8 +381,15 @@ QtObject {
             return;
         editor.popupOwner?.contextMenu.close();
     }
+    // The user went back to a held text, which goes on as any other.
+    function endHold(): void {
+        if (typedIn !== null && typedIn === heldInSide && sideUsable)
+            heldInSide = null;
+        else if (typedIn !== null && typedIn === heldInMain && mainShown)
+            heldInMain = null;
+    }
     function giveBackTyping(): void {
-        if (sideMoving)
+        if (sideMoving || typedIn !== null && !keeps(typedIn))
             return;
         for (const place of ["heldInSide", "heldInMain"]) {
             const editor = appState[place];

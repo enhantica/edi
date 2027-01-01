@@ -204,8 +204,10 @@ starts the server as its own child, so the server is a small bridge to the app:
   send: Send is off and the composer shows "Answer the question above". A free answer goes in the card's own field,
   which takes the focus as each question shows. While the user is in a text field outside the chat, nothing in the chat
   takes the keyboard by itself: a question, an answer or a text from the microphone shows and the field keeps the focus,
-  also when the chat comes to lie over it or hides. Tab leads from the chat's account button through the card's answers to
-  the message box, and Shift+Tab back. An answer is recorded by the control that gave it, a choice or the
+  also when the chat comes to lie over it or hides. An assistant that opens or closes by itself neither holds what is
+  being typed nor gives it back, and no text comes back while the user types in another field
+  ([ADR-0103](0103-adaptive-layout-by-window-width.md) W7). Tab leads from the chat's account button through the card's
+  answers to the message box, and Shift+Tab back. An answer is recorded by the control that gave it, a choice or the
   field, never by comparing text. The card's answers stay in edi until the runtime itself reports reading the final write
   of the whole card, for that very call: for ChatGPT, Codex's `serverRequest/resolved` for that request once the
   answer has left edi; for Copilot, the `tool_call_update` with status completed for the call's own id; for Claude,
