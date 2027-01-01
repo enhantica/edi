@@ -412,9 +412,9 @@ OnlineLoadSession {
             const gap = right.x - left.x - button.width;
             verify(gap >= -1 && Math.abs(field.width - (2 * button.width + gap)) <= 2, "The path spans the two columns to the right of Load");
         }
-        const text = Render.texts(dialog.contentItem).filter(item => item.visible).map(item => item.text);
-        verify(text.includes("Load an instrument file, or set the wavelength here."), "The instrument section says how to give the wavelength");
-        verify(text.includes("Optional. Without data the experiment simulates its pattern."), "The data section describes simulation without a file");
+        const text = headings.map(item => item.text.replace(/<[^>]*>/g, ""));
+        compare(text[1], "Instrument · Load an instrument file, or set the wavelength here.", "The instrument section says how to give the wavelength");
+        compare(text[2], "Data · Load measured data, or leave empty to simulate the pattern.", "The data section describes simulation without a file");
         const before = project.experiments.count;
         click(createButton(dialog));
         tryVerify(() => { settle(); return !dialog.visible; }, 14000, "Create releases the dialog");
