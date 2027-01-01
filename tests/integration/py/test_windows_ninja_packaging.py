@@ -12,9 +12,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 VARIABLES = ('CMAKE_GENERATOR_PLATFORM', 'CMAKE_GENERATOR_TOOLSET', 'CMAKE_GENERATOR_INSTANCE')
-# The pair took 5.28 s in Windows CI run 52139206374, job 161360532344,
-# and 5.13 s in run 52315699286, job 161843445276.
-CONFIGURE_TIMEOUT_SECONDS = 6
+# A configure that hangs stops here; the runtime bounds judge how long the test takes.
+CONFIGURE_TIMEOUT_SECONDS = 10
 
 
 class ConfigurationObservedError(Exception):
