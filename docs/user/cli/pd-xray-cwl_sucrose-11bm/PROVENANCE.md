@@ -65,8 +65,15 @@ another start or result, the project's files and this section hold. One fit from
 
 A second fit from the result changes χ² by less than 0.03 %.
 
-These values of the other program stay the reference, and the fit from the new start misses their limits:
+### A value of FullProf for the former model
 
-| | Reference | edi now | Limit |
-| --- | --- | --- | --- |
-| cell a | 10.81048 | 10.81028 | 0.0002 |
+`expected.json` keeps this value of FullProf under `references`, with its limit. It is compared with a fit of the
+former example, kept unchanged in `tests/fixtures/projects/pd-xray-cwl_sucrose-11bm`. It belongs to the former model,
+with U and V fixed; the project now frees them.
+
+| | FullProf | Limit | edi, former model | edi, present model |
+| --- | --- | --- | --- | --- |
+| cell a | 10.81048 | 0.0002 | 10.81031 | 10.81028 |
+
+From the former start the present model ends at the same reduced χ² (1.74), so the model makes the difference, not the
+start.
