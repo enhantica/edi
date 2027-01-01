@@ -1,7 +1,6 @@
 """Gate 2: three real interfaces agree with explicitly labelled regression pins."""
 
 import json
-import math
 import os
 import re
 import shutil
@@ -12,16 +11,11 @@ from pathlib import Path
 import edi
 import pytest
 
+from tests.fixtures.flat_ends import flat_end
 from tests.fixtures.tutorial_cases.contract import CASES, CONTRACT, ROOT
 from tests.fixtures.tutorial_cases.notebook_fit import local_collection
 from tests.fixtures.tutorial_cases.pins import compare_regression_pin, machine_values, pinned_start
 from tools.checks.cli_projects import fit_template_only
-
-# The end of this scan depends on the machine: its last file is measured above the ordering
-# temperature, where the magnetic moments go to zero and the chi-square is almost flat. From 24
-# starts, each moved by at most a millionth, the fits ended within 0.32 % of each other. The bound
-# is about one and a half times that, and below the 0.66 % the fit is higher after its first step.
-WIDEST_END = {'pd-neut-cwl_cosio-d20_scan-213f': 0.005}
 
 # The app carries the start of each lesson itself (edi_lesson_start in app/CMakeLists.txt) and
 # opens it before any collection. It is the published start, and the pins belong to the fixed one.
@@ -179,13 +173,7 @@ def test_each_interface_matches_its_committed_regression_pin(
             'Gate 2: the app bundle starts with the same values and flags as Python and CLI'
         )
         actual = machine_values(document['machine'])
-    if case in WIDEST_END:
-        assert math.isclose(
-            float(actual['reduced_chi_square']),
-            quantities['reduced_chi_square']['value'],
-            rel_tol=WIDEST_END[case],
-        ), 'Gate 2: on every machine the scan ends near its regression pin'
-    compare_regression_pin(actual, quantities)
+    compare_regression_pin(actual, flat_end(case, quantities))
     assert before == {
         p.relative_to(source): p.read_bytes() for p in source.rglob('*') if p.is_file()
     }, 'Gate 2: fitting disposable examples must preserve the committed starting project'
