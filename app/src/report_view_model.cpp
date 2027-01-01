@@ -490,6 +490,9 @@ void ReportViewModel::showPart(Built&& built) {
     for (const edi::ReportExperiment& experiment : built.report.experiments) sections += experiment.categories.empty() ? std::size_t{0} : std::size_t{1};
     if (sections < shown_sections_) return;
     shown_sections_ = sections;
+#if EDI_UI_INSTRUMENTATION
+    trace_parts_generation_ = build_generation_;
+#endif
     shown_whole_ = built.whole;
     holds_whole_ = built.whole;
     options_ = built.options;
@@ -674,7 +677,8 @@ void ReportViewModel::startBuild(std::uint64_t generation) {
                     self->adopted_index_end_ = index_end;
 #if EDI_UI_INSTRUMENTATION
                     self->trace_project_revision_ = revision;
-                    self->trace_work_generation_ = changed ? generation : 0;
+                    // Parts shown on the way leave nothing to change at the end; the page drew this build all the same.
+                    self->trace_work_generation_ = changed || self->trace_parts_generation_ == generation ? generation : 0;
                     ++self->trace_completed_refreshes_;
 #endif
                     EDI_UI_TRACE("deliver", report_request(generation));

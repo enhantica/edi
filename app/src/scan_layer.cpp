@@ -854,7 +854,7 @@ void ScanLayer::reduce() {
     for (std::size_t set = 0; set < patterns.size(); ++set) {
         const ScanViewModel::Pattern& pattern = patterns[set];
         Reduction& reduction = reductions_[set];
-        if (needed[set] && pattern.generation == 0) pending = true;
+        if (needed[set] && !model_->datasetRead(set)) pending = true;
         if (!needed[set]) {
             if (reduction.generation != 0) {
                 reduction = Reduction{};
@@ -1238,7 +1238,7 @@ QJsonObject ScanLayer::traceReductionPayload() const {
     const auto add_dataset = [&](std::size_t set) {
         if (set >= reductions_.size()) return;
         ++demanded;
-        if (model_->traceDatasetRead(set)) {
+        if (model_->datasetRead(set)) {
             ++loaded;
             if (model_->patterns()[set].x.empty()) ++failed;
         }

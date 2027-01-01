@@ -78,6 +78,7 @@ class SeriesViewObserver final : public QObject {
     bool recordInputChange(const QQuickItem* item, bool invalidated, qint64 generation = -1);
     void recordReportInvalidation(qint64 index_end, qint64 project_revision);
     void writeSnapshot(const char* event) const;
+    void countTableChange(const QQuickItem& item);
     void observeModel(QAbstractItemModel& model, QQuickItem& item);
     void observeTable(QQuickItem& item, const QString& type);
     void syncTableModel(QQuickItem& item);
@@ -88,6 +89,7 @@ class SeriesViewObserver final : public QObject {
     QHash<QQuickItem*, View> views_;
     // Each observed table's model notifications while it displayed that model: the work a table does.
     QHash<const QQuickItem*, qint64> table_changes_;
+    QSet<const QQuickItem*> filling_tables_;  // shown report tables changed since their last counted refresh
     QList<CensusView> census_;
     QSet<QString> named_views_;
     QSet<QString> mounted_before_expand_;

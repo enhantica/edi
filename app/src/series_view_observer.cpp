@@ -117,6 +117,14 @@ QObject* boundObject(const QObject& object, const char* property) {
     return value.value<QObject*>();
 }
 
+// The report whose table `item` is, its own or its preview's.
+const ReportViewModel* reportOf(const QQuickItem& item) {
+    for (const auto* at = &item; at; at = at->parentItem()) {
+        if (const auto* model = qobject_cast<ReportViewModel*>(boundObject(*at, "report"))) return model;
+    }
+    return nullptr;
+}
+
 void addTabRoots(QHash<const QQuickItem*, Location>& locations, const QString& page,
                  const QQmlListReference& buttons, const QQmlListReference& items, QQuickItem* swipe) {
     if (!buttons.canCount() || !buttons.canAt()) return;
@@ -302,9 +310,13 @@ class SeriesInputs {
         } else if (type == QLatin1String("ReportPreview")) {
             if (const auto* model = qobject_cast<ReportViewModel*>(boundObject(item, "report"))) addReportInput(out, *model);
         } else if (type == QLatin1String("ReportTable")) {
-            out << boundValue(item, "columns") << boundValue(item, "rows") << item.property("rowsKey").toString()
-                << item.property("storedRows").toInt();
-            if (const auto* model = qobject_cast<ReportViewModel*>(boundObject(item, "report"))) addReportInput(out, *model);
+            // Its rows are the report's, made only once the page shows; what they are made from is the input.
+            if (const auto* model = reportOf(item)) {
+                addReportInput(out, *model);
+            } else {
+                out << boundValue(item, "columns") << boundValue(item, "rows") << item.property("rowsKey").toString()
+                    << item.property("storedRows").toInt();
+            }
         } else if (type == QLatin1String("DataTable")) {
             out << tableDigest(item);
         } else if (type == QLatin1String("ParametersGroup") || type == QLatin1String("ExperimentsGroup") ||
@@ -706,12 +718,12 @@ void SeriesViewObserver::recordEvolutionInvalidation(qint64 index_end) {
 void SeriesViewObserver::recordReportInvalidation(qint64 index_end, qint64 project_revision) {
     if (phase_ != Phase::Hidden) return;
     for (const CensusView& view : census_) {
-        if (view.id != QLatin1String("V12/report")) continue;
-        if (recordInputChange(view.item, true)) {
+        const bool preview = view.id == QLatin1String("V12/report");
+        if (!preview && view.type != QLatin1String("ReportTable")) continue;
+        if (recordInputChange(view.item, true) && preview) {
             report_wanted_index_end_ = index_end;
             report_wanted_project_revision_ = project_revision;
         }
-        break;
     }
 }
 
@@ -774,6 +786,14 @@ void SeriesViewObserver::observeVisibleViews(qint64 last_swapped_frame) {
             consumed_requested_input = chart && chart->experiment() && chart->current() &&
                 chart->traceSourceGeneration() == static_cast<qint64>(chart->experiment()->patternGeneration());
             settled = chart && chart->current();
+        } else if (const auto* report = view.type == QLatin1String("ReportTable") ? reportOf(*view.item) : nullptr) {
+            syncTableModel(*view.item);
+            // The title block states what the project knows until the report is made; filling in the rest is one refresh.
+            settled = !report->traceViewState().value("dirty").toBool();
+            if (settled && filling_tables_.remove(view.item.data())) ++table_changes_[view.item.data()];
+            consumed_requested_input = settled &&
+                report->traceViewState().value("index_end").toInteger() == report_wanted_index_end_ &&
+                report->traceAcceptedProjectRevision() == report_wanted_project_revision_;
         } else if (view.type == QLatin1String("DataTable") || view.type == QLatin1String("ReportTable")) {
             // A table's rows are drawn from its model as they change; there is no build to wait for. What it shows is
             // checked against the newest sampled input below.
@@ -888,8 +908,16 @@ void SeriesViewObserver::syncTableModel(QQuickItem& item) {
     // Rows drawn from another model (a hidden table's source set again when shown) are one refresh.
     auto* model = displayedModel(*view.holder);
     if (!model || model == view.model) return;
-    ++table_changes_[&item];
+    countTableChange(item);
     observeModel(*model, item);
+}
+
+void SeriesViewObserver::countTableChange(const QQuickItem& item) {
+    const auto* kind = viewKind(item);
+    if (phase_ == Phase::Showing && kind && QLatin1String(kind->type) == QLatin1String("ReportTable") && reportOf(item))
+        filling_tables_.insert(&item);
+    else
+        ++table_changes_[&item];
 }
 
 void SeriesViewObserver::observeModel(QAbstractItemModel& model, QQuickItem& item) {
@@ -903,7 +931,7 @@ void SeriesViewObserver::observeModel(QAbstractItemModel& model, QQuickItem& ite
         if (!item) return false;
         const auto* holder = viewFor(*item).holder.data();
         if (displayedModel(holder ? *holder : *item) != &model) return false;
-        ++table_changes_[item.data()];
+        countTableChange(*item);
         return true;
     };
     const auto write = [id = view.id, counted](const char* operation, int first, int last, int rows) {

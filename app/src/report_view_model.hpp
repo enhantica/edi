@@ -417,6 +417,7 @@ class ReportViewModel : public QObject {
     mutable qint64 trace_project_revision_ = 0;
     qint64 trace_completed_refreshes_ = 0;
     std::uint64_t trace_work_generation_ = 0;
+    std::uint64_t trace_parts_generation_ = 0;  // the build whose parts were shown before it ended
 #endif
     std::uint64_t running_generation_ = 0;
     mutable std::uint64_t queued_generation_ = 0;
