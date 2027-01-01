@@ -449,7 +449,7 @@ class ScanRefreshTests : public QObject {
         const std::string other = "\n" + before.substr(fewer.size(), before.find(',', fewer.size()) - fewer.size() + 1);
         std::string both;
         for (const std::string& file : datasets.point_files[all - 2])
-            both += series.sequential_fit.data_dir + "/" + file + ",0,True,\n";
+            both.append(series.sequential_fit.data_dir).append("/").append(file).append(",0,True,\n");
         both += last;
         write("results_experiments.csv", banks.substr(0, banks.find(other) + 1) + banks.substr(banks.find(point) + 1));
         for (const std::string& cut : {row.substr(0, row.size() - 3), key + ",", row.substr(0, 1)}) {

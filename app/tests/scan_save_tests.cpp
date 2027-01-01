@@ -1374,7 +1374,7 @@ private slots:
         const QString beside = holder.path();
         const auto archive = [&](std::vector<std::pair<std::string, std::string>> members) {
             for (const std::string& member : edi::project_archive_members(fixture))
-                if (there != u"archive") members.emplace_back("mine/" + member, bytes(QString::fromStdString(fixture + '/' + member)).toStdString());
+                if (there != u"archive") members.emplace_back("mine/" + member, bytes(QString::fromStdString(fixture) + u'/' + QString::fromStdString(member)).toStdString());
             return put(target, QByteArray::fromStdString(edi::archive_bytes(members)));
         };
         if (there == u"bytes") QVERIFY(put(target, "the only copy"));
@@ -4900,7 +4900,7 @@ Cu Cu 0 0 0 1 0.3 Biso
         if (undone || stopped) {
             run.begin();
             const auto prepared = run.next_inputs();
-            QVERIFY2(prepared.has_value(), "The prepared sequence is waiting for its first fit");
+            if (!prepared) QFAIL("The prepared sequence is waiting for its first fit");
             QCOMPARE(prepared->project->constraints.size(), initial_rules + 1);
             QCOMPARE(run.report().relations_added.size(), std::size_t{1});
             if (undone) callbacks.on_iteration = [&](const edi::IterationRecord&) {
@@ -5068,7 +5068,7 @@ Cu Cu 0 0 0 1 0.3 Biso
             edi::FitSequenceRun run(free_moments, with_moments);
             run.begin();
             const auto next = run.next_inputs();
-            QVERIFY2(next.has_value(), "The neutron modes can fit without an identified parent");
+            if (!next) QFAIL("The neutron modes can fit without an identified parent");
             QVERIFY(!next->free.contains(scale_path));
             QVERIFY(run.report().relations_added.empty());
             QCOMPARE(reviewScale(next->project->experiment(), "ceb6_55_360").value.get(), entered);
@@ -5299,7 +5299,7 @@ Cu Cu 0 0 0 1 0.3 Biso
         edi::FitSequenceRun run(project, options);
         run.begin();
         const auto listed = run.next_inputs();
-        QVERIFY(listed.has_value());
+        if (!listed) QFAIL("The sequence lists its first fit");
         QCOMPARE(run.report().relations_added.size(), std::size_t{0});
         for (std::size_t index = 0; index < names.size(); ++index) {
             const auto& [parent, child] = names[index];
@@ -5568,6 +5568,7 @@ Cu Cu 0 0 0 1 0.3 Biso
             adopted = presented && report.adopted();
         });
         QTRY_VERIFY_WITH_TIMEOUT(completion.has_value(), 15000);
+        if (!completion) QFAIL("The sequence reports its end");
         if (!fit_background) {
             QVERIFY(!adopted && !completion->adopted() && !completion->result);
             if (valid) QVERIFY(completion->sequence);
@@ -5582,7 +5583,9 @@ Cu Cu 0 0 0 1 0.3 Biso
             QCOMPARE(view.undoLabel(), undo_label);
             return;
         }
-        QVERIFY(adopted && completion->sequence);
+        QVERIFY(adopted);
+        if (!completion->sequence) QFAIL("The adopted fit reports its sequence");
+        if (!objective) QFAIL("The opened project's pattern was captured");
         const auto& sequence = *completion->sequence;
         QCOMPARE(sequence.relations_added.size(), std::size_t{1});
         QVERIFY(completion->result && sequence.start_as_opened);
@@ -7098,7 +7101,7 @@ Cu Cu 0 0 0 1 0.3 Biso
         QVERIFY(job.begin_sequence(options));
         if (magnetic) {
             const auto next = job.sequence_inputs();
-            QVERIFY(next.has_value());
+            if (!next) QFAIL("The sequence has inputs for its first fit");
             QCOMPARE(next->project->constraints.size(), starting_rules);
         }
         bool staged = false;
@@ -7153,6 +7156,7 @@ Cu Cu 0 0 0 1 0.3 Biso
             reviewScale(live.experiment(), "ceb6_55_360").free = true;
             // The app also recalculates the restored project. Compare files with both patterns current.
             live.calculate();
+            if (!starting_files) QFAIL("The project's files were noted before the fit");
             QCOMPARE(edi::project_edi_files(live), *starting_files);
         }
         QCOMPARE(free_flags(), before_flags);
@@ -10092,6 +10096,7 @@ private slots:
             qputenv("EDI_TEST_CACHE", cache.path().toUtf8());
             const std::optional<QString> wrong = inItsOwnProcess();
             qunsetenv("EDI_TEST_CACHE");
+            if (!wrong) QFAIL("The test ran in a process of its own");
             QVERIFY2(wrong->isEmpty(), qPrintable(*wrong));
             return;
         }

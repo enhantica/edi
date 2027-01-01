@@ -946,7 +946,7 @@ private slots:
         std::vector<edi::PdDataBase> patterns;
         std::vector<double> surviving;
         for (const auto& bank : project.experiments) {
-            QVERIFY2(bank->data, "Both banks have measured data for the joint fit");
+            if (!bank->data) QFAIL("Both banks have measured data for the joint fit");
             auto pattern = *bank->data;
             auto intensity = pattern.intensity_calc.values();
             const auto& measured = pattern.intensity_meas.get();
