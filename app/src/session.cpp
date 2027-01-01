@@ -1790,7 +1790,8 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
     }
     const auto revision=operation.revision;
     Staged staged;
-    staged.leaves_set_aside=true;
+    // A temporary working folder goes with the save, so the results set aside in it go along (ADR-0137 point 5).
+    staged.leaves_set_aside=copy || (temporary_folder_.isEmpty() && web_copy_.isEmpty() && !target->project().path.empty());
     // A folder is staged beside the destination at its own depth, so a linked folder declared relative to the stage is
     // declared the same for the destination; a .zip is archived from a folder inside its stage.
     if(!stageCopy(operation,copy?"copy":"saved",zip?QStringLiteral("project"):QString(),staged,requested.absolutePath(),true,zip))return false;
@@ -2133,7 +2134,8 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
         return false;
     }
     // Everything that can refuse happens before the save is published: a scan's results and its listing too.
-    if (const QString refusal = project_->stageScan(*staged.project, staged.scan); !refusal.isEmpty()) {
+    if (const QString refusal = project_->stageScan(*staged.project, staged.scan, migratedResults.empty());
+        !refusal.isEmpty()) {
         edi::remove_archive_directory(staged.root.toStdString());
         setLastError(refusal);
         return false;
@@ -2273,7 +2275,7 @@ bool Session::publishStagedOrThrow(const QString& stage, const QString& destinat
             if (!isApproved(QString::fromStdString(previous))) throw edi::IoError(changed.toStdString());
             // The last look at the project's own folder, which goes with the swap: a file put or changed there while the
             // copy was made would be lost with it.
-            if (!receipt.isEmpty()) added = ProjectViewModel::changedSincePlanned(receipt, QString::fromStdString(previous));
+            if (!receipt.isEmpty()) added = project_->changedSincePlanned(receipt, QString::fromStdString(previous));
             if (!added.isEmpty()) throw edi::IoError(added.toStdString());
         });
     } catch (const std::exception& refusal) {

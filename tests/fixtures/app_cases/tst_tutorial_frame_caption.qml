@@ -71,6 +71,25 @@ Item {
             text: "/home/lbco"
         }
     }
+    TypeTagsCell {
+        objectName: "framed.chips"
+        x: 60
+        y: 500
+        width: 400
+        height: 30
+        caretVisible: false
+        tags: [
+            {
+                label: "neutron",
+                light: "#1f6f43",
+                dark: "#7fd1a0"
+            },
+            {
+                label: "fitting",
+                outlined: true
+            }
+        ]
+    }
 
     TestCase {
         name: "TutorialFrameCaption"
@@ -96,6 +115,37 @@ Item {
             for (const child of item.children)
                 texts(child, found);
             return found;
+        }
+        function chips(item, found) {
+            if (item instanceof TagChip)
+                found.push(item);
+            for (const child of item.children)
+                chips(child, found);
+            return found;
+        }
+        // A chip is drawn wider than its text: the frame clears its edges, not its text's.
+        function test_a_frame_clears_the_chips_of_a_cell() {
+            const cell = find(win, "framed.chips"), drawn = chips(cell, []);
+            compare(drawn.length, 2);
+            panel.start({
+                id: "chips",
+                title: "Chips",
+                steps: [
+                    {
+                        title: "Here",
+                        text: "This.",
+                        page: "frames",
+                        target: "framed.chips"
+                    }
+                ]
+            });
+            tryVerify(() => panel.outlineBox && panel.outlineBox.visible && panel.outlineBox.opacity === 1, 10000);
+            wait(400);
+            const left = panel.outlineBox.mapToItem(null, 0, 0).x, right = left + panel.outlineBox.width;
+            const from = drawn[0].mapToItem(null, 0, 0).x, to = drawn[1].mapToItem(null, drawn[1].width, 0).x;
+            verify(left + 2 <= from && to <= right - 2, `${left} to ${right} round ${from} to ${to}`);
+            // Round the chips, not the whole cell.
+            verify(right < cell.mapToItem(null, cell.width, 0).x - 40);
         }
         function test_a_control_and_its_text_share_a_frame_data() {
             return [

@@ -625,7 +625,10 @@ def _assert_platform_nightly_partition(groups, tasks, jobs, active):
             ), 'The CIF check never repeats the slow seeded series'
     weekly_paths = groups['weekly-only']['paths']
     shards = json.loads((ROOT / 'tools/ci/ci-shards.json').read_text())
-    selector_ignores = [f'--ignore={path}' for path in shards['selector']]
+    # The selector job and the performance job each run their own files.
+    selector_ignores = [
+        f'--ignore={path}' for path in (*shards['selector'], *shards['performance'])
+    ]
     builder_files = shards['builders']
     for omitted in (False, True):
         result = _partition_transport(groups, omitted)
@@ -649,6 +652,8 @@ def _assert_platform_nightly_partition(groups, tasks, jobs, active):
             '-q',
             # Named one by one, 51 of the 55 files directly in tests/ ran nowhere.
             *sorted(f'tests/{path.name}' for path in (ROOT / 'tests').glob('test_*.py')),
+            'tests/fixtures/magnetic_parent_settings/check_parent.py',
+            'tests/fixtures/symmetry_mode_fitting/check_phase_profile_roundtrip.py',
             *ignores,
             *weekly_ignores,
             *selector_ignores,
@@ -731,7 +736,7 @@ def _assert_core_and_system_scopes(jobs, triggers, active):
         assert not active(job, 'workflow_dispatch', **candidate), (
             f'{name} belongs exclusively to the full macOS route'
         )
-    for name, count in (('system', 24), ('cif', 20)):
+    for name, count in (('system', 44), ('cif', 20)):
         job = jobs[name]
         assert_core_failure_reporting(job)
         expected = {'changes', app}
@@ -990,11 +995,27 @@ def test_fast_app_witness_retains_the_required_app_checks_and_full_assistant_sui
             if step.get('name') == 'Check assistant edits, controls and runtime lifetime'
         )
         ui = next(step for step in steps if step.get('name') == "Check the assistant's interface")
-        assert ui['run'] == 'pixi run -e app --skip-deps app-test-assistant-ui' and not ui.get(
-            'continue-on-error'
-        ), f'{platform} retains the required full assistant UI suite in its own shard'
-        assert 'app-test-assistant-lifetime || status=1' in checked['run'] and not checked.get(
-            'continue-on-error'
+        # The suite runs in parts; the first one also runs the Python tests of the task.
+        first, others = (
+            re.search(
+                rf'(?m)^ *{re.escape(part)}\) pixi run -e app --skip-deps (.+) ;;$', ui['run']
+            )
+            for part in ('1/*', '*')
+        )
+        assert (first and first[1], others and others[1]) == (
+            'app-test-assistant-ui',
+            'bash tools/ci/app-test-assistant-ui.sh build/app/app/edi_assistant_ui_tests',
+        ), f'{platform} retains the required full assistant UI suite in its own parts'
+        assert ui['env']['EDI_ASSISTANT_UI_PART'] == '${{ steps.shard.outputs.unit_part }}', (
+            f'{platform} gives each part its own share of the assistant UI suite'
+        )
+        assert not ui.get('continue-on-error'), f'{platform} requires the assistant UI suite'
+        # The commands stand in a list, and one that fails does not hold back the next ones.
+        listed = checked['run'].partition('commands=(')[2].partition(')')[0]
+        assert "'pixi run -e app --skip-deps app-test-assistant-lifetime'" in listed and (
+            'run-each.sh "${commands[@]}" || status=1' in checked['run']
+            and checked['run'].rstrip().endswith('exit "$status"')
+            and not checked.get('continue-on-error')
         ), f'{platform} retains the required assistant lifetime checks in the other shard'
         assert 'steps.shard.outputs.assistant_ui' in ui['if'] and (
             "steps.apphost.outcome == 'success'" in ui['if']
@@ -1010,18 +1031,22 @@ def assert_full_mac_assistant_part(jobs, ui):
     bindings = full['bindings']
     cadence = bindings['needs.changes.outputs.macos_cadence']
     plan = ci_shard.plan(ci_shard.table(), 'macOS', cadence)
-    dedicated = [
-        part for part in plan if part['units'] == ['assistant_ui'] and part['core_shard'] == 'none'
-    ]
-    assert len(plan) == 5 and dedicated == [plan[-1]], (
-        'A full Mac run keeps four core parts and gives assistant UI the fifth part'
+    # The assistant has three parts of its own: its interface, the shown and sequence cases of the
+    # interface, and its project loads.
+    own = ['assistant_ui', 'assistant_ui_long', 'assistant_load']
+    dedicated = [part for part in plan if part['core_shard'] == 'none']
+    assert len(plan) == 7 and dedicated == plan[4:], (
+        'A full Mac run keeps four core parts and adds the three parts of the assistant'
     )
-    assert sum('assistant_ui' in part['units'] for part in plan) == 1, (
-        'Every assistant interface test is owed by one Mac part'
+    assert [part['units'] for part in dedicated] == [[unit] for unit in own], (
+        'Each of the three parts runs one unit of the assistant alone'
     )
-    part = dedicated[0]
-    assert part['app'] and not part['app_python'], (
-        'The fifth Mac part uses the app artifact and leaves general app tests to the other parts'
+    for unit in own:
+        assert sum(unit in part['units'] for part in plan) == 1, (
+            f'Every test of {unit} is owed by one Mac part'
+        )
+    assert all(part['app'] and not part['app_python'] for part in dedicated), (
+        'These parts use the app artifact and leave general app tests to the other parts'
     )
     job = jobs['test-macos']
     assert job['timeout-minutes'] == int(job['env']['JOB_MINUTES']) == 240, (
@@ -1039,11 +1064,11 @@ def assert_full_mac_assistant_part(jobs, ui):
     fetch = next(step for step in job['steps'] if step.get('id') == 'app-artifact')
     restore = next(step for step in job['steps'] if step.get('id') == 'apphost')
     assert not fetch.get('continue-on-error') and not restore.get('continue-on-error'), (
-        'A fifth part that cannot fetch or verify its app cannot report green'
+        'A part that cannot fetch or verify its app cannot report green'
     )
     assert active(
         fetch, 'workflow_dispatch', bindings=switches, outputs={('inputs', 'run'): 'true'}
-    ), 'The fifth Mac part fetches its own platform artifact'
+    ), 'The interface part fetches its own platform artifact'
     assert active(
         restore,
         'workflow_dispatch',
@@ -1055,10 +1080,22 @@ def assert_full_mac_assistant_part(jobs, ui):
     ), 'The Mac part restores the app even without a general app-group configuration'
     assert active(
         ui, 'workflow_dispatch', bindings=switches, outputs={('apphost', 'outcome'): 'success'}
-    ), 'The fifth Mac part runs the required assistant UI after restoring the app'
+    ), 'The interface part runs the required assistant UI after restoring the app'
     assert (
         expression_value(
             ui['env']['EDI_ASSISTANT_UI_CASES'], 'workflow_dispatch', bindings=switches
         )
-        == 'all'
-    ), 'The fifth Mac part runs both ordinary and shown assistant interface cases'
+        == 'ordinary'
+    ), 'The interface part of a full Mac run leaves the shown and sequence cases to their own part'
+    long = next(
+        step
+        for step in job['steps']
+        if step.get('name') == 'Check the shown and sequence assistant interface cases on macOS'
+    )
+    assert long['env']['EDI_ASSISTANT_UI_CASES'] == 'shown-sequence', (
+        'The long part runs the cases that the interface part leaves out'
+    )
+    switches['steps.shard.outputs.assistant_ui_long'] = 'true'
+    assert not long.get('continue-on-error') and active(
+        long, 'workflow_dispatch', bindings=switches, outputs={('apphost', 'outcome'): 'success'}
+    ), 'The long part runs its cases after restoring the app, and a failure counts'

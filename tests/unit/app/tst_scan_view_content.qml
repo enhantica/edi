@@ -1371,8 +1371,10 @@ Rectangle {
             }
             const left = Math.min(...tools.map(item => item.mapToItem(chart, 0, 0).x));
             const right = Math.max(...tools.map(item => item.mapToItem(chart, item.width, 0).x));
-            const layer = named("layer"), centre = chart.width / 2;
-            verify(Math.abs((left + right) / 2 - centre) <= 1, "The drawn toolbar controls share the chart and dataset selector's horizontal centre" + "; expectedSelectorCentre=" + centre + " readLineCentre=" + ((left + right) / 2) + " readExtents=" + JSON.stringify([left, right]) + " plot=" + JSON.stringify({
+            // The selector row ends one unit from the right edge and starts two from the left (ADR-0017).
+            const unit = Style.Sizes.fontPixelSize;
+            const layer = named("layer"), centre = (2 * unit + chart.width - unit) / 2;
+            verify(Math.abs((left + right) / 2 - centre) <= 1, "The drawn toolbar controls share the dataset selector row's horizontal centre" + "; expectedSelectorCentre=" + centre + " readLineCentre=" + ((left + right) / 2) + " readExtents=" + JSON.stringify([left, right]) + " plot=" + JSON.stringify({
                 left: layer.mapToItem(chart, 0, 0).x,
                 width: layer.width
             }) + " tools=" + JSON.stringify(tools.map(item => ({
@@ -2253,6 +2255,9 @@ Rectangle {
             });
             const scan = Session.project.scanViews;
             ready(scan);
+            // Choosing the map's direction left the pointer over the plot, whose read-out names the dataset under it.
+            mouseMove(chart, 1, 1);
+            tryCompare(findChild(chart, "scanView." + data.mode + ".hover"), "visible", false, 2000, "No read-out is shown while the pointer is off the plot");
             const layer = named("layer"), axes = named("axes"), origin = layer.mapToItem(chart, 0, 0);
             compare(axes.axisY.visible, false, "Joint experiment names replace the entire numeric y axis on both views");
             const expected = Approved.colours(SettingsProof, "earth", "measured", 2, data.dark, {
@@ -2647,7 +2652,7 @@ Rectangle {
             Ui.click(test, Probe, applicationWindow, "appBar.tab." + pageName);
             let page;
             tryVerify(() => {
-                page = Render.descendants(applicationWindow.contentItem).find(item => item.pageName === pageName && item.current);
+                page = Render.descendants(Ui.page(applicationWindow)).find(item => item.pageName === pageName && item.current);
                 return page !== undefined;
             }, 2000, "Actual application input opens the requested scan-view page");
             tryVerify(() => !Ui.moving(applicationWindow.contentItem), 2000, "The scan page finishes moving before tab input");
@@ -3281,7 +3286,7 @@ Rectangle {
             verify(axes.axisY.visible && axes.axisY.labelsVisible, "The Map retains a numeric axis when rows use physical scan values");
             checkDatasetTicks([100, 250, 700], Approved.patternColours(SettingsProof, "main", 3, data.dark));
         }
-        function checkDatasetTicks(rows, colours) {
+        function checkDatasetTicks(rows, colours, all = false) {
             const layer = named("layer"), axes = named("axes"), ticks = named("rowTicks"), origin = layer.mapToItem(chart, 0, 0);
             verify(ticks.visible && ticks.scanLayer === layer, "The named combined tick item draws the shown scan layer's dataset ticks");
             const at = ticks.mapToItem(chart, 0, 0);
@@ -3292,6 +3297,8 @@ Rectangle {
                         value: chart.mode === "stacked" ? stackedAt(i, rows.length, 0) : value,
                         i
                     })).filter(row => row.value >= axes.axisY.min && row.value <= axes.axisY.max);
+            if (all)
+                compare(expected.length, rows.length, "The shown range holds every dataset's tick");
             const frame = logicalImage(chart), expectedPixels = new Map();
             for (const row of expected) {
                 const y = Math.max(0, Math.min(Math.floor(layer.height) - 1, Math.floor((axes.axisY.max - row.value) / (axes.axisY.max - axes.axisY.min) * layer.height)));
@@ -3353,11 +3360,15 @@ Rectangle {
             verify(waitForRendering(chart), "Actual zoom redraws dataset ticks at their new row coordinates");
             const colours = Approved.patternColours(SettingsProof, Preferences.colourScheme, rows.length, data.dark);
             checkDatasetTicks(rows, colours);
-            // Put the first and last rows exactly at the viewport boundaries.
-            chart.zoomY = [rows[0], rows[rows.length - 1]];
+            // Put the first and last ticks exactly at the viewport boundaries, each view on its own scale.
+            const last = rows.length - 1;
+            const ends = data.mode === "stacked" ? [stackedAt(0, rows.length, 0), stackedAt(last, rows.length, 0)] : [rows[0], rows[last]];
+            chart.zoomY = ends;
+            const rowsAxis = named("axes").axisY;
+            tryVerify(() => rowsAxis.min === ends[0] && rowsAxis.max === ends[1], 3000, "The axis arrives at the first and last ticks");
             surface.Window.window.update();
             verify(waitForRendering(chart), "The boundary viewport has a completed frame");
-            checkDatasetTicks(rows, colours);
+            checkDatasetTicks(rows, colours, true);
         }
         function test_dataset_ticks_survive_label_thinning_data() {
             return test_current_row_tracks_async_coordinates_data();
@@ -3379,7 +3390,12 @@ Rectangle {
             ready(Session.project.scanViews);
             const selector = axisControl("y");
             choose(selector, selector.count - 1);
-            chart.zoomY = [-.5, count - .5];
+            // Every row: the Stacked baselines stand between 0 and 1, the Map's rows at their numbers.
+            const range = data.mode === "stacked" ? [-.05, 1.05] : [-.5, count - .5];
+            chart.zoomY = range;
+            // The axis glides there, and a picture taken on the way shows the ticks at other heights.
+            const rowsAxis = named("axes").axisY;
+            tryVerify(() => Math.abs(rowsAxis.min - range[0]) < 1e-9 && Math.abs(rowsAxis.max - range[1]) < 1e-9, 3000, "The axis arrives at the full row viewport");
             surface.Window.window.update();
             verify(waitForRendering(chart), "Dense tick rows have a completed frame in their full row viewport");
             verify(rowLabels().length < count, "The dense tick witness reaches actual label thinning");
@@ -3390,7 +3406,7 @@ Rectangle {
                 length: count
             }, (_, i) => i), Array.from({
                 length: count
-            }, (_, i) => Oklab.gradient(endpoints[0], endpoints[1], i / (count - 1))));
+            }, (_, i) => Oklab.gradient(endpoints[0], endpoints[1], i / (count - 1))), true);
         }
         function spacingSelector() {
             const control = named("toolbar.spacing");
@@ -4610,10 +4626,12 @@ Rectangle {
         }
 
         function test_held_duplicate_keeps_the_banked_model_data() {
+            // The measured rows all state 1, so nobody measured it: each takes the square root of its count (ADR-0126).
+            const root19981 = Math.sqrt(19981);
             return [
-                {tag: "plain", duplicate: [[12010, 1, 0], [12010, 19981, 1]], kept: [12010, 1, 0]},
-                {tag: "nexus", duplicate: [[12010, 1, 0], [12010, 19981, 1]], kept: [12010, 1, 0]},
-                {tag: "copy-reopen", duplicate: [[12010, 1, 0], [12010, 19981, 1]], kept: [12010, 1, 0]},
+                {tag: "plain", duplicate: [[12010, 1, 0], [12010, 19981, 1]], kept: [12010, 19981, root19981]},
+                {tag: "nexus", duplicate: [[12010, 1, 0], [12010, 19981, 1]], kept: [12010, 19981, root19981]},
+                {tag: "copy-reopen", duplicate: [[12010, 1, 0], [12010, 19981, 1]], kept: [12010, 19981, root19981]},
                 {tag: "zero-first", duplicate: [[12010, 0, 0], [12010, 41, 2]], kept: [12010, 41, 2]},
                 {tag: "measured-first", duplicate: [[12010, 41, 2], [12010, 1, 0]], kept: [12010, 41, 2]}
             ];
@@ -4621,13 +4639,15 @@ Rectangle {
 
         function test_held_duplicate_keeps_the_banked_model(data) {
             const root = SettingsProof.copyProject(FixedExamples.fixtureSource("pd-neut-tof_ncaf-wish"));
-            const incoming = Array.from({length: 21}, (_, i) => [12000 + i, 1, 1]);
+            // The new data hold the kept count once, so only a wrong choice between the two rows changes the model:
+            // the area would differ a thousandfold for the first three.
+            const incoming = Array.from({length: 21}, (_, i) => i === 10 && data.kept[1] === 19981 ? data.kept : [12000 + i, 1, 1]);
             const held = [...incoming.slice(0, 10), ...data.duplicate, ...incoming.slice(11)];
             const expected = [...incoming.slice(0, 10), data.kept, ...incoming.slice(11)];
             const nexus = data.tag === "nexus"
                 ? ApplicationInfo.localPath(Probe.repoUrl("tests/fixtures/gsas_measured/held-duplicate.nxs")) : "";
-            // The retained positive placeholder gives dev an area of 20. The other
-            // two orders retain a count of 41 for an area of 60. The incoming area is 20.
+            // The measured count of 19981 gives both an area of 20000; its placeholder would give the held data 20.
+            // The other two orders retain a count of 41 for an area of 60. The incoming area is 20.
             const outcome = loadBankedUnitRows(root, held, expected, incoming,
                 {nexus, copy: data.tag === "copy-reopen", checkMembership: true});
             compare(outcome.after, outcome.before,
@@ -4636,7 +4656,7 @@ Rectangle {
                 [x, count, sigma, sigma > 0 ? "incl" : "excl", sigma > 0, sigma > 0]);
             for (const [phase, rows] of outcome.heldStates)
                 compare(rows, expectedRows,
-                    "At " + phase + " the first positive count is shown and only a measured row enters the fitted pattern");
+                    "At " + phase + " the first measured row of a repeated position is shown and enters the fitted pattern");
         }
 
         function loadBankedUnitRows(root, held, heldObservations, incoming, options = {}) {

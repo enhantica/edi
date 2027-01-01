@@ -28,7 +28,7 @@ its Qt standard OK button closes it. Displayed metrics are compared at their
 presentation precision (chi-square two decimals, Rwp four), while saved values
 and parameters retain the machine parity tolerance. The CLI capture trace reads
 parameters when the CLI's own `_fit` hands the ended fit to the save, which rounds
-the values; `--refit` renews every record after an engine change. It invokes the normal CLI entry point and performs no additional fit.
+the values; `--refit` renews every record after an engine change. `--saved` renews only the saved factors, regression pins of edi's own save, and refuses a fit that ends elsewhere than the reference. It invokes the normal CLI entry point and performs no additional fit.
 
 The codec input is independent: `_fit_result` names come from diffraction-lib
 `develop`, `src/easydiffraction/analysis/categories/fit_result/{base,lsq}.py`;

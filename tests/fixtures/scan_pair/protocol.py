@@ -1,6 +1,5 @@
 """Read actual normal-app events and time commands on the caller's monotonic clock."""
 
-import hashlib
 import json
 import os
 import selectors
@@ -11,21 +10,6 @@ from contextlib import ExitStack
 from pathlib import Path
 
 from tests.fixtures.fast_ci.processes import stop_observer_tree
-
-
-def digest(path):
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
-
-
-def bundle(path):
-    path = Path(path).resolve()
-    receipt = json.loads((path / 'receipt.json').read_text())
-    if receipt.get('schema') != 1 or receipt.get('kind') != 'normal-app':
-        raise ValueError('The scan measurement requires a delivered normal-app build receipt')
-    executable = path / 'edi_app'
-    if receipt.get('binary_sha256') != digest(executable):
-        raise ValueError('The measured app must match its build receipt binary hash')
-    return executable, receipt
 
 
 class App:

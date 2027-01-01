@@ -57,6 +57,9 @@
     "tests/system/py/test_scan_screen.py",
     "tests/system/py/test_chart_fonts_browser.py"
   ],
+  "performance": [
+    "tests/system/py/test_sequential_scan_performance.py"
+  ],
   "selector": [
     "tests/integration/py/test_app_build_cache.py",
     "tests/integration/py/test_app_cache_closure.py",

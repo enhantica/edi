@@ -257,13 +257,13 @@
   python:
     result:
       step-07:
-        - '^residual from -9[4-7]\d to (?:9[7-9]\d|100\d)$'
+        - '^residual from -10[0-3]\d to 8[5-9]\d$'
   cli:
     commands: [step-01, step-02, step-03, step-04, step-05, step-06, step-07]
     result:
       step-07:
         - '^_fit_result\.success true$'
-        - '^_fit_result\.reduced_chi_square 2\.(?:97|98|99)\d*\s*$'
+        - '^_fit_result\.reduced_chi_square 2\.(?:59|60)\d*\s*$'
 
 '3.11':
   app:
@@ -271,17 +271,17 @@
   python:
     result:
       step-07:
-        - '^397 extracted intensities$'
-        - '^5[0-4] held at zero$'
-        - '^3(?:59|6[0-3]) free parameters including intensities$'
+        - '^399 extracted intensities$'
+        - '^4[4-8] held at zero$'
+        - '^36[5-9] free parameters including intensities$'
   cli:
     commands: [step-01, step-02, step-03, step-04, step-05, step-06, step-07, step-08]
     result:
       step-03:
         - '^30 extracted intensities$'
       step-07:
-        - '^397 extracted intensities$'
-        - '^5[0-4] held at zero$'
+        - '^399 extracted intensities$'
+        - '^4[4-8] held at zero$'
 
 '3.12':
   app:

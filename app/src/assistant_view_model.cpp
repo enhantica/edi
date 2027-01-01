@@ -6543,9 +6543,7 @@ struct AssistantViewModel::State {
     void widget_refuse_undo(const std::shared_ptr<NativeWidget>& run, const QString& message) {
         native_retain_fit_undo(run->call);
         try {
-            auto result = fit_undo_result(run, false);
-            if (!message.isEmpty() && !result.contains("message")) result["message"] = bounded_error(message);
-            native_finish(false, result);
+            native_finish(false, fit_undo_result(run, false, message));
         }
         catch (...) {
             if (run->receiver && run->receiver->state_.get() == this && widget_owned(run)) {
@@ -6659,7 +6657,7 @@ struct AssistantViewModel::State {
                 native_finish(false, widget_sequence_progress(run, message)); return;
             }
             native_finish(false, {{"status", widget_input_applied(run) ? "applied_unconfirmed" : "refused"},
-                {"message", bounded_error(message)}});
+                {"message", unfinished_note(message, widget_input_applied(run))}});
         } catch (...) {
             if (!receiver || !widget_owned(run)) return;
             // Already admitted uncertainty/row/response roles survive failure
@@ -9301,14 +9299,14 @@ struct AssistantViewModel::State {
         return found;
     }
     // The answer of edits that ended before their end, as when the user takes over: Undo may have
-    // followed.
+    // followed. That comes before the reason, which can be long and is cut at the end.
     static QString unfinished_note(const QString& message, bool unfinished) {
         const QString note = QObject::tr(
             "The user may have taken the last step back: read the present value before saying "
             "what was kept.");
         return bounded_error(!unfinished         ? message
                              : message.isEmpty() ? note
-                                                 : message + u' ' + note);
+                                                 : note + u' ' + message);
     }
     Object widget_sequence_progress(const std::shared_ptr<NativeWidget>& run, const QString& message, bool complete = false) const {
         if(run->tool=="edit_relation")return widget_relation_edit_result(run,complete);
@@ -9823,15 +9821,19 @@ struct AssistantViewModel::State {
         if(run->tool=="add_relations")run->relation_input.reset(); // No prior step receipt during this new cue.
         control_start(run->call,control_target(run),std::move(request));
     }
-    Object fit_undo_result(const std::shared_ptr<NativeWidget>& run, bool complete) const {
+    Object fit_undo_result(const std::shared_ptr<NativeWidget>& run, bool complete,
+                           const QString& message = {}) const {
         const auto undo = run->call.record->fit_undo;
         const auto input = undo ? undo->input : nullptr;
         const bool applied = input && input->outcome.applied;
         const bool published = input && input->outcome.published;
-        return {{"status", complete ? "edited" : applied ? "applied_unconfirmed" : "refused"},
+        Object result{{"status", complete ? "edited" : applied ? "applied_unconfirmed" : "refused"},
             {"applied", applied}, {"published", published}, {"complete", complete}, {"uncertain", applied && !complete},
             {"steps_completed", applied ? 1 : 0}, {"calculation_pending", run->project && run->project->calculating()},
             {"fit_result_current", run->project && fit_is_current(*run->project)}};
+        if (const auto said = unfinished_note(message, applied && !complete); !said.isEmpty())
+            result["message"] = said;
+        return result;
     }
     void apply_fit_undo(const std::shared_ptr<NativeWidget>& run) {
         if (!widget_current(run) || !run->project->fitUndoAvailable()) {
@@ -9889,7 +9891,8 @@ struct AssistantViewModel::State {
         // response has only the closed fixed result (no canonical request).
         for (unsigned variant = 0; variant != 2; ++variant) {
             undo->outcomes[variant] = {{"status", "applied_unconfirmed"}, {"applied", true}, {"published", variant != 0},
-                {"complete", false}, {"uncertain", true}, {"steps_completed", 1}};
+                {"complete", false}, {"uncertain", true}, {"steps_completed", 1},
+                {"message", unfinished_note({}, true)}};
             undo->responses[variant] = native_response(false, undo->outcomes[variant]);
             if (!receiver || receiver->state_.get() != this || !widget_current(run)) return false;
             undo->rows[variant] = native_row(*run->call.record, undo->outcomes[variant], false);

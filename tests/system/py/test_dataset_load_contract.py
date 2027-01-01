@@ -1,6 +1,7 @@
 """Batch organization and copy defaults use independent synthetic file inputs."""
 
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -128,6 +129,37 @@ def test_include_data_on_save_follows_copy_defaults(dataset_save_host, tmp_path,
     dataset_save_host.check('save_policy')
 
 
+def uncounted(written, linked):
+    """The bytes of a save that its size question leaves out, or counts otherwise.
+
+    Nothing is calculated to count a save, so the calculated columns of the data are not in it;
+    and the scan folder is counted under its linked name, not under the name of the copy.
+    """
+    (experiment,) = (written / 'experiments').glob('*.edi')
+    _, table = experiment.read_text().split('loop_\n_data.')
+    lines = ('_data.' + table).splitlines()
+    tags = [line for line in lines if line.startswith('_data.')]
+    rows = [line.split() for line in lines[len(tags) :] if line.strip()]
+    assert len(rows) == 4 and all(len(row) == len(tags) for row in rows), (
+        'The saved experiment holds the four authored points of its first file'
+    )
+    calculated = [
+        tags.index('_data.' + name)
+        for name in ('d_spacing', 'intensity_calc', 'intensity_bkg', 'calc_status')
+    ]
+    columns = sum(
+        len(tags[column]) + 1 + sum(len(row[column]) + 1 for row in rows) for column in calculated
+    )
+    folders = [
+        re.search(
+            r'(?m)^_sequential_fit\.data_dir (.+)$', (root / 'analysis/analysis.edi').read_text()
+        )
+        for root in (written, linked)
+    ]
+    assert all(folders), 'The project names the folder of its scan before and after the save'
+    return columns + len(folders[0][1]) - len(folders[1][1])
+
+
 @pytest.mark.parametrize('size', [100 * 1024 * 1024 - 1, 100 * 1024 * 1024, 100 * 1024 * 1024 + 1])
 def test_large_save_warning_boundary_and_choices(dataset_save_host, tmp_path, size):
     external = tmp_path / 'external-data'
@@ -146,7 +178,7 @@ def test_large_save_warning_boundary_and_choices(dataset_save_host, tmp_path, si
         assert len(copies) == 1 and copies[0].read_bytes() == source.read_bytes(), (
             'The reference save carries each independently authored measurement exactly once'
         )
-    baseline = sum(file.stat().st_size for file in reference_files)
+    baseline = sum(file.stat().st_size for file in reference_files) - uncounted(project, linked)
     assert 0 < baseline < size, 'The fixture can reach the limit with one carried file'
     project.rename(tmp_path / 'included-reference')
     # Restore the original linked files at the same path for the boundary Save.

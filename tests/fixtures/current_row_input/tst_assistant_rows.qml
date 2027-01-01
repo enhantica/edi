@@ -32,6 +32,8 @@ Item {
             for (const table of ["assistant.choice.models", "assistant.choice.efforts", "assistant.sessions.list"])
                 for (const theme of ["light", "dark"])
                     rows.push({tag: table + "-cells-" + theme, table, theme});
+            for (const table of ["assistant.choice.models", "assistant.choice.efforts"])
+                rows.push({tag: table + "-escape-light", table, theme: "light", escape: true});
             return rows;
         }
 
@@ -94,7 +96,7 @@ Item {
             return visibleControl(Ui.windowRoot(app), name);
         }
 
-        function chooseModelOrEffort(name) {
+        function chooseModelOrEffort(name, escape) {
             const isModel = name === "assistant.choice.models";
             table = openChooser(name);
             const chooser = findChild(app.assistantPanel.contentItem, "assistant.modelEffort.popup");
@@ -128,6 +130,19 @@ Item {
             compare(label, slots[1], "The choice text is in the second column");
             compare(label.text, isModel ? "Offline second model" : "High");
 
+            if (escape) {
+                const point = label.mapToItem(null, label.width / 2, label.height / 2);
+                mouseClick(app.contentItem, point.x, point.y);
+                verify(assistant.canCancel, "The choice is being sent when Escape comes");
+                keyClick(Qt.Key_Escape);
+                tryCompare(chooser, "visible", false, 2000, "Escape closes the chooser while a choice is being sent");
+                tryCompare(assistant, "canCancel", false, 5000, "The provider confirms the choice after Escape");
+                compare(assistant[property], id, "The choice made before Escape applies");
+                wait(0);
+                verify(!chooser.visible, "The answer to the choice does not open the closed chooser again");
+                verify(assistant.connected, "The account stays connected");
+                return;
+            }
             click(label);
             tryCompare(assistant, property, id, 2000, "The label click selects its own choice");
             const index = row.index;
@@ -178,7 +193,7 @@ Item {
             if (data.table === "assistant.sessions.list")
                 chooseSession();
             else
-                chooseModelOrEffort(data.table);
+                chooseModelOrEffort(data.table, data.escape === true);
         }
 
         function cleanup() {

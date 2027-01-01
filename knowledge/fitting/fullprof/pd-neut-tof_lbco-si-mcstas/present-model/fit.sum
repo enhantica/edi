@@ -1,0 +1,363 @@
+
+
+        **********************************************************
+        ** PROGRAM FullProf.2k (Version 8.40 - Feb2026-ILL JRC) **
+        **********************************************************
+                       M U L T I -- P A T T E R N                 
+            Rietveld, Profile Matching & Integrated Intensity     
+                 Refinement of X-ray and/or Neutron Data
+
+
+    Date: 01/01/2027  Time: 08:10:14.593                              
+
+ => PCR file code: fit
+ => DAT file code: fit                  -> Relative contribution: 1.0000                                                            
+ => Title: pd-neut-tof_lbco-si-mcstas
+
+ ==> CONDITIONS OF THIS RUN FOR PATTERN No.:  1
+
+ => Global Refinement of neutron powder data                                                                                        
+ => Neutron Time-Of-Flight data                                                                                                     
+ => Abcisa variable is T.O.F. in microsecs
+ => The    9th default profile function was selected
+
+ => X-Y type of data: 2theta/TOF/E(Kev) Intens sigma for pattern:  1
+ => Analysis of refinement at the end
+ => Absorption correction type: 2
+ => Base of peaks: 2.0*HW*   60.00
+ ==> T.O.F. range, and number of points:
+    TOFmin:   41168.128906  TOFmax:  107986.312500
+    No. of points:    633
+ =>-------> Pattern#  1
+ => Crystal Structure Refinement for phase: 1
+ => The density (volumic mass) of phase 1 is:    6.887 g/cm3
+ =>-------> Pattern#  1
+ => Crystal Structure Refinement for phase: 2
+ => The density (volumic mass) of phase 2 is:    2.323 g/cm3
+ => Scor: 1.5984
+
+ ==> RESULTS OF REFINEMENT:
+
+
+ => No. of fitted parameters:   25
+
+
+------------------------------------------------------------------------------
+ => Phase No.  1 lbco                                    P m -3 m            
+------------------------------------------------------------------------------
+
+ =>  No. of reflections for pattern#:   1:    53  
+
+
+ ==> ATOM PARAMETERS:
+
+  Name      x     sx       y     sy       z      sz      B   sB   occ. socc.  Mult
+ La      0.00000(   0)  0.00000(   0)  0.00000(   0)  0.200(  0)  0.010(  0)    1
+ Ba      0.00000(   0)  0.00000(   0)  0.00000(   0)  0.200(  0)  0.010(  0)    1
+ Co      0.50000(   0)  0.50000(   0)  0.50000(   0)  0.300( 87)  0.021(  0)    1
+ O       0.00000(   0)  0.50000(   0)  0.50000(   0)  2.168( 28)  0.062(  0)    3
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  1
+
+ => Cell parameters      :
+                              3.89029   0.00013
+                              3.89029   0.00013
+                              3.89029   0.00013
+                             90.00000   0.00000
+                             90.00000   0.00000
+                             90.00000   0.00000
+ 
+
+ => Overall scale factor       :     39.556209564     0.283509672
+ => T.O.F. Extinction parameter:     0.000000    0.000000
+ => Overall temperature  factor:     0.000000    0.000000
+ => T.O.F. Gaussian variances Sig-2, Sig-1, Sig-0: 
+     23351.628906 1231.199219
+     ************ 3926.762207
+     46163.242188 2976.494873
+
+ => T.O.F. Gaussian variance Sig-Q:     0.000000    0.000000
+ => T.O.F. Isotropic Gaussian Strain parameter (G-strain):      0.00000     0.00000
+ => T.O.F. Isotropic Gaussian Size   parameter (G-size)  :      0.00000     0.00000
+ => T.O.F. Anisotropic Lorentzian  Size  parameter (Ani-LorSize):      0.00000     0.00000
+ => T.O.F. Lorentzian FWHM Gam-2, Gam-1, Gam-0: 
+         0.000000    0.000000
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Lorentzian strain and size parameters (LStr,LSiz): 
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => Direct cell parameters: 
+        3.890290    0.000130
+        3.890290    0.000130
+        3.890290    0.000130
+       90.000000    0.000000
+       90.000000    0.000000
+       90.000000    0.000000
+
+ => Preferred orientation parameters: 
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Peak shape parameter alpha0,beta0,beta1,alphaQ,betaQ: 
+        0.000000    0.000000    0.005386
+        0.000130    0.009807    0.000216
+        0.004117    0.000271    0.000000
+        0.000000    0.000000    0.000000
+
+
+ => Absorption parameters: 
+                              0.00000       0.00000    
+                              0.00000       0.00000    
+
+
+
+------------------------------------------------------------------------------
+ => Phase No.  2 si                                      F d -3 m            
+------------------------------------------------------------------------------
+
+ =>  No. of reflections for pattern#:   1:    34  
+
+
+ ==> ATOM PARAMETERS:
+
+  Name      x     sx       y     sy       z      sz      B   sB   occ. socc.  Mult
+ Si      0.37500(   0)  0.37500(   0)  0.37500(   0)  0.890(  0)  0.042(  0)    8
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  1
+
+ => Cell parameters      :
+                              5.43262   0.00059
+                              5.43262   0.00059
+                              5.43262   0.00059
+                             90.00000   0.00000
+                             90.00000   0.00000
+                             90.00000   0.00000
+ 
+
+ => Overall scale factor       :      0.330453455     0.008759858
+ => T.O.F. Extinction parameter:     0.000000    0.000000
+ => Overall temperature  factor:     0.000000    0.000000
+ => T.O.F. Gaussian variances Sig-2, Sig-1, Sig-0: 
+     23351.628906 1231.199219
+     ************ 3926.762207
+     46163.242188 2976.494873
+
+ => T.O.F. Gaussian variance Sig-Q:     0.000000    0.000000
+ => T.O.F. Isotropic Gaussian Strain parameter (G-strain):      0.00000     0.00000
+ => T.O.F. Isotropic Gaussian Size   parameter (G-size)  :      0.00000     0.00000
+ => T.O.F. Anisotropic Lorentzian  Size  parameter (Ani-LorSize):      0.00000     0.00000
+ => T.O.F. Lorentzian FWHM Gam-2, Gam-1, Gam-0: 
+         0.000000    0.000000
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Lorentzian strain and size parameters (LStr,LSiz): 
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => Direct cell parameters: 
+        5.432618    0.000588
+        5.432618    0.000588
+        5.432618    0.000588
+       90.000000    0.000000
+       90.000000    0.000000
+       90.000000    0.000000
+
+ => Preferred orientation parameters: 
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Peak shape parameter alpha0,beta0,beta1,alphaQ,betaQ: 
+        0.000000    0.000000    0.005386
+        0.000130    0.009807    0.000216
+        0.004117    0.000271    0.000000
+        0.000000    0.000000    0.000000
+
+
+ => Absorption parameters: 
+                              0.00000       0.00000    
+                              0.00000       0.00000    
+
+
+
+ ==> GLOBAL PARAMETERS FOR PATTERN#  1
+
+
+ => Zero-point:     0.0000    0.0000
+ => Background Parameters (linear interpolation)  ==>
+                                0.253168       0.649661E-02
+                                0.254572       0.762668E-02
+                                0.268629       0.484071E-02
+                                0.257397       0.373601E-02
+                                0.246497       0.364359E-02
+                                0.242423       0.282750E-02
+                                0.242066       0.341589E-02
+                                0.237390       0.215681E-02
+                                0.238156       0.205498E-02
+                                0.241140       0.260155E-02
+                                0.225793       0.223140E-02
+                                0.222791       0.270970E-02
+                                0.222652       0.801082E-02
+
+ => T.O.F.- dtt1       (    TOFo=dtt1*dsp     ):  58724.77      0.00
+ => T.O.F.- dtt2       (TOF=TOFo+dtt2*dsp*dsp ):      0.00      0.00
+ => T.O.F.- dtt_1OverD (TOF=TOF+dtt_1overD/dsp):      0.00      0.00
+
+ ==> RELIABILITY FACTORS WITH ALL NON-EXCLUDED POINTS FOR PATTERN:  1
+
+  => Cycle: 44 => MaxCycle:***
+ => N-P+C:   608
+ =>  R-factors (not corrected for background) for Pattern:  1
+ => Rp:  4.91     Rwp:  4.58     Rexp:    2.47 Chi2:  3.43      L.S. refinement
+ => Conventional Rietveld R-factors for Pattern:  1
+ => Rp:  9.49     Rwp:  8.23     Rexp:    4.45 Chi2:  3.43    
+ => Deviance:   1.52         Dev*  :  0.1574E-02
+ => DW-Stat.:    0.9221     DW-exp:     1.8337
+ => N-sigma of the GoF:       42.310
+
+ ==> RELIABILITY FACTORS FOR POINTS WITH BRAGG CONTRIBUTIONS FOR PATTERN:  1
+
+ => N-P+C:   608
+ =>  R-factors (not corrected for background) for Pattern:  1
+ => Rp:  4.91     Rwp:  4.58     Rexp:    2.47 Chi2:  3.43      L.S. refinement
+ => Conventional Rietveld R-factors for Pattern:  1
+ => Rp:  9.49     Rwp:  8.23     Rexp:    4.45 Chi2:  3.43    
+ => Deviance:   1.52         Dev*  :  0.1574E-02
+ => DW-Stat.:    0.9221     DW-exp:     1.8337
+ => N-sigma of the GoF:       42.310
+
+ => Global user-weigthed Chi2 (Bragg contrib.):   3.43    
+
+     -----------------------------------------------------
+     BRAGG R-Factors and weight fractions for Pattern #  1
+     -----------------------------------------------------
+
+ => Phase:  1     lbco
+ => Bragg R-factor:   2.48       Vol:   58.877( 0.003)  Fract(%):   97.96( 0.98)
+ => Rf-factor=  4.45             ATZ:         245.054   Brindley:  1.0000
+
+ => Phase:  2     si
+ => Bragg R-factor:   14.7       Vol:  160.335( 0.030)  Fract(%):    2.04( 0.06)
+ => Rf-factor=  11.6             ATZ:         224.688   Brindley:  1.0000
+
+
+       ----------------------------------------------------
+       -    ANALYSIS OF THE REFINEMENT FOR PATTERN #  1   -
+       ----------------------------------------------------
+
+
+ => GLOBAL INDICATORS:
+
+    The first and last reflections appears at:
+    2theta(degrees)/T.O.F(microsecs)/Energy(KeV) =>      32560.783    102168.789
+    s (angstroms-1) =>     1.8035    0.5748
+    D (angstroms  ) =>     0.5545    1.7398
+    sin(theta/lamb) =>     0.9018    0.2874
+    Q (angstroms-1) =>    22.6640    7.2229
+
+    The average FWHM is: 377.3522  Fwhm(av)/step =   3.5692
+
+ => Sum(Yiobs-Yical):        3.13       0.81      -0.19      -0.05 <- Four regions
+            Total ->         3.70
+
+  Expected Rp (background uncorrected):     2.30 Observed->     4.91
+  Expected cRp(background   corrected):     4.45 Observed->     9.49
+  -> Ratio Rp/Exp=cRp/cExp:     2.13
+  Weighted Average Bragg R-factor:     2.86
+  Weighted Average      RF-factor:     4.68
+  Reduced Chi-square :     3.43
+
+ => Total number of "independent" reflections:     87
+    Effective number (account for resolution) of reflections: 
+                      at level p=1.00  :  34.5
+                      at level p=0.50  :  38.0
+                      at level p=0.25  :  38.2
+
+    A reflection contributes as x/(x+nearest), where "x"  
+    is the fraction of the total area of the current phase and 
+   "nearest" is the number of adjacent reflections verifying the formula:
+
+    Postn-p*FWHM <= Postn(adjacent) <= Postn+p*FWHM 
+
+   "nearest" is weighted by the corresponding "x(s)" 
+
+ =>             Number of global  refined parameters:     13
+                Number of profile refined parameters:     10
+    Number of intensity-affecting refined parameters:      2
+      (Preferred orientation belongs to this class)   
+
+ => (Effective Number of reflections)/(Number of intensity parameters)= refni
+      Ratio ( Optimistic view,p=0.25):   19.1
+      Ratio (Pessimistic view,p=1.00):   17.2
+      Ratio (   Eclectic view,p=0.50):   19.0
+
+ => PHASE DEPENDENT INDICATORS:
+
+ => Positions and FWHM of the sharpest reflection
+
+     Phase  2Theta/TOF  FWHM     Q       DQ      Delta   Dd/d(%)
+
+       1   63362.39 290.8935  11.6466  0.05347  0.05932  0.459
+       2   61397.20 291.5832  12.0194  0.05708  0.02045  0.475
+
+   Q ,DQ(FWHM in Q-space) and Delta are given in 1/angstroms
+ Delta is the expected step between consecutive reflections at Q
+
+ Phase    %Cont  Nintdp  Nprofp   Nref      Enref(Effective)
+                                         R:p=1  R:p=1/2  R:p=1/4
+     1   96.87       2       8      53   33.96   37.25   37.25
+                                         16.98   18.62   18.62
+     2    3.13       0       2      34    1.06    1.06    1.06
+                                          1.06    1.06    1.06
+  Where:
+  %Cont: percentage of the total integrated intensity (100x)
+ Nintdp: Number of intensity-affecting refined parameters
+ Nprofp: Number of profile refined parameters
+   Nref: Number "independent" contributing reflections
+  Enref: Effective Number of reflections for each p-value
+R:p=1/n: Ratio Enref(Effective)/Nintdp <- "Solvability Index" 
+
+
+ => ANALYSIS OF STANDARD DEVIATIONS
+
+    Phase:  1 Degrees of freedom for p=1, 1/2, 1/4:            31.96           35.25           35.25
+              Chi2 based on integrated intensities:             4.54            4.12            4.12
+    Phase:  2 Degrees of freedom for p=1, 1/2, 1/4:             1.06            1.06            1.06
+              Chi2 based on integrated intensities:            82.20           82.20           82.20
+              Calculated with Scott'S FORMULA     :    46.36   41.95   41.70
+
+ => Standard deviations concern the PRECISION of parameters and
+    represent ACCURACY only if there is no systematic errors
+    A better estimate of the accuracy of structural parameters
+    is obtained multiplying sigmas by the parameter SCOR
+ -> SCOR =   1.5984 { Berar'S FORMULA}
+ -> SCOR =   1.8892 {Pawley'S FORMULA}
+ -> Application of modified Scott'S FORMULA
+    SCOR(p=1,1/2,1/4) =             1.15            1.10            1.10
+    SCOR(p=1,1/2,1/4) =             4.90            4.90            4.90
+    SCOR(expected Si) =       3.6781      3.4988      3.4886
+   Warning! Do not take into account Scott'S SCOR
+            These indicators are under test....
+
+ => ANALYSIS OF CORRELATED PARAMETERS 
+
+  -> The parameter:   17 appears   2 times
+  -> The parameter:   18 appears   2 times
+  -> The parameter:   19 appears   2 times
+  -> The parameter:   20 appears   3 times
+  -> The parameter:   21 appears   2 times
+  -> The parameter:   22 appears   2 times
+  -> The parameter:   23 appears   2 times
+  -> The parameter:   25 appears   3 times
+  -> The number of correlated parameters is :   8
+
+ => Your refinement seems to be rather good!
+
+ 
+              CPU Time:     0.992 seconds
+                            0.017 minutes
+
+ => Run finished at:     Date: 01/01/2027  Time: 08:10:15.586                              

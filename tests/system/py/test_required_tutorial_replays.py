@@ -380,6 +380,9 @@ def mutated_run(runner, folder, fault, env):
     fixtures = scratch.parents[1] / 'fixtures'
     for name in ('tutorial_cases', 'current_row_style'):
         shutil.copytree(ROOT / 'tests/fixtures' / name, fixtures / name)
+    # The test file names its projects through this script; the damaged tour opens none of them.
+    (fixtures / 'projects').mkdir()
+    shutil.copy2(ROOT / 'tests/fixtures/projects/ExampleRoots.js', fixtures / 'projects')
     for support in INPUT.parent.iterdir():
         if support.suffix == '.js' or (
             support.suffix == '.qml' and not support.name.startswith('tst_')

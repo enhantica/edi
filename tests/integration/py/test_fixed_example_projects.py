@@ -24,7 +24,6 @@ from tools.testing.project_fixtures import (
     fixture_manifest,
     fixture_project,
     live_case,
-    live_examples,
 )
 
 CASE = 'pd-neut-cwl_lbco-hrpt'
@@ -169,15 +168,33 @@ def test_cli_archive_and_unregistered_case_are_distinct():
         fixture_project('unknown-case')
 
 
+# The present model of these has another number of free parameters, and nothing else of the
+# former one is kept: a fit of that model only to count its parameters is not worth its time.
+COUNTS_OF_FORMER_MODELS = {
+    ('pd-neut-cwl_ceb6-d20', ''),
+    ('pd-neut-cwl_cosio-d20_scan-213f', ''),
+    ('pd-neut-cwl_lmo-echidna', ''),
+    ('pd-neut-cwl_lmo-echidna', 'asymmetry-off'),
+    ('pd-neut-cwl_y2o3-spodi', ''),
+    ('pd-neut-tof_ceo2-pearl', ''),
+    ('pd-neut-tof_y2cugamn4o12-wish_scan-32p', ''),
+    ('pd-neut-xray-cwl_pbso4-d1a-lab', 'wavelength-held'),
+    ('pd-xray-cwl_ceo2-round-robin', ''),
+}
+
+
 @pytest.mark.live_examples('Every shipped record keeps the values of other programs.')
 def test_shipped_records_keep_every_value_of_another_program():
+    shipped_cases = {path.parent.name for path in (ROOT / CLI_DIR).glob('*/expected.json')}
+    fixed_cases = {path.parent.name for path in (ROOT / FIXTURES).glob('*/expected.json')}
+    assert shipped_cases and shipped_cases == fixed_cases, (
+        'Every shipped record has a fixed copy, and every fixed copy its shipped record: '
+        f'{sorted(shipped_cases ^ fixed_cases)}'
+    )
     missing = []
-    for case in live_examples():
-        path = ROOT / FIXTURES / case / 'expected.json'
-        if not path.is_file():
-            continue
-        fixed = json.loads(path.read_text())
-        shipped = json.loads((live_case(case) / 'expected.json').read_text())
+    for case in sorted(fixed_cases):
+        fixed = json.loads((ROOT / FIXTURES / case / 'expected.json').read_text())
+        shipped = json.loads((ROOT / CLI_DIR / case / 'expected.json').read_text())
         former = shipped.get('references', {})
         for variant in ('', *fixed.get('variants', {})):
             old, now, kept = (
@@ -190,7 +207,7 @@ def test_shipped_records_keep_every_value_of_another_program():
                 f'{case} {variant} {name}'
                 for name, spec in old.items()
                 if spec['kind'] == 'reference'
-                and name != 'n_free'
+                and not (name == 'n_free' and (case, variant) in COUNTS_OF_FORMER_MODELS)
                 and now.get(name) != spec != kept.get(name)
             ]
     assert not missing, 'A value of another program is never replaced by an edi pin:\n' + (

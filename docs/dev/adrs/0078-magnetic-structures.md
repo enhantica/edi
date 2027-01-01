@@ -230,8 +230,7 @@ without computing any of them itself.
   moments through the basis, and the 3D view follows them. The magnetic dialog uses crysta's
   canonical basis. An imported ISODISTORT file keeps its own basis when crysta accepts it.
 - **Partial magnetic mode selections.** Edi loads and saves `_edi_k_selection.admits` and the `_irrep` rows with
-  the magnetic structure. Crysta uses those declarations to classify the family and adapt mixed columns
-  (Crysta ADR-0143). Edi publishes the resulting amplitude parameters by mode ID. Held columns stay in the saved
+  the magnetic structure. Crysta uses those declarations to classify the family and adapt mixed columns. Edi publishes the resulting amplitude parameters by mode ID. Held columns stay in the saved
   family at zero.
 - **Mode-based structures.** A structure is Mode-based when at least one family is enabled. An Atom-based structure
   has editable atom sites and moments and shows no amplitude tables. For each enabled family,

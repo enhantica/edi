@@ -167,6 +167,12 @@
     "project": "tests/fixtures/projects/pd-neut-cwl_cosio-d20",
     "difference": "The values belong to the pattern measured at 100.54 K and its model with 42 free parameters; the project now holds the pattern measured at 300.424 K.",
     "quantities": {
+      "n_free": {
+        "value": 42.0,
+        "kind": "reference",
+        "tol_abs": 0.0,
+        "tol_rel": null
+      },
       "rwp": {
         "value": 0.04019999999999999,
         "kind": "reference",

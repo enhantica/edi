@@ -113,7 +113,7 @@ def test_every_magnetic_field_and_consumer_has_qualified_route_witnesses(magneti
     )
 
 
-def assert_parent_number_uses_raw_marker_kind():
+def test_quoted_question_mark_is_no_parent_number():
     # ADR-0108 section 12. Change just the parent item in the published
     # magnetic CoSiO structure. Bare absence and a supplied character differ.
     source = (
@@ -130,14 +130,30 @@ def assert_parent_number_uses_raw_marker_kind():
         edi.StructureFactory.from_cif_str(supplied)
 
 
+def test_quoted_question_mark_is_no_site_symmetry():
+    # ADR-0108 section 12: bare ? is absent, a quoted one is a supplied value, here no operation.
+    source = (
+        ROOT / 'tests/fixtures/projects/pd-neut-cwl_ceb6-d20/project/structures/ceb6_55_360.edi'
+    ).read_text()
+    cell = re.compile(r'(?m)^(Ce_1 Ce .* Biso )\S+$')
+    bare, replacements = cell.subn(r'\g<1>?', source)
+    assert replacements == 1, 'The CeB6 structure must give its first site a saved symmetry'
+    assert edi.StructureFactory.from_cif_str(bare).atom_site_moment, (
+        'A bare absent site symmetry must leave the moments readable'
+    )
+    with pytest.raises(ValueError, match=r'not x,y,z'):
+        edi.StructureFactory.from_cif_str(cell.sub(r"\g<1>'nonsense'", source))
+    with pytest.raises(ValueError, match=r'[?]'):
+        edi.StructureFactory.from_cif_str(cell.sub(r"\g<1>'?'", source))
+
+
 def test_every_magnetic_value_path_reaches_the_decoder_and_strict_number_boundary(
     magnetic_reader_graph,
 ):
-    assert_parent_number_uses_raw_marker_kind()
     sources, graph = magnetic_reader_graph
-    failures = token_census.violations(sources, graph)
+    failures = token_census.unread(token_census.violations(sources, graph))
     assert not failures, (
-        'ADR-0108 review-20 sites and new instances share strict decoding; only the pinned '
-        'pre-task quoted_no_value, unknown_cif, decode_id_view and unquote_cif bodies/calls '
-        'are follow-ups (7cadf1c72):\n' + '\n'.join(failures)
+        'Magnetic values share the one strict decoder of ADR-0108. A new place that decides on a '
+        'marker or a number itself needs that decoder, or a reviewed entry in token-readers.json: '
+        + '\n'.join(map(str, failures))
     )

@@ -35,6 +35,8 @@ LINUX_STEP_LIMITS = {
         "Link the selector's app": 15,
         'Check assistant UI witnesses before app artifact transfer': 3,
         "Generate the platform's moc files": 67,
+        # 9ad9ad6a0: a pull request also runs the app's save, load, fit and export tests.
+        'Save, load, fit, undo and export in the app': 30,
     },
     'build-webassembly': {
         'Add 16 GB of swap': 5,
@@ -42,7 +44,8 @@ LINUX_STEP_LIMITS = {
         "List this platform's tests": 20,
     },
     'lint': {
-        # 596b8a83d: the installer's page is measured on every change.
+        # 596b8a83d: the installer's page is measured on every change. Reading the package list
+        # may take one of these minutes.
         "The installer's buttons and lists stand in line, also with a larger font": 3,
     },
     'native-linux': {
@@ -78,6 +81,8 @@ LINUX_STEP_LIMITS = {
         "Check the assistant's interface": "${{ runner.os == 'macOS' && 205 || 30 }}",
         'Check the shown and sequence assistant interface cases on macOS': 205,
         'Check the slow shown Auto fit cases': 30,
+        # 9ad9ad6a0: the night also runs the small test programs that no job had.
+        "The app's small test programs": 20,
         'Check the shown Auto fit sequence cases': 30,
         'Prepare the onboarding test prerequisites': MACOS_TEST_LIMIT,
         "The app group's Python tests (tests/integration/app)": MACOS_APP_TIER_LIMIT,
@@ -179,6 +184,7 @@ CHANGES = {
             'command': [
                 (
                     "EDI_APP_TARGETS='edi_app edi_app_tests edi_assistant_ui_tests'",
+                    # 57d193d9f: the scan-save program is listed and run like the others.
                     (
                         'EDI_QML_CACHEGEN=OFF '
                         "EDI_APP_TARGETS='edi_app edi_app_tests edi_assistant_ui_tests "

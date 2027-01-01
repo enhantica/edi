@@ -7,7 +7,6 @@
 // in its one undo step.
 
 #include <cstddef>
-#include <map>
 #include <optional>
 #include <string>
 #include <utility>
@@ -221,10 +220,10 @@ void set_essential_values(BraggPdExperiment& experiment, const Project& project,
 /// untouched. A step that is off writes nothing: a background already estimated automatically keeps its points and
 /// records them as the estimate's for the new data, as fitted points are after a fit (ADR-0040). The steps after the
 /// essential values do nothing for an experiment without measured data; the background step touches no other
-/// experiment of `project`. `fitted`: fitted_backgrounds of the project before the load, which clears the fit's list; its
-/// values find the experiment again, as a load can rename it. Without it, `project` is asked as it is.
+/// experiment of `project`. `fitted`: whether a fit had given its background, asked before the load, which clears the
+/// fit's list. Without it, `project` is asked as it is.
 DataLoadOutcome apply_load_options(Project& project, std::size_t index, const DataLoadOptions& options,
-                                   const std::map<std::string, std::vector<double>>& fitted);
+                                   bool fitted);
 DataLoadOutcome apply_load_options(Project& project, std::size_t index, const DataLoadOptions& options);
 
 }  // namespace edi

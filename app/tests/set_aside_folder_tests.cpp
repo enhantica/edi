@@ -132,6 +132,18 @@ class SetAsideFolderTests : public QObject {
         QVERIFY2(tree(place.other) == other, "What the link names stays as it was");
         QCOMPARE(answer.foreign, QStringList{native(place.aside / "results-2")});
     }
+    // Of two folders the newest comes back, and the older one never does.
+    void theOlderOfTwoFoldersStaysKept() {
+        const Place place;
+        put(place.aside / "results-1/results.csv", "older\n");
+        put(place.aside / "results-2/results.csv", "newer\n");
+        ScanSession session(nullptr);
+        const auto answer = session.setAside(place.project);
+        if (!answer.results) QFAIL("The newest results are found");
+        QCOMPARE(answer.results->files.front().second, std::string("newer\n"));
+        QCOMPARE(answer.kept, QStringList{native(place.aside / "kept-1")});
+        QCOMPARE(tree(place.project.path).at("analysis/.edi-set-aside/kept-1/results.csv"), std::string("older\n"));
+    }
     // What 26.20 and earlier set aside for an Undo and never let go: gone once the project holds as many results of its
     // own, kept and named when they may be the only ones or hold anything else.
     void whatEarlierVersionsSetAsideGoesOnlyWhenSuperseded_data() {

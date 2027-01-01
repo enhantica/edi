@@ -66,6 +66,12 @@ else
     while IFS= read -r file; do selector+=("$file"); done < <(python3 tools/ci/selector_files.py | tr -d '\r')
     EDI_OUTCOME_PART=selector run python -m pytest -p tools.ci.outcomes "${selector[@]}" -q --collect-only
   fi
+  # The night's performance job compares the times it measured itself.
+  if [ "$MODE" = full ] && [ "$APP_PLATFORM" = Linux ] && [ "$CADENCE" = night ]; then
+    performance=()
+    while IFS= read -r file; do performance+=("$file"); done < <(python3 tools/ci/selector_files.py performance | tr -d '\r')
+    EDI_OUTCOME_PART=performance run python -m pytest -p tools.ci.outcomes "${performance[@]}" -q --collect-only
+  fi
   if [ "${APP_TIERS:-}" = true ]; then
     app=(tests/integration/app tests/system/app)
     if [ -n "${EDI_APP_GROUP:-}" ]; then
