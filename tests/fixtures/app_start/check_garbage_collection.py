@@ -132,8 +132,13 @@ def test_a_project_closed_while_its_pages_load_lets_collections_go(tmp_path: Pat
     last_release(happened)
     before, after = holds_around(happened, CLOSE)
     assert before['held'] and before['loading'], 'no page was loading when the project closed'
-    assert [about['held'] for about in after] == [False]
-    assert after[0]['ready'] < WORKFLOW_PAGES, 'the pages were ready before the project closed'
+    # Without a project, Project and Structure are built ahead, with their own hold (ADR-0052).
+    assert [about['held'] for about in after] == [False, True, False], (
+        'closing did not let go, or the pages built ahead had no hold of their own'
+    )
+    assert all(about['ready'] < WORKFLOW_PAGES for about in after), (
+        'the pages of the closed project were still built'
+    )
 
 
 @pytest.mark.skipif(sys.platform != 'linux', reason='the code is the same on every system')
