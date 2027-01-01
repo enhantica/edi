@@ -4958,7 +4958,11 @@ Popup {
     FrameAnimation {
         id: drawn
 
+        // A count of its own: currentFrame still holds the last card's count at the first reading and starts again after it.
+        property int frames: 0
+
         running: settled.running
+        onTriggered: ++frames
     }
     Timer {
         id: settled
@@ -4984,9 +4988,9 @@ Popup {
             if (now !== last) {
                 last = now;
                 same = 0;
-                frame = drawn.currentFrame;
+                frame = drawn.frames;
             }
-            const rests = ++same > 4 && drawn.currentFrame - frame > 1;
+            const rests = ++same > 4 && drawn.frames - frame > 1;
             if ((!rests || missing) && elapsed < (missing ? 3000 : 6000))
                 return;
             stop();
