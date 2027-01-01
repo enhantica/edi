@@ -598,11 +598,10 @@ TestCase {
             const found = /2theta\s+([0-9.]+)\s+deg/.exec(message);
             return found !== null && Math.abs(Number(found[1]) - angle) < 0.01;
         };
-        tryVerify(() => signedWarnings().some(message => namesAngle(message, angles.originalAngle)),
-                  5000, "Before rounding the first line is already reported as negative");
-        const before = signedWarnings();
-        verify(!before.some(message => namesAngle(message, angles.angle)),
-               "The second reflection is still positive before Save");
+        // Before: the first line was drawn, negative from the start, and two warnings were expected. After: one
+        // warning names the lowest negative reflection, so that line is excluded and the second is the only one.
+        tryVerify(() => Session.project.readyForEdit(), 12000, "The calculation of the opened project has finished");
+        compare(signedWarnings(), [], "The second reflection is still positive before Save");
         SaveOutcome.verifySave(this, Session, () => Session.saveAs(inputs.newLineSaved),
                                "Save As rounds the coefficient across the second reflection");
         const saved = SettingsProof.text(inputs.newLineSaved, "experiments/bank.edi");
@@ -610,12 +609,10 @@ TestCase {
         // A free value is written with its uncertainty in brackets.
         verify(coefficient && Number(coefficient[1].split("(")[0]) === angles.rounded,
                "The second-line witness was saved above the independently placed Bragg sine");
-        const repeated = signedWarnings().filter(message => namesAngle(message, angles.originalAngle));
-        compare(repeated, before.filter(message => namesAngle(message, angles.originalAngle)),
-               "Save does not repeat the already reported first reflection");
         tryVerify(() => signedWarnings().some(message => namesAngle(message, angles.angle) ||
                        /\((?:1\s+1\s+0|1\s+0\s+1|0\s+1\s+1)\)/.test(message)), 5000,
                   "Save reports the newly negative second reflection of the same kind");
+        compare(signedWarnings().length, 1, "Save reports it once and never the excluded first reflection");
     }
 
     function test_fit_and_reopen_warning() {
