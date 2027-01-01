@@ -8342,7 +8342,7 @@ bool reads_item(const std::string& tag) {
     const std::string name = ascii_lower(detail::current_edi_name(tag, true));
     const std::string category = name.substr(0, name.find('.'));
     return own.contains(name) || known_covered_tags().contains(tag) || detail::is_dictionary_name(tag) ||
-           category == "_peak" || category.starts_with("_iso_") || category.starts_with("_edi_");
+           category == "_peak" || category.starts_with("_iso_") || (category.starts_with("_edi") && category != "_edi");
 }
 
 // What the next save leaves out of a file it writes new from the project: comments, and items edi does not read, each
