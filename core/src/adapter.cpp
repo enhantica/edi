@@ -7183,14 +7183,23 @@ DatasetBanks dataset_banks(const Project& project, const BraggPdExperiment& expe
         for (const DatasetGroup& dataset : group.datasets) {
             const auto selected = [&](std::size_t block) { return project.experiments[block]->name.value() == experiment.name.value(); };
             if (!dataset.banked || std::none_of(dataset.blocks.begin(), dataset.blocks.end(), selected)) continue;
+            const auto hold = [&](const std::string& bank, std::size_t block) {
+                if (banks.blocks.contains(bank)) return;
+                if (separate) banks.blocks.emplace(bank, std::make_shared<BraggPdExperiment>(experiment_copy(project, *project.experiments[block])));
+                else banks.blocks.emplace(bank, project.experiments[block]);
+            };
+            // A bank of a NeXus file has the name of its group there, and a scan of a diffractometer file its number.
+            const std::string stem = dataset.name + "_";
+            for (const std::size_t block : dataset.blocks) {
+                const std::string& name = project.experiments[block]->name.value();
+                if (name.size() > stem.size() && name.starts_with(stem)) hold(name.substr(stem.size()), block);
+            }
             for (const std::size_t block : dataset.blocks) {
                 // A name already taken got a number after it: <dataset>_bank1_2.
-                static const std::regex suffix("_(bank[0-9]+)(?:_[0-9]+)?$");
+                static const std::regex suffix("_((?:bank|scan)[0-9]+)(?:_[0-9]+)?$");
                 std::smatch found;
                 const std::string& name = project.experiments[block]->name.value();
-                if (!std::regex_search(name, found, suffix)) continue;
-                if (separate) banks.blocks.try_emplace(found[1].str(), std::make_shared<BraggPdExperiment>(experiment_copy(project, *project.experiments[block])));
-                else banks.blocks.try_emplace(found[1].str(), project.experiments[block]);
+                if (std::regex_search(name, found, suffix)) hold(found[1].str(), block);
             }
         }
     }
@@ -7793,8 +7802,9 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
     const bool cw = experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH;
     load.bin_counts = read.gsas && !cw;
     const BraggPdExperiment blank(load.experiment);
-    // The angle and DIFC in a GSAS file can be the plain geometry, so they never replace a calibration: a bank the dataset
-    // already has keeps its own, with its profile, and a new bank takes the file's.
+    // A bank the dataset already has keeps its own block whatever the file's format: its profile, background and phases.
+    // The angle and DIFC in a GSAS file can be the plain geometry, so they never replace a calibration: such a bank keeps
+    // that too, and a new bank takes the file's.
     // Without bank numbers to go by, the experiment's calibration belongs to a bank only when no other has a DIFC that near:
     // the two sides of an instrument can have almost the same one.
     const PlainDataRows* matched = nullptr;
@@ -7806,13 +7816,13 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
     load.settings_left_out = read.gsas && !rows.banks.empty() && !known && banks.blocks.empty() && !banks.made_for_file &&
                              has_detector_settings(experiment);
     const auto keep_calibration = [&](BraggPdExperiment& into, PlainDataRows& pattern) {
-        const auto own = pattern.bank.empty() || !read.gsas ? banks.blocks.end() : banks.blocks.find(pattern.bank);
+        const auto own = pattern.bank.empty() ? banks.blocks.end() : banks.blocks.find(pattern.bank);
         load.continued.push_back(rows.banks.empty() || own != banks.blocks.end() || &pattern == matched);
-        if (!read.gsas) return;
         if (own != banks.blocks.end()) {
             into = BraggPdExperiment(*own->second);
             forget_old_data(into);
         }
+        if (!read.gsas) return;  // what another file says of its bank is that bank's calibration, and presets it
         const bool keeps = own != banks.blocks.end() || pattern.bank.empty() || &pattern == matched || banks.made_for_file;
         if (!keeps) clear_detector(into);
         const bool calibrated = !cw && experiment_calibration(into).d_to_tof_linear.has_value();
