@@ -53,6 +53,9 @@ the app's emulated actions; the step scripts written now are what that player wi
   sideways list while it slid stopped it half way, leaving an emptied tab on screen under the new tab's name.
   All of this waits until the page, and in a small window the sidebar, has stopped sliding, since a control still
   outside the window cannot be opened. A page or tab the user chooses meanwhile stays.
+  In an open window with tabs of its own (Preferences), the tab that holds the step's control, or the ones it reads, is
+  chosen as well: the window opens on the tab used last.
+  For an entry of a menu, the group of the button that opens the menu is unfolded, and again when Next opens the menu.
 - No step lands on a disabled control in the loaded project unless the control is disabled by design there, and then its
   text says when it becomes enabled (Stacked and Map: when the experiment is a scan). A step on a sidebar tab with no
   controls yet says only "<Tab>: not used on this page yet."; a step on a tab with controls names them. Every group the
@@ -73,7 +76,8 @@ the app's emulated actions; the step scripts written now are what that player wi
   window is resized or the control appears. A control that cannot be shown is pointed at through the nearest group
   holding it (its header), else the step's `via` control; a step whose control is not found shows no callout.
   The callout stays, without its outline, where the user can bring the control back: another page, tab or side of the
-  page opened, its menu closed or its row filtered out, also when the step begins so. For a button that the app bar of a
+  page opened, its menu closed or its row filtered out, also when the step begins so. On Back to a step whose field a later
+  step's choice has removed, it points at that choice, and Next goes on, since nothing is left to set. For a button that the app bar of a
   small window leaves out it says "Make the window larger to see this." A callout that is not shown takes no presses.
 - The callout is fully opaque, with a 1 px border; its amber colours are in ADR-0120, point 3. Step n of N in the strip
   is in the app's accent colour, the one of unfolded group names and selected tabs; the callout's padding is the same on all four sides, measured from what
