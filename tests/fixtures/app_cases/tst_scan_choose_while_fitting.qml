@@ -42,18 +42,27 @@ TestCase {
         verify(Session.openProject(TestFiles.url(copy)), Session.lastError);
         const project = Session.project;
         refusal = "";
-        fits();
-        tryVerify(() => project.fit.scanProcessed >= 5, 60000);
-        const shown = [];
-        for (const at of [3, 0, 4, 1]) {
-            project.currentExperimentIndex = at;
-            const rows = rowsOf(copy);
-            const value = Number(rows[at + 1][rows[0].indexOf("cosio.cell.length_a")]);
-            tryVerify(() => project.currentDatasetIndex === at && project.currentStructure.cell.lengthA.value === value, 5000, `dataset ${at}: ${project.currentStructure.cell.lengthA.value}, not ${value}`);
-            verify(project.fit.running);
-            shown.push(value);
+        for (const pass of ["first fit", "fitted again"]) {
+            fits();
+            // The count of the fit before stands until the run begins anew.
+            tryVerify(() => project.fit.scanProcessed < 100, 20000);
+            tryVerify(() => project.fit.scanProcessed >= 5, 60000);
+            const shown = [];
+            for (const at of [3, 0, 4, 1]) {
+                project.currentExperimentIndex = at;
+                const rows = rowsOf(copy);
+                const file = project.datasets.text(at, "file");
+                const row = rows.find(cells => cells[0].endsWith(file));
+                verify(file && row, `${pass}: ${file}`);
+                const value = Number(row[rows[0].indexOf("cosio.cell.length_a")]);
+                tryVerify(() => project.currentDatasetIndex === at && project.currentStructure.cell.lengthA.value === value, 5000, `${pass}, ${file}: ${project.currentStructure.cell.lengthA.value}, not ${value}`);
+                verify(project.fit.running, pass);
+                shown.push(value);
+            }
+            compare(new Set(shown).size, 4);  // no two of them alike, so that another one's value would be seen
+            if (pass === "first fit")
+                tryVerify(() => !project.fit.running, 120000);
         }
-        compare(new Set(shown).size, 4);  // no two of them alike, so that another one's value would be seen
         compare(refusal, "");
         project.fit.cancel();
     }
