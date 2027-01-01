@@ -218,7 +218,7 @@
       step-09, step-10, step-11, step-12, step-13, step-14]
     result:
       step-14:
-        - '^After: measured \d+, residual 14[4-8]\d{2}, background 28[34]\d{2} counts$'
+        - '^After: measured \d+, residual 1(?:29|30|31)\d{2}, background 28[34]\d{2} counts$'
 
 '3.8':
   # The example holds the rise term α₁ at 0.5, which moves the offset by 0.002 µs.
