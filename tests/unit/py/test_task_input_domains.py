@@ -95,7 +95,7 @@ def test_actual_current_catalogue_inputs_preserve_their_original_raw_custody(
     case, authenticated_inputs
 ):
     fixture, raw, source, _names, banks = authenticated_inputs[case]
-    assert source == ROOT / fixture['project'] and banks, (
+    assert source == ROOT / fixed_source_path(fixture['project']) and banks, (
         'Current catalogue sources retain their original raw and conditioning capture'
     )
     assert raw['labels'] and raw['n_data'] > len(raw['labels']), (

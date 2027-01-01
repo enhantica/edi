@@ -13,6 +13,7 @@ from tests.fixtures.tutorial_cases.published_trials import (
     assert_recorded_trial,
     sha256,
 )
+from tools.testing.project_fixtures import fixed_source_path
 
 ROOT = Path(__file__).resolve().parents[3]
 EVIDENCE = ROOT / 'tests/fixtures/tutorial_cases/published_assistant_trials.json'
@@ -26,7 +27,6 @@ def recapture(document, name, text):
     document['captures'][name] = {'text': text, 'sha256': sha256(text.encode())}
 
 
-@pytest.mark.live_examples('The published trials cite the reference values of a shipped example.')
 @pytest.mark.parametrize('interface', ['python', 'cli'])
 def test_actual_published_trial_retains_execution_and_distinct_scientific_findings(interface):
     document = evidence()
@@ -40,7 +40,6 @@ def test_actual_published_trial_retains_execution_and_distinct_scientific_findin
     )
 
 
-@pytest.mark.live_examples('The published trials cite the reference values of a shipped example.')
 @pytest.mark.parametrize(
     'change',
     [
@@ -138,7 +137,6 @@ def test_current_trials_cannot_rewrite_the_original_failed_export(change):
         assert_history(ROOT, document, json.dumps(historical).encode())
 
 
-@pytest.mark.live_examples('The published trials cite the reference values of a shipped example.')
 def test_public_summary_cites_current_receipt_and_actual_diagnostic_artifact_sources():
     document = evidence()
     summary = ROOT / 'docs/dev' / (document['summary_document'] + '.md')
@@ -184,11 +182,10 @@ def test_preview_metadata_cannot_bypass_the_same_real_execution_proof(change):
         assert_recorded_trial(ROOT, document, row, 'python', row['prompt_sha256'])
 
 
-@pytest.mark.live_examples('The published trials cite the reference values of a shipped example.')
 @pytest.mark.parametrize('damage', ['scientific-value', 'tolerance', 'pin-provenance'])
 def test_published_trial_refuses_changes_to_the_annotated_original_reference(tmp_path, damage):
     document = evidence()
-    relative = Path(document['scientific_reference']['path'])
+    relative = fixed_source_path(document['scientific_reference']['path'])
     original = (ROOT / relative).read_bytes()
     reference = json.loads(original)
     if damage == 'pin-provenance':
