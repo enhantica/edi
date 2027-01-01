@@ -1168,7 +1168,7 @@ def _open(args: argparse.Namespace, *, save_output: bool = True) -> edi.Project:
         # Before anything is read, and alike whether or not calc has a pattern to keep: a single
         # crystal writes nothing, but an --output it could not use is still refused.
         _check_output(str(args.output), args.project)
-    project = _load(args.command, args.project)
+    project = _load(getattr(args, 'command', 'fit'), args.project)
     if getattr(args, 'output', None) and not args.dry:
         if save_output:
             args.staged = _private_folder(str(args.output), args.made)
