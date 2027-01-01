@@ -2172,6 +2172,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         bool loaded = false;         // measured data was loaded
         bool created = false;        // Create experiment, with the files loaded in its dialog
         bool staged_back = false;    // what a shown staged fit left and did not keep (FitViewModel::offerStagedUndo)
+        QString removed_names;       // what Messages said the step took along, said again by its Redo
         quint64 trial_restore = 0;   // the owner whose accepted project its Undo brings back (FitViewModel::offerTrialUndo)
     };
     // What Undo or Redo names the step by.
@@ -2190,6 +2191,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         void written() noexcept;
         // An edit made inside the step may change more than the step named.
         void widen(const edi::Footprint& changes);
+        // What Messages said the edit took along: the step's Redo says it again.
+        void keepRemovedNames(const QString& told);
         // Later edits are no longer this step's until it ends: a drag's, which its release adds at once.
         void detach() noexcept;
         // The step leads from an earlier state than the one it found.

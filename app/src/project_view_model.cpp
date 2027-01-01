@@ -12700,7 +12700,10 @@ void ProjectViewModel::tellRemovedNames(const edi::Edit& change) {
     const edi::RemovedNames* const gone = change.removed_names();
     if (gone == nullptr || gone->empty()) return;
     const QString names = QString::fromStdString(gone->text());
-    if (std::exchange(told_removed_names_, {}) != names) emit information(tr("Removed with it: %1.").arg(names));
+    if (std::exchange(told_removed_names_, {}) == names) return;
+    const QString told = tr("Removed with it: %1.").arg(names);
+    if (recording_ != nullptr) recording_->keepRemovedNames(told);
+    emit information(told);
 }
 
 bool ProjectViewModel::mayRemove(const std::vector<std::size_t>& blocks, bool dataset, std::function<void()> retry) {
@@ -13694,6 +13697,13 @@ void ProjectViewModel::StepRecorder::widen(const edi::Footprint& changes) {
     before_.widen(owner_->captureRecorded(changes));
     if (shown_before_) shown_before_->widen(edi::capture(*owner_->project_, changes));
     changes_ = changes_ | changes;
+}
+
+void ProjectViewModel::StepRecorder::keepRemovedNames(const QString& told) {
+    edi::History::Step* const step = owner_.isNull() || step_ == 0 ? nullptr : owner_->history_.find(step_);
+    if (!extra_ && (step == nullptr || step->extra == nullptr)) extra_ = std::make_shared<StepExtra>();
+    if (step != nullptr && step->extra == nullptr) step->extra = extra_;
+    (step != nullptr ? static_cast<StepExtra&>(*step->extra) : *extra_).removed_names = told;
 }
 
 void ProjectViewModel::StepRecorder::detach() noexcept {
@@ -15965,6 +15975,7 @@ void ProjectViewModel::redo() {
         if (!self || retired_) return;
     }
     syncUndo();
+    if (self && !retired_ && redone && extra != nullptr && !extra->removed_names.isEmpty()) emit information(extra->removed_names);
 }
 
 void ProjectViewModel::setModified(bool modified, bool recorded) {
