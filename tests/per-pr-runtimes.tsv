@@ -348629,7 +348629,6 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_scan_owner_additions.py::test
 0.300	tests/system/py/test_scan_owner_adjustments.py::test_previous_and_next_repeat_the_effective_selection_step
 0.160	tests/system/py/test_scan_owner_adjustments.py::test_progress_remains_at_the_status_bar_far_right
 0.380	tests/system/py/test_scan_owner_adjustments.py::test_project_page_displays_bounded_names_and_the_middle_ellipsis
-0.180	tests/system/py/test_scan_performance_work.py::test_scan_performance_proves_complete_work_controls_and_the_owner_bound
 0.660	tests/system/py/test_scan_projection_wiring_escapes.py::test_actual_stale_markers_reject_constant_or_other_result_state[chart]
 0.330	tests/system/py/test_scan_projection_wiring_escapes.py::test_header_observer_rejects_disconnected_model_and_displayed_labels[labels]
 1.550	tests/system/py/test_scan_projection_wiring_escapes.py::test_header_observer_rejects_disconnected_model_and_displayed_labels[model]
@@ -349310,7 +349309,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_sealed_publication_contract.p
 0.000	tests/system/py/test_sequential_scan_lifecycle.py::test_terminal_oracle_rejects_each_observed_lifecycle_escape[over-count]
 0.000	tests/system/py/test_sequential_scan_lifecycle.py::test_terminal_oracle_rejects_each_observed_lifecycle_escape[running]
 0.000	tests/system/py/test_sequential_scan_lifecycle.py::test_terminal_oracle_rejects_each_observed_lifecycle_escape[short-window]
-UNMEASURED:failed-in-this-run	tests/system/py/test_sequential_scan_performance.py::test_adaptive_162_file_end_to_end_time_is_within_five_percent_of_c22_t26
+UNMEASURED:awaiting-ci	tests/system/py/test_sequential_scan_performance.py::test_scan_fit_time_is_within_five_percent_of_the_last_release
 0.000	tests/system/py/test_shared_correlation_app_state.py::test_actual_block_rename_replaces_shared_names_once_and_keeps_coefficient_pointers
 0.000	tests/system/py/test_shared_correlation_app_state.py::test_actual_reset_clears_current_map_and_keeps_retained_tables_unchanged
 0.010	tests/system/py/test_shared_correlation_app_state.py::test_frozen_numeric_state_generates_the_complete_pre_change_saved_loop[scan]
@@ -357745,10 +357744,10 @@ UNMEASURED:failed-in-this-run	tests/unit/py/test_report_model_json.py::test_repo
 0.000	tests/unit/py/test_scan_pair_oracle.py::test_paired_scan_oracle_refuses_each_ordinary_measurement_escape[empty-evidence]
 0.000	tests/unit/py/test_scan_pair_oracle.py::test_paired_scan_oracle_refuses_each_ordinary_measurement_escape[missing-file]
 0.000	tests/unit/py/test_scan_pair_oracle.py::test_paired_scan_oracle_refuses_each_ordinary_measurement_escape[missing-pair]
-0.000	tests/unit/py/test_scan_pair_oracle.py::test_paired_scan_oracle_refuses_each_ordinary_measurement_escape[no-reset]
 0.000	tests/unit/py/test_scan_pair_oracle.py::test_paired_scan_oracle_refuses_each_ordinary_measurement_escape[noisy]
 0.000	tests/unit/py/test_scan_pair_oracle.py::test_paired_scan_oracle_refuses_each_ordinary_measurement_escape[nonfinite]
 0.000	tests/unit/py/test_scan_pair_oracle.py::test_paired_scan_oracle_refuses_each_ordinary_measurement_escape[refused-work]
+0.000	tests/unit/py/test_scan_pair_oracle.py::test_paired_scan_oracle_refuses_each_ordinary_measurement_escape[second-interval]
 0.050	tests/unit/py/test_scan_pair_oracle.py::test_paired_scan_oracle_refuses_each_ordinary_measurement_escape[slower]
 0.000	tests/unit/py/test_scan_pair_oracle.py::test_paired_scan_oracle_refuses_each_ordinary_measurement_escape[unbound-clock]
 0.000	tests/unit/py/test_scan_pair_oracle.py::test_paired_scan_oracle_refuses_each_ordinary_measurement_escape[wrong-baseline]
