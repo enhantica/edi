@@ -204,6 +204,15 @@ def assert_initial_channel(output: Path, channel: str) -> None:
     shared = (PACKAGE.ROOT / 'tools/installer/update_channel.qs').read_text(encoding='utf-8')
     assert shared in controller and shared in component
     assert f'var testingIsDefault = {str(channel == "testing").lower()};' in controller
+    assistant = (
+        output / 'source/packages' / PACKAGE.ASSISTANT_COMPONENT / 'meta/assistantscript.qs'
+    ).read_text(encoding='utf-8')
+    for name, script in (('controller', controller), ('assistant', assistant)):
+        assert 'var componentRows = ' in script, f'The {name} script carries the component list.'
+        # A comment of the stylesheet explains the placeholders as @NAME@.
+        assert not set(re.findall(r'@[A-Za-z_]+@', script)) - {'@NAME@'}, (
+            f'Packaging fills every placeholder of the {name} script.'
+        )
 
 
 @pytest.mark.parametrize('channel', ['stable', 'testing'])

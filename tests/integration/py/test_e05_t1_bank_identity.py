@@ -15,6 +15,7 @@ import pytest
 from tests.fixtures.project_save.reference import six_digits
 from tests.integration.py.test_e05_t1_fit_result import projection
 from tests.system.py.test_e05_t1_cli_fit_save import check_banks
+from tools.testing.project_fixtures import fixed_source_path
 
 ROOT = Path(__file__).resolve().parents[3]
 CASE = next(
@@ -71,7 +72,7 @@ def bank_text(rows, tags=TAGS):
 
 def planted(tmp_path, rows):
     source = tmp_path / 'source'
-    shutil.copytree(ROOT / CASE['path'], source)
+    shutil.copytree(ROOT / fixed_source_path(CASE['path']), source)
     analysis = source / 'analysis/analysis.edi'
     scalar = ''.join(
         '_fit_result.' + name + ' ' + shlex.quote(value) + '\n'

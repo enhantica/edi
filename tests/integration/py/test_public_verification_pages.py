@@ -35,6 +35,10 @@ from tests.fixtures.public_verification import (
     run_verification_notebook,
 )
 
+pytestmark = pytest.mark.live_examples(
+    'The published verification pages load the examples that ship.'
+)
+
 ROOT = Path(__file__).resolve().parents[3]
 DEV_TREE = ROOT / 'docs/dev/verification'
 SITE = ROOT / 'website'

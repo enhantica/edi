@@ -166,7 +166,7 @@ steps:
   python: experiment.instrument.calib_twotheta_offset.free = True
   cli: '# Free the 2θ offset
 
-    perl -pi -e ''s/^_instrument\.calib_twotheta_offset 0\.3$/$&()/'' lbco/experiments/hrpt.edi'
+    perl -pi -e ''s/^_instrument\.calib_twotheta_offset \S+$/$&()/'' lbco/experiments/hrpt.edi'
   callouts:
   - title: Show the Instrument parameters
     text: Choose **Instrument** as the category filter above the **Parameters** table.
@@ -196,7 +196,7 @@ steps:
   python: structure.cell.length_a.free = True
   cli: '# Free the cell length a
 
-    perl -pi -e ''s/^_cell\.length_a 3\.88$/$&()/'' lbco/structures/lbco.edi
+    perl -pi -e ''s/^_cell\.length_a \S+$/$&()/'' lbco/structures/lbco.edi
 
     grep ''()'' lbco/structures/lbco.edi lbco/experiments/hrpt.edi'
   callouts:
@@ -238,9 +238,9 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the first-stage result
-    expectChi2: 3.87
-    text: 'In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.87. It was
-      71.20 before: the scale, 2θ offset and cell length a, free in this stage, place the peaks.'
+    expectChi2: 6.92
+    text: 'In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 6.92. It
+      was 447.13 before: the scale, 2θ offset and cell length a, free in this stage, place the peaks.'
     page: analysis
     target: fit.results.list
   - title: Close the fit results
@@ -248,7 +248,7 @@ steps:
     page: analysis
     target: fit.results.ok
     check: results-closed
-  explain: The fit varies 3 parameters and ends at reduced χ² 3.87 and Rwp 12.52 %.
+  explain: The fit varies 3 parameters and ends at reduced χ² 6.92 and Rwp 16.69 %.
 - id: step-06
   action: Free the background intensities.
   interfaces:
@@ -306,9 +306,9 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the background-stage result
-    expectChi2: 2.95
-    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.95. It started
-      at 3.88, slightly above the last fit's 3.87, as more free parameters leave fewer degrees of freedom. The five background
+    expectChi2: 4.85
+    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.85. It
+      started at 6.94, slightly above the last fit's 6.92, as more free parameters leave fewer degrees of freedom. The five background
       intensities, added to the free set, lower the base line.
     page: analysis
     target: fit.results.list
@@ -317,7 +317,7 @@ steps:
     page: analysis
     target: fit.results.ok
     check: results-closed
-  explain: 'The fit varies 8 parameters and ends at reduced χ² 2.95. Its first row reads 3.88, not 3.87: reduced χ² divides
+  explain: 'The fit varies 8 parameters and ends at reduced χ² 4.85. Its first row reads 6.94, not 6.92: reduced χ² divides
     by the number of points minus the number of free parameters, so it changes when the free set changes, before the fit moves
     anything.'
 - id: step-08
@@ -412,9 +412,9 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the peak-width result
-    expectChi2: 2.86
-    text: 'In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.86. It was
-      2.95: the peak widths U, V, W and Y improve the peak shapes, a smaller gain.'
+    expectChi2: 2.88
+    text: 'In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.88. It was 4.85:
+      the peak widths U, V, W and Y improve the peak shapes. Y starts well below its fitted value, so this stage has much to correct.'
     page: analysis
     target: fit.results.list
   - title: Close the fit results
@@ -422,7 +422,7 @@ steps:
     page: analysis
     target: fit.results.ok
     check: results-closed
-  explain: The fit varies 12 parameters and ends at reduced χ² 2.86.
+  explain: The fit varies 12 parameters and ends at reduced χ² 2.88.
 - id: step-10
   action: Free the isotropic displacements of La, Co and O.
   interfaces:
@@ -485,8 +485,8 @@ steps:
     check: fit-done
   - title: Read the displacement-stage result
     expectChi2: 1.30
-    text: 'In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.30. It was
-      2.86: the isotropic displacements fix the intensities at high angle, a far larger drop than the peak widths gave. Stop
+    text: 'In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.30. It
+      was 2.88: the isotropic displacements fix the intensities at high angle. Stop
       adding parameters when a new stage no longer lowers reduced χ² clearly, the residual shows no more structure, or the
       new values come out with an s.u. (standard uncertainty: how precisely the data fix the value) as large as the value
       (lesson 3.5).'
@@ -497,10 +497,8 @@ steps:
     page: analysis
     target: fit.results.ok
     check: results-closed
-  explain: 'The fit varies 15 parameters and ends at reduced χ² 1.30 and Rwp 7.23 %. The stages lowered reduced χ² by different
-    amounts: 3.87 to 2.95 for the background, 2.95 to 2.86 for the peak widths and 2.86 to 1.30 for the displacements. A large
-    drop means the new parameters describe a real misfit; the small drop of the peak widths means they improve the fit only
-    a little. Decide whether to go on from these changes and from the residual in the next step: stop adding parameters when
+  explain: 'The fit varies 15 parameters and ends at reduced χ² 1.30 and Rwp 7.22 %. Every stage
+    lowered reduced χ² clearly: 6.92 to 4.85 for the background, 4.85 to 2.88 for the peak widths and 2.88 to 1.30 for the displacements. A large drop means the new parameters describe a real misfit. Decide whether to go on from these changes and from the residual in the next step: stop adding parameters when
     a new stage no longer lowers reduced χ² clearly, the residual shows no more structure, or the new values come out with
     an s.u. as large as the value: the data then cannot determine them (lesson 3.5).'
 - id: step-12
@@ -513,19 +511,18 @@ steps:
   app:
   - appBar.tab.experiment
   - mainArea.tab.pattern
-  python: 'two_theta = list(experiment.data.two_theta)
-
-    residual = [m - c for m, c in zip(experiment.data.intensity_meas, experiment.data.intensity_calc)]
-
-    low, high = residual.index(min(residual)), residual.index(max(residual))
-
-    print(f''Residual from {residual[low]:.0f} at {two_theta[low]}° to {residual[high]:.0f} at {two_theta[high]}°'')
-
-    project.display.pattern(''hrpt'')'
+  python: |-
+    two_theta = list(experiment.data.two_theta)
+    # The excluded points have no calculated intensity, so their residual is not a number: leave them out
+    residual = {x: m - c for x, m, c in zip(two_theta, experiment.data.intensity_meas, experiment.data.intensity_calc)
+                if m - c == m - c}
+    low, high = min(residual, key=residual.get), max(residual, key=residual.get)
+    print(f'Residual from {residual[low]:.0f} at {low}° to {residual[high]:.0f} at {high}°')
+    project.display.pattern('hrpt')
   cli: "# The residual, measured minus calculated, over the fitted points: its smallest and largest value and where\nawk '$NF\
     \ == \"incl\" { r = $4 - $6; if (r < lo) { lo = r; xlo = $1 } if (r > hi) { hi = r; xhi = $1 } }\n     END { print \"\
     residual from\", lo, \"at\", xlo, \"° to\", hi, \"at\", xhi, \"°\" }' lbco/experiments/hrpt.edi\n# prof_wr_factor is Rwp\
-    \ as a fraction: 0.0722913 is 7.23 %\ngrep -E '_fit_result.(n_free_parameters|reduced_chi_square|prof_wr_factor) ' lbco/analysis/analysis.edi\n\
+    \ as a fraction: 0.072172 is 7.22 %\ngrep -E '_fit_result.(n_free_parameters|reduced_chi_square|prof_wr_factor) ' lbco/analysis/analysis.edi\n\
     # Open lbco-report.html in a browser: the lower panel of its pattern chart is the residual\npython -m edi report lbco\
     \ --offline --output lbco-report.html"
   callouts:
@@ -535,8 +532,8 @@ steps:
       1.30.
     page: analysis
     target: chart.view.residual
-  explain: In the lower panel of the pattern chart the residual stays near its zero line, from about −169 to +239 counts.
-    Its largest values sit at the tallest peak, near 39.5° in 2θ. Rwp 7.23 % is the saved `_fit_result.prof_wr_factor` 0.0722913.
+  explain: In the lower panel of the pattern chart the residual stays near its zero line, from about −170 to +239 counts.
+    Its largest values sit at the tallest peak, near 39.5° in 2θ. Rwp 7.22 % is the saved `_fit_result.prof_wr_factor` 0.072172.
 - id: step-13
   action: Save the fitted project as lbco_hrpt_fitted.
   interfaces:
@@ -594,9 +591,9 @@ cli_verify: |
   ' lbco_hrpt_fitted/analysis/analysis.edi
 
 results:
-- The four stages vary 3, 8, 12 and 15 free parameters and end at reduced χ² 3.87, 2.95, 2.86 and 1.30.
-- '`lbco_hrpt_fitted/analysis/analysis.edi` holds `_fit_result.n_free_parameters 15`, `_fit_result.reduced_chi_square 1.29685`
-  and `_fit_result.prof_wr_factor 0.0722913`, which is Rwp 7.23 %.'
+- The four stages vary 3, 8, 12 and 15 free parameters and end at reduced χ² 6.92, 4.85, 2.88 and 1.30.
+- '`lbco_hrpt_fitted/analysis/analysis.edi` holds `_fit_result.n_free_parameters 15`, `_fit_result.reduced_chi_square 1.29993`
+  and `_fit_result.prof_wr_factor 0.072172`, which is Rwp 7.22 %.'
 - A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters, points and rows match exactly.
 data:
 - Catalogue project `pd-neut-cwl_lbco-hrpt` → `projects/pd-neut-cwl_lbco-hrpt.zip`, 16 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).

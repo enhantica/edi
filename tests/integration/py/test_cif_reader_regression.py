@@ -34,6 +34,7 @@ from tests.fixtures.project_categories.historical_bytes import (
     native_edi_bytes,
 )
 from tests.fixtures.project_save.authored_values import project_reader_values
+from tools.testing.project_fixtures import fixed_source_path
 
 BASE = Path(__file__).resolve().parents[2] / 'fixtures/cif_import_baseline'
 PINS = json.loads(gzip.decompress((BASE / 'readers-before.json.gz').read_bytes()))
@@ -79,8 +80,9 @@ def changed_reader_values(expected, data):
     return result
 
 
-def source_reader_values(row, original, data, expected):
-    name = original.relative_to(case.ROOT).as_posix()
+def source_reader_values(row, data, expected):
+    # The recorded source transitions are keyed by the shipped path, not by that of the fixed copy.
+    name = reference.source_path(row['path']).relative_to(case.ROOT).as_posix()
     expected = source_free_markers.reader_values(name, expected, data)
     expected = shared_taurine.reader_values(name, expected, data)
     expected = yap_padding.reader_values(name, expected, data)
@@ -98,7 +100,7 @@ def saved_reader_model(tmp_path, row, original, data):
     api = importlib.import_module(case.API)
     factory = api.StructureFactory if row['kind'] == 'structure' else api.ExperimentFactory
     linked_latp = Path(row['path']) == latp_scan.EXPERIMENT
-    source = case.ROOT / latp_scan.EXPERIMENT if linked_latp else original
+    source = case.ROOT / fixed_source_path(latp_scan.EXPERIMENT) if linked_latp else original
     if not source.is_file():
         # The single-entity reader takes one file. Use the actual named block,
         # without reserializing it or changing its historical marker key.
@@ -124,7 +126,7 @@ def saved_reader_model(tmp_path, row, original, data):
     return reference.normalized(content.decode())
 
 
-def pinned_reader_model(row, original, data):
+def pinned_reader_model(row, data):
     expected = row['values']
     # Labelled regression pins: ADR-0092 rounds saved values and recalculates
     # current results; ADR-0106 fixes published parameters and infers absent letters.
@@ -138,7 +140,7 @@ def pinned_reader_model(row, original, data):
         else:
             expected[name] = transition['after']
     expected = reader_values(row['path'], expected, row['values'])
-    expected = source_reader_values(row, original, data, expected)
+    expected = source_reader_values(row, data, expected)
     if row['kind'] == 'experiment':
         source = reference.saved_columns(data.decode())
         # A legacy source must state Separate to move its TCH widths.
@@ -152,10 +154,10 @@ def pinned_reader_model(row, original, data):
 
 @pytest.mark.parametrize('row', PINS['rows'], ids=lambda row: row['kind'] + ':' + row['path'])
 def test_main_reader_model_regression_pin_changes_only_published_parameter_state(tmp_path, row):
-    original = reference.source_path(row['path'])
+    original = reference.source_path(fixed_source_path(row['path']).as_posix())
     data = wish_banks.read_source(original)
     actual = saved_reader_model(tmp_path, row, original, data)
-    expected = pinned_reader_model(row, original, data)
+    expected = pinned_reader_model(row, data)
     historical = expected
     if row['kind'] == 'experiment':
         assert actual.get('_edi_schema_version') == ['6'], (

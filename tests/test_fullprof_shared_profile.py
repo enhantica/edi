@@ -8,8 +8,8 @@ import edi
 import pytest
 
 from tools.ci.edi_native import executable
+from tools.testing.project_fixtures import fixture_project
 
-_PROJECTS = Path(__file__).resolve().parents[1] / 'docs' / 'user' / 'cli'
 _TOF_TERMS = (
     ('broad_gauss_sigma_2', 'size_gauss'),
     ('broad_gauss_sigma_1', 'strain_gauss'),
@@ -36,7 +36,7 @@ def _export(project, tmp_path):
 
 
 def test_tof_shared_widths_reopen_with_each_phases_own_directions(tmp_path):
-    project = edi.Project.load(_PROJECTS / 'pd-neut-tof_lbco-si-mcstas' / 'project')
+    project = edi.Project.load(fixture_project('pd-neut-tof_lbco-si-mcstas'))
     experiment = project.experiments[0]
     experiment.peak_profile.function = edi.PeakProfileTypeEnum.TOF_PSEUDO_VOIGT
     for width, _ in _TOF_TERMS:
@@ -99,7 +99,7 @@ def _assert_distinct_tof_directions_refused(control):
 
 
 def test_cw_shared_asymmetry_reopens_after_removing_a_fixed_phase_term(tmp_path):
-    project = edi.Project.load(_PROJECTS / 'pd-neut-cwl_yalo3-al2o3-spodi' / 'project')
+    project = edi.Project.load(fixture_project('pd-neut-cwl_yalo3-al2o3-spodi'))
     profile = project.experiments[0].instrument_profile
     for suffix in ('0', '1'):
         a = getattr(profile, f'asym_bb_a{suffix}')
@@ -125,7 +125,7 @@ def test_cw_shared_asymmetry_reopens_after_removing_a_fixed_phase_term(tmp_path)
 
 def _pcr_with_own_widths(tmp_path, *, shared_code):
     """Two phases whose Gaussian widths vary on their own, with no sample codewords."""
-    project = edi.Project.load(_PROJECTS / 'pd-neut-tof_lbco-si-mcstas' / 'project')
+    project = edi.Project.load(fixture_project('pd-neut-tof_lbco-si-mcstas'))
     experiment = project.experiments[0]
     experiment.peak_profile.function = edi.PeakProfileTypeEnum.TOF_PSEUDO_VOIGT
     experiment.instrument_profile.broad_gauss_sigma_2.value = 0.1

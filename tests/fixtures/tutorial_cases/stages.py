@@ -9,6 +9,7 @@ from pathlib import Path
 from tests.fixtures import experiment_blocks
 from tests.fixtures.project_categories.profile_spelling import ARCHIVED_INSTRUMENT_FIELDS
 from tests.fixtures.tutorial_cases.install_cell import python_syntax
+from tools.testing.project_fixtures import FIXTURES, ROOT, fixture_project
 
 
 def group(path):
@@ -70,7 +71,7 @@ def _observe(source, bindings=None):  # noqa: PLR0914, PLR0915 - finite AST effe
             directory.name
             for name in downloads
             for directory in sorted(
-                (Path(__file__).resolve().parents[3] / 'docs/user/cli').iterdir(),
+                (ROOT / FIXTURES).iterdir(),
                 key=lambda p: -len(p.name),
             )
             if name.startswith(directory.name) and (directory / 'project').is_dir()
@@ -80,8 +81,7 @@ def _observe(source, bindings=None):  # noqa: PLR0914, PLR0915 - finite AST effe
     if case and 'project' not in objects:
         import edi  # noqa: PLC0415
 
-        saved = Path(__file__).resolve().parents[3] / 'docs/user/cli' / case / 'project'
-        objects['project'] = edi.Project.load(str(saved))
+        objects['project'] = edi.Project.load(str(fixture_project(case)))
 
     def value(node):  # noqa: PLR0911 - finite expression evaluator
         if isinstance(node, ast.Constant):
@@ -460,7 +460,7 @@ def app_population(case=None, *, project=None):  # noqa: PLR0912, PLR0914 - expl
 
     root = Path(__file__).resolve().parents[3]
     if project is None:
-        project = edi.Project.load(str(root / 'docs/user/cli' / case / 'project'))
+        project = edi.Project.load(str(fixture_project(case)))
     population = AppPopulation(project)
     reference = (root / 'tests/fixtures/dictionary_display/metadata_reference.hpp').read_text()
     labels = dict(

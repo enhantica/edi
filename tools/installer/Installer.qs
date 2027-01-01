@@ -315,11 +315,13 @@ function fixWindowHeight() {
 var testingRepositories = "@TESTING_REPOSITORIES@";
 var stableRepositories = "@STABLE_REPOSITORIES@";
 var testingIsDefault = "@TESTING_DEFAULT@";
-// Each theme's text colour and disabled text colour (Installer.qss's FOREGROUND and FOREGROUND_DISABLED).
+// Each theme's text colours, disabled and minor ones too, and its accent and the bar's track (Installer.qss).
 var textColours = "@TEXT_COLOURS@";
 var testBuilds = false;
 
 // @UPDATE_CHANNEL_SETTINGS@
+
+// @COMPONENT_LIST@
 
 function testBuildsStored() {
     return (savedUpdateChannel() || legacyUpdateChannel()) === "testing";
@@ -851,7 +853,6 @@ Controller.prototype.DynamicAssistantFormCallback = function () {
         mark.text = logo() + '<p style="margin: 0 ' + sideIndent + 'px">Change components</p>';
         gui.findChild(page, "LogoBox").visible = true;
     }
-    choiceSizes(page);
     var box = gui.findChild(page, "AssistantCheckBox");
     if (!choiceHooked) {
         assistantChoices.forEach(function (choice) {
@@ -874,78 +875,43 @@ Controller.prototype.DynamicAssistantFormCallback = function () {
 
 var choiceHooked = false;
 
-// The choice page's space line, as the install page's: what the components being added need (and what the disk has),
-// or what those being removed free.
+// The choice page's list and the line above it: what the components being added download and take (and what the disk
+// has), and what those being removed free. Nothing changed says nothing; the empty line keeps its place, so the list
+// never moves.
 function choiceSpace(page) {
     var label = gui.findChild(page, "SpaceLabel");
     var row = gui.findChild(page, "SpaceBox");
     if (!label || !row)
         return;
-    var sizes = choiceSizes(page);
-    var added = 0, freed = 0;
-    assistantChoices.forEach(function (choice) {
-        var box = gui.findChild(page, choice.row + "CheckBox");
-        var component = installer.componentByName(choice.name);
-        if (!box || !component)
-            return;
-        if (box.checked && !component.installed)
-            added += sizes[choice.row];
-        else if (!box.checked && component.installed)
-            freed += sizes[choice.row];
-    });
-    var free = freeSpace(String(installer.value("TargetDir")));
-    var available = isNaN(free) ? "" : " · " + sizeText(free) + " available";
-    var text = "";
-    if (added > 0)
-        text = sizeText(added) + " needed" + available;
-    else if (freed > 0)
-        text = sizeText(freed) + " freed";
-    label.text = text;
-    row.visible = text !== "";
+    label.text = listSums(fillPage(page), freeSpace(String(installer.value("TargetDir")))) || "\u00a0";
+    row.visible = true;
     settleSoon(page);
+}
+
+function minorColour() {
+    return textColours[darkTheme() ? "dark" : "light"][2];
+}
+
+// Fills the list of the install page or of the choice page from its boxes and says what they change.
+function fillPage(page) {
+    describeChoices(page);
+    var parts = [];
+    componentRows.forEach(function (row) {
+        var component = installer.componentByName(row.name);
+        if (!component && row.name !== maintenanceComponent)
+            return;
+        var part = listPart(row, component, false);
+        var box = gui.findChild(page, row.row + "CheckBox");
+        var ticked = row.fixed || (box !== null && box.checked);
+        part.change = ticked && !part.there ? 1 : !ticked && part.there ? -1 : 0;
+        parts.push(part);
+    });
+    fillList(page, parts, minorColour());
+    return parts;
 }
 
 // The checkboxes on the folder page decide their components, applied when that page is left and again before the
 // summary counts what is installed: a selection made while the component scripts load does not last.
-var assistantComponent = "org.easydiffraction.app.assistant";
-// Voice input's speech model, optional and unticked (ADR-0107).
-var voiceComponent = "org.easydiffraction.app.voice";
-var appComponent = "org.easydiffraction.app";
-// The maintenance tool is a hidden (virtual) component, installed and updated with the rest. The pages show it as a
-// row of its own, ticked and fixed as EasyDiffraction, between it and the assistants (owner, 2026-11-26).
-var maintenanceComponent = "org.easydiffraction.app.maintenancetool";
-// Every component row of the pages (AssistantForm.ui), in their order. Each row is the same: a box named by its
-// component, its description as the box's tooltip and its size on the right (choiceSizes). EasyDiffraction and the
-// tool are ticked and fixed; the others are choices: ChatGPT, Claude and GitHub Copilot (edi ADR-0108), then voice
-// input for them (edi ADR-0107), each also in assistantscript.qs. A component the installer does not carry has no row
-// (edi ADR-0071).
-var componentRows = [{name: appComponent, row: "App", fixed: true},
-                     {name: maintenanceComponent, row: "Maintenance", fixed: true},
-                     {name: assistantComponent, row: "Assistant"},
-                     {name: "org.easydiffraction.app.claude", row: "Claude"},
-                     {name: "org.easydiffraction.app.copilot", row: "Copilot"},
-                     {name: voiceComponent, row: "Voice"}];
-var assistantChoices = componentRows.filter(function (row) { return !row.fixed; });
-
-function assistantChoice(name) {
-    for (var i = 0; i < assistantChoices.length; ++i) {
-        if (assistantChoices[i].name === name)
-            return assistantChoices[i];
-    }
-    return null;
-}
-// The size of the Framework's binary (package.py), which an installation writes as its tool where no package holds
-// the tool: on Linux, whose tool component carries only the tool's Qt runtime (edi ADR-0109), and when a script does
-// not see the component at all.
-var toolBytes = Number("@TOOL_BYTES@") || 0;
-
-function componentBytes(c) {
-    var bytes = Number(c.value("UncompressedSize") || 0);
-    if (c.name !== maintenanceComponent)
-        return bytes;
-    return systemInfo.kernelType === "linux" ? bytes + toolBytes : bytes || toolBytes;
-}
-
 // Whether a summary counts the component: what is installed, updated or removed. The maintenance tool's component
 // carries the app version (ADR-0091), so an update takes it whenever it changes anything else; the Framework does not
 // mark a virtual component for it, so that is decided here.
@@ -999,101 +965,34 @@ function nameSummaryStep() {
 // The summary page in plain text, as the other pages: a heading, one line per component with its size, where it goes
 // and the space it needs. The Framework's framed tables (tree views, which macOS accessibility clients crashed, edi
 // #150) and its space line are hidden; the space figures are read from that line, the only place that has them.
-function sizeText(bytes) {
-    var units = ["B", "KB", "MB", "GB"];
-    var value = Number(bytes);
-    var unit = 0;
-    while (value >= 1000 && unit < units.length - 1) {
-        value /= 1000;
-        unit += 1;
-    }
-    return (unit === 0 ? value : value.toFixed(2)) + " " + units[unit];
-}
-
 // The Framework's size text ("36.26 MB", in steps of 1024) in bytes; 0 where there is none.
 function frameworkBytes(figure) {
     var parts = /([\d.]+)\s*(bytes|KB|MB|GB|TB)/.exec(String(figure));
     return parts ? Math.round(Number(parts[1]) * Math.pow(1024, ["bytes", "KB", "MB", "GB", "TB"].indexOf(parts[2]))) : 0;
 }
 
-// `total`, where given, is what the whole change takes by the Framework's count, which includes parts the list does
-// not name (the maintenance tool itself): EasyDiffraction's row carries them, so the rows add up to the space line.
-// `boxed` shows each name as the choice page shows it: a ticked check box that cannot be changed here (drawn disabled),
-// its name in the normal text colour, the box at the heading's edge and the rows one row gap apart. The box is 16 px,
-// the check box's outside at the 14 px text (Installer.qss). `first` is the gap above the first row, where it follows
-// the space line.
-function summaryRows(removing, total, boxed, first, unticked) {
-    var entries = summaryEntries(removing);
-    var named = 0;
-    entries.forEach(function (entry) { named += entry.bytes; });
-    var rows = "";
-    entries.forEach(function (entry) {
-        var gap = rows === "" && first ? first : boxed ? rowGap : 2;
-        var name = boxed
-            ? '<td width="' + (16 + sideIndent) + '" style="padding: ' + gap + 'px 0 0 ' + sideIndent
-              + 'px"><img style="vertical-align: middle" src='
-              + '":/metadata/edi/' + (unticked ? "unchecked-disabled" : "checked-disabled") + (darkTheme() ? "-dark" : "")
-              + '.png" width="16" height="16"></td>'
-              + '<td valign="middle" style="padding: ' + gap + 'px 0 0 7px">' + entry.name + "</td>"
-            : '<td style="padding: ' + gap + 'px 0 2px ' + (4 + sideIndent) + 'px">' + entry.name + "</td>";
-        rows += "<tr>" + name + '<td align="right"' + (boxed ? ' valign="middle"' : "") + ' style="padding: '
-            + gap + "px " + sideIndent + 'px 0 0">' + sizeText(entry.bytes
-                       + (entry.app && total ? Math.max(0, total - named) : 0)) + "</td></tr>";
+// What a summary lists, in the pages' order (componentRows), after them any component a newer release added. The
+// Framework leaves its virtual components out of the list a script reads, so each row is asked for by its name.
+function summaryParts() {
+    var parts = [];
+    function add(row, component) {
+        // A fresh installation makes its own tool, also where no package holds it.
+        var tool = row.name === maintenanceComponent && installer.isInstaller();
+        var change = tool || (component && requested(component, false)) ? 1
+            : component && requested(component, true) ? -1 : 0;
+        if (change === 0)
+            return;
+        var part = listPart(row, component, change > 0);
+        part.change = change;
+        parts.push(part);
+    }
+    componentRows.forEach(function (row) { add(row, installer.componentByName(row.name)); });
+    installer.components().forEach(function (component) {
+        var known = componentRows.some(function (row) { return row.name === component.name; });
+        if (!known && component.value("Virtual") !== "true")
+            add({name: component.name, row: ""}, component);
     });
-    return rows;
-}
-
-// What a summary lists, in the pages' order: EasyDiffraction, the maintenance tool, the optional components. The
-// Framework leaves its virtual components out of the list a script reads, so the tool is added here whenever
-// EasyDiffraction is installed or updated (it is installed with it and taken by every update, ADR-0091).
-function summaryEntries(removing) {
-    var entries = [];
-    var tool = false;
-    var all = installer.components();
-    for (var i = 0; i < all.length; ++i) {
-        var c = all[i];
-        if (!listed(c) || !requested(c, removing))
-            continue;
-        tool = tool || c.name === maintenanceComponent;
-        // The optional components after the tool, in their rows' order.
-        var order = c.name === appComponent ? 0 : c.name === maintenanceComponent ? 1
-            : 2 + Math.max(0, assistantChoices.indexOf(assistantChoice(c.name)));
-        entries.push({name: displayName(c), bytes: componentBytes(c), app: c.name === appComponent, order: order});
-    }
-    var app = entries.some(function (entry) { return entry.app; });
-    if (!removing && !tool && installer.isUpdater()) {
-        // The Framework may leave the virtual tool out of components(); asked by name, it says whether it changes.
-        var held = installer.componentByName(maintenanceComponent);
-        if (held && requested(held, false))
-            entries.push({name: "Maintenance Tool", bytes: componentBytes(held) || toolBytes, app: false, order: 1});
-    } else if (!removing && app && !tool && installer.isInstaller()) {
-        // A fresh installation makes its own tool, which no package holds: its size is the Framework's.
-        entries.push({name: "Maintenance Tool", bytes: toolBytes, app: false, order: 1});
-    }
-    entries.sort(function (a, b) { return a.order - b.order; });
-    return entries;
-}
-
-// A component the summary lists: every one users see, and the maintenance tool.
-function listed(c) {
-    return c.value("Virtual") !== "true" || c.name === maintenanceComponent;
-}
-
-function displayName(c) {
-    return c.name === maintenanceComponent ? "Maintenance Tool" : c.value("DisplayName");
-}
-
-// The bytes the components to be installed (or removed) take.
-function summaryBytes(removing) {
-    var bytes = 0;
-    summaryEntries(removing).forEach(function (entry) { bytes += entry.bytes; });
-    return bytes;
-}
-
-// A list under its heading, its items 4 px in from the heading's edge (each name's cell padding), or with their boxes
-// at that edge (summaryRows).
-function summaryTable(rows) {
-    return '<table width="100%" cellspacing="0" cellpadding="0">' + rows + "</table>";
+    return parts;
 }
 
 // A path that may break at its separators instead of inside a name (a zero-width space after each).
@@ -1118,57 +1017,28 @@ function writeSummary(page) {
     var text = logo() + PARA + heading + "</p>";
     // "Space required: X" and "Space available: Y" from the Framework's space line, the only place that has them.
     var space = gui.findChild(page, "SpaceItem");
-    var needed = "", available = "", warned = false;
+    var needed = "", warned = false;
     var labels = space ? gui.findChildren(space, "") : [];
     for (var j = 0; j < labels.length; ++j) {
         var line = String(labels[j].text || "");
         var figure = line.replace(/^[^:]*:\s*/, "");
         if (/required/i.test(line))
             needed = figure;
-        else if (/available/i.test(line) && /\d/.test(figure))
-            available = figure;
         if (/^Space(Warning|Recommendation)$/.test(labels[j].objectName) && labels[j].visible)
             warned = true;
     }
-    var neededBytes = installer.isUpdater() ? frameworkBytes(needed) : 0;
-    // The space line right under the heading, as under the install page's folder; the lists one group gap below it.
-    // Adding or removing components says what the change needs or frees, and nothing when it changes no files.
-    var spaceLine = "";
-    if (installer.isPackageManager()) {
-        var added = summaryBytes(false);
-        var freed = summaryBytes(true);
-        if (added > 0)
-            spaceLine = sizeText(added) + " needed";
-        else if (freed > 0)
-            spaceLine = sizeText(freed) + " freed";
-        if (space)
-            space.visible = false;
-    } else if (space && !removing) {
-        // A change that needs no space (a figure of 0) says nothing about space.
-        if (needed !== "" && parseFloat(needed) > 0)
-            spaceLine = (neededBytes > 0 ? sizeText(neededBytes) : needed) + " needed · " + available + " available";
-        space.visible = warned;  // a shortage stays said as the Framework says it
-    }
-    if (spaceLine !== "")
-        text += PARA + spaceLine + "</p>";
-    var first = spaceLine !== "" ? groupGap : 0;
-    // Updating lists what is updated as the choice page before it showed it: ticked boxes.
-    // A change of components lists every changed one as Ready to update does: ticked what is added, unticked what is
-    // removed, in one list.
-    var changing = installer.isPackageManager();
-    var adding = summaryRows(false, neededBytes, installer.isUpdater() || changing, first);
-    var dropping = removing ? summaryRows(true, 0, false, first)
-        : (changing ? summaryRows(true, 0, true, adding === "" ? first : 0, true) : "");
-    if (installer.isUpdater() && skippedOlderUpdates && adding === "" && neededBytes === 0)
+    // The line right under the heading and the list one group gap below it (listSums, listTable). Updating and installing
+    // also say what the disk has, as no page before did; the list lists every change once, unticked what is removed.
+    var parts = removing ? [] : summaryParts();
+    var sums = listSums(parts, installer.isPackageManager() ? NaN : freeSpace(String(target)));
+    if (space)
+        space.visible = !removing && !installer.isPackageManager() && warned;  // a shortage stays said as the Framework says it
+    if (installer.isUpdater() && skippedOlderUpdates && parts.length === 0 && frameworkBytes(needed) === 0)
         text = logo() + PARA + "No updates available.</p>";
-    if (changing && adding + dropping !== "")
-        text += summaryTable(adding + dropping);
-    else {
-        if (adding !== "")
-            text += summaryTable(adding);
-        if (dropping !== "")
-            text += summaryTable(dropping);
-    }
+    if (sums !== "")
+        text += PARA + sums + "</p>";
+    if (parts.length > 0)
+        text += listTable(parts, minorColour(), darkTheme());
     // The lines under the lists are a group of their own: the first one group gap under the lists.
     var closing = [];
     if (removing) {
@@ -1243,55 +1113,12 @@ function freeSpace(folder) {
     return Number(fields[3]) * 1024;
 }
 
-function neededSpace() {
-    var bytes = 0, tool = false;
-    var all = installer.components();
-    for (var i = 0; i < all.length; ++i) {
-        var name = all[i].name;
-        var choice = assistantChoice(name);
-        if (choice && !assistantChosen(choice))
-            continue;
-        tool = tool || name === maintenanceComponent;
-        bytes += componentBytes(all[i]);
-    }
-    // The maintenance tool, which a script does not see among the components (summaryEntries).
-    return bytes + (tool ? 0 : toolBytes);
-}
-
 function updateSpace() {
     var label = installPageField("SpaceLabel");
     var folder = folderField();
     if (!label || !folder)
         return;
-    var free = freeSpace(folderValue());
-    label.text = sizeText(neededSpace()) + " needed" + (isNaN(free) ? "" : " · " + sizeText(free) + " available");
-    choiceSizes(gui.pageWidgetByObjectName("TargetDirectoryPage"));
-}
-
-// Each choice's size on its right, as the update summary shows them: EasyDiffraction's carries everything that is
-// neither an optional component nor the maintenance tool, so the rows add up to the space line when all are ticked.
-// Keyed by row: App, Maintenance and each optional component's.
-function choiceSizes(page) {
-    if (!page)
-        return;
-    describeChoices(page);
-    var sizes = {App: 0, Maintenance: 0};
-    assistantChoices.forEach(function (choice) { sizes[choice.row] = 0; });
-    var all = installer.components();
-    for (var i = 0; i < all.length; ++i) {
-        var choice = assistantChoice(all[i].name);
-        var part = choice ? choice.row : all[i].name === maintenanceComponent ? "Maintenance" : "App";
-        sizes[part] += componentBytes(all[i]);
-    }
-    // The maintenance tool, which a script does not see among the components (summaryEntries).
-    if (sizes.Maintenance === 0)
-        sizes.Maintenance = toolBytes;
-    Object.keys(sizes).forEach(function (row) {
-        var size = gui.findChild(page, row + "SizeLabel");
-        if (size)
-            size.text = sizeText(sizes[row]);
-    });
-    return sizes;
+    label.text = listSums(fillPage(gui.pageWidgetByObjectName("TargetDirectoryPage")), freeSpace(folderValue()));
 }
 
 // Each row's name and description from its component, so the pages say what the component's own metadata says
@@ -1303,8 +1130,13 @@ function describeChoices(page) {
             return;
         var component = installer.componentByName(row.name);
         if (component) {
-            box.text = displayName(component);
-            box.toolTip = component.value("Description");
+            // A name too long for the page gives way to the sizes beside it, about 8 px a character (shortenFolder), and
+            // stands whole in the tooltip. A page not shown yet has no width of its own (settleForm asks again).
+            var name = listName(component);
+            var fit = Math.floor((page.width - 2 * LIST_COLUMN - 2 * LIST_EDGE - LIST_BOX - 7) / 8);
+            var cut = page.visible && fit >= 8 && name.length > fit;
+            box.text = cut ? name.substr(0, fit - 1) + "\u2026" : name;
+            box.toolTip = (cut ? name + ". " : "") + component.value("Description");
         }
         // Screen readers get the same text as the tooltip, the form's own included.
         box.accessibleDescription = box.toolTip;
@@ -1450,7 +1282,10 @@ var licenseRefused = false;
 // and its text arrives as the page opens, which moved it while the rows were being measured.
 var formRows = [["Logo", ["FormLogo"], 0], ["Folder", ["FolderLineEdit", "FolderBrowseButton"], 1],
                 ["Space", ["SpaceLabel"], 1]].concat(
-    componentRows.map(function (row) { return [row.row, [row.row + "CheckBox"], 2]; }),
+    componentRows.map(function (row) {
+        // The columns' heads stand in the first row's box, above it.
+        return [row.row, (row.row === "App" ? ["DiskHead"] : []).concat(row.row + "CheckBox"), 2];
+    }),
     [["License", ["LicenseCheckBox", "LicenseLink"], 3], ["Shortcut", ["ShortcutCheckBox"], 3],
      ["Notice", ["NoticeLabel"], 4]]);
 
@@ -1472,6 +1307,7 @@ function settleForm(page, round, waited) {
             later(100, function () { settleForm(page, round, (waited || 0) + 1); });
         return;
     }
+    describeChoices(page);
     var previous = false;
     formRows.forEach(function (row) {
         var box = gui.findChild(page, row[0] + "Box");
@@ -1514,7 +1350,7 @@ function settleForm(page, round, waited) {
             if (above && gap) {
                 // A logo carrying the page's heading (the maintenance tool's choice page) has its step inside.
                 var wanted = above.name === "Logo" ? (installer.isInstaller() ? logoStep : rowGap)
-                    : above.group !== row[2] ? groupGap : rowGap;
+                    : above.group === row[2] ? rowGap : row[0] === "App" ? LIST_ABOVE : groupGap;
                 // What lies between the rows besides the gap widget, all read from the page as it is laid out: a few
                 // pixels where a native frame sits off its cell (2 on macOS).
                 // More than 2 px is a row read at its old place, not a frame: no correction, and read again.
@@ -1562,52 +1398,50 @@ function progressStatus() {
 
 // The removal's progress: the logo and one status line, then the bar with its percentage inside, laid out as the
 // installing and updating page (ProgressForm.ui). Removing loads no component, so there is no form of ours, and the
-// Framework's layout puts its bar first and its picture area further down; a script cannot reorder a layout. So the
-// bar keeps its place but draws itself a margin lower, and the picture area, holding the logo and the line, is moved
-// into that margin each time the page could have been laid out again.
+// Framework's layout puts its bar first and its picture area further down; a script cannot reorder a layout. So its
+// bar shows the logo and the status (its text; the Framework writes over its labels' texts), and the picture area
+// under it is the bar, drawn as the other pages' (Installer.qss) and fed from the Framework's. Nothing is moved by
+// hand: a moved widget went back under the bar whenever the page was laid out again.
 var removalShown = false;
-var removalPlaced = false;
+var removalHooked = false;
 
 function showRemoval(page, bar, label) {
     var area = gui.findChild(page, "ProductImagesScrollArea");
-    var header = gui.findChild(page, "ProductImagesLabel");
-    if (!area || !header)
+    var drawn = gui.findChild(page, "ProductImagesLabel");
+    if (!area || !drawn)
         return;
-    header.textFormat = 1;  // Qt.RichText
-    header.alignment = 0x0001 | 0x0020;  // Qt.AlignLeft | Qt.AlignTop, as every page
-    header.wordWrap = false;
-    header.text = logo() + '<p style="margin: 0 ' + sideIndent + 'px">' + progressStatus() + "</p>";
+    label.visible = false;
+    // A bar's text takes no padding: it stands at the foot, and a quarter and a sixth of an em (together 6 px at 14)
+    // set it in as far as every page's text.
+    bar.format = "\u2005\u2006" + progressStatus();
+    bar.textVisible = true;
+    // One line of the pages' text, as high as the status line of the installing page.
+    var line = systemInfo.kernelType === "winnt" ? 19 : 17;
+    bar.styleSheet = "QProgressBar { background: transparent url(" + wordmarkFile() + ") no-repeat top left;"
+        + " margin: 0; padding: " + (logoHeight + logoStep) + "px 0 0 0; text-align: bottom left;"
+        + " min-height: " + line + "px; max-height: " + line + "px; }"
+        + " QProgressBar::chunk { background: transparent; }";
+    bar.visible = true;
     area.verticalScrollBarPolicy = 1;  // Qt.ScrollBarAlwaysOff
     area.horizontalScrollBarPolicy = 1;
-    bar.textVisible = true;
-    bar.format = "%p%";
-    bar.visible = true;
-    area.visible = true;
-    header.visible = true;
-    removalShown = true;
-    // The Framework's step text says little and changes per step.
-    label.visible = false;
-    // The logo, its step and one line (17 px, the status line of the installing page on Linux), then the row gap
-    // above the bar, as on the installing page. The track is drawn inside the padding only; the percentage centres in
-    // the whole bar, so the same padding below keeps it in the track.
-    var head = logoHeight + logoStep + 17;
-    area.minimumHeight = head;
-    area.maximumHeight = head;
-    var pad = head + rowGap;
-    bar.styleSheet = "QProgressBar { padding-top: " + pad + "px; padding-bottom: " + pad
-        + "px; background-clip: content; }";
-    // The logo and line sit over the bar's padding. Placed now, as the page opens, and again on every step: the page
-    // lays itself out again as it opens, and a quick removal can end before its first step, which left the logo in
-    // the middle of the page and the bar at the top for a frame or for good.
-    var place = function () {
-        if (page.visible && (area.x !== bar.x || area.y !== bar.y))
-            area.pos = bar.pos;
+    drawn.alignment = 0x0084;  // Qt.AlignCenter
+    var draw = function () {
+        var share = bar.maximum > bar.minimum
+            ? Math.max(0, Math.min(1, (bar.value - bar.minimum) / (bar.maximum - bar.minimum))) : 0;
+        var done = textColours[darkTheme() ? "dark" : "light"][3];
+        var track = textColours[darkTheme() ? "dark" : "light"][4];
+        drawn.text = Math.round(100 * share) + "%";
+        drawn.styleSheet = "background: " + (share <= 0 ? track : share >= 1 ? done
+            : "qlineargradient(x1: 0, y1: 0, x2: 1, y2: 0, stop: 0 " + done + ", stop: " + share + " " + done
+                + ", stop: " + (share + 0.0001) + " " + track + ", stop: 1 " + track + ")") + ";";
     };
-    place();
-    later(0, place);
-    if (!removalPlaced) {
-        bar.valueChanged.connect(place);
-        removalPlaced = true;
+    draw();
+    drawn.visible = true;
+    area.visible = true;
+    removalShown = true;
+    if (!removalHooked) {
+        bar.valueChanged.connect(draw);
+        removalHooked = true;
     }
 }
 
@@ -1771,10 +1605,13 @@ function logo() {
 
 // The logo drawn from app/web's SVG at the size shown, 2x and 3x (render_images.qml): the Framework's Qt has no SVG
 // image plugin, and Qt picks the @2x or @3x file for a sharper screen by itself.
+function wordmarkFile() {
+    return ":/metadata/edi/" + (darkTheme() ? "logo-dark" : "logo") + ".png";
+}
+
 function headerWordmark() {
     if (wordmark === "")
-        wordmark = '<img src=":/metadata/edi/' + (darkTheme() ? "logo-dark" : "logo") + '.png" width="140" height="'
-            + logoHeight + '">';
+        wordmark = '<img src="' + wordmarkFile() + '" width="140" height="' + logoHeight + '">';
     return wordmark;
 }
 
@@ -1908,12 +1745,6 @@ function headerWordmark() {
 
         // Installing: the bar and one status line, no details.
         if (name === "PerformInstallation") {
-            // Cancel is never the page's main action, even as its only button (the style fills a default button).
-            var cancel = gui.findChild(gui, "qt_wizard_cancel");
-            if (cancel) {
-                cancel.autoDefault = false;
-                cancel["default"] = false;
-            }
             // --verbose opens the details, which stops the Framework moving on by itself when done: they are closed
             // with their own button, which turns that back on, and the button and download count are hidden.
             var detailsBrowser = gui.findChild(page, "DetailsBrowser");
@@ -1933,12 +1764,20 @@ function headerWordmark() {
             };
             closeDetails();
             // The product-images area is invisible but takes the page's height, which left our bar far below (the
-            // removal uses it for its logo, showRemoval).
+            // removal draws its bar there, showRemoval).
             ["DetailsButton", "DownloadStatus", "ProductImagesScrollArea", "ProductImagesLabel"].forEach(function (hidden) {
                 var widget = gui.findChild(page, hidden);
                 if (widget)
                     widget.visible = false;
             });
+            // Cancel is never the page's main action, even as its only button (the style fills a default button). In an
+            // active window it takes the focus of the button the last page had, and with it the default, which Qt gives
+            // back whenever another button loses it. So the Details button holds the default here, while it is hidden.
+            var cancel = gui.findChild(gui, "qt_wizard_cancel");
+            if (cancel)
+                cancel.autoDefault = false;
+            if (detailsButton)
+                detailsButton["default"] = !detailsButton.visible;
             // The Framework shows its download line again once a maintenance tool downloads (updating, changing
             // components), and the page then asked for its height: on macOS the window grew 8 px for the rest of the
             // walk. Kept without height, it changes nothing however often it is shown.

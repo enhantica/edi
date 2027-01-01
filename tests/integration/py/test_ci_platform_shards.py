@@ -917,6 +917,8 @@ dirname() {
     fi
 }
 """,
+        # Sources of its own keep the selector from making the example collection first.
+        'export EDI_ONLINE_SOURCES=unused',
         f'export EDI_OUTCOMES=unused EDI_APP_TEST_RUNNER={shlex.quote(runner)}',
     ]
     for index, env in enumerate(environments):

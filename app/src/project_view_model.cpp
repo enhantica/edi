@@ -2604,7 +2604,7 @@ bool ProjectViewModel::showSaveCopy(qint64 done, qint64 total) {
     }
     // The save holds the project, so nothing handled here can change it (ADR-0069).
     QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
-    return !save_copy_->stopped;
+    return save_copy_ && !save_copy_->stopped;
 #else
     Q_UNUSED(done)
     Q_UNUSED(total)

@@ -98,6 +98,7 @@ COMPONENT_INPUTS = {
         (
             'tools/installer/ifw.json',
             'tools/installer/Installer.qs',
+            'tools/installer/component_list.qs',
             'tools/installer/Installer.qss',
             'tools/installer/InstallerChrome.qss',
             'tools/installer/ifw_en.qm',
@@ -418,6 +419,13 @@ def with_update_channel_settings(script: str) -> str:
     return script.replace('// @UPDATE_CHANNEL_SETTINGS@', helper.read_text(encoding='utf-8'))
 
 
+def with_component_list(script: str, tool_bytes: int) -> str:
+    """Give the controller and the assistant component's script the same component list."""
+    shared = (ROOT / 'tools/installer/component_list.qs').read_text(encoding='utf-8')
+    script = script.replace('// @COMPONENT_LIST@', shared)
+    return script.replace('"@TOOL_BYTES@"', str(tool_bytes))
+
+
 def write_controller(config: Path, tool_bytes: int = 0, *, testing_default: bool = False) -> None:
     """Write the window's stylesheet and the controller, holding both wordmarks and page themes.
 
@@ -438,7 +446,7 @@ def write_controller(config: Path, tool_bytes: int = 0, *, testing_default: bool
         controller = controller.replace(
             f'"@{theme.upper()}_STYLESHEET@"', json.dumps(installer_stylesheet(theme))
         )
-    controller = controller.replace('"@TOOL_BYTES@"', str(tool_bytes))
+    controller = with_component_list(controller, tool_bytes)
     # The testing repositories the tool adds for an installation taking test builds (ADR-0071).
     controller = controller.replace(
         '"@TESTING_REPOSITORIES@"', json.dumps(list(repository_urls('testing')))
@@ -448,7 +456,11 @@ def write_controller(config: Path, tool_bytes: int = 0, *, testing_default: bool
     )
     controller = controller.replace('"@TESTING_DEFAULT@"', json.dumps(testing_default))
     colours = {
-        theme: [values['FOREGROUND'], values['FOREGROUND_DISABLED']]
+        theme: [
+            *(values[f'FOREGROUND{kind}'] for kind in ('', '_DISABLED', '_MINOR')),
+            values['ACCENT'],
+            values['ACCENT_TRACK'],
+        ]
         for theme, values in INSTALLER_THEMES.items()
     }
     controller = controller.replace('"@TEXT_COLOURS@"', json.dumps(colours))
@@ -489,17 +501,16 @@ def write_metadata(  # noqa: PLR0913 - installer transport and its initial chann
             # (InstallerChrome.qss), the logo heading each page's content (Installer.qs).
             'WizardStyle': 'Modern',
             'WizardDefaultWidth': '640',
-            # The tallest page is the install page with an installation already in the folder:
-            # the two-line warning and all six component rows (EasyDiffraction, the Maintenance
-            # Tool, the three assistants and voice input). At 14 px text: the logo 44 and its
-            # 32 px step, the warning's two lines and 24, "Install to", 8, the folder 39, 8, the
-            # space line, 24, six check box rows with 8 between, 24, the licence and shortcut
-            # rows. Qt's margins and its buttons add about 100. Four rows measured 526 on
-            # Windows (Segoe UI, 19 px rows), 505 on Linux (DejaVu Sans, 17 px) and 537 on macOS
-            # (24 px rows, no shortcut row, larger margins); each of the two rows added since
-            # takes its height and a gap. A few pixels spare on each, so the warning never
-            # pushes the space line over the folder.
-            'WizardDefaultHeight': {'macos': '604', 'windows': '584'}.get(SYSTEM, '560'),
+            # The tallest page is the install page with an installation already in the folder: the
+            # two-line warning and all six component rows (EasyDiffraction, the Maintenance Tool,
+            # the three assistants and voice input). At 14 px text: the logo 44 and its 32 px step,
+            # the warning's two lines and 24, "Install to", 8, the folder 39, 8, the space line,
+            # 20, the columns' heads and six component rows, each 24 with 8 between, 24, the
+            # licence and shortcut rows. Measured at lower heights, where the first component row
+            # was cut, that page needs 629 on macOS (no shortcut row, larger margins), 623 on
+            # Windows (Segoe UI) and 609 on Linux (DejaVu Sans). No higher, as a 1080p laptop at
+            # 150 % has 672 for the window and its title bar.
+            'WizardDefaultHeight': {'macos': '630', 'windows': '624'}.get(SYSTEM, '610'),
             # One centred column, no step list (the owner's three-page design, edi ADR-0071).
             'WizardShowPageList': 'false',
             'ControlScript': 'Installer.qs',
@@ -572,7 +583,7 @@ def write_metadata(  # noqa: PLR0913 - installer transport and its initial chann
 
 
 def write_assistant_metadata(
-    meta: Path, version: str, component: str = ASSISTANT_COMPONENT
+    meta: Path, version: str, component: str = ASSISTANT_COMPONENT, *, tool_bytes: int = 0
 ) -> None:
     """One optional assistant component; ChatGPT's carries the pages' forms and their script."""
     details = ASSISTANT_COMPONENTS[component]
@@ -600,7 +611,11 @@ def write_assistant_metadata(
     ET.indent(root)
     root.write(meta / 'package.xml', encoding='utf-8', xml_declaration=True)
     if component == ASSISTANT_COMPONENT:
-        for name in ('assistantscript.qs', 'AssistantForm.ui', 'ProgressForm.ui', 'DoneForm.ui'):
+        script = (ROOT / 'tools/installer/assistantscript.qs').read_text(encoding='utf-8')
+        (meta / 'assistantscript.qs').write_text(
+            with_component_list(script, tool_bytes), encoding='utf-8'
+        )
+        for name in ('AssistantForm.ui', 'ProgressForm.ui', 'DoneForm.ui'):
             shutil.copy2(ROOT / 'tools/installer' / name, meta / name)
 
 
@@ -1695,7 +1710,9 @@ def prepare_installer_source(
         (component_data / details['manifest']).write_text(
             json.dumps(payload_manifest(component_data), indent=2) + '\n'
         )
-        write_assistant_metadata(component_meta, version, component)
+        write_assistant_metadata(
+            component_meta, version, component, tool_bytes=installerbase_bytes(tools)
+        )
     place_voice(
         data, packages, version, withheld=repository_url is not None and channel == 'testing'
     )

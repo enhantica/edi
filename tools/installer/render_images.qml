@@ -15,7 +15,8 @@ Window {
     readonly property string out: Qt.resolvedUrl("icons/").toString().replace("file://", "")
     // name, kind (svg or glyph), source (file or Font Awesome name), width, height, colour, and for a glyph whether it
     // stands at the left (its picture then carries the gap to the text after it) instead of in the middle, and the
-    // glyph's size where it is smaller than the picture (it then stands at the picture's top)
+    // glyph's size where it is smaller than the picture (it then stands at the picture's top), and whether it stands
+    // lower in it
     readonly property var jobs: jobList()
     property int next: 0
 
@@ -48,6 +49,7 @@ Window {
         Text {
             x: canvas.job[6] ? 0 : (parent.width - width) / 2
             y: ((canvas.job[7] || canvas.job[4]) * canvas.scale - height) / 2
+               + (canvas.job[8] ? [1, 1, 2][canvas.scale - 1] : 0)
             visible: canvas.job[1] === "glyph"
             font.family: awesome.name
             font.pixelSize: (canvas.job[7] || canvas.job[4]) * canvas.scale
@@ -71,12 +73,13 @@ Window {
         list.push(["warning-line-dark", "glyph", "exclamation-triangle", 20, 16, "#FFCC80", true, 14]);
         // The wizard buttons' icons. The window around the pages follows the system palette and its stylesheet is
         // one for light and dark (InstallerChrome.qss), so the outlined buttons' icons take the grey that reads on
-        // both, and the filled ones (the accent) white.
-        list.push(["button-back", "glyph", "arrow-left", 14, 14, "#888888"]);
-        list.push(["button-cancel", "glyph", "times", 14, 14, "#888888"]);
-        list.push(["button-next", "glyph", "arrow-right", 14, 14, "#ffffff"]);
-        list.push(["button-done", "glyph", "check", 14, 14, "#ffffff"]);
-        list.push(["button-done-plain", "glyph", "check", 14, 14, "#888888"]);
+        // both, and the filled ones (the accent) white. They stand as low in their picture as it has room for (1 pixel,
+        // 2 at 3x): in the middle they stood about 1 px above their text's capitals on macOS and Windows.
+        list.push(["button-back", "glyph", "arrow-left", 14, 14, "#888888", false, 0, true]);
+        list.push(["button-cancel", "glyph", "times", 14, 14, "#888888", false, 0, true]);
+        list.push(["button-next", "glyph", "arrow-right", 14, 14, "#ffffff", false, 0, true]);
+        list.push(["button-done", "glyph", "check", 14, 14, "#ffffff", false, 0, true]);
+        list.push(["button-done-plain", "glyph", "check", 14, 14, "#888888", false, 0, true]);
         return list;
     }
 

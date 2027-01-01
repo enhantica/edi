@@ -84,7 +84,8 @@ TestCase {
 
     function cleanup() {
         panel.stop();
-        tryVerify(() => !panel.opened);
+        // Closed once it has faded out: until then no other tutorial starts.
+        tryVerify(() => !panel.visible && panel.tutorial === null);
         // A dialog a test opened would lie over the next one's control.
         for (const dialog of AppState.openDialogs)
             dialog?.close();
@@ -314,6 +315,25 @@ TestCase {
         panel.back();
         panel.forward();
         verify(!panel.waiting);
+    }
+
+    // Stopped and begun again at once: the first card is still on its way out.
+    function test_a_new_tutorial_drops_the_reason_of_the_one_before() {
+        const reason = "lemans.irf could not be fetched: Host not found";
+        beginLesson("instrument-file:lemans.irf");
+        const label = findChild(window, "tutorial.waiting");
+        tryVerify(() => !panel.settling);
+        panel.afterStaging = stagingRequest(202);
+        Session.tutorialFilesFailed(202, reason);
+        verify(label.visible);
+        panel.back();
+        compare(panel.leavingWait, reason);
+        panel.stop();
+        verify(panel.visible && !panel.opened, "the card still fades");
+
+        beginLesson("files-saved");
+        compare(panel.leavingWait, "");
+        verify(!label.visible);
     }
 
     // The link Save tutorial files, and Next in the browser, save the files themselves (saveFiles). The folder cannot be
@@ -579,7 +599,7 @@ TestCase {
     }
     // Lesson 5.2: Analyse clicked while its step 24 only explains the list of vectors.
     function test_lesson_52_analyse_clicked_a_step_early() {
-        verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_cosio-d20/project")), Session.lastError);
+        verify(Session.openProject(Qt.resolvedUrl("../../../tests/fixtures/projects/pd-neut-cwl_cosio-d20/project")), Session.lastError);
         AppState.open(AppState.Page.Experiment);
         tryVerify(() => AppState.kChart?.shown && !Session.project.calculating, 20000);
         const lesson = ApplicationInfo.tutorials().find(entry => entry.id === "lesson-5.2");
@@ -670,6 +690,7 @@ TestCase {
     }
 
     // The dialog is the action's, and only as long as that step lasts: neither the next step nor Back to this one has it.
+    // The next step has a control of its own: a press on that one would be the next step's too.
     function test_a_dialog_is_asked_for_by_its_step_alone() {
         begin([
             {
@@ -677,7 +698,7 @@ TestCase {
                 check: "files-saved"
             },
             {
-                target: "home.about"
+                target: "home.survey"
             }
         ]);
         ItemLocator.findAnywhere(window, "home.about").clicked();
@@ -773,7 +794,7 @@ TestCase {
     function test_a_fit_begun_a_step_earlier_does_not_pass_the_next_fit() {
         const results = Preferences.showFitResults;
         Preferences.showFitResults = false;
-        verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
+        verify(Session.openProject(Qt.resolvedUrl("../../../tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
         const fit = Session.project.fit;
         tryVerify(() => !Session.project.calculating && fit.available && Session.project.readyForEdit(), 60000);
         begin([
@@ -864,7 +885,7 @@ TestCase {
     function test_lesson_11_show_kept_from_before_is_no_choice() {
         const kept = Preferences.textShow;
         Preferences.textShow = "everything";
-        verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
+        verify(Session.openProject(Qt.resolvedUrl("../../../tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
         const lesson = ApplicationInfo.tutorials().find(entry => entry.id === "lesson-1.1");
         const first = lesson.steps.findIndex(step => step.title === "Note the Show setting");
         panel.begin({
@@ -949,6 +970,128 @@ TestCase {
         }
         verify(!panel.settling && Date.now() - from < 8000, `${Date.now() - from} ms`);
         late.destroy();
+    }
+
+    // Stop gives the user's project back at once, while the card still fades: nothing Next has put off reaches it.
+    function test_a_download_ends_with_stop_data() {
+        return [
+            {
+                tag: "download",
+                check: "web-search:structure:lbco"
+            },
+            {
+                tag: "Load menu",
+                check: "web-dialog:structure"
+            }
+        ];
+    }
+    function test_a_download_ends_with_stop(row) {
+        // None starts while the one before still closes.
+        tryVerify(() => panel.tutorial === null);
+        verify(Session.startUntitledProject());
+        const mine = Session.project;
+        panel.start({
+            id: "fixture-stopped",
+            title: "Test a stopped download",
+            completion: ["discard", "keep"],
+            project: "temporary",
+            start: "aside",
+            steps: ["", row.check, ""].map(check => ({
+                        page: "home",
+                        target: "",
+                        files: false,
+                        text: "Here.",
+                        check: check
+                    }))
+        });
+        panel.forward();
+        rests(1);
+        panel.forward();
+        // The download's first step is due 250 ms after Next, and the card is gone 150 ms after Stop.
+        wait(170);
+        panel.stop();
+        verify(!panel.opened);
+        compare(Session.project, mine);
+        const page = AppState.pageNow;
+        wait(600);
+        compare(AppState.pageNow, page);
+        compare(panel.locate("structures.load.web"), null);
+    }
+
+    // Back takes what Next has put off with it.
+    function test_a_load_menu_ends_with_its_step() {
+        beginLesson("web-dialog:structure");
+        rests(1);
+        panel.forward();
+        panel.back();
+        compare(panel.step, 0);
+        wait(600);
+        compare(AppState.pageNow, AppState.Page.Home);
+        compare(panel.onlineDialog(), null);
+    }
+
+    function test_next_chooses_a_line_of_a_load_menu_data() {
+        return [
+            {
+                tag: "status bar, menu open",
+                button: "statusBar.tutorial.next",
+                open: true
+            },
+            {
+                tag: "status bar, menu closed",
+                button: "statusBar.tutorial.next",
+                open: false
+            },
+            {
+                tag: "card, menu open",
+                button: "tutorial.next",
+                open: true
+            },
+            {
+                tag: "the line itself",
+                button: "structures.load.web",
+                open: true
+            }
+        ];
+    }
+    // A press on the status bar closes the open menu, and a closing menu takes no click.
+    function test_next_chooses_a_line_of_a_load_menu(row) {
+        // The page starts a project of its own where there is none.
+        AppState.open(AppState.Page.Structure);
+        tryVerify(() => Session.project !== null);
+        begin([
+            {
+                page: "structure",
+                target: "structures.load",
+                check: "menu:structures.load.web"
+            },
+            {
+                page: "structure",
+                target: "structures.load.web",
+                check: "web-dialog:structure"
+            },
+            {
+                page: "structure",
+                target: ""
+            }
+        ]);
+        panel.forward();
+        rests(1);
+        if (!row.open) {
+            // The line of a closing menu is not chosen by a click on it either.
+            const line = panel.locate("structures.load.web");
+            line.menu.close();
+            verify(line.visible);
+            mouseClick(line);
+            tryVerify(() => panel.locate("structures.load.web") === null);
+            compare(panel.onlineDialog(), null);
+            compare(panel.step, 1);
+        }
+        mouseClick(ItemLocator.find(window, row.button));
+        tryVerify(() => panel.step === 2, 4000);
+        compare(panel.onlineDialog()?.kind, "structure");
+        panel.onlineDialog().close();
+        tryVerify(() => panel.onlineDialog() === null);
     }
 
     // A card dragged aside stays there until it is gone.

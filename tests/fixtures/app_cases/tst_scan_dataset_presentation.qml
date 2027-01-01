@@ -73,6 +73,13 @@ Item {
         project: Session.project
     }
 
+    FontMetrics {
+        id: titleMetrics
+
+        font.family: EaStyle.Fonts.fontFamily
+        font.pixelSize: EaStyle.Sizes.fontPixelSize
+    }
+
     TestCase {
         id: test
 
@@ -160,7 +167,7 @@ Item {
             compare(datasetIcon(1).iconColor, String(blue));
             compare(String(closed.segments[1].color), String(blue));
             const composite = findChild(experimentsTable, "experiments.color.0");
-            compare(composite.iconColor, String(EaStyle.Colors.themeForegroundDisabled));
+            compare(composite.iconColor, String(EaStyle.Colors.textTitle), "The flask of several datasets is in the title grey");
 
             selectors.areaWidth = 440;
             box.popup.open();
@@ -270,8 +277,10 @@ Item {
                 const role = header.objectName === "parameters.sharedHeader" ? "shared" : "free";
                 const box = findChild(parametersTable, `parameters.${role}.0`);
                 verify(box);
-                const width = Math.ceil(Math.max(box.implicitWidth, header.contentWidth + header.rightPadding));
-                compare(header.width, width);
+                // The title in the size of the table's text, though it is drawn smaller, and the arrow with its gaps.
+                const width = Math.ceil(titleMetrics.advanceWidth(header.text) + header.rightPadding);
+                verify(width >= Math.max(box.implicitWidth, header.contentWidth + header.rightPadding), `The ${role} column has room for its title and its check box`);
+                tryCompare(header, "width", width, 5000, `The ${role} column is as wide as its title with the arrow`);
                 tryVerify(() => Math.abs(header.mapToItem(root, header.width, 0).x - box.mapToItem(root, box.width, 0).x) < 0.5,
                           5000, `${role} header and check box share a right edge`);
             }

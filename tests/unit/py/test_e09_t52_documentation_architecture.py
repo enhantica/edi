@@ -7,6 +7,7 @@ import subprocess
 import tomllib
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -179,6 +180,7 @@ def _documentation_problems() -> list[str]:
     return problems
 
 
+@pytest.mark.live_examples('The search covers every published page, the example pages included.')
 def test_e09_t52_edi_documentation_and_fixture_contract() -> None:
     tracked = _git('ls-files')
     problems: list[str] = []

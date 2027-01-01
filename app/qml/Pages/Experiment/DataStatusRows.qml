@@ -33,6 +33,7 @@ Column {
             wrapMode: Text.Wrap
             color: EaStyle.Colors.red
             text: group.project !== null ? qsTr("Data not found: %1").arg(group.project.missingDataFolder) : ""
+            textFormat: Text.PlainText
         }
         EaElements.Button {
             id: locateButton
@@ -60,6 +61,7 @@ Column {
             wrapMode: Text.Wrap
             color: EaStyle.Colors.red
             text: group.project !== null ? qsTr("Data not found: %1").arg(group.project.missingDataFile) : ""
+            textFormat: Text.PlainText
         }
         EaElements.Button {
             id: locateFileButton

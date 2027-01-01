@@ -23,6 +23,9 @@ from tests.fixtures.tutorial_cases.contract import ROOT
 from tests.fixtures.tutorial_cases.install_cell import python_syntax
 from tests.fixtures.tutorial_cases.pipeline import executed_inputs, python_lessons, stage
 
+pytestmark = pytest.mark.live_examples(
+    'The public tutorial pages are built from the shipped examples.'
+)
 UNRUN = '3.3'
 RUN = '2.3'
 UNRUN_CONTROL = 'pd-neut-cwl_lbco-hrpt'

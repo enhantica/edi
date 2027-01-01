@@ -41,7 +41,7 @@
         },
         {
           "title": "Open the Free column menu",
-          "text": "The example comes with the asymmetry terms free. This lesson fits them as a separate stage, so set a baseline with them fixed: click the **Free** column header of the **Parameters** table.",
+          "text": "The example comes with three of the four asymmetry terms free. This lesson fits them as a separate stage, so set a baseline with all of them fixed: click the **Free** column header of the **Parameters** table.",
           "page": "analysis",
           "target": "parameters.freeHeader",
           "check": "free-menu",
@@ -72,7 +72,7 @@
         },
         {
           "title": "Read the baseline result",
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.27.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.10.",
           "page": "analysis",
           "target": "fit.results.list"
         },
@@ -99,28 +99,28 @@
         },
         {
           "title": "Read Gauss U",
-          "text": "**Gauss U**, 0.2852 deg², makes the peaks wider as 2θ grows.",
+          "text": "**Gauss U**, 0.2635 deg², makes the peaks wider as 2θ grows.",
           "page": "experiment",
           "target": "instrument_profile.broad_gauss_u",
           "tab": "basic"
         },
         {
           "title": "Read Gauss V",
-          "text": "**Gauss V**, −0.269 deg², adjusts the width between low and high 2θ. It is often negative.",
+          "text": "**Gauss V**, −0.274 deg², adjusts the width between low and high 2θ. It is often negative.",
           "page": "experiment",
           "target": "instrument_profile.broad_gauss_v",
           "tab": "basic"
         },
         {
           "title": "Read Gauss W",
-          "text": "**Gauss W**, 0.3419 deg², sets the Gaussian peak width at low 2θ.",
+          "text": "**Gauss W**, 0.3542 deg², sets the Gaussian peak width at low 2θ.",
           "page": "experiment",
           "target": "instrument_profile.broad_gauss_w",
           "tab": "basic"
         },
         {
           "title": "Read Mixing η₀",
-          "text": "**Mixing η₀**, 0.3974, sets the Lorentzian share of the peak shape: 0 is purely Gaussian, 1 purely Lorentzian.",
+          "text": "**Mixing η₀**, 0.225, sets the Lorentzian share of the peak shape at 2θ = 0: 0 is purely Gaussian, 1 purely Lorentzian. **Mixing η₁** adds to the share as 2θ grows.",
           "page": "experiment",
           "target": "peak_profile.mixing_eta_0",
           "tab": "basic"
@@ -178,7 +178,7 @@
         },
         {
           "title": "Read the asymmetry-stage result",
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.15. It was 2.27 before the asymmetry stage.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.98. It was 2.10 before the asymmetry stage.",
           "page": "analysis",
           "target": "fit.results.list"
         },
@@ -191,14 +191,14 @@
         },
         {
           "title": "Read the fitted asymmetry terms",
-          "text": "The **Parameters** table shows the fitted Bérar–Baldinozzi terms, all moved from 0: A₀ −0.159, B₀ −0.0424, A₁ 0.009 and B₁ 0.0382. A₀ and B₀ are divided by tan θ, so they act mostly at low angle; A₁ and B₁ by tan 2θ. A₀ and A₁ scale one odd shape of the peak, B₀ and B₁ a second, higher-order one (Bérar & Baldinozzi, J. Appl. Cryst. 26, 128, 1993). A₁ has an s.u. (standard uncertainty: how precisely the data fix the value) of 0.062, larger than its value: the data do not fix it.",
+          "text": "The **Parameters** table shows the fitted Bérar–Baldinozzi terms, all moved from 0: A₀ −0.142, B₀ −0.0374, A₁ 0.021 and B₁ 0.0292. A₀ and B₀ are divided by tan θ, so they act mostly at low angle; A₁ and B₁ by tan 2θ. A₀ and A₁ scale one odd shape of the peak, B₀ and B₁ a second, higher-order one (Bérar & Baldinozzi, J. Appl. Cryst. 26, 128, 1993). A₁ has an s.u. (standard uncertainty: how precisely the data fix the value) of 0.051, larger than its value: the data do not fix it.",
           "page": "analysis",
           "target": "parameters.list",
           "tab": "basic"
         },
         {
           "title": "Compare the peak flanks",
-          "text": "Look at the peaks near 38° and 40° again, zoomed in with the mouse wheel. The calculated peaks now follow the low-angle tails, and the status bar shows reduced χ² 2.15, down from 2.27. Next: lesson **3.7. Automatic background estimate**, in **Home › Tutorials**.",
+          "text": "Look at the peaks near 38° and 40° again, zoomed in with the mouse wheel. The calculated peaks now come closer to the low-angle tails, and the status bar shows reduced χ² 1.98, down from 2.10. Next: lesson **3.7. Automatic background estimate**, in **Home › Tutorials**.",
           "page": "analysis",
           "target": "chart.view.main"
         }

@@ -6,6 +6,7 @@ import QtQuick.Controls
 import QtTest
 
 import edi.app
+import edi.app.test
 
 // Save data as CSV and Save structure as CIF: a scan's button opens a menu naming the shown dataset's file and the number
 // of files, every dataset's is written with its progress, and a fit that would write many files asks first.
@@ -15,7 +16,7 @@ Item {
     width: 1100
     height: 700
 
-    readonly property url scan: ExampleRoots.fixedUrl("pd-neut-cwl_cosio-d20_scan-3f/project")
+    property url scan
     readonly property string out: StandardPaths.writableLocation(StandardPaths.TempLocation)
 
     SaveDataButton {
@@ -48,6 +49,7 @@ Item {
         when: windowShown
 
         function init() {
+            root.scan = TestFiles.url(TestFiles.copyFolder(ExampleRoots.fixedUrl("pd-neut-cwl_cosio-d20_scan-3f/project")));
             verify(Session.openProject(root.scan), Session.lastError);
             tryVerify(() => Session.project.currentExperiment !== null, 10000);
             wait(1000);

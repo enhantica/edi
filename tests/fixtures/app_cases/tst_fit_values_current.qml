@@ -93,7 +93,9 @@ TestCase {
         ];
     }
     function test_values_go_with_their_result(data) {
-        verify(Session.openProject(Qt.resolvedUrl(`../../../docs/user/cli/${data.example}/project`)), Session.lastError);
+        // The fit writes its results beside the project, so it works on a copy.
+        const copy = TestFiles.copyFolder(Qt.resolvedUrl(`../projects/${data.example}/project`));
+        verify(Session.openProject(TestFiles.url(copy)), Session.lastError);
         AppState.open(AppState.Page.Analysis);
         tryVerify(() => find(window.contentItem, "mainArea.blocks.line") !== null, 30000);
         settled();
@@ -167,7 +169,7 @@ TestCase {
         ];
     }
     function test_values_go_with_their_points(data) {
-        const copy = TestFiles.copyFolder(Qt.resolvedUrl(`../../../docs/user/cli/${data.example}/project`));
+        const copy = TestFiles.copyFolder(Qt.resolvedUrl(`../../../tests/fixtures/projects/${data.example}/project`));
         verify(copy !== "");
         open(TestFiles.url(copy));
         project.currentExperimentIndex = data.experiment;
@@ -206,16 +208,28 @@ TestCase {
         project.undo();
         takenBack();
 
-        // Without a point no fit starts: refused, and still outdated.
         if (data.experiment === 0) {
+            // With no point left there is no pattern: the app takes that change back itself, and the result is current.
             exclude(-1000, 1000);
+            tryVerify(() => Session.lastError.includes("no point remains to calculate"), 30000, "the app says why it took the change back");
+            says("Success", shown);
+            takenBack();
+
+            // With fewer points than values to vary the fit is refused, and still outdated. The data begin at 10
+            // degrees, and four points stay.
+            const first = regions.rowCount();
+            exclude(10.2, 1000);
             says("Outdated", "");
             const refusals = refused.count;
             project.fit.start();
             tryVerify(() => !project.fit.running, 60000);
-            compare(refused.count, refusals + 1);
+            compare(refused.count, refusals + 1, "the fit is refused");
             says("Outdated", "");
-            takenBack();
+            compare(regions.rowCount(), first + 1, "the excluded region stays");
+            // The points are back, but the last fit gave no result (ADR-0152).
+            while (regions.rowCount() > before)
+                project.undo();
+            says("Failed", "");
         }
 
         // Saved and opened again: known by the number of points the record holds.
@@ -274,7 +288,7 @@ TestCase {
     }
 
     function example(name) {
-        const copy = TestFiles.copyFolder(Qt.resolvedUrl(`../../../docs/user/cli/${name}/project`));
+        const copy = TestFiles.copyFolder(Qt.resolvedUrl(`../../../tests/fixtures/projects/${name}/project`));
         verify(copy !== "");
         open(TestFiles.url(copy));
         return copy;
@@ -371,7 +385,7 @@ TestCase {
         ];
     }
     function test_a_datasets_own_fit_after_an_outdated_scan(data) {
-        const copy = TestFiles.copyFolder(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_cosio-d20_scan-213f/project"));
+        const copy = TestFiles.copyFolder(Qt.resolvedUrl("../../../tests/fixtures/projects/pd-neut-cwl_cosio-d20_scan-213f/project"));
         const analysis = TestFiles.readText(copy + "/analysis/analysis.edi");
         verify(TestFiles.writeText(copy + "/analysis/analysis.edi", analysis.replace("file_pattern *.dat", "file_pattern 01_21?_*.dat")));
         open(TestFiles.url(copy));

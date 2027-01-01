@@ -33,8 +33,8 @@ learn:
 - Compare the fitted cobalt moments with published single-crystal results.
 start:
   note: Use the unfitted HEiDi project at 2.5 K, 55 K and 300 K. All three datasets use the same starting model for the atomic
-    arrangement, with temperature-specific cell and site values. Only the 2.5 K model has magnetic moments, which start at
-    zero. In Python and the command line, start in a new empty folder.
+    arrangement, with temperature-specific cell and site values. Only the 2.5 K model has magnetic moments, which start near their
+    expected values. In Python and the command line, start in a new empty folder.
   cases:
   - case: sc-neut-cwl_cosio-heidi
     files:
@@ -91,7 +91,7 @@ steps:
 - id: step-02
   action: Check which structure each dataset fits.
   explain: The common starting model uses space group Pnma for the atomic arrangement. Each experiment links to its own temperature-specific
-    structure and has its own starting scale of 10. The 2.5 K structure includes magnetic group 62.441 (Pnma.1), with k =
+    structure and has its own starting scale of 20. The 2.5 K structure includes magnetic group 62.441 (Pnma.1), with k =
     0, so its magnetic order repeats with the same translations as the atomic structure. See lesson 5.1 for reading the magnetic
     group and k.
   python: |
@@ -112,10 +112,16 @@ steps:
     target: appBar.tab.experiment
     check: page:experiment
   - title: Read the three datasets
-    text: Find `heidi_2k5`, `heidi_300k` and `heidi_55k` in **Experiments**. The first row, at 2.5 K, is selected.
+    text: Find `heidi_300k`, `heidi_55k` and `heidi_2k5` in **Experiments**, one row for each temperature.
     page: experiment
     target: experiments.list
     tab: basic
+  - title: Select the 2.5 K dataset
+    text: Click the `heidi_2k5` row, the third one, to select the 2.5 K data.
+    page: experiment
+    target: experiments.row.2
+    tab: basic
+    check: shown-experiment:heidi_2k5
   - title: Read the structure link
     text: In **Linked structures**, the 2.5 K dataset links to `cosio_2k5`. Each temperature has its own structure and scale.
     page: experiment
@@ -128,8 +134,8 @@ steps:
 - id: step-03
   action: Inspect the reflections at 2.5 K.
   explain: Read the indices and F² on the dataset’s intensity scale as in lesson 4.1. The atomic arrangement in Pnma forbids
-    reflection 1 0 0. Its measured F² of 130.81 is evidence of magnetic order. The zero-moment start calculates F² = 0 for
-    this row. The same applies to 1 1 0 and 0 0 1. The case estimates the standard uncertainties at 2.5 K from the higher-temperature
+    reflection 1 0 0. Its measured F² of 130.81 is evidence of magnetic order. The starting moments calculate F² = 115.38 for this row; without moments
+    it would be 0. The same applies to 1 1 0 and 0 0 1. The case estimates the standard uncertainties at 2.5 K from the higher-temperature
     data and from comparable reflections. The fitted moment uncertainties depend on those estimates.
   python: |
     from math import tau
@@ -163,7 +169,7 @@ steps:
     check: open:sideBar.tab.extras
   - title: Find a purely magnetic reflection
     text: In **Reflections**, the first row is 1 0 0 with measured F² about 131. The atomic arrangement forbids this reflection.
-      Its intensity comes from magnetic order, so the zero-moment starting model gives zero.
+      Its intensity comes from magnetic order, so a model without moments gives zero; the starting moments give about 115.
     page: experiment
     target: singleCrystal.reflections.sort.intensityMeas
     tab: extras
@@ -194,7 +200,7 @@ steps:
     check: page:structure
   - title: Read the permitted directions
     text: In **Magnetic moments**, Co1 shows **Mx,My,Mz** under **Symmetry**. Co2 shows **0,My,0**, so only its b-axis component
-      can vary. Both moments start at zero.
+      can vary. Co1 starts at (1, 3, 0.6) μB and Co2 at 3 μB along b.
     page: structure
     target: atomSiteMoment.symmform.0
     reads:
@@ -234,13 +240,13 @@ steps:
 - id: step-05
   action: Fit all three datasets.
   explain: This runs three fits. The CLI logs each fit separately and saves the fitted values to `cosio`. The pooled result
-    combines agreement across the three datasets. Check for Success and pooled reduced χ² about 0.62, with weighted R(F²),
-    or wR(F²), about 4.18%.
+    combines agreement across the three datasets. Check for Success and pooled reduced χ² about 0.63, with weighted R(F²),
+    or wR(F²), about 4.21%.
   python: |
     result = project.analysis.fit()
     if not result.success:
         raise RuntimeError(result.status)
-    if not (abs(result.reduced_chi_square - 0.619) <= 0.001 and abs(result.rwp - 0.0418) <= 0.0001):
+    if not (abs(result.reduced_chi_square - 0.627) <= 0.001 and abs(result.rwp - 0.0421) <= 0.0001):
         raise ValueError('The pooled fit is outside the expected agreement.')
     print(f'Pooled reduced χ² {result.reduced_chi_square:.3f}')
     print(f'Pooled wR(F²) {result.rwp:.2%}')
@@ -254,8 +260,8 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Check the overall result
-    expectChi2: 0.62
-    text: Check **Overall status** for **Success**. The pooled reduced χ² is about 0.62 across the three fits.
+    expectChi2: 0.63
+    text: Check **Overall status** for **Success**. The pooled reduced χ² is about 0.63 across the three fits.
     page: analysis
     target: fit.results.list
   page: analysis
@@ -264,17 +270,17 @@ steps:
   - wait-fit
 - id: step-06
   action: Compare agreement across the three temperatures.
-  explain: At 2.5 K there are 1,424 reflections and 50 free parameters, at 55 K there are 1,465 and 46, and at 300 K there
-    are 1,624 and 46. The separate reduced χ² values are about 0.61, 0.76 and 0.50, respectively. The wR(F²) values are about
-    3.77%, 3.79% and 6.15%. Reduced χ² sums squared differences in units of their standard uncertainties and divides by the
+  explain: At 2.5 K there are 1,424 reflections and 47 free parameters, at 55 K there are 1,465 and 43, and at 300 K there
+    are 1,624 and 43. The separate reduced χ² values are about 0.61, 0.79 and 0.50, respectively. The wR(F²) values are about
+    3.77%, 3.86% and 6.17%. Reduced χ² sums squared differences in units of their standard uncertainties and divides by the
     degrees of freedom. The 2.5 K uncertainties are estimates, so interpret the reduced χ² and moment uncertainties with that
     limitation.
   python: |
     bank_by_name = {bank.name: bank for bank in result.banks}
     references = (
-        (2.5, 'heidi_2k5', 1424, 50, 0.61, 0.0377),
-        (55, 'heidi_55k', 1465, 46, 0.76, 0.0379),
-        (300, 'heidi_300k', 1624, 46, 0.50, 0.0615),
+        (2.5, 'heidi_2k5', 1424, 47, 0.61, 0.0377),
+        (55, 'heidi_55k', 1465, 43, 0.79, 0.0386),
+        (300, 'heidi_300k', 1624, 43, 0.50, 0.0617),
     )
     assigned = set()
     print('Temperature (K)  Reflections  Free  Reduced χ²  wR(F²)')
@@ -310,9 +316,9 @@ steps:
             yield dict(zip(headers, line.split(), strict=True))
 
     references = (
-        ('heidi_2k5', 'cosio_2k5', 1424, 50, 0.61, 0.0377),
-        ('heidi_55k', 'cosio_55k', 1465, 46, 0.76, 0.0379),
-        ('heidi_300k', 'cosio_300k', 1624, 46, 0.50, 0.0615),
+        ('heidi_2k5', 'cosio_2k5', 1424, 47, 0.61, 0.0377),
+        ('heidi_55k', 'cosio_55k', 1465, 43, 0.79, 0.0386),
+        ('heidi_300k', 'cosio_300k', 1624, 43, 0.50, 0.0617),
     )
     # The saved fit lists every varied parameter with its original value.
     fitted_ids = [row['id'] for row in loop_rows('_fit_parameter.id')]
@@ -330,17 +336,17 @@ steps:
         print(f'{name}: {fit_points} reflections, {free} free, reduced χ² {chi:.2f}, wR(F²) {wr:.2%}')
 
     fields = dict(line.split(maxsplit=1) for line in lines if line.startswith('_fit_result.'))
-    if (fields['_fit_result.success'] != 'true' or len(fitted_ids) != 142 or len(set(fitted_ids)) != 142
-            or int(fields['_fit_result.n_free_parameters']) != 142
+    if (fields['_fit_result.success'] != 'true' or len(fitted_ids) != 133 or len(set(fitted_ids)) != 133
+            or int(fields['_fit_result.n_free_parameters']) != 133
             or int(fields['_fit_result.n_data_points']) != 4513 or len(banks) != 3
-            or not abs(float(fields['_fit_result.reduced_chi_square']) - 0.619) <= 0.001
-            or not abs(float(fields['_fit_result.prof_cwr_factor']) - 0.0418) <= 0.0001):
+            or not abs(float(fields['_fit_result.reduced_chi_square']) - 0.627) <= 0.001
+            or not abs(float(fields['_fit_result.prof_cwr_factor']) - 0.0421) <= 0.0001):
         raise ValueError('Unexpected pooled fit result.')
     PY
   callouts:
   - title: Compare the dataset results
-    text: In the **Dataset** table, compare **wR(F²)** for `heidi_2k5`, `heidi_300k` and `heidi_55k`. Expect about 3.77%,
-      6.15% and 3.79%, respectively.
+    text: In the **Dataset** table, compare **wR(F²)** for `heidi_2k5`, `heidi_300k` and `heidi_55k`. Expect about
+      3.77%, 6.17% and 3.86%, respectively.
     page: analysis
     target: fit.results.agreement
   - title: Return to the analysis
@@ -354,9 +360,9 @@ steps:
 - id: step-07
   action: Read the fitted 2.5 K reflections along Q.
   explain: The Pattern view shows measured minus calculated F or F². The notebook and CLI use F². At Q about 0.611 Å⁻¹
-    (sin θ/λ about 0.0486 Å⁻¹), 1 0 0 now has calculated F² about 134.2 against measured 130.81.
-    Its difference changes from about +19 to −0.49 standard
-    uncertainties. Reflection 0 0 1, at Q about 1.315 Å⁻¹, still has a difference of about −3.28 standard uncertainties. Convergence
+    (sin θ/λ about 0.0486 Å⁻¹), 1 0 0 now has calculated F² about 134.0 against measured 130.81.
+    Its difference changes from about +2.24 to
+    −0.46 standard uncertainties. Reflection 0 0 1, at Q about 1.315 Å⁻¹, still has a difference of about −3.28 standard uncertainties. Convergence
     leaves individual misfits.
   python: |
     print_reflections(experiment)
@@ -364,7 +370,7 @@ steps:
     indices = zip(reflections.index_h, reflections.index_k, reflections.index_l, strict=True)
     row = next(i for i, hkl in enumerate(indices) if hkl == (1, 0, 0))
     if not (abs(reflections.intensity_meas[row] - 130.81) <= 0.01
-            and abs(reflections.intensity_calc[row] - 134.2) <= 0.1):
+            and abs(reflections.intensity_calc[row] - 134.0) <= 0.1):
         raise ValueError('Reflection 1 0 0 is outside the expected F² range.')
   cli: |
     # Calculate F² from the fitted parameters and print the 1 0 0 and 0 0 1 rows.
@@ -382,7 +388,7 @@ steps:
         q = 2 * tau * reflections.sin_theta_over_lambda[row]
         measured = reflections.intensity_meas[row]
         calculated = reflections.intensity_calc[row]
-        if hkl == (1, 0, 0) and not (abs(measured - 130.81) <= 0.01 and abs(calculated - 134.2) <= 0.1):
+        if hkl == (1, 0, 0) and not (abs(measured - 130.81) <= 0.01 and abs(calculated - 134.0) <= 0.1):
             raise ValueError('Reflection 1 0 0 is outside the expected F² range.')
         misfit = (measured - calculated) / reflections.intensity_meas_su[row]
         print(*hkl, f'{q:8.3f} {measured:12.2f} {calculated:14.2f} {misfit:8.2f}')
@@ -390,7 +396,7 @@ steps:
   callouts:
   - title: Read the fitted Pattern
     text: 'In **Pattern**, find the 2.5 K reflection 1 0 0 near 0.611 Å⁻¹ with **x: Q**, or 0.0486 Å⁻¹ with **x: sin θ/λ**.
-      The calculated value has risen from 0 to about 11.6 with **y: F**, or about 134 with **y: F²**.'
+      The calculated value has risen from about 10.7 to 11.6 with **y: F**, or from about 115 to 134 with **y: F²**.'
     page: analysis
     target: chart.view.main
   page: analysis
@@ -421,17 +427,17 @@ steps:
   - mainArea.tab.measCalc
 - id: step-09
   action: Compare the 2.5 K cobalt moments with the published values.
-  explain: Co1 fits to (1.198(48), 3.553(43), 0.75(14)) μB and Co2 to (0, 3.313(45), 0) μB. The parentheses give the standard
+  explain: Co1 fits to (1.199(47), 3.557(43), 0.75(14)) μB and Co2 to (0, 3.311(45), 0) μB. The parentheses give the standard
     uncertainty in the last digits. At 2.5 K, the standard uncertainties of the measured intensities are estimated from
     higher-temperature data. The standard uncertainties of the fitted moments depend on those estimates.
     Table 4 gives (1.20(3), 3.64(2), 0.57(9)) μB and (0, 3.35(2), 0) μB. Dividing each difference
-    by the two uncertainties added in quadrature gives a comparison of scale. The largest is about 1.84, for Co1 My. Both
+    by the two uncertainties added in quadrature gives a comparison of scale. The largest is about 1.75, for Co1 My. Both
     fits use data from the same crystal, so the results can be correlated. [Sazonov et al., Acta Cryst. B 65 (2009), Table
     4](https://doi.org/10.1107/S0108768109042499).
   python: |
     from math import isclose
 
-    expected = {'Co1': (1.198, 3.553, 0.75), 'Co2': (0, 3.313, 0)}
+    expected = {'Co1': (1.199, 3.557, 0.75), 'Co2': (0, 3.311, 0)}
     limits = {'Co1': (0.001, 0.001, 0.01), 'Co2': (0, 0.001, 0)}
     for site, values in expected.items():
         moment = low_temperature.atom_site_moment[site]
@@ -447,7 +453,7 @@ steps:
 
     project = edi.Project.load('cosio')
     moments = project.structures['cosio_2k5'].atom_site_moment
-    expected = {'Co1': (1.198, 3.553, 0.75), 'Co2': (0, 3.313, 0)}
+    expected = {'Co1': (1.199, 3.557, 0.75), 'Co2': (0, 3.311, 0)}
     limits = {'Co1': (0.001, 0.001, 0.01), 'Co2': (0, 0.001, 0)}
     print('Site Mx (μB) My (μB) Mz (μB)')
     for site, values in expected.items():
@@ -465,7 +471,7 @@ steps:
     target: appBar.tab.structure
     check: page:structure
   - title: Compare the Co1 moment
-    text: Read **Mx**, **My** and **Mz** for Co1. The fit gives about (1.20, 3.55, 0.75) μB. The published values from the
+    text: Read **Mx**, **My** and **Mz** for Co1. The fit gives about (1.20, 3.56, 0.75) μB. The published values from the
       same crystal at 2.5 K are (1.20, 3.64, 0.57) μB.
     page: structure
     target: atomSiteMoment.mx.0
@@ -487,11 +493,11 @@ steps:
   - sideBar.tab.basic
   - expand:group.atom_site_moment
 results:
-- The three fits use 4,513 reflections and 142 free parameters in total. The pooled reduced χ² is about 0.619 and pooled wR(F²)
-  is about 4.18%.
-- At 2.5 K, 55 K and 300 K, the three fits give reduced χ² about 0.61, 0.76 and 0.50, respectively.
-- At 2.5 K, reflection 1 0 0 has measured F² 130.81 and calculated F² about 134.2. The fit gives Co1 (1.198(48), 3.553(43),
-  0.75(14)) μB and Co2 My 3.313(45) μB, within about two combined standard uncertainties of Table 4.
+- The three fits use 4,513 reflections and 133 free parameters in total. The pooled reduced χ² is about 0.627 and pooled wR(F²)
+  is about 4.21%.
+- At 2.5 K, 55 K and 300 K, the three fits give reduced χ² about 0.61, 0.79 and 0.50, respectively.
+- At 2.5 K, reflection 1 0 0 has measured F² 130.81 and calculated F² about 134.0. The fit gives Co1 (1.199(47), 3.557(43), 0.75(14))
+  μB and Co2 My 3.311(45) μB, within about two combined standard uncertainties of Table 4.
 - Whole-number counts match exactly. Compare fitted values and fit statistics to within 1 in the last digit shown. The command
   line saves the fit summary in `cosio/analysis/analysis.edi` and the moments in `cosio/structures/cosio_2k5.edi`.
 data:

@@ -13,6 +13,7 @@ from tests.fixtures.tutorial_cases.published_trials import (
     assert_recorded_trial,
     sha256,
 )
+from tools.testing.project_fixtures import fixed_source_path
 
 ROOT = Path(__file__).resolve().parents[3]
 EVIDENCE = ROOT / 'tests/fixtures/tutorial_cases/published_assistant_trials.json'
@@ -184,7 +185,7 @@ def test_preview_metadata_cannot_bypass_the_same_real_execution_proof(change):
 @pytest.mark.parametrize('damage', ['scientific-value', 'tolerance', 'pin-provenance'])
 def test_published_trial_refuses_changes_to_the_annotated_original_reference(tmp_path, damage):
     document = evidence()
-    relative = Path(document['scientific_reference']['path'])
+    relative = fixed_source_path(document['scientific_reference']['path'])
     original = (ROOT / relative).read_bytes()
     reference = json.loads(original)
     if damage == 'pin-provenance':
