@@ -10761,6 +10761,283 @@ private slots:
                  qPrintable(session.lastError()));
     }
 
+    // The first value of the results list `held` that a new read of the project at `place` gives otherwise, or empty.
+    static QString differsFromARead(const edi::ScanResultIndex& held, const QString& place) {
+        const edi::Project saved = edi::load_project(place.toStdString());
+        const edi::ScanResultIndex read = edi::index_scan_results(saved, edi::scan_datasets(saved));
+        if (held.error != read.error || held.other_folder != read.other_folder || held.cut_row != read.cut_row)
+            return QStringLiteral("error, other folder or cut row");
+        if (held.header != read.header || held.extract != read.extract) return QStringLiteral("header");
+        if (QFileInfo(QString::fromStdString(held.directory)).fileName() !=
+            QFileInfo(QString::fromStdString(read.directory)).fileName())
+            return QStringLiteral("directory");
+        if (held.end != read.end || held.notes_end != read.notes_end) return QStringLiteral("end");
+        if (held.fitted != read.fitted || held.unlisted != read.unlisted || held.skipped != read.skipped)
+            return QStringLiteral("counts");
+        if (held.rows.size() != read.rows.size()) return QStringLiteral("rows");
+        for (std::size_t i = 0; i < read.rows.size(); ++i) {
+            const auto &a = held.rows[i], &b = read.rows[i];
+            if (a.offset != b.offset || a.digest != b.digest || a.extracted != b.extracted || a.converged != b.converged ||
+                a.iterations != b.iterations || a.reduced_chi_square != b.reduced_chi_square ||
+                a.termination != b.termination || a.refusal != b.refusal || a.skipped != b.skipped || a.noted != b.noted ||
+                a.negative_points != b.negative_points ||
+                !std::ranges::equal(a.agreement, b.agreement, [](const auto& x, const auto& y) {
+                    return x.experiment == y.experiment && x.rp == y.rp && x.rwp == y.rwp;
+                }))
+                return QStringLiteral("row %1").arg(i);
+        }
+        return {};
+    }
+
+    static QByteArray bytesOf(const QString& path) {
+        QFile file(path);
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    }
+
+    static bool writeBytes(const QString& path, const QByteArray& bytes) {
+        QFile file(path);
+        return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
+    }
+
+    // Another program's change to a results file: its last row `cut` off, its last χ² written anew with the same size
+    // (`rewritten`), or a file of the same size put in its place (`replaced`).
+    static bool changeResults(const QString& path, const QString& how) {
+        QByteArray bytes = bytesOf(path);
+        const qsizetype last = bytes.lastIndexOf('\n', -2) + 1, chi = bytes.indexOf(",1,True,", last);
+        if (last <= 0 || chi < 0) return false;
+        if (how == u"cut") return writeBytes(path, bytes.left(last));
+        bytes[chi + 1] = '2';
+        if (how == u"rewritten") return writeBytes(path, bytes);
+        return how == u"replaced" && writeBytes(path + QStringLiteral(".new"), bytes) && QFile::remove(path) &&
+               QFile::rename(path + QStringLiteral(".new"), path);
+    }
+
+    // The long-scan fixture at `place` with so many points that its results.csv is over 1 MiB, the size from which a save
+    // remembers a file's hash; its data files in `frames`, outside the project, when given. Why not, or empty.
+    static QString makeLargeScan(const QString& place, const QString& frames = {}) {
+        constexpr int points = 4200;
+        const QString fixture = QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/report_context/long-scan");
+        const QString folder = frames.isEmpty() ? place + QStringLiteral("/scan") : frames;
+        if (!QDir().mkpath(place + QStringLiteral("/analysis")) || !QDir().mkpath(place + QStringLiteral("/experiments")) ||
+            !QDir().mkpath(folder))
+            return QStringLiteral("no folders");
+        QByteArray analysis = bytesOf(fixture + QStringLiteral("/analysis/analysis.edi"));
+        if (!analysis.contains("data_dir scan\n") || !analysis.contains("template_file point12.dat"))
+            return QStringLiteral("another fixture");
+        analysis.replace("template_file point12.dat", "template_file point0012.dat");
+        if (!frames.isEmpty()) analysis.replace("data_dir scan\n", "data_dir ../" + QFileInfo(frames).fileName().toUtf8() + "\n");
+        if (!writeBytes(place + QStringLiteral("/analysis/analysis.edi"), analysis)) return QStringLiteral("no analysis");
+        for (const QString& name : {QStringLiteral("/project.edi"), QStringLiteral("/experiments/bank.edi")})
+            if (!QFile::copy(fixture + name, place + name)) return name;
+        for (const QFileInfo& structure : QDir(fixture + QStringLiteral("/structures")).entryInfoList(QDir::Files))
+            if (!QDir().mkpath(place + QStringLiteral("/structures")) ||
+                !QFile::copy(structure.filePath(), place + QStringLiteral("/structures/") + structure.fileName()))
+                return structure.fileName();
+        const QByteArray point = bytesOf(fixture + QStringLiteral("/scan/point12.dat"));
+        QByteArray results = bytesOf(fixture + QStringLiteral("/analysis/results.csv"));
+        results.truncate(results.indexOf('\n') + 1);
+        const QByteArray prefix = frames.isEmpty() ? QByteArray("scan/") : "../" + QFileInfo(frames).fileName().toUtf8() + "/";
+        for (int i = 0; i < points; ++i) {
+            const QByteArray name = "point" + QByteArray::number(i).rightJustified(4, '0') + ".dat";
+            if (!writeBytes(folder + u'/' + QString::fromLatin1(name), point)) return QStringLiteral("no data file");
+            results += prefix + name + ",1,True,1,311.75";
+            for (int k = 0; k < 6; ++k)
+                results += ',' + QByteArray::number(4.0 + k + (i + 1) / 7000.0, 'g', 17) + ',' +
+                           QByteArray::number((k + 1) * 1e-3 + (i + 1) / 7e6, 'g', 17);
+            results += '\n';
+        }
+        if (results.size() <= 1 << 20) return QStringLiteral("results.csv is not large");
+        return writeBytes(place + QStringLiteral("/analysis/results.csv"), results) ? QString() : QStringLiteral("no results");
+    }
+
+    // What the other program's change is refused with, and that the results were read again.
+    static QString changedOnDisk() {
+        return QStringLiteral("analysis/results.csv changed on disk since edi read it, so the project was not saved.\n"
+                              "Its results were read again: check them, then save again.");
+    }
+
+    // A results file of more than 1 MiB is saved as it is, in place, to another folder and to a .zip, with the scan's data
+    // in the project or linked, and the list edi holds after it is the one a new read gives.
+    void aLargeResultsFileIsCarriedByEverySave_data() {
+        QTest::addColumn<QString>("way");
+        QTest::addColumn<bool>("linked");
+        for (const char* way : {"place", "folder", "zip"})
+            for (const bool linked : {false, true})
+                QTest::addRow("%s-%s", way, linked ? "linked" : "carried") << QString::fromLatin1(way) << linked;
+    }
+    void aLargeResultsFileIsCarriedByEverySave() {
+        QFETCH(QString, way);
+        QFETCH(bool, linked);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString place = root.filePath(QStringLiteral("project"));
+        QCOMPARE(makeLargeScan(place, linked ? root.filePath(QStringLiteral("frames")) : QString()), QString());
+        const QByteArray results = bytesOf(place + QStringLiteral("/analysis/results.csv"));
+        edi_app::Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
+        auto* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QCOMPARE(project->scanSession()->index().fitted, std::size_t{4200});
+        project->setIncludeDataOnSave(QStringLiteral("linked"));
+        project->setTitle(QStringLiteral("Saved"));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        const QString target = way == u"place" ? place : root.filePath(way == u"zip" ? QStringLiteral("copy.zip") : QStringLiteral("copy"));
+        QVERIFY2(way == u"place" ? session.save() : session.saveProjectAs(QUrl::fromLocalFile(target), false, false),
+                 qPrintable(session.lastError()));
+        const edi::Project saved = edi::load_project(target.toStdString());
+        const QString folder = QString::fromStdString(saved.path.empty() ? saved.scan_data_root : saved.path);
+        QVERIFY(bytesOf(folder + QStringLiteral("/analysis/results.csv")) == results);
+        QCOMPARE(differsFromARead(project->scanSession()->index(), target), QString());
+    }
+
+    // Another program changes a large results file after edi read it and before the save: the save is refused for that
+    // reason and writes nothing, the results are read again, and the next save takes them as they are on disk.
+    void aLargeResultsFileChangedBeforeASaveRefusesIt_data() {
+        QTest::addColumn<QString>("way");
+        QTest::addColumn<QString>("change");
+        for (const char* way : {"place", "folder", "zip"})
+            for (const char* change : {"rewritten", "cut", "replaced"})
+                QTest::addRow("%s-%s", way, change) << QString::fromLatin1(way) << QString::fromLatin1(change);
+    }
+    void aLargeResultsFileChangedBeforeASaveRefusesIt() {
+        QFETCH(QString, way);
+        QFETCH(QString, change);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString place = root.filePath(QStringLiteral("project"));
+        QCOMPARE(makeLargeScan(place), QString());
+        edi_app::Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
+        auto* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        project->setTitle(QStringLiteral("Changed"));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        const QString file = place + QStringLiteral("/analysis/results.csv");
+        const qint64 size = QFileInfo(file).size();
+        QVERIFY(changeResults(file, change));
+        QCOMPARE(QFileInfo(file).size() == size, change != u"cut");
+        const QByteArray theirs = bytesOf(file), record = bytesOf(place + QStringLiteral("/project.edi"));
+        const QString target = way == u"place" ? place : root.filePath(way == u"zip" ? QStringLiteral("copy.zip") : QStringLiteral("copy"));
+        const auto save = [&] {
+            return way == u"place" ? session.save() : session.saveProjectAs(QUrl::fromLocalFile(target), false, false);
+        };
+        QVERIFY(!save());
+        QCOMPARE(session.lastError(), changedOnDisk());
+        QVERIFY(bytesOf(file) == theirs);
+        QCOMPARE(bytesOf(place + QStringLiteral("/project.edi")), record);
+        if (way != u"place") QVERIFY(!QFileInfo::exists(target));
+        QCOMPARE(project->scanSession()->index().fitted, std::size_t{change == u"cut" ? 4199U : 4200U});
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QVERIFY2(save(), qPrintable(session.lastError()));
+        QCOMPARE(differsFromARead(project->scanSession()->index(), target), QString());
+    }
+
+    // The same between the plan of a save, which notes each file, and the swap of the folders: a large file is read once
+    // while nothing touched it, and one changed since is read again and named, in the project's folder and in the copy.
+    // The change keeps the size and the modification time, so only the time of the change itself tells it.
+    void aLargeResultsFileChangedDuringASaveIsNamed_data() {
+        QTest::addColumn<bool>("staged");
+        QTest::addColumn<QString>("change");
+        for (const bool staged : {false, true})
+            for (const char* change : {"none", "rewritten", "cut", "replaced"})
+                QTest::addRow("%s-%s", staged ? "copy" : "project", change) << staged << QString::fromLatin1(change);
+    }
+    void aLargeResultsFileChangedDuringASaveIsNamed() {
+        QFETCH(bool, staged);
+        QFETCH(QString, change);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString place = root.filePath(QStringLiteral("project")), stage = root.filePath(QStringLiteral("stage"));
+        QCOMPARE(makeLargeScan(place), QString());
+        edi_app::Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
+        auto* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QJsonObject frames;
+        const QString receipt = project->linkedInputsKey(true, &frames);
+        QCOMPARE(project->copyFolderAs(place, stage), QString());
+        QCOMPARE(project->carriedBytesDiffer(receipt, stage, {}, true), QString());
+        // As the swap does: the project's folder is moved aside before its last look.
+        const QString aside = root.filePath(QStringLiteral("aside"));
+        QVERIFY(QDir().rename(place, aside));
+        const QString file = (staged ? stage : aside) + QStringLiteral("/analysis/results.csv");
+        const qint64 size = QFileInfo(file).size();
+        const QDateTime written = QFileInfo(file).lastModified();
+        if (change != u"none") {
+            QVERIFY(changeResults(file, change));
+            QFile changed(file);
+            QVERIFY(changed.open(QIODevice::ReadWrite) && changed.setFileTime(written, QFileDevice::FileModificationTime));
+            changed.close();
+            QCOMPARE(QFileInfo(file).lastModified(), written);
+            QCOMPARE(QFileInfo(file).size() == size, change != u"cut");
+        }
+        const auto look = [&] {
+            return staged ? project->carriedBytesDiffer(receipt, stage, {}, true) : project->changedSincePlanned(receipt, aside);
+        };
+        const QString refusal = QStringLiteral("analysis/results.csv changed while the project was being saved: save again");
+#ifdef __linux__
+        // What the process read, as the system counts it: the scan's data files are not read here.
+        const auto read = [] {
+            const QByteArray counts = bytesOf(QStringLiteral("/proc/self/io"));
+            return counts.mid(7, counts.indexOf('\n') - 7).toLongLong();
+        };
+        const qint64 before = read();
+        QCOMPARE(look(), change == u"none" ? QString() : refusal);
+        const qint64 taken = read() - before;
+        QVERIFY(before > 0);
+        QVERIFY2(change == u"none" ? taken < size / 2 : taken >= QFileInfo(file).size(), qPrintable(QString::number(taken)));
+#else
+        QCOMPARE(look(), change == u"none" ? QString() : refusal);
+#endif
+    }
+
+    // A large results file rewritten while a Save as asks about the scan's linked data, its size and modification time
+    // kept: what was planned is no longer there, so the answer saves nothing.
+    void aLargeResultsFileChangedWhileASaveAsksRefusesIt_data() {
+        QTest::addColumn<bool>("archive");
+        QTest::addColumn<bool>("rewrite");
+        for (const bool archive : {false, true})
+            for (const bool rewrite : {false, true})
+                QTest::addRow("%s-%s", archive ? "zip" : "folder", rewrite ? "rewritten" : "unchanged") << archive << rewrite;
+    }
+    void aLargeResultsFileChangedWhileASaveAsksRefusesIt() {
+        QFETCH(bool, archive);
+        QFETCH(bool, rewrite);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString place = root.filePath(QStringLiteral("project"));
+        QCOMPARE(makeLargeScan(place, root.filePath(QStringLiteral("frames"))), QString());
+        edi_app::Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
+        auto* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        project->setIncludeDataOnSave(QStringLiteral("ask"));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QSignalSpy asked(&session, &edi_app::Session::saveDataChoiceNeeded);
+        const QString copy = root.filePath(archive ? QStringLiteral("copy.zip") : QStringLiteral("copy"));
+        QVERIFY(!session.saveProjectAs(QUrl::fromLocalFile(copy), false, false));
+        QCOMPARE(asked.size(), 1);
+        const QString file = place + QStringLiteral("/analysis/results.csv");
+        const QDateTime written = QFileInfo(file).lastModified();
+        if (rewrite) {
+            QVERIFY(changeResults(file, QStringLiteral("rewritten")));
+            QFile changed(file);
+            QVERIFY(changed.open(QIODevice::ReadWrite) && changed.setFileTime(written, QFileDevice::FileModificationTime));
+            changed.close();
+        }
+        session.answerSaveData(asked.constFirst().at(0).toInt(), QStringLiteral("linked"));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        if (rewrite) {
+            // The save is planned again once the answer's own call has ended (ADR-0069), and that plan refuses it.
+            QTRY_COMPARE_WITH_TIMEOUT(session.lastError(), changedOnDisk(), 60000);
+            QCOMPARE(asked.size(), 1);
+            QVERIFY(!QFileInfo::exists(copy));
+            return;
+        }
+        QVERIFY2(QFileInfo::exists(copy), qPrintable(session.lastError()));
+        QCOMPARE(differsFromARead(project->scanSession()->index(), copy), QString());
+    }
+
     // Stop, while a save copies a scan's files: nothing is written and the project stays as it was.
     void stopEndsASaveThatCopiesFrames() {
         QTemporaryDir root;
