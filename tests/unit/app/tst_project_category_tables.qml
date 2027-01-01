@@ -229,13 +229,13 @@ TestCase {
             const combo = Render.descendants(body[i]).find(item => typeof item.textAt === "function" && item.contentItem);
             if (combo) {
                 const valueLine = combo.contentItem.children.find(item => Array.isArray(item.segments)) ?? combo.contentItem;
-                verify(Ui.rendered(valueLine), "The combobox has a drawn closed value: " + combo.objectName);
+                Ui.scrollIntoView(combo);
+                tryVerify(() => Ui.rendered(valueLine), 2000, "The combobox has a drawn closed value: " + combo.objectName);
                 const valueInk = valueLine.mapToItem(table, valueLine.leftPadding ?? 0, 0).x;
                 const headerInk = headerX + (head[i].leftPadding ?? 0);
                 verify(combo.popup !== null, "A table combobox retains its own option popup");
                 // The popup container can have zero padding; the option delegates own
                 // the inset around their text. Inspect the actual opened list.
-                Ui.scrollIntoView(combo);
                 verify(combo.objectName !== "", "The visible table combobox has an input target: " + category + " column " + i);
                 click(combo.objectName);
                 tryCompare(combo.popup, "opened", true, 1000, "A real click opens the table combobox for the padding check");
@@ -247,8 +247,20 @@ TestCase {
                 verify(optionInk > 0, "Popup option text keeps its own inset rather than inheriting the table value alignment");
                 combo.popup.close();
                 tryCompare(combo.popup, "opened", false, 1000, "The inspected option list closes before the next table cell");
-                verify(Math.abs(valueInk - headerInk) < 1, "The drawn combobox value starts at its header's inset: " +
-                       category + "/" + combo.objectName + " at " + valueInk + " px, header at " + headerInk + " px");
+                if (head[i].horizontalAlignment === Text.AlignRight) {
+                    // A column on the right: the value ends where the header's text does, its arrow after it.
+                    const valueEnd = valueInk + valueLine.implicitWidth - (valueLine.leftPadding ?? 0) - (valueLine.rightPadding ?? 0);
+                    const headerEnd = headerX + head[i].width - (head[i].rightPadding ?? 0);
+                    verify(Math.abs(valueEnd - headerEnd) < 1, "The value of a right-hand column ends where its header ends: " +
+                           category + "/" + combo.objectName + " at " + valueEnd + " px, header at " + headerEnd + " px");
+                    const boxEnd = combo.mapToItem(table, combo.width, 0).x;
+                    verify(valueInk >= headerX && boxEnd > valueEnd && boxEnd <= headerX + head[i].width + 0.5,
+                           "The box with its arrow stays inside its column: " + category + "/" + combo.objectName +
+                           " from " + valueInk + " to " + boxEnd + " px");
+                } else {
+                    verify(Math.abs(valueInk - headerInk) < 1, "The drawn combobox value starts at its header's inset: " +
+                           category + "/" + combo.objectName + " at " + valueInk + " px, header at " + headerInk + " px");
+                }
             }
         }
         if (table.fillerIndex >= 0 && table.fillerWidth > 0.5) {
@@ -673,7 +685,8 @@ TestCase {
     }
     function test_reference_projects_expose_every_carried_category(data) {
         Session.closeProject();
-        verify(Session.openProject(ExampleRoots.fixedUrl(data.project + "/project")), "Each required reference project opens through the production application: " + Session.lastError);
+        const directory = ExampleRoots.fixedUrl(data.project + "/project");
+        verify(Session.openProject(directory), "Each required reference project opens through the production application: " + Session.lastError);
         let projectAppearance = false;
         for (const page of ["project", "structure", "experiment", "analysis", "report"]) {
             click("appBar.tab." + page);
