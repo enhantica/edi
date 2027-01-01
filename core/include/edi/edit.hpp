@@ -2845,7 +2845,7 @@ class Edit {
     // A type change builds a new grid and instrument before either measurements or calibration are installed.
     static Edit replace_experiment(Project& project, const ExperimentBase& experiment, BraggPdExperiment replacement) {
         auto next = std::make_shared<BraggPdExperiment>(std::move(replacement));
-        return Edit(Footprint::loaded(), ResultOperation{}, [&project, &experiment, next] {
+        return replacing(project, [&project, &experiment, next] {
             if (const std::string refusal = experiment_type_refusal(experiment); !refusal.empty()) {
                 throw std::invalid_argument(refusal);
             }
@@ -2869,7 +2869,7 @@ class Edit {
     static Edit load_data(Project& project, const ExperimentBase& experiment, BraggPdExperiment replacement,
                           std::optional<std::string> mode = std::nullopt) {
         auto next = std::make_shared<BraggPdExperiment>(std::move(replacement));
-        return Edit(Footprint::loaded(), ResultOperation{}, [&project, &experiment, next, mode = std::move(mode)] {
+        return replacing(project, [&project, &experiment, next, mode = std::move(mode)] {
             std::vector<ItemVec<BraggPdExperiment>::Ptr> all(project.experiments.begin(), project.experiments.end());
             const auto found = std::find_if(all.begin(), all.end(), [&experiment](const auto& held) {
                 return held.get() == &experiment;
@@ -3464,6 +3464,17 @@ class Edit {
             *gone = {};
             if (Project* const project = owner()) *gone = remove_with_names(*project, removal);
             else removal();
+        });
+        edit.removed_names_ = std::move(gone);
+        return edit;
+    }
+    // An experiment put in another's place: the names of what the new one does not have go in the same way.
+    static Edit replacing(Project& project, std::function<AppliedResult()> change) {
+        auto gone = std::make_shared<RemovedNames>();
+        Edit edit(Footprint::loaded(), ResultOperation{}, [&project, gone, change = std::move(change)] {
+            AppliedResult result;
+            *gone = remove_with_names(project, [&result, &change] { result = change(); });
+            return result;
         });
         edit.removed_names_ = std::move(gone);
         return edit;

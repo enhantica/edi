@@ -2073,15 +2073,17 @@ static void change_collection_membership(View& view, const Change& change) {
                 copied[i] = std::make_shared<edi::LinkedStructure>(*before[i]);
                 links.assign(std::move(copied));
             }
-            try {
-                replay(*project, *view.owner);
-            } catch (...) {
-                links.assign(before);
-                throw;
-            }
-            // The caller's own link objects, in the verb's order: their phases' rows are keyed by structure.
-            links.assign(after);
-            after_change(view);
+            warn_removed_names(*project, edi::remove_with_names(*project, [&] {
+                try {
+                    replay(*project, *view.owner);
+                } catch (...) {
+                    links.assign(before);
+                    throw;
+                }
+                // The caller's own link objects, in the verb's order: their phases' rows are keyed by structure.
+                links.assign(after);
+                after_change(view);
+            }));
             return;
         }
     }
