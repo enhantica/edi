@@ -1744,12 +1744,6 @@ function headerWordmark() {
 
         // Installing: the bar and one status line, no details.
         if (name === "PerformInstallation") {
-            // Cancel is never the page's main action, even as its only button (the style fills a default button).
-            var cancel = gui.findChild(gui, "qt_wizard_cancel");
-            if (cancel) {
-                cancel.autoDefault = false;
-                cancel["default"] = false;
-            }
             // --verbose opens the details, which stops the Framework moving on by itself when done: they are closed
             // with their own button, which turns that back on, and the button and download count are hidden.
             var detailsBrowser = gui.findChild(page, "DetailsBrowser");
@@ -1775,6 +1769,14 @@ function headerWordmark() {
                 if (widget)
                     widget.visible = false;
             });
+            // Cancel is never the page's main action, even as its only button (the style fills a default button). In an
+            // active window it takes the focus of the button the last page had, and with it the default, which Qt gives
+            // back whenever another button loses it. So the hidden Details button holds the default here.
+            var cancel = gui.findChild(gui, "qt_wizard_cancel");
+            if (cancel)
+                cancel.autoDefault = false;
+            if (detailsButton)
+                detailsButton["default"] = true;
             // The Framework shows its download line again once a maintenance tool downloads (updating, changing
             // components), and the page then asked for its height: on macOS the window grew 8 px for the rest of the
             // walk. Kept without height, it changes nothing however often it is shown.
