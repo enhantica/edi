@@ -278,12 +278,17 @@ T.ComboBox {
 
     // Logic
 
-    // The box itself chooses the marked option by these keys, as long as its list is visible.
-    Keys.onPressed: event => skipWhileClosing(event)
-    Keys.onReleased: event => skipWhileClosing(event)
-    function skipWhileClosing(event: var): void {
-        if (popup.visible && !popup.enabled && [Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space, Qt.Key_Select].includes(event.key))
+    // While its list fades out, a key acts as if the list had gone: it opens the list again or steps to another option.
+    // Return, which would choose the marked option, does nothing until then.
+    Keys.onPressed: event => keyWhileClosing(event)
+    Keys.onReleased: event => keyWhileClosing(event)
+    function keyWhileClosing(event: var): void {
+        if (!popup.visible || popup.enabled)
+            return;
+        if ([Qt.Key_Return, Qt.Key_Enter, Qt.Key_Select].includes(event.key))
             event.accepted = true;
+        else if ([Qt.Key_Space, Qt.Key_Up, Qt.Key_Down, Qt.Key_Home, Qt.Key_End].includes(event.key))
+            PopupRetirement.retire(popup);
     }
 
     function _windowHeight() {
