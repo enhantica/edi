@@ -44,6 +44,7 @@
 #include <QTimer>
 #include <QUuid>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <csignal>
 #include <functional>
@@ -62,6 +63,7 @@
 #include "claude_session.hpp"
 #include "assistant_step_folds.hpp"
 #include "assistant_native_tools.hpp"
+#include "assistant_outgoing.hpp"
 #include "assistant_accounts.hpp"
 #include "assistant_providers.hpp"
 #include "copilot_session.hpp"
@@ -84,6 +86,7 @@
 #include "recovery_copy.hpp"
 #include "session.hpp"
 #include "assistant_test_settings.hpp"
+#include "combined_suites.hpp"
 #include "assistant_widget_input.hpp"
 #include "row_table_model.hpp"
 #include "analysis_view_model.hpp"
@@ -141,7 +144,13 @@ static int assistantToolPeer() {
     const auto event = [&](const QString& method, const Object& params) {
         write({{"method", method}, {"params", params}});
     };
-    Object policy, item;
+    Object policy, item, late;
+    // What a marker of the test says, empty without it.
+    const auto marked = [](const QString& suffix) {
+        QFile file(qEnvironmentVariable("EDI_UI_POLICY_RECEIPT") + suffix);
+        return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+    };
+    bool confirming = false;  // the account changed as far as edi knows, and its next account/read waits for the test
     bool held = false;  // the last card's answers were read and are held unacknowledged
     const auto sequence = QJsonDocument::fromJson(qgetenv("EDI_UI_TOOL_SEQUENCE")).array();
     const auto wireReceipt = qEnvironmentVariable("EDI_UI_TOOL_WIRE_RECEIPT");
@@ -221,9 +230,17 @@ static int assistantToolPeer() {
             event("item/completed", {{"threadId", threadId}, {"turnId", turnId}, {"item", item}});
             if (++step < sequence.size()) { issue(); continue; }
             event("turn/completed", {{"threadId", threadId}, {"turn", Object{{"id", turnId}, {"status", "completed"}, {"error", QJsonValue::Null}}}});
+            confirming = QFile::remove(qEnvironmentVariable("EDI_UI_POLICY_RECEIPT") + ".confirm-account");
+            if (confirming) event("account/updated", {{"authMode", "chatgpt"}});
             continue;
         }
         if (!request.contains("id")) continue;
+        // With EDI_UI_RECORD_RESULTS, the number of the last request, as edi counts them.
+        if (qEnvironmentVariableIsSet("EDI_UI_RECORD_RESULTS")) {
+            QFile numbers(qEnvironmentVariable("EDI_UI_POLICY_RECEIPT") + ".numbers");
+            if (!numbers.open(QIODevice::Append)) return 1;
+            numbers.write((request.value("id").toString() + ' ' + method + '\n').toUtf8());
+        }
         if (replies.contains(method)) {
             auto reply = replies.value(method).toObject();
             reply["id"] = request.value("id");
@@ -231,6 +248,12 @@ static int assistantToolPeer() {
             continue;
         }
         Object result;
+        // While the account is asked again, the conversation the marker names is archived elsewhere, once the test wrote it.
+        if (method == "account/read" && confirming) {
+            for (int wait = 0; wait < 2000 && marked(".archived-in-confirmation").isEmpty(); ++wait) QThread::msleep(5);
+            event("thread/archived", {{"threadId", marked(".archived-in-confirmation")}});
+            confirming = false;
+        }
         if (method == "account/read")
             result = {{"account", Object{{"type", "chatgpt"}, {"email", "ui@example.invalid"}, {"planType", "plus"}}}, {"requiresOpenaiAuth", false}};
         else if (method == "model/list")
@@ -249,10 +272,27 @@ static int assistantToolPeer() {
             }
         } else if (method == "thread/read" && qEnvironmentVariableIsSet("EDI_UI_RESUMABLE")) {
             // EDI_UI_RESUMABLE: this peer confirms edi's own conversation, so an automatic reopen succeeds.
+            // The read of the conversation this marker names stays unanswered.
+            if (marked(".unread") == params.value("threadId").toString()) continue;
+            // The conversation this marker names is archived elsewhere during the read, whose answer about it does not come
+            // before the third turn begins.
+            QFile archived(qEnvironmentVariable("EDI_UI_POLICY_RECEIPT") + ".archived-in-read");
+            if (archived.open(QIODevice::ReadOnly)) {
+                const auto gone = QString::fromUtf8(archived.readAll());
+                archived.close();
+                if (!archived.remove()) return 1;
+                event("thread/archived", {{"threadId", gone}});
+                if (gone == params.value("threadId").toString()) {
+                    late = {{"id", request.value("id")}, {"result", Object{{"thread", Object{{"id", gone}, {"originator", "edi"},
+                        {"updatedAt", 1764000000}, {"status", Object{{"type", "idle"}}}}}}}};
+                    continue;
+                }
+            }
             result = {{"thread", Object{{"id", params.value("threadId")}, {"originator", "edi"}, {"updatedAt", 1764000000},
                 {"status", Object{{"type", "idle"}}}}}};
         } else if (method == "thread/start" || method == "thread/resume") {
             if (method == "thread/start" && ++threadCount > 1) threadId = QStringLiteral("%1-%2").arg(firstThread).arg(threadCount);
+            if (method == "thread/resume") threadId = params.value("threadId").toString(threadId);
             const auto receipt = qEnvironmentVariable("EDI_UI_POLICY_RECEIPT");
             // With EDI_UI_RECORD_RESULTS, one line per conversation started.
             if (qEnvironmentVariableIsSet("EDI_UI_RECORD_RESULTS") && method == "thread/start") {
@@ -304,12 +344,17 @@ static int assistantToolPeer() {
                 turns.write(QJsonDocument(params).toJson(QJsonDocument::Compact) + '\n');
             }
             ++turnCount;
+            if (turnCount == 3 && !late.isEmpty()) write(std::exchange(late, {}));
             turnId = turnCount > 1 ? QStringLiteral("load-turn-t%1").arg(turnCount) : QStringLiteral("load-turn");
             policy["turnId"] = turnId;
             result = {{"turn", Object{{"id", turnId}, {"status", "inProgress"}}}, {"ediPolicy", policy}};
         } else if (method == "thread/list") {
             // While the test keeps this marker, the list of conversations is no valid one.
             if (QFileInfo::exists(qEnvironmentVariable("EDI_UI_POLICY_RECEIPT") + ".list-fails")) result = {{"data", QJsonValue::Null}};
+            // The conversation this marker names is listed.
+            else if (const auto listed = marked(".listed"); !listed.isEmpty())
+                result = {{"data", QJsonArray{Object{{"id", listed}, {"originator", "edi"}, {"updatedAt", 1764000000}, {"status", Object{{"type", "idle"}}}}}},
+                    {"nextCursor", QJsonValue::Null}};
             else result = {{"data", QJsonArray{}}, {"nextCursor", QJsonValue::Null}};
         }
         // A reopened conversation's history: this peer keeps none, so one empty page.
@@ -3231,6 +3276,35 @@ private slots:
                      file.write("the only copy\n") == 14, "The assistant's requested name holds an unrelated regular file");
         }
 
+        // A report's first save starts from a catalogue example with no place of its own.
+        const bool first = route == QLatin1String("report");
+        const QString example = QStringLiteral("pd-neut-cwl_y2o3-spodi");
+        const QByteArray oldSources = qgetenv("EDI_ONLINE_SOURCES");
+        const auto restoreSources = qScopeGuard([&] { qputenv("EDI_ONLINE_SOURCES", oldSources); });
+        QTemporaryDir source;
+        if (first) {
+            QVERIFY(source.isValid());
+            const QString archive = source.filePath("example.zip");
+            edi::write_project_archive(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project",
+                                       archive.toStdString());
+            QFile archived(archive);
+            QVERIFY2(archived.open(QIODevice::ReadOnly), "The local catalogue serves the fixed project archive");
+            const auto payload = archived.readAll();
+            QVERIFY(!payload.isEmpty());
+            const QJsonObject file{{"path", "example.zip"}, {"format", "zip"}, {"bytes", payload.size()},
+                {"sha256", QString::fromLatin1(QCryptographicHash::hash(payload, QCryptographicHash::Sha256).toHex())}};
+            const QJsonObject entry{{"id", example}, {"kind", "project"}, {"name", "Y2O3"},
+                {"files", QJsonArray{file}}};
+            QFile index(source.filePath("index.json"));
+            QVERIFY(index.open(QIODevice::WriteOnly));
+            const auto document = QJsonDocument(QJsonObject{{"schema", "edi-data-index/1"},
+                {"entries", QJsonArray{entry}}}).toJson();
+            QCOMPARE(index.write(document), document.size());
+            const auto cod = QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_sources/cod/")).toString();
+            qputenv("EDI_ONLINE_SOURCES", ("cod=" + cod + ";easydiffraction=" +
+                    QUrl::fromLocalFile(source.path()).toString() + "/").toUtf8());
+        }
+
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
         edi_app::test::assistant_defaults();
@@ -3244,17 +3318,20 @@ private slots:
         QVERIFY(QTest::qWaitForWindowActive(window));
         auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
         QVERIFY(session);
-        // The assistant suggests a place beside the open archive. The report's first save needs a project with data and no
-        // place of its own: an example of this build opens as a copy.
-        const bool first = route == QLatin1String("report");
-        QString open = QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project");
-        if (!first) {
+        if (first) {
+            QSignalSpy opened(session, &edi_app::Session::exampleOpenFinished);
+            QVERIFY2(session->openExample(example), qPrintable(session->lastError()));
+            QTRY_COMPARE_WITH_TIMEOUT(opened.count(), 1, 15000);
+            QVERIFY2(opened.constFirst().at(1).toBool(), qPrintable(session->lastError()));
+            QCOMPARE(session->openedExample(), example);
+        } else {
+            // The assistant suggests a place beside the open archive.
             const QString folder = places.filePath(QStringLiteral("folder"));
-            open = places.filePath(QStringLiteral("open.zip"));
+            const QString archive = places.filePath(QStringLiteral("open.zip"));
             QVERIFY(copyEditableProject(QDir(folder)));
-            edi::write_project_archive(folder.toStdString(), open.toStdString());
+            edi::write_project_archive(folder.toStdString(), archive.toStdString());
+            QVERIFY2(session->openProject(QUrl::fromLocalFile(archive)), qPrintable(session->lastError()));
         }
-        QVERIFY2(session->openProject(QUrl::fromLocalFile(open)), qPrintable(session->lastError()));
         QTRY_VERIFY2_WITH_TIMEOUT(session->project() && session->needsSaveAs() == first, qPrintable(session->lastError()), 15000);
         QTRY_VERIFY(session->project()->readyForEdit());
 
@@ -3316,6 +3393,166 @@ private slots:
         QVERIFY(file.open(QIODevice::ReadOnly));
         QCOMPARE(file.readAll(), QByteArray("the only copy\n"));
         if (route == QLatin1String("report")) QVERIFY2(session->lastError().endsWith(QStringLiteral("Choose a new name.")), qPrintable(session->lastError()));
+    }
+
+    // The chat opens by itself for an answer or a question. A cell value the user is typing then keeps the keyboard and is
+    // not entered half typed; with no field in use, or opened by the user, the chat takes the keyboard.
+    void chatLeavesTheKeyboard_data() {
+        QTest::addColumn<bool>("asks");
+        QTest::addColumn<QString>("use");
+        QTest::newRow("answer, a value half typed") << false << QString("typing");
+        QTest::newRow("question, a value half typed") << true << QString("typing");
+        QTest::newRow("question in the open chat, a value half typed") << true << QString("open");
+        QTest::newRow("question reached with Tab") << true << QString("tab");
+        QTest::newRow("a field the chat comes to cover") << false << QString("covered");
+        QTest::newRow("the chat hides by itself") << false << QString("hides");
+        QTest::newRow("answer, no field in use") << false << QString();
+        QTest::newRow("question, no field in use") << true << QString();
+        QTest::newRow("opened by the user") << false << QString("user");
+    }
+    void chatLeavesTheKeyboard() {
+        QFETCH(bool, asks);
+        QFETCH(QString, use);
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        const QJsonArray questions{QJsonObject{{"id", "probe"}, {"header", "Probe"}, {"question", "Which probe?"}, {"isOther", true},
+            {"isSecret", false}, {"options", QJsonArray{QJsonObject{{"label", "Neutrons"}, {"description", "Use neutrons."}}}}}};
+        const auto restore = offlinePeer(asks ? QJsonArray{QJsonObject{{"tool", "request_user_input"}, {"arguments", QJsonObject{{"questions", questions}}}}}
+                                              : QJsonArray{}, storage.filePath("instructions.txt"));
+        if (!asks) qputenv("EDI_UI_TURN_END", R"({"status":"completed","error":null})");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_TURN_END"); });
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        QQmlComponent component(&engine);
+        component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(window);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        const auto discardRecovery = discardUntitledRecoveryOnExit(*session);
+        QVERIFY(session->hasProject() || session->startUntitledProject());
+        auto* project = session->project();
+        QVERIFY(project->loadStructure(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/assistant_save_replay/lbco.cif"))));
+        QTRY_VERIFY_WITH_TIMEOUT(!project->calculating() && project->viewSettled(), 10000);
+        QVERIFY(openWorkflowTab(*window, "structure", true));
+        const auto click = [&](const QQuickItem* item) { QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneBox(*item).center().toPoint()); };
+        const auto type = [&](const char* text) { for (; *text; ++text) QTest::keyClick(window, *text); };
+        const auto named = [&](const char* name) { return namedItem(window->contentItem(), QString::fromLatin1(name)); };
+        const auto* popup = window->findChild<QObject*>("assistant.popup");
+        QVERIFY(popup);
+        const auto opened = [&] { return popup->property("opened").toBool(); };
+        const auto inChat = [&] {
+            const auto* panel = popup->property("contentItem").value<QQuickItem*>();
+            return window->activeFocusItem() && panel->isAncestorOf(window->activeFocusItem());
+        };
+        auto* assistant = session->assistant();
+        assistant->signIn();
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+        QQuickItem *group = nullptr, *field = nullptr, *toggle = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT(take(group, named("group.cell")) && group->isVisible(), 20000);
+        QVERIFY(group->setProperty("collapsed", false));
+        QRectF box;
+        const auto still = [&] {  // the group has unfolded
+            const auto last = std::exchange(box, sceneBox(*field));
+            return last == box && window->contentItem()->boundingRect().contains(box);
+        };
+        QTRY_VERIFY(take(field, named("cell.length_a")) && field->isVisible() && field->isEnabled() && !group->property("folding").toBool() && still());
+        QTRY_VERIFY(take(toggle, named("assistant.toggle")) && toggle->isVisible() && toggle->isEnabled());
+        QVERIFY(!opened());
+        const auto* length = project->parameterNamed("lbco.cell.length_a");
+        QVERIFY(length);
+        const double before = length->value();
+        if (!use.isEmpty()) {
+            click(field);  // it opens the value's editor, which has the keyboard
+            QTRY_VERIFY(take(field, window->activeFocusItem()) && field->property("cursorPosition").isValid());
+        }
+        if (use == "user") {
+            click(toggle);
+            QTRY_VERIFY(opened());
+            QTRY_VERIFY(inChat());
+            return;
+        }
+        const bool beside = use == "tab" || use == "covered" || use == "hides";
+        if (use == "open" || beside) {
+            click(toggle);
+            QTRY_VERIFY(opened() && inChat());
+            // The open chat covers the sidebar's fields, so this one lies beside it.
+            QQmlComponent text(&engine);
+            text.setData("import QtQuick\nTextInput { x: 300; y: 300; z: 1000; width: 100; height: 30 }", QUrl());
+            field = qobject_cast<QQuickItem*>(text.create());
+            QVERIFY2(field, qPrintable(text.errorString()));
+            field->setParent(window->contentItem());
+            field->setParentItem(beside ? window->property("assistantCurrentPage").value<QQuickItem*>() : window->contentItem());
+            const auto* panel = popup->property("contentItem").value<QQuickItem*>();
+            if (beside) field->setX(field->parentItem()->mapFromScene(sceneBox(*panel).topLeft()).x() - 110);
+            click(field);
+            QTRY_VERIFY(field->hasActiveFocus());
+        }
+        if (!use.isEmpty()) {
+            QVERIFY(QMetaObject::invokeMethod(field, "selectAll"));
+            type("4.");
+            QCOMPARE(field->property("text").toString(), QString("4."));
+        }
+        if (use == "covered" || use == "hides") {
+            if (use == "covered") {
+                window->resize(window->width() - 200, window->height());
+                QTRY_VERIFY(window->property("assistantHomeFocusCovered").toBool());
+            } else {
+                engine.singletonInstance<QObject*>("edi.app", "Preferences")->setProperty("assistantShown", false);
+                QTRY_VERIFY(!popup->property("visible").toBool());
+            }
+            QTest::qWait(300);
+            type("1");
+            QVERIFY(field->hasActiveFocus());
+            QCOMPARE(field->property("text").toString(), QString("4.1"));
+            return;
+        }
+        assistant->send("Look at the project.");
+        QTRY_VERIFY2_WITH_TIMEOUT(opened(), qPrintable(assistant->lastError()), 10000);
+        QQuickItem* answer = nullptr;
+        if (asks) QTRY_VERIFY(take(answer, named("assistant.question.answer")) && answer->isVisible());
+        QTest::qWait(300);  // the chat's own steps after it opened
+        if (use.isEmpty()) {
+            QVERIFY(inChat());
+            return;
+        }
+        QCOMPARE(length->value(), before);
+        type("1");
+        QCOMPARE(field->property("text").toString(), QString("4.1"));
+        if (use == "typing") {
+            QVERIFY(!asks || answer->isVisible());
+            QTest::keyClick(window, Qt::Key_Return);
+            QTRY_COMPARE(length->value(), 4.1);
+            return;  // a question about the project before this change is withdrawn
+        }
+        if (use == "tab") {
+            QQuickItem *option = nullptr, *message = nullptr;
+            QVERIFY(take(option, named("assistant.question.option.0")) && take(message, named("assistant.composer")));
+            toggle->forceActiveFocus(Qt::TabFocusReason);
+            const auto on = [&](const QQuickItem* item) { return window->activeFocusItem() == item; };
+            for (int i = 0; i < 6 && !on(option); ++i) QTest::keyClick(window, Qt::Key_Tab);
+            QVERIFY(on(option));
+            QTest::keyClick(window, Qt::Key_Tab);
+            QVERIFY(on(answer));
+            QTest::keyClick(window, Qt::Key_Tab);
+            QVERIFY(on(message));
+            QTest::keyClick(window, Qt::Key_Backtab, Qt::ShiftModifier);
+            QVERIFY(on(answer));
+            QTest::keyClick(window, Qt::Key_Backtab, Qt::ShiftModifier);
+            QVERIFY(on(option));
+            QTest::keyClick(window, Qt::Key_Backtab, Qt::ShiftModifier);
+            QVERIFY(!on(option) && inChat());
+            QCOMPARE(field->property("text").toString(), QString("4.1"));
+            return;
+        }
+        click(answer);
+        type("n");
+        QCOMPARE(answer->property("text").toString(), QString("n"));
     }
 
     void questionsRequireCards() {
@@ -3676,6 +3913,8 @@ private slots:
             for (const char* name : {"EDI_UI_OWNED_THREADS", "EDI_UI_THREAD_ID", "EDI_UI_TURN_END"}) qunsetenv(name);
         });
         const auto restore = offlinePeer({}, storage.filePath("peer"));
+        auto engine = std::make_unique<QQmlApplicationEngine>();
+        edi_app::configure_engine(*engine);  // publishes the settings path the store writes to
         // A second account of this test only, for the row that switches to it.
         edi_app::AssistantAccounts store(edi_app::settings_file_path(), edi_app::AssistantAccounts::defaultAccountsRoot());
         const auto previousActive = QSettings(edi_app::settings_file_path(), QSettings::IniFormat).value("Assistant/activeAccount");
@@ -3688,8 +3927,6 @@ private slots:
             if (previousActive.isValid()) settings.setValue("Assistant/activeAccount", previousActive);
             else settings.remove("Assistant/activeAccount");
         });
-        auto engine = std::make_unique<QQmlApplicationEngine>();
-        edi_app::configure_engine(*engine);
         edi_app::test::assistant_defaults();
         std::unique_ptr<QObject> root;
         {
@@ -4397,11 +4634,27 @@ private slots:
 #ifndef __EMSCRIPTEN__
     void keyedAliasAndBackgroundNamingShown_data() {
         QTest::addColumn<bool>("alias");
-        QTest::newRow("background-position-button") << false;
-        QTest::newRow("keyed-atom-alias") << true;
+        // What the user types in the shown search: "click" after a click into it as soon as the list is seen, "opening" once
+        // it has the focus, "shown" once the name is typed there. "there", "shorter" and "other": an input aid writes it,
+        // without a key, as the list opens or once the name is typed there, and the alias was there before.
+        QTest::addColumn<QString>("when");
+        QTest::addColumn<QList<int>>("keys");
+        QTest::newRow("background-position-button") << false << QString() << QList<int>{};
+        QTest::newRow("keyed-atom-alias") << true << QString() << QList<int>{};
+        QTest::newRow("letter as the list opens") << true << QString("opening") << QList<int>{Qt::Key_X};
+        QTest::newRow("letter typed and deleted") << true << QString("opening") << QList<int>{Qt::Key_X, Qt::Key_Backspace};
+        QTest::newRow("click and letter") << true << QString("click") << QList<int>{Qt::Key_X};
+        QTest::newRow("letter of an input aid, an alias that was there") << true << QString("there") << QList<int>{Qt::Key_X};
+        QTest::newRow("name shortened by an input aid") << true << QString("shorter") << QList<int>{Qt::Key_Backspace};
+        QTest::newRow("name replaced by an input aid") << true << QString("other") << QList<int>{Qt::Key_X};
+        QTest::newRow("letter in another alias's list") << true << QString("another") << QList<int>{Qt::Key_X};
+        QTest::newRow("letter in the shown search") << true << QString("shown") << QList<int>{Qt::Key_X};
+        QTest::newRow("backspace in the shown search") << true << QString("shown") << QList<int>{Qt::Key_Backspace};
     }
     void keyedAliasAndBackgroundNamingShown() {
         QFETCH(bool, alias);
+        QFETCH(QString, when);
+        QFETCH(QList<int>, keys);
         const auto previousPeer = qgetenv("EDI_CODEX_DEVELOPMENT_EXECUTABLE");
         const auto previousArguments = qgetenv("EDI_UI_LOAD_ARGUMENTS");
         const auto previousTool = qgetenv("EDI_UI_TOOL");
@@ -4413,7 +4666,8 @@ private slots:
             }
         });
         qputenv("EDI_CODEX_DEVELOPMENT_EXECUTABLE", QCoreApplication::applicationFilePath().toUtf8());
-        qputenv("EDI_UI_TOOL", alias ? "add_relations" : "edit_background");
+        const bool aid = when == "there" || when == "shorter" || when == "other", named = when == "shown" || when == "shorter" || when == "other";
+        qputenv("EDI_UI_TOOL", aid ? "edit_relation" : alias ? "add_relations" : "edit_background");
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
         edi_app::test::assistant_defaults();
@@ -4459,8 +4713,14 @@ private slots:
         }
         QCOMPARE(path, QString("structure.atom_sites[La].adp_iso"));
         QCOMPARE(uniqueName, QString("lbco.atom_site.La.adp_iso"));
-        const QJsonObject arguments = alias
-            ? QJsonObject{{"purpose", "Alias the La isotropic displacement"},
+        if (aid || when == "another") {
+            project->analysis()->aliases()->append();
+            QVERIFY(project->analysis()->aliases()->setText(0, "id", aid ? "la_adp" : "users"));
+            QTRY_VERIFY_WITH_TIMEOUT(!project->calculating() && project->viewSettled(), 10000);
+        }
+        const QJsonObject arguments = aid
+            ? QJsonObject{{"purpose", "Point the alias at the La isotropic displacement"}, {"operation", "alias_target"}, {"id", "la_adp"}, {"value", path}}
+            : alias ? QJsonObject{{"purpose", "Alias the La isotropic displacement"},
                 {"aliases", QJsonArray{QJsonObject{{"id", "la_adp"}, {"path", path}}}}, {"constraints", QJsonArray{}}}
             : QJsonObject{{"purpose", "Name background points by position"},
                 {"experiment", project->experiments()->text(0, "name")}, {"operation", "name_from_positions"}};
@@ -4485,6 +4745,41 @@ private slots:
                 typed = search->property("text").toString();
         };
         connect(&searchObserver, &QTimer::timeout, &observer, sampleSearch);
+        QPointer<QQuickItem> userSearch;
+        QString userText, targetBefore;
+        connect(&searchObserver, &QTimer::timeout, &observer, [&] {
+            const bool click = when == "click";
+            auto* field = window->activeFocusItem();
+            if (when.isEmpty() || userSearch) return;
+            if (when == "another") {  // the user opens the first alias's list once the assistant has added its own row
+                auto* combo = project->assistantProject()->aliases.size() == 2 ? find("alias.parameter.0") : nullptr;
+                auto* popup = combo ? combo->property("popup").value<QObject*>() : nullptr;
+                if (!popup) return;
+                if (!popup->property("visible").toBool()) { QMetaObject::invokeMethod(popup, "open"); return; }
+                auto* list = popup->property("contentItem").value<QQuickItem*>();
+                if (!field || !list->isAncestorOf(field)) return;
+            }
+            if (click) {
+                auto* combo = find("alias.parameter.0");
+                auto* list = combo ? combo->property("popup").value<QObject*>()->property("contentItem").value<QQuickItem*>() : nullptr;
+                auto* header = list && list->isVisible() ? list->property("headerItem").value<QQuickItem*>() : nullptr;
+                field = header ? header->findChild<QQuickItem*>("comboBox.search") : nullptr;
+            }
+            if (!field || field->objectName() != QLatin1String("comboBox.search") ||
+                named == field->property("text").toString().isEmpty()) return;
+            userSearch = field;
+            targetBefore = QString::fromStdString(project->assistantProject()->aliases.front()->parameter_unique_name.value());
+            if (click) QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, field->mapToScene(QPointF(field->width() / 2, field->height() / 2)).toPoint());
+            // Straight to the window: the turn may end meanwhile, and the chat it then opens takes the focus.
+            if (aid) field->setProperty("text", when == "shorter" ? uniqueName.chopped(1) : QString("x"));
+            else for (const int key : keys) {
+                const QString text = key == Qt::Key_X ? QString("x") : QString();
+                QKeyEvent press(QEvent::KeyPress, key, Qt::NoModifier, text), release(QEvent::KeyRelease, key, Qt::NoModifier, text);
+                QCoreApplication::sendEvent(window, &press);
+                QCoreApplication::sendEvent(window, &release);
+            }
+            userText = userSearch ? userSearch->property("text").toString() : QString("the search is gone");
+        });
         searchObserver.start(10);
         connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&] {
             sampleSearch();
@@ -4505,7 +4800,20 @@ private slots:
         assistant->send(alias ? "Alias the La atom isotropic displacement as la_adp." : "Name the background points from their positions.");
         QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 30000);
         searchObserver.stop();
-        if (alias) {
+        if (!when.isEmpty()) {
+            const QString expected = when == "shown" || when == "shorter" ? (keys.front() == Qt::Key_X ? uniqueName + "x" : uniqueName.chopped(1))
+                                                     : keys.size() == 1 ? QString("x") : QString();
+            const auto& aliases = project->assistantProject()->aliases;
+            QCOMPARE(aliases.size(), std::size_t(when == "another" ? 2 : 1));
+            // The user is in another alias's list: the assistant's own row still gets its parameter.
+            if (when == "another") QCOMPARE(QString::fromStdString(aliases[1]->parameter_unique_name.value()), uniqueName);
+            QCOMPARE(QString::fromStdString(aliases[0]->parameter_unique_name.value()), targetBefore);
+            QVERIFY(targetBefore != uniqueName);
+            QCOMPARE(userText, expected);
+            QVERIFY(userSearch && userSearch->isVisible());
+            QCOMPARE(userSearch->property("text").toString(), expected);
+            QVERIFY(!selectedEntryPressed);
+        } else if (alias) {
             QCOMPARE(typed, uniqueName);
             QVERIFY(selectedEntryPressed);
             auto* combo = find("alias.parameter.0");
@@ -4527,6 +4835,71 @@ private slots:
             qInfo() << "Shown background naming: cue pressed background.namePoints; position IDs applied";
         }
         assistant->clearHistory();
+    }
+    // The user types in the list of parameters the assistant opened for an alias: the assistant's request ends there, says
+    // why, and leaves the text and the row as they are.
+    void typingInTheAliasListEndsTheRequest_data() {
+        // "letter": a key once the search has the focus; "aid": text without a key; "named": a key after the assistant's own text.
+        QTest::addColumn<QString>("typing");
+        QTest::newRow("a letter") << QString("letter");
+        QTest::newRow("an input aid") << QString("aid");
+        QTest::newRow("after the name") << QString("named");
+    }
+    void typingInTheAliasListEndsTheRequest() {
+        QFETCH(QString, typing);
+        const QString la = "structure.atom_sites[La].adp_iso", ba = "structure.atom_sites[Ba].adp_iso", wanted = "lbco.atom_site.La.adp_iso";
+        const QJsonObject relations{{"purpose", "Tie the mixed site"},
+            {"aliases", QJsonArray{QJsonObject{{"id", "la_adp"}, {"path", la}}, QJsonObject{{"id", "ba_adp"}, {"path", ba}}}},
+            {"constraints", QJsonArray{QJsonObject{{"id", "tie"}, {"expression", "ba_adp = la_adp"}, {"enabled", true}}}}};
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        QPointer<QQuickItem> search;
+        QString expected, before;
+        const auto watch = [&](QQuickWindow& window, edi_app::Session& session) {
+            auto* look = new QTimer(&window);
+            connect(look, &QTimer::timeout, &window, [&, look] {
+                auto* combo = namedItem(window.contentItem(), "alias.parameter.0");
+                auto* popup = combo ? combo->property("popup").value<QObject*>() : nullptr;
+                auto* list = popup && popup->property("visible").toBool() ? popup->property("contentItem").value<QQuickItem*>() : nullptr;
+                auto* field = window.activeFocusItem();
+                if (!list || !field || !list->isAncestorOf(field) || field->objectName() != QLatin1String("comboBox.search")) return;
+                const QString text = field->property("text").toString();
+                if (text != (typing == "named" ? wanted : QString())) return;
+                look->stop();
+                search = field;
+                expected = text + "x";
+                before = QString::fromStdString(session.project()->assistantProject()->aliases.front()->parameter_unique_name.value());
+                if (typing == "aid") {
+                    field->setProperty("text", expected);
+                    return;
+                }
+                QKeyEvent press(QEvent::KeyPress, Qt::Key_X, Qt::NoModifier, "x"), release(QEvent::KeyRelease, Qt::Key_X, Qt::NoModifier, "x");
+                QCoreApplication::sendEvent(&window, &press);
+                QCoreApplication::sendEvent(&window, &release);
+            });
+            look->start(10);
+        };
+        const auto settled = [&](QQuickWindow&, edi_app::Session& session) {
+            const auto& project = *session.project()->assistantProject();
+            QVERIFY2(!expected.isEmpty(), "The user typed in the open list");
+            QVERIFY2(search && search->isVisible(), "The list stays open");
+            QCOMPARE(search->property("text").toString(), expected);
+            QVERIFY(project.constraints.empty());
+            QCOMPARE(project.aliases.size(), std::size_t(1));
+            QVERIFY(before != wanted);
+            QCOMPARE(QString::fromStdString(project.aliases.front()->parameter_unique_name.value()), before);
+        };
+        QList<QJsonObject> answers;
+        toolAnswers(untied_lbco(), storage.filePath("typing"), {QJsonObject{{"tool", "add_relations"}, {"arguments", relations}}}, true, answers,
+                    watch, settled);
+        if (QTest::currentTestFailed()) return;
+        const auto answer = answers.constFirst();
+        QCOMPARE(answer.value("complete"), QJsonValue(false));
+        QCOMPARE(answer.value("status").toString(), QString("partial"));
+        QCOMPARE(answer.value("message").toString(),
+                 QString("The request ended because the row of alias la_adp is in use. The row stays and still points at %1.").arg(before));
     }
     // The measured HRPT pattern lets the shared displacement improve the fit. Replay its relation on the Constraints
     // page with Show actions, or keep it through the ordinary sequence. The loading sample exercises the hand-back.
@@ -4668,6 +5041,79 @@ private slots:
         }
         assistant->clearHistory();
     }
+    // The user works in the search of an alias a shown Auto fit adds, once its name is typed there: the fit waits there,
+    // changes nothing, and goes on with the same step when the list is closed. Stop ends each row once it has.
+    void userTypesInAShownFitsAlias_data() {
+        QTest::addColumn<int>("key");  // 0: a click, -1: an input aid's text, without a key
+        QTest::newRow("key") << int(Qt::Key_Backspace);
+        QTest::newRow("click") << 0;
+        QTest::newRow("input aid") << -1;
+        QTest::newRow("input aid before the assistant wrote") << -2;
+    }
+    void userTypesInAShownFitsAlias() {
+        QFETCH(int, key);
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        QObject observer;
+        QPointer<QQuickItem> search;
+        QElapsedTimer since;
+        QString name, text, kept, found, then;  // the search as the user left it, and the aliases then and 3 s later
+        bool left = false, plays = false;
+        const auto aliases = [](const edi::Project& model) {
+            QStringList rows;
+            for (const auto& row : model.aliases)
+                rows << QString::fromStdString(std::string(row->id.value()) + " " + std::string(row->parameter_unique_name.value()));
+            return rows.join(", ");
+        };
+        const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
+            auto* sample = new QTimer(&observer);
+            connect(sample, &QTimer::timeout, &observer, [&, sample, root = &window, project = session.project(), assistant = session.assistant()] {
+                auto* field = root->activeFocusItem();
+                const bool searches = field && field->objectName() == QLatin1String("comboBox.search");
+                if (left) {
+                    if (const auto query = searches ? field->property("text").toString() : QString(); key == -2 && !query.isEmpty() && query != text) name = query;
+                    if (name.isEmpty()) return;
+                    then = aliases(*project->assistantProject());
+                    if (!then.endsWith(" " + name)) return;
+                    plays = project->fitHoldsProject();
+                    sample->stop();
+                    assistant->cancel();
+                } else if (since.isValid()) {
+                    if (since.elapsed() < 3000) return;
+                    kept = search && search->isVisible() ? search->property("text").toString() : QString("the search is gone");
+                    found += " | " + aliases(*project->assistantProject());
+                    left = true;
+                    if (kept != text) { sample->stop(); assistant->cancel(); return; }
+                    QTest::keyClick(root, Qt::Key_Escape);
+                } else if (searches && field->property("text").toString().isEmpty() == (key == -2) &&
+                           (key != -2 || !project->assistantProject()->aliases.empty())) {
+                    search = field;
+                    name = field->property("text").toString();
+                    found = aliases(*project->assistantProject());
+                    text = key == -2 ? QString("x") : key == 0 ? name : name.chopped(1);
+                    since.start();
+                    if (key > 0) QTest::keyClick(root, Qt::Key(key));
+                    else if (key == 0) QTest::mouseClick(root, Qt::LeftButton, Qt::NoModifier, sceneBox(*field).center().toPoint());
+                    else field->setProperty("text", text);
+                }
+            });
+            sample->start(5);
+        };
+        QList<QJsonObject> out;
+        toolAnswers(untied_lbco(), storage.filePath("fit"),
+                    {QJsonObject{{"tool", "run_fit_sequence"}, {"arguments", QJsonObject{{"purpose", "Fit the model with Auto fit"}}}}},
+                    true, out, watch, {}, 120000, {"idle", "ready", "cancelled", "failed"});
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(!text.isEmpty());
+        QCOMPARE(kept, text);
+        const auto states = found.split(" | ");
+        QCOMPARE(states.size(), 2);
+        QCOMPARE(states[1], states[0]);  // nothing changed and nothing went back while the user was there
+        QVERIFY2(then.endsWith(" " + name) && plays, qPrintable(then));
+    }
+
     void loadDataReplaysShownActions_data() {
         QTest::addColumn<bool>("show");
         QTest::newRow("shown") << true;
@@ -5020,9 +5466,23 @@ private slots:
         if (QTest::currentTestFailed()) return;
         made(true, shown);
         if (QTest::currentTestFailed()) return;
-        const auto on = shown.split('\n'), off = ordinary.split('\n');
-        for (qsizetype line = 0; line < std::min(on.size(), off.size()); ++line) QCOMPARE(on.at(line), off.at(line));
+        // For the authored cubic angles and Co occupancy, the shown editor can retain
+        // an explicit decimal point on the integer. All other fields compare as written.
+        const auto written = [](QString text) {
+            static const QRegularExpression rightAngle(R"((?m)^(_cell\.angle_(?:alpha|beta|gamma) 90)\.$)");
+            static const QRegularExpression fullOccupancy(R"((?m)^(Co Co \S+ \S+ \S+ \S+ \S+ 1)\.( \S+ Biso)$)");
+            text.replace(rightAngle, QStringLiteral("\\1"));
+            text.replace(fullOccupancy, QStringLiteral("\\1\\2"));
+            return text.split('\n');
+        };
+        const auto on = written(shown), off = written(ordinary);
         QCOMPARE(on.size(), off.size());
+        QStringList differences;
+        for (qsizetype line = 0; line < on.size(); ++line) {
+            if (on.at(line) != off.at(line))
+                differences << QStringLiteral("Line %1: shown [%2], ordinary [%3]").arg(line + 1).arg(on.at(line), off.at(line));
+        }
+        QVERIFY2(differences.isEmpty(), qPrintable(differences.join(u'\n')));
     }
     // A load through the assistant of a file that lacks an essential value, the wavelength here, is refused with the
     // item to set first, in both modes: the model sets it and loads again instead of guessing a value from the file.
@@ -5298,6 +5758,113 @@ private slots:
         QTRY_VERIFY2_WITH_TIMEOUT(names().contains("Second project"), qPrintable(names().join(", ")), 10000);
         assistant->clearHistory();
     }
+    // While a long description is typed into the shown Create, the user closes the window: nothing
+    // is created and the reply says so. Only a step that takes longer than its limit goes on
+    // without showing.
+    void closingTheShownCreateCreatesNothing_data() {
+        QTest::addColumn<QString>("way");
+        for (const auto* way :
+             {"press outside", "Escape", "closed without a rejection", "time limit"})
+            QTest::newRow(way) << QString::fromLatin1(way);
+    }
+    void closingTheShownCreateCreatesNothing() {
+        QFETCH(QString, way);
+        const bool limit = way == "time limit";
+        const QString name = QStringLiteral("assistant-create-%1")
+                                 .arg(QUuid::createUuid().toString(QUuid::Id128).left(8));
+        const QString created =
+            QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + '/' + name;
+        const auto removeCreated = qScopeGuard([&] { QDir(created).removeRecursively(); });
+        const QString description =
+            QStringLiteral("A description of many words. ").repeated(120).trimmed();
+        QTemporaryDir folder;
+        const QString receipt = folder.filePath("peer");
+        const QString saved = folder.filePath("first");
+        std::error_code copied;
+        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project",
+                              saved.toStdString(), std::filesystem::copy_options::recursive,
+                              copied);
+        QVERIFY2(!copied, copied.message().c_str());
+        const auto restore = offlinePeer(QJsonArray{QJsonObject {
+                                             {"tool", "create_project"},
+                                             { "arguments",
+                                               QJsonObject {
+                                                   {"purpose", "Start a project"},
+                                                   {"name", name},
+                                                   {"title", "Long"},
+                                                   { "description",
+                                                     description }
+                                               } }
+                                         }},
+                                         receipt);
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto silent = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        QQmlComponent component(&engine);
+        component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }",
+                          QUrl());
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(window);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(saved)),
+                 qPrintable(session->lastError()));
+        const QPointer<edi_app::ProjectViewModel> first(session->project());
+        QTRY_VERIFY_WITH_TIMEOUT(first->readyForEdit(), 15000);
+        QVERIFY(openWorkflowTab(*window, "project", true));
+        auto* assistant = session->assistant();
+        assistant->setActionWindow(window);
+        assistant->setShowActions(true);
+        assistant->signIn();
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(),
+                                  qPrintable(assistant->lastError()), 10000);
+        assistant->send("Create a new project.");
+        const auto form = [window]() -> QObject* {
+            for (auto* dialog : window->findChildren<QObject*>("createProject.dialog"))
+                if (dialog->property("opened").toBool()) return dialog;
+            return nullptr;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(form(), 30000);
+        const QPointer<QObject> dialog(form());
+        // Every character takes a while here, so the text is long in coming on any computer.
+        SignalTap slow;
+        slow.onHit = [] { QThread::msleep(25); };
+        QVERIFY(connect(dialog, SIGNAL(projectDescriptionChanged()), &slow, SLOT(hit())));
+        const auto typed = [&] {
+            return dialog ? dialog->property("projectDescription").toString().size()
+                          : qsizetype{0};
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(typed() > 50, 30000);
+        QVERIFY(typed() < description.size() / 2);
+        if (way == "press outside")
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, QPoint(20, 500));
+        else if (way == "Escape")
+            QTest::keyClick(window, Qt::Key_Escape);
+        else if (!limit)
+            QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+        const auto result = [&] { return fileText(receipt + ".results"); };
+        QTRY_VERIFY_WITH_TIMEOUT(!result().isEmpty(), limit ? 90000 : 15000);
+        QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 20000);
+        QCOMPARE(session->project() == first.data(), !limit);  // the open project stays
+        QCOMPARE(QFileInfo::exists(created), limit);
+        if (limit) {
+            QCOMPARE(session->project()->name(), name);
+            QCOMPARE(session->project()->description(), description);
+            QVERIFY2(result().contains("\"complete\":true"), qPrintable(result()));
+        } else {
+            QVERIFY2(
+                result().contains("closed the Create project window, so no project was created"),
+                qPrintable(result()));
+            QVERIFY(!form());
+        }
+        assistant->clearHistory();
+    }
     // One turn of several calls, each answered for its own target. The expected values are the ones the calls ask
     // for, and the words the assistant is told to act on: the reason of a refusal and the argument it is about.
     void appActionsAnswerForTheirTarget_data() {
@@ -5474,6 +6041,7 @@ private slots:
         QTest::newRow("without-project") << "none open" << "";
         QTest::newRow("start-again") << "start" << "first";
         QTest::newRow("reset-start-again") << "reset start" << "first";
+        QTest::newRow("unsent-text-start-again") << "type start" << "first";
     }
     void conversationKeepsItsProject() {
         QFETCH(QString, then);
@@ -5567,6 +6135,7 @@ private slots:
             if (step == "new") QVERIFY2(session->createProject("b", {}, folder.filePath("b")), qPrintable(session->lastError()));
             if (step == "reset") session->closeProject();
             if (step == "message") send("continue", 2);
+            if (step == "type") assistant->setSessionDraft("typed and not sent");
             if (step == "saveas") QVERIFY2(session->saveProjectAs(QUrl::fromLocalFile(folder.filePath("copy")), false, false), qPrintable(session->lastError()));
             if (step == "saveas") QTRY_COMPARE_WITH_TIMEOUT(QFileInfo(session->projectLocation()).fileName(), QString("copy"), 30000);
             if (QTest::currentTestFailed()) return;
@@ -5604,6 +6173,7 @@ private slots:
             QCOMPARE(session->project() != nullptr, !steps.contains("reset"));
             if (session->project()) QVERIFY(same(session->projectLocation()));
             QVERIFY2(same(recorded()), qPrintable("recorded: " + recorded()));
+            if (steps.contains("type")) QTRY_COMPARE_WITH_TIMEOUT(assistant->sessionDraft(), QString("typed and not sent"), 10000);
             resumedWithoutProject();
             assistant->clearHistory();
             return;
@@ -5658,6 +6228,11 @@ private slots:
         QTest::newRow("archived-then-fresh") << "archived-then-fresh";
         QTest::newRow("send-after-archive") << "send-after-archive";
         QTest::newRow("send-after-archive-list-fails") << "send-after-archive-list-fails";
+        QTest::newRow("send-after-archive-while-read") << "send-after-archive-while-read";
+        QTest::newRow("another-chosen-while-archived") << "another-chosen-while-archived";
+        QTest::newRow("another-chosen-in-confirmation-while-archived") << "another-chosen-in-confirmation-while-archived";
+        QTest::newRow("another-chosen-after-reconnect-while-archived") << "another-chosen-after-reconnect-while-archived";
+        QTest::newRow("account-switched-while-archived") << "account-switched-while-archived";
         QTest::newRow("archived-held-back") << "archived-held-back";
         QTest::newRow("reset-with-files") << "reset-with-files";
         QTest::newRow("archived-with-files") << "archived-with-files";
@@ -5681,7 +6256,7 @@ private slots:
         QVERIFY2(!copied, copied.message().c_str());
         qputenv("EDI_UI_RECORD_RESULTS", "1");
         qputenv("EDI_UI_OWNED_THREADS", "1");
-        if (flow == "unsaved-then-new") qputenv("EDI_UI_RESUMABLE", "1");
+        if (flow == "unsaved-then-new" || flow.endsWith("-while-read") || flow.endsWith("-while-archived")) qputenv("EDI_UI_RESUMABLE", "1");
         const auto unset = qScopeGuard([] {
             for (const char* name : {"EDI_UI_RECORD_RESULTS", "EDI_UI_OWNED_THREADS", "EDI_UI_RESUMABLE"}) qunsetenv(name);
         });
@@ -5874,18 +6449,208 @@ private slots:
             QTRY_VERIFY2_WITH_TIMEOUT(assistant->lastError().isEmpty(), qPrintable(assistant->lastError()), 10000);
             return;
         }
+        const auto archivedInRead = [&](const QByteArray& thread) {
+            QFile marker(receipt + ".archived-in-read");
+            QVERIFY(marker.open(QIODevice::WriteOnly) && marker.write(thread) == thread.size());
+        };
+        // A marker of the peer, complete as soon as it is there.
+        const auto mark = [&](const QString& suffix, const QByteArray& text) {
+            QFile marker(receipt + suffix + ".new");
+            return marker.open(QIODevice::WriteOnly) && marker.write(text) == text.size() && (marker.close(), marker.rename(receipt + suffix));
+        };
+        // The conversation and the user's own words a turn was sent with.
+        const auto turnThread = [&](int turn) { return QJsonDocument::fromJson(lines(".turns").at(turn).toUtf8()).object().value("threadId").toString(); };
+        const auto turnSays = [&](int turn, const QString& text) {
+            const auto input = QJsonDocument::fromJson(lines(".turns").at(turn).toUtf8()).object().value("input").toArray();
+            return std::ranges::count_if(input, [&](const auto& part) { return part.toObject().value("text").toString() == text; }) == 1;
+        };
+        const auto sendOnce = [&](const QString& text, const QString& thread) {
+            const auto before = lines(".turns").size();
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+            (void)assistant->submitDraft(text);
+            QTRY_VERIFY2_WITH_TIMEOUT(lines(".turns").size() == before + 1, qPrintable("not sent: " + assistant->lastError()), 10000);
+            QVERIFY2(turnSays(int(before), text), qPrintable(lines(".turns").at(before)));
+            QCOMPARE(turnThread(int(before)), thread);
+            QTRY_COMPARE_WITH_TIMEOUT(lines(".results").size(), before + 1, 30000);
+            QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+        };
+        if (flow == "another-chosen-in-confirmation-while-archived") {
+            assistant->clearHistory();
+            QTRY_COMPARE_WITH_TIMEOUT(lines(".threads").size(), 2, 10000);
+            QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+            QVERIFY(mark(".confirm-account", "1"));
+            sendOnce("The second one.", "load-thread-2");
+            if (QTest::currentTestFailed()) return;
+            QTRY_VERIFY_WITH_TIMEOUT(!assistant->draftAdmissionReady(), 10000);
+            assistant->selectSession("load-thread");
+            QVERIFY2(assistant->sessionsLoading(), qPrintable(assistant->sessionsError()));
+            QVERIFY(mark(".archived-in-confirmation", "load-thread-2"));
+            QTRY_VERIFY2_WITH_TIMEOUT(shown("Read this project."), qPrintable(assistant->sessionsError() + " " + assistant->lastError()), 10000);
+            QVERIFY2(assistant->sessionsError().isEmpty(), qPrintable(assistant->sessionsError()));
+            QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+            sendOnce("Go on.", "load-thread");
+            if (QTest::currentTestFailed()) return;
+            QCOMPARE(lines(".threads").size(), 2);
+            assistant->clearHistory();
+            return;
+        }
+        if (flow == "another-chosen-after-reconnect-while-archived") {
+            // The read of the second conversation ends the connection by its time limit. After connecting again the user
+            // opens the first one, and an archive of the second during that read ends nothing.
+            assistant->clearHistory();
+            QTRY_COMPARE_WITH_TIMEOUT(lines(".threads").size(), 2, 10000);
+            QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+            sendOnce("The second one.", "load-thread-2");
+            if (QTest::currentTestFailed()) return;
+            QVERIFY(mark(".unread", "load-thread-2"));
+            {
+                const auto limit = qScopeGuard([usual = std::exchange(edi_app::CodexAgent::answer_ms, 200)] { edi_app::CodexAgent::answer_ms = usual; });
+                assistant->selectSession("load-thread-2");
+                QVERIFY(assistant->sessionsLoading());
+            }
+            QTRY_VERIFY_WITH_TIMEOUT(!assistant->connected(), 10000);
+            QVERIFY(QFile::remove(receipt + ".unread"));
+            const auto connected = [&] {
+                if (!assistant->connected() && !assistant->canCancel()) assistant->signIn();
+                return assistant->connected() && assistant->draftAdmissionReady();
+            };
+            QTRY_VERIFY2_WITH_TIMEOUT(connected(), qPrintable(assistant->lastError()), 15000);
+            QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+            archivedInRead("load-thread-2");
+            if (QTest::currentTestFailed()) return;
+            QString said;
+            connect(assistant, &edi_app::AssistantViewModel::sessionsChanged, window, [&] { said += assistant->sessionsError(); });
+            QTRY_VERIFY_WITH_TIMEOUT((assistant->selectSession("load-thread"), assistant->sessionsLoading()), 15000);
+            QTRY_VERIFY2_WITH_TIMEOUT(!QFileInfo::exists(receipt + ".archived-in-read") && !assistant->sessionsLoading(), "the list stays busy", 10000);
+            QTRY_VERIFY2_WITH_TIMEOUT(shown("Read this project."), qPrintable(said + " " + assistant->lastError()), 10000);
+            QVERIFY2(said.isEmpty(), qPrintable(said));
+            QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+            sendOnce("Go on.", "load-thread");
+            if (QTest::currentTestFailed()) return;
+            assistant->clearHistory();
+            return;
+        }
+        if (flow == "account-switched-while-archived") {
+            // The open conversation is archived during its read, which is never answered. The next account's requests are
+            // counted from the start again, and its answer to the read of the same number is its own.
+            edi_app::AssistantAccounts store(edi_app::settings_file_path(), edi_app::AssistantAccounts::defaultAccountsRoot());
+            const auto previous = QSettings(edi_app::settings_file_path(), QSettings::IniFormat).value("Assistant/activeAccount");
+            // Both are switched to, so that their connections are counted alike.
+            std::array accounts{store.create(edi_app::AssistantProviderId::ChatGpt, {}), store.create(edi_app::AssistantProviderId::ChatGpt, {})};
+            for (auto& account : accounts) {
+                account.email = "ui@example.invalid";  // as the peer answers
+                store.save(account);
+            }
+            const auto forget = qScopeGuard([&] {
+                qunsetenv("EDI_UI_THREAD_ID");
+                for (const auto& account : accounts) {
+                    store.remove(edi_app::AssistantProviderId::ChatGpt, account.id);
+                    (void)store.removeHome(account.home);
+                }
+                QSettings settings(edi_app::settings_file_path(), QSettings::IniFormat);
+                if (previous.isValid()) settings.setValue("Assistant/activeAccount", previous);
+                else settings.remove("Assistant/activeAccount");
+            });
+            // edi-<connection>-<number>, both counted by the account's own provider.
+            const auto reads = [&] { return lines(".numbers").filter(" thread/read"); };
+            const auto number = [&] { return lines(".numbers").constLast().section(' ', 0, 0).section('-', 2, 2).toInt(); };
+            // Each refresh asks for the list; the account's limits may be asked for after it. Ends when nothing more is asked.
+            const auto refresh = [&] {
+                auto asked = lines(".numbers").size();
+                assistant->refreshSessions();
+                if (!QTest::qWaitFor([&] { return lines(".numbers").size() > asked && !assistant->sessionsLoading(); }, 10000)) return false;
+                do {
+                    asked = lines(".numbers").size();
+                    QTest::qWait(100);
+                } while (lines(".numbers").size() != asked);
+                return true;
+            };
+            const auto connected = [&] {
+                if (!assistant->connected() && !assistant->canCancel()) assistant->signIn();
+                return assistant->connected() && assistant->draftAdmissionReady() && assistant->state() == "idle" && !assistant->sessionsLoading();
+            };
+            qputenv("EDI_UI_THREAD_ID", "first-thread");
+            assistant->switchAccount("chatgpt", accounts[0].id);
+            QTRY_VERIFY2_WITH_TIMEOUT(connected(), qPrintable(assistant->lastError()), 15000);
+            while (number() < 20) QVERIFY(refresh());
+            QVERIFY(mark(".listed", "load-thread"));
+            QVERIFY(refresh());
+            archivedInRead("load-thread");
+            if (QTest::currentTestFailed()) return;
+            assistant->selectSession("load-thread");
+            QTRY_VERIFY_WITH_TIMEOUT(!assistant->sessionsLoading() && assistant->state() == "idle", 10000);
+            QVERIFY(!reads().isEmpty());
+            const QString ended = reads().constLast().section(' ', 0, 0);
+            qputenv("EDI_UI_THREAD_ID", "other-thread");
+            QVERIFY(QFile::remove(receipt + ".listed") && mark(".listed", "other-thread"));
+            assistant->switchAccount("chatgpt", accounts[1].id);
+            QTRY_VERIFY2_WITH_TIMEOUT(connected(), qPrintable(assistant->lastError()), 15000);
+            while (number() < ended.section('-', 2, 2).toInt() - 1) QVERIFY(refresh());
+            const auto readBefore = reads().size();
+            assistant->selectSession("other-thread");
+            QVERIFY2(assistant->sessionsLoading(), qPrintable(assistant->sessionsError()));
+            QTRY_COMPARE_WITH_TIMEOUT(reads().size(), readBefore + 1, 10000);
+            QCOMPARE(reads().constLast().section(' ', 0, 0), ended);  // the same number, or the row proves nothing
+            QTRY_VERIFY2_WITH_TIMEOUT(!assistant->sessionsLoading(), "the list stays busy", 10000);
+            QVERIFY2(assistant->sessionsError().isEmpty(), qPrintable(assistant->sessionsError()));
+            QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+            QVERIFY(assistant->connected());
+            QCOMPARE(assistant->sessions()->text(0, "id"), QString("other-thread"));
+            assistant->clearHistory();
+            return;
+        }
+        if (flow == "another-chosen-while-archived") {
+            // The open conversation is archived elsewhere while the user opens an earlier one: that one opens.
+            assistant->clearHistory();
+            QTRY_COMPARE_WITH_TIMEOUT(lines(".threads").size(), 2, 10000);
+            QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+            QVERIFY(!shown("Read this project."));
+            archivedInRead("load-thread-2");
+            if (QTest::currentTestFailed()) return;
+            QTRY_VERIFY_WITH_TIMEOUT((assistant->selectSession("load-thread"), assistant->sessionsLoading()), 15000);
+            QTRY_VERIFY2_WITH_TIMEOUT(!assistant->sessionsLoading(), "the list stays busy", 10000);
+            QTRY_VERIFY2_WITH_TIMEOUT(shown("Read this project."), qPrintable(assistant->sessionsError() + " " + assistant->lastError()), 10000);
+            QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+            sendOnce("Go on.", "load-thread");
+            if (QTest::currentTestFailed()) return;
+            QCOMPARE(lines(".threads").size(), 2);  // no third conversation
+            assistant->clearHistory();
+            return;
+        }
         if (flow.startsWith("send-after-archive")) {
             // Without a Reset: after the open conversation was archived, the next message is sent at the first Send.
             QFile fails(receipt + ".list-fails");
             if (flow == "send-after-archive-list-fails") QVERIFY(fails.open(QIODevice::WriteOnly));
-            assistant->archiveSession("load-thread");
+            constexpr qint64 limit = 2000;
+            QElapsedTimer asked;
+            if (flow == "send-after-archive-while-read") {
+                archivedInRead("load-thread");
+                if (QTest::currentTestFailed()) return;
+                const auto usual = std::exchange(edi_app::CodexAgent::answer_ms, limit);
+                const auto put_back = qScopeGuard([usual] { edi_app::CodexAgent::answer_ms = usual; });
+                asked.start();
+                assistant->selectSession("load-thread");
+                QVERIFY(assistant->sessionsLoading());
+            } else assistant->archiveSession("load-thread");
             QTRY_VERIFY_WITH_TIMEOUT(!assistant->sessionsLoading(), 10000);
             QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
             QTRY_VERIFY2_WITH_TIMEOUT(assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
             QVERIFY(!assistant->contextConsentRequired());
-            (void)assistant->submitDraft("Start here.");
-            QTRY_VERIFY2_WITH_TIMEOUT(lines(".turns").size() == 2, qPrintable("not sent: " + assistant->lastError()), 10000);
-            QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+            sendOnce("Start here.", "load-thread-2");
+            if (QTest::currentTestFailed()) return;
+            if (flow == "send-after-archive-while-read") {
+                // The connection outlives the limit of the read nobody waits for, and its answer, which comes as the next
+                // turn begins, changes nothing.
+                QTRY_VERIFY_WITH_TIMEOUT(asked.hasExpired(limit + 500), 10000);
+                QVERIFY2(assistant->connected(), qPrintable(assistant->lastError()));
+                const auto said = assistant->lastError() + assistant->sessionsError();
+                sendOnce("And on.", "load-thread-2");
+                if (QTest::currentTestFailed()) return;
+                sendOnce("And further.", "load-thread-2");
+                if (QTest::currentTestFailed()) return;
+                QVERIFY(assistant->connected());
+                QCOMPARE(assistant->lastError() + assistant->sessionsError(), said);
+            }
             QCOMPARE(lines(".threads").size(), 2);  // one new conversation
             assistant->clearHistory();
             return;
@@ -6063,7 +6828,14 @@ private slots:
     }
 #endif
 
+    // A letter typed as the list opens stays in its search, and the assistant's step ends without a choice.
+    void aliasSearchTypesPlainNameAndSelectsDecoratedEntry_data() {
+        QTest::addColumn<bool>("letter");
+        QTest::newRow("untouched") << false;
+        QTest::newRow("the user types a letter") << true;
+    }
     void aliasSearchTypesPlainNameAndSelectsDecoratedEntry() {
+        QFETCH(bool, letter);
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
         QQmlComponent component(&engine);
@@ -6109,10 +6881,28 @@ private slots:
             return true;
         };
         request.finishCommit = [] {};
-        request.completed = [&](bool ok, const QString& message, edi_app::ControlCause) {
-            delivered = ok; diagnostic = message; done = true;
+        auto cause = edi_app::ControlCause::None;
+        request.completed = [&](bool ok, const QString& message, edi_app::ControlCause why) {
+            delivered = ok; diagnostic = message; cause = why; done = true;
         };
         input.start(std::move(request));
+        if (letter) {
+            const auto search = [window] {
+                auto* item = window->activeFocusItem();
+                return item && item->objectName() == QLatin1String("comboBox.search") ? item : nullptr;
+            };
+            QTRY_VERIFY_WITH_TIMEOUT(search(), 10000);
+            const QPointer<QQuickItem> field(search());
+            QTest::keyClick(window, Qt::Key_X);
+            QCOMPARE(field->property("text").toString(), QString("x"));
+            QVERIFY(QTest::qWaitFor([&] { return done; }, 10000));
+            QVERIFY(field);
+            QCOMPARE(field->property("text").toString(), QString("x"));
+            QVERIFY(!delivered);
+            QCOMPARE(cause, edi_app::ControlCause::ManualInput);
+            QCOMPARE(target->property("currentIndex").toInt(), 0);
+            return;
+        }
         QVERIFY(QTest::qWaitFor([&] { return done; }, 10000));
         QVERIFY2(delivered, qPrintable(diagnostic));
         QCOMPARE(typed, QString("phase.cell.length_b"));
@@ -6776,6 +7566,7 @@ private slots:
             const auto* readout = edi_app::test::status_chi_readout(window);
             QVERIFY(readout && readout->isVisible());
             fit_status_bar = readout->property("text").toString();
+            QVERIFY2(fit_status_bar.contains(QChar(u'→')), "The just-finished fit shows both chi-square values");
             QCOMPARE(fit_status_bar.section(QChar(u'→'), -1), fit_chi);
             fit_rows = fit->results()->count();
             QVERIFY(fit_rows > 0);
@@ -6830,7 +7621,8 @@ private slots:
             QVERIFY2(stopped, "The assistant's Auto fit was admitted and stopped");
             QTRY_VERIFY_WITH_TIMEOUT(!session.project()->fitHoldsProject() && !session.project()->calculating(), 60000);
             QCOMPARE(stagedState(*session.project()->assistantProject()), accepted_state);
-            check_result(window, fit_status_bar, fit_chi, fit_rows);
+            // Rollback shows the previous saved fit record, which has only the final chi-square.
+            check_result(window, fit_chi, fit_chi, fit_rows);
         };
         qputenv("EDI_UI_RECORD_RESULTS", "1");
         const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
@@ -7075,6 +7867,14 @@ private slots:
         auto project = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_cosio-d20_2k/project");
         project.path = storage.path().toStdString();
         project.metadata.path = project.path;
+        // The source ties two isotropic displacements. The tensor witness uses Co1 as Uani,
+        // so keep the authored Co2 value and disable just that incompatible source constraint.
+        const auto tie = std::ranges::find_if(project.constraints, [](const auto& constraint) {
+            return constraint->id.value() == "biso_Co2";
+        });
+        if (tie == project.constraints.end() || !(*tie)->enabled)
+            throw std::runtime_error("The source fixture must provide the enabled Co2-to-Co1 isotropic constraint");
+        (*tie)->enabled = false;
         auto& structure = *project.structures.front();
         for (const auto& site : structure.atom_sites)
             if (site->id.value() == "Co1") edi::change_adp_type(structure, *site, "Uani");
@@ -9341,6 +10141,49 @@ private slots:
         QVERIFY2(after == before, qPrintable(stagedDifference(before, after)));
     }
 
+    // The assistant learns what became of an alias whose step the user stopped before its parameter was chosen.
+    void stoppedAliasIsReported() {
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        QObject observer;
+        bool stopped = false;
+        std::size_t aliases = 1;
+        const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session&) {
+            auto* sample = new QTimer(&observer);
+            connect(sample, &QTimer::timeout, &observer, [&, root = &window] {
+                const auto* field = root->activeFocusItem();
+                if (stopped || !field || field->objectName() != QLatin1String("comboBox.search")) return;
+                stopped = true;
+                QTest::keyClick(root, Qt::Key_Escape);
+            });
+            sample->start(1);
+        };
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            aliases = session.project()->assistantProject()->aliases.size();
+        };
+        const QJsonObject arguments{{"purpose", "Alias the La displacement"}, {"constraints", QJsonArray{}},
+            {"aliases", QJsonArray{QJsonObject{{"id", "la_adp"}, {"path", "structure.atom_sites[La].adp_iso"}}}}};
+        QList<QJsonObject> out;
+        toolAnswers(untied_lbco(), storage.filePath("alias"), {QJsonObject{{"tool", "add_relations"}, {"arguments", arguments}}},
+                    true, out, watch, settled);
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(stopped);
+        QCOMPARE(aliases, std::size_t(0));
+        const auto answer = out.front();
+        qInfo().noquote() << QJsonDocument(answer).toJson(QJsonDocument::Compact);
+        QVERIFY(!answer.value("complete").toBool());
+        QCOMPARE(answer.value("incomplete_alias_removed"), QJsonValue(true));
+        // The other two outcomes: the row stays with its reason, or goes once the project is free.
+        const auto sent = [](const QJsonObject& result) {
+            return edi_app::outgoing::project(result, edi_app::outgoing::Role::Result, edi_app::outgoing::size(result, edi_app::outgoing::Role::Result));
+        };
+        const QJsonObject left{{"id", "la_adp"}, {"parameter", "lbco.cell.length_a"}, {"reason", "A save is running"}};
+        QCOMPARE(sent({{"status", "partial"}, {"incomplete_alias_left", left}}).value("incomplete_alias_left").toObject(), left);
+        QCOMPARE(sent({{"status", "partial"}, {"incomplete_alias_removal", "pending"}}).value("incomplete_alias_removal"), QJsonValue("pending"));
+    }
+
     // The values one fit starts from are set together in the first of their fields, here three scales; the pointer opens the
     // others before Fit is clicked. One that cannot be opened ends the Auto fit: no Fit follows and all go back.
     void shownHeldValuesAreEachShown_data() {
@@ -9426,6 +10269,9 @@ private slots:
         QVERIFY(answer.value("report").toObject().value("project_restored").toBool());
         const auto said = answer.value("message").toString();
         QVERIFY2(said.contains(hidden + " did not answer within"), qPrintable(said));
+        // The assistant is told that all went back; nothing in the answer speaks of values as if they were still set.
+        QCOMPARE(answer.value("restored"), QJsonValue(true));
+        QVERIFY(!answer.contains("last_step") && !answer.contains("values_set") && !answer.contains("fields_opened"));
     }
 
     // A shown standard fit stopped, or refused, part way: the live project gets back the free flags and relations it
@@ -13149,6 +13995,56 @@ private slots:
         QVERIFY2(second == initial, qPrintable(stagedDifference(initial, second)));
         QVERIFY(!more);
     }
+    // A fit the user starts after a shown Auto fit is the user's own: New session and Disconnect leave it running, and
+    // the assistant can be connected again and takes the next message.
+    void aShownFitThatEndedLetsTheNextFitGo_data() {
+        QTest::addColumn<bool>("disconnect");
+        QTest::newRow("New session") << false;
+        QTest::newRow("Disconnect") << true;
+    }
+    void aShownFitThatEndedLetsTheNextFitGo() {
+        QFETCH(bool, disconnect);
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] {
+            qunsetenv("EDI_UI_RECORD_RESULTS");
+            qunsetenv("EDI_UI_TURN_END");
+        });
+        const QString receipt = storage.filePath("peer");
+        // Nothing free at the start and one parameter to fit keep the shown Auto fit short.
+        const QJsonArray offset{QStringLiteral("experiment.instrument.calib_twotheta_offset")};
+        const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
+                                           {"arguments", QJsonObject{{"purpose", "Fit the model with Auto fit"},
+                                                                     {"givens", QJsonObject{{"subset", offset}}}}}}};
+        const ToolRunHook settled = [&](QQuickWindow& window, edi_app::Session& session) {
+            auto* assistant = session.assistant();
+            auto* fit = session.project()->fit();
+            QTRY_VERIFY_WITH_TIMEOUT(!fit->running() && !session.project()->calculating(), 30000);
+            QQuickItem *tab = nullptr, *button = nullptr;
+            QTRY_VERIFY(take(tab, namedItem(window.contentItem(), "appBar.tab.analysis")) && tab->isEnabled());
+            QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, sceneBox(*tab).center().toPoint());
+            QTRY_VERIFY(take(button, namedItem(window.contentItem(), "statusBar.fit.button")) && button->isVisible() && button->isEnabled());
+            QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, sceneBox(*button).center().toPoint());
+            QTRY_VERIFY(fit->running());
+            // A connection made after this ends each turn without a tool call.
+            qputenv("EDI_UI_TURN_END", R"({"status":"completed","error":null})");
+            if (disconnect) assistant->disconnectAccount();
+            else assistant->clearHistory();
+            QTRY_VERIFY_WITH_TIMEOUT(!fit->running(), 60000);
+            QCOMPARE(fit->outcome(), QString("success"));
+            if (!disconnect) return;
+            assistant->signIn();
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+            const auto turns = [&] { return fileText(receipt + ".turns").count('\n'); };
+            const auto before = turns();
+            assistant->send("Hello again.");
+            QTRY_VERIFY2_WITH_TIMEOUT(turns() > before, qPrintable(assistant->lastError()), 10000);
+        };
+        QList<QJsonObject> out;
+        const ToolRunHook watch = [&](QQuickWindow&, edi_app::Session& session) { unfreeAll(*session.project()); };
+        toolAnswers(untied_lbco(), receipt, tools, true, out, watch, settled, 300000);
+    }
     // A description typed while a stage calculates waits in its field through the pauses between the stages. It ends no
     // shown fit, and is written once the fit has its result, or has been stopped and taken back.
     void visibleFitSequenceKeepsAWaitingDescription_data() {
@@ -14190,9 +15086,10 @@ int main(int argc, char** argv) {
             AssistantProviderProbe probe;
             return QTest::qExec(&probe, argc, argv);
         }
-        if (argc == 2 && QByteArray(argv[1]) == "--companion-suites") {
-            char* programOnly[]{argv[0], nullptr};
-            return connection_services_tests(1, programOnly) + copilot_follow_up_tests(1, programOnly);
+        if (argc > 1 && QByteArray(argv[1]) == "--companion-suites") {
+            std::vector<char*> rest(argv, argv + argc + 1);
+            rest.erase(rest.begin() + 1);
+            return run_suites(argc - 1, rest.data(), {connection_services_tests, copilot_follow_up_tests});
         }
 #endif
         // A shown fit can take Qt's limit of 5 minutes, and that limit ends the whole program. A wait inside a test is

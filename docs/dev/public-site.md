@@ -31,6 +31,13 @@ For a release readiness check, run `python3 tools/ci/docs_release.py audit` with
 GitHub CLI. It reads the latest stable tag and commit from GitHub and checks the public host once.
 A missing or mismatched version stamp returns a failure.
 
+## Trying a web app during development
+
+<https://enhantica.github.io/edi/webapp/> shows a web app build that is not released. Start the workflow "Development
+web app" (`dev-webapp.yml`) by hand on `dev` or `main` with the number and the digest of a `pages-webapp` artifact of the
+Docs site workflow. `gh api repos/enhantica/edi/actions/runs/<run>/artifacts` lists both. To try a change of the start
+page alone, name its branch or commit as `page-files`; the app itself stays the one of the artifact.
+
 On the development machine (2026-11-09, other jobs running alongside), the full build with every notebook run
 took 53 s and the quick build 36 s; the time saved is converting the notebooks and their report views, and grows
 with them.

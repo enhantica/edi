@@ -51,6 +51,7 @@ from tests.integration.py.test_e04_t1_app_contract import (
 
 ROOT = Path(__file__).resolve().parents[3]
 CLI = ROOT / 'docs/user/cli'
+FIXED = ROOT / 'tests/fixtures/projects'
 FIXTURES = ROOT / 'tests/fixtures/c34_t23_cli_projects'
 SOURCE = json.loads((FIXTURES / 'source-objects.json').read_text())
 IDS = json.loads((FIXTURES / 'project-ids.json').read_text())
@@ -219,6 +220,7 @@ def restore_seed_tree(live_directory, destination):
     return directory
 
 
+@pytest.mark.live_examples('The shipped records keep their reviewed bytes.')
 @pytest.mark.parametrize('project_id', sorted(SOURCE['projects']))
 def test_seed_regression_pin_tree_is_byte_identical_to_crysta_main(project_id, tmp_path):
     expected = SOURCE['projects'][project_id]
@@ -395,6 +397,7 @@ def _current_seed_rejection(project_id, defect):
     )
 
 
+@pytest.mark.live_examples('The shipped records keep their reviewed bytes.')
 @pytest.mark.parametrize('project_id', sorted(RETAKEN_SEEDS))
 @pytest.mark.parametrize('defect', ['value', 'kind', 'tolerance', 'input', 'extra', 'missing'])
 def test_retaken_seed_regression_pins_reject_byte_and_inventory_changes(
@@ -432,6 +435,7 @@ def test_retaken_seed_regression_pins_reject_byte_and_inventory_changes(
         )
 
 
+@pytest.mark.live_examples('The release registry names every shipped project and its page.')
 def test_registry_executes_owner_declared_set_and_retains_every_seed():
     rows = registry()
     by_id = {row['id']: row['executing'] for row in rows}
@@ -465,6 +469,7 @@ def nav_paths(value):
     return set()
 
 
+@pytest.mark.live_examples('The release registry names every shipped project and its page.')
 def test_effective_docs_navigation_has_descriptive_project_pages():
     rows = registry()
     config = load_config(config_file=str(ROOT / 'mkdocs.yml'))
@@ -699,7 +704,7 @@ def registry_platforms(manifest, raw, event, route, full):
 
 @pytest.fixture
 def project_copy(tmp_path):
-    source = CLI / 'pd-neut-tof_si-sepd_start-2/project'
+    source = FIXED / 'pd-neut-tof_si-sepd_start-2/project'
     assert source.is_dir(), ' the Si seed must exist for real-loader exercise'
     target = tmp_path / 'project'
     shutil.copytree(source, target)
@@ -896,7 +901,7 @@ def test_hosted_registry_wiring_refuses_optional_and_wrong_platform_escapes(esca
 @pytest.mark.parametrize('template', ['latp_312.dat', 'latp_304.dat'])
 def test_settings_cli_exposes_loaded_sequential_conditions_by_item_name(tmp_path, template):
     target = tmp_path / 'project'
-    shutil.copytree(CLI / 'pd-xray-cwl_latp-bm01_scan/project', target)
+    shutil.copytree(FIXED / 'pd-xray-cwl_latp-bm01_scan/project', target)
     analysis = target / 'analysis/analysis.edi'
     analysis.write_text(
         analysis.read_text().replace('latp_312.dat', template)

@@ -17,8 +17,16 @@ AppDialog {
     id: dialog
     objectName: "atomType.dialog"
     property StructureViewModel structure: null
-    // The site whose type is chosen, and the type it had.
-    property int siteRow: -1
+    // The site whose type is chosen, wherever its row moves (RowTableModel.keptRow). The dialog closes when that row is
+    // gone, also when Undo makes the rows anew, or when another structure is shown.
+    property var site: null
+    Connections {
+        target: dialog.structure?.atomSites ?? null
+        function onRowsRemoved() {
+            if (dialog.site?.valid === false)
+                dialog.close();
+        }
+    }
     property string element: ""
     property string chosenKey: ""
     property string search: ""
@@ -158,7 +166,7 @@ AppDialog {
     // The tile last under the pointer. One tooltip serves them all, so two are never open at once.
     property var hoveredTile: null
     function openFor(row, type) {
-        siteRow = row;
+        site = structure?.atomSites.keptRow(row) ?? null;
         openedType = type;
         chosenKey = rowKeyOf(type);
         element = elementOf(type);
@@ -358,7 +366,11 @@ AppDialog {
     }
     readonly property real digitHeight: digitMetrics.height > 0 ? -digitMetrics.tightBoundingRect("0").y : 0 // read with the height, as in tileFor
     onElementChanged: fillIsotopes()
-    onStructureChanged: fillIsotopes()
+    onStructureChanged: {
+        site = null;
+        close();
+        fillIsotopes();
+    }
     // The type a typed text is in full, whatever its case and whatever element the table shows: a row's ("ce" is Ce,
     // "fe3+" Fe3+), else an isotope no table lists but the structure computes with, such as 13C with X-rays.
     function typeOfTyped(text) {
@@ -392,8 +404,8 @@ AppDialog {
         dialog.accept();
     }
     onAccepted: {
-        if (dialog.chosenKey !== "")
-            dialog.chosen(dialog.siteRow, dialog.chosenKey === dialog.rowKeyOf(dialog.openedType) ? dialog.openedType : dialog.chosenKey);
+        if (dialog.chosenKey !== "" && dialog.site?.valid)
+            dialog.chosen(dialog.site.row, dialog.chosenKey === dialog.rowKeyOf(dialog.openedType) ? dialog.openedType : dialog.chosenKey);
     }
     // The periodic table and the isotope panel, as wide and as high as they are where the window has the room.
     contentWidth: area.fittedWidth

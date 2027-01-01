@@ -666,7 +666,8 @@ void ScanLayer::place() {
     pattern_height_ = placement.height;
     baselines_.assign(rows.size(), std::numeric_limits<double>::quiet_NaN());
     for (std::size_t i = 0; i < order.size(); ++i) {
-        baselines_[order[i]] = placement.bottom + static_cast<double>(i) * placement.step;
+        // In this order a view that ends at a pattern's row holds the pattern.
+        baselines_[order[i]] = placement.bottom + static_cast<double>(i) * placement.rise / count;
     }
     const double top = placement.bottom + std::max(0.0, count - 1.0) * placement.step + pattern_height_;
     if (top != stack_top_) {

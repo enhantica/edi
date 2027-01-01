@@ -142,11 +142,13 @@ double stacked_spacing_share(StackedSpacing spacing);
 /// was cut at the bottom and the tallest peak at the top): over the height H left, each pattern `height` = H (1 - s)
 /// + (H / N) s tall, and the i-th from the bottom with its baseline at `bottom` + i × `step`, step = s H / N, so the
 /// top pattern ends a margin under the plot's top. s = 0 puts every baseline on one line; s = 1 makes the patterns
-/// H / N tall, each starting where the one below ends. No patterns: the height left and no step.
+/// H / N tall, each starting where the one below ends. No patterns: the height left and no step. `rise` is s H, all N
+/// steps: a baseline computed as i × rise / N is not off by i times the step's rounding.
 struct StackedPlacement {
     double height = 0.0;
     double step = 0.0;
     double bottom = 0.0;
+    double rise = 0.0;
 };
 StackedPlacement stacked_placement(std::size_t count, double plot_height, double s, double margin = 0.0);
 

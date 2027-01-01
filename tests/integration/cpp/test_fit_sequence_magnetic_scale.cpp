@@ -29,7 +29,7 @@
 
 namespace {
 edi::Project magnetic_example(std::string_view name) {
-    const auto directory = std::filesystem::path(__FILE__).parent_path() / "../../../docs/user/cli" / name / "project";
+    const auto directory = std::filesystem::path(__FILE__).parent_path() / "../../fixtures/projects" / name / "project";
     auto project = edi::load_project(directory.string());
     project.path.clear();
     project.metadata.path.clear();

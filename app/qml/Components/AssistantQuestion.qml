@@ -11,11 +11,18 @@ import edi.app
 Column {
     id: card
     required property AssistantViewModel assistant
+    property bool userTypes: false  // in a text field outside the chat
+    // Tab goes from the item before the card through its answers to the item after it.
+    required property Item previousItem
+    required property Item nextItem
+    readonly property Item firstFocusItem: !visible || sending ? null : options.count > 0 ? options.itemAt(0) : answer
+    readonly property Item lastFocusItem: !visible || sending ? null : answer.visible ? answer : options.itemAt(options.count - 1)
     visible: assistant.pendingQuestion.question_id !== ""
     spacing: AppSizes.unit * 0.5
     // Sent and waiting for the assistant to read it: nothing on the card can be changed.
     readonly property bool sending: assistant.pendingQuestion.sending === true
     Repeater {
+        id: options
         model: card.assistant.pendingQuestion.options || []
         T.AbstractButton {
             id: choice
@@ -32,6 +39,9 @@ Column {
             Accessible.role: Accessible.Button
             Accessible.name: (index + 1) + ". " + modelData.label
             Accessible.description: modelData.description
+            KeyNavigation.priority: KeyNavigation.BeforeItem
+            KeyNavigation.backtab: index > 0 ? options.itemAt(index - 1) : card.previousItem
+            KeyNavigation.tab: index + 1 < options.count ? options.itemAt(index + 1) : answer.visible ? answer : card.nextItem
             Keys.onReturnPressed: clicked()
             Keys.onEnterPressed: clicked()
             onClicked: card.assistant.chooseQuestionOption(card.assistant.pendingQuestion.question_id, modelData.id)
@@ -74,18 +84,22 @@ Column {
         placeholderText: qsTr("Or write your answer")
         readOnly: card.sending
         Accessible.name: placeholderText
+        KeyNavigation.priority: KeyNavigation.BeforeItem
+        KeyNavigation.backtab: options.count > 0 ? options.itemAt(options.count - 1) : card.previousItem
+        KeyNavigation.tab: card.nextItem
         // Kept as it is typed, so the text survives a card that ends before Enter.
         onTextChanged: card.assistant.setQuestionDraft(card.assistant.pendingQuestion.question_id, text)
         onAccepted: card.assistant.answerQuestion(card.assistant.pendingQuestion.question_id, text)
-        // A free answer is written here, never in the message box: the field takes focus as each question shows.
+        // A free answer is written here, never in the message box: the field takes focus as each question shows, except
+        // from a text field outside the chat.
         Connections {
             target: card.assistant
             function onPendingQuestionChanged() {
-                if (answer.visible)
+                if (answer.visible && !card.userTypes)
                     answer.forceActiveFocus();
             }
         }
-        Component.onCompleted: if (visible)
+        Component.onCompleted: if (visible && !card.userTypes)
             forceActiveFocus()
     }
     EaElements.Label {

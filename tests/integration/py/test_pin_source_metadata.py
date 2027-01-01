@@ -20,6 +20,7 @@ from tests.fixtures.stop_defaults import retention
 ROOT = Path(__file__).resolve().parents[3]
 
 
+@pytest.mark.live_examples('The shipped records keep their source documents.')
 @pytest.mark.parametrize('name', sorted(source.rows()))
 def test_pin_annotation_retains_its_exact_committed_source_document(name, monkeypatch):
     row = source.rows()[name]

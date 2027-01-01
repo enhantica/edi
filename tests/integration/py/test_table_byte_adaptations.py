@@ -212,6 +212,7 @@ def test_plain_description_wrapping_keeps_paragraphs_and_scientific_bytes():
     )
 
 
+@pytest.mark.live_examples('The adapter starts from the whole shipped file.')
 @pytest.mark.parametrize('damage', ['scientific-byte', 'extra-byte'])
 def test_staged_metadata_adapter_requires_the_whole_archived_input(damage):
     path = source_bytes.ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20/project/experiments/d20.edi'
