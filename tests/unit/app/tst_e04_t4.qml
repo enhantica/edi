@@ -348,6 +348,9 @@ TestCase {
         appWindow.width = 1280;
         pane("experiment", "info");
         const table = named(group("data"), "data.list");
+        const sideBarInstead = Preferences.sideBarInstead;
+        // A small window shows one of the two panes; the table stands in the sidebar.
+        Preferences.sideBarInstead = true;
         try {
             for (const width of [1280, 360]) {
                 appWindow.width = width;
@@ -386,6 +389,7 @@ TestCase {
             }
         } finally {
             appWindow.width = 1280;  // the next window opens at the width this one had
+            Preferences.sideBarInstead = sideBarInstead;
         }
         const target = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "exact-positions");
         verify(Session.saveAs(target), "Save As writes the authored inline measured bank");
