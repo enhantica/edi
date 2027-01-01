@@ -500,7 +500,7 @@ def test_python_reports_fit_completion_and_reopen(tmp_path, capfd):
     check_new_scan_settings_keep_the_failed_fit(tmp_path / 'fit-then-declare-scan')
     check_bank_export_after_switching_fit_mode(tmp_path / 'bank-scope')
     single = tmp_path / 'named-single'
-    specimen(single, 'rounding-hides-line', route='joint')
+    specimen(single, 'rounding-hides-line', route='one-bank')
     project = edi.Project.load(single)
     assert len(project.experiments) == 2, 'The Single fit chooses one of two experiments'
     project.analysis.fitting_mode = 'single'
@@ -509,6 +509,10 @@ def test_python_reports_fit_completion_and_reopen(tmp_path, capfd):
         'The Single fit of the signed experiment ends as not physical'
     )
     assert result.where == 'bank', 'The immediate Python Single fit names its owning experiment'
+    project.save_as(tmp_path / 'named-single-saved')
+    assert file_coefficient(tmp_path / 'named-single-saved') == 0.489998, (
+        'Rounding puts the coefficient of the bank fitted alone below the authored Bragg sine'
+    )
     for mode in ('single', 'joint'):
         check_refused_rounded_save(tmp_path / f'refused-{mode}', mode)
 
