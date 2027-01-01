@@ -237830,6 +237830,9 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_fitting_mode_weights.py:
 0.030	tests/integration/py/test_fitting_mode_weights.py::test_joint_weights_load_in_every_mode_and_save_only_in_joint[joint]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_fitting_mode_weights.py::test_joint_weights_load_in_every_mode_and_save_only_in_joint[sequential]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_fitting_mode_weights.py::test_joint_weights_load_in_every_mode_and_save_only_in_joint[single]
+UNMEASURED:awaiting-ci	tests/integration/py/test_fixed_example_projects.py::test_a_source_fingerprint_passes_in_an_unmarked_test[fingerprint]
+UNMEASURED:awaiting-ci	tests/integration/py/test_fixed_example_projects.py::test_a_source_fingerprint_passes_in_an_unmarked_test[source_hashes]
+UNMEASURED:awaiting-ci	tests/integration/py/test_fixed_example_projects.py::test_an_example_read_beside_a_fingerprint_is_refused
 0.001	tests/integration/py/test_fixed_example_projects.py::test_cli_archive_and_unregistered_case_are_distinct
 0.085	tests/integration/py/test_fixed_example_projects.py::test_fixed_snapshot_matches_its_manifest
 0.006	tests/integration/py/test_fixed_example_projects.py::test_live_edit_does_not_change_the_fixed_input
