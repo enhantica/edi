@@ -21,6 +21,11 @@ TestCase {
         target: test.project
         signalName: "refused"
     }
+    SignalSpy {
+        id: told
+        target: test.project
+        signalName: "message"
+    }
     EvolutionChart {
         id: chart
         width: 800
@@ -54,11 +59,26 @@ TestCase {
             test.largestFitted = Math.max(test.largestFitted, test.project.fit.scanFitted);
         }
     }
+    // Whether every count of a scan's file is zero.
+    function holdsZerosOnly(name) {
+        const file = Probe.referenceUrl("project/experiments/scan/" + name);
+        const rows = Probe.readFile(decodeURIComponent(String(file)).slice(7)).trim().split("\n");
+        return rows.every(row => Number(row.trim().split(/\s+/)[1]) === 0);
+    }
     // A file with no point that a fit can use is named when it is the chosen one, and the chart keeps its pattern.
     function checkUnusable(index) {
+        const name = "0" + (index + 1) + ".xy";
         compare(project.currentExperimentIndex, index, "The file without usable points is the chosen one");
-        tryVerify(() => !project.calculating && project.lastError.includes("0" + (index + 1) + ".xy' holds no point that a fit can use"), 3000, "The app names the file that holds no point a fit can use");
-        verify(!Probe.datasetReady(project), "A dataset without usable points does not count as shown");
+        if (holdsZerosOnly(name)) {
+            // Before: such a file was refused in the project's error and not shown. After: it is shown, and Messages names it.
+            const line = name + ": every count is zero, so the points are shown and no fit uses them";
+            tryVerify(() => told.signalArguments.some(given => String(given[0]).endsWith(line)), 3000, "Messages names the file whose every count is zero");
+            tryVerify(() => !project.calculating && Probe.datasetReady(project), 3000, "A file of zero counts is shown");
+            compare(project.lastError, "", "A shown file of zero counts is no error");
+        } else {
+            tryVerify(() => !project.calculating && project.lastError.includes(name + "' holds no point that a fit can use"), 3000, "The app names the file that holds no point a fit can use");
+            verify(!Probe.datasetReady(project), "A dataset without usable points does not count as shown");
+        }
         const curves = Probe.objectsNamed(pattern.item, "chart.series.calc");
         compare(curves.length, 1, "The pattern chart is still shown");
         tryVerify(() => curves[0].count > 0, 3000, "The pattern chart keeps its calculated curve");
@@ -163,6 +183,7 @@ TestCase {
             const outcome = project.fit.outcome;
             verify(Session.saveAs(Probe.referenceUrl("saved")), "The actual app saves the newest run over all-skipped history");
             Session.closeProject();
+            told.clear();
             verify(Session.openProject(Probe.referenceUrl("saved")), "The saved all-skipped history reopens through actual indexing");
             if (expected.kind === "single-after-skips") {
                 verify(lastSingle && Probe.scanLastSingle(project), "A single fit after an all-skipped scan persists last_single and reopens as the latest run");
@@ -217,6 +238,7 @@ TestCase {
         }
         verify(Session.saveAs(Probe.referenceUrl("saved")), "The app saves completed multiphase results");
         Session.closeProject();
+        told.clear();
         verify(Session.openProject(Probe.referenceUrl("saved")), "Saved multiphase scan results reopen in the app");
         checkReopened(expected.skipped, expected.places);
         verify(project.fit.available && !project.fit.continuable && project.fit.canReset, "Reopened completed scans allow Fit again and Reset without offering Continue");
