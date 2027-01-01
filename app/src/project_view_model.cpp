@@ -10875,8 +10875,9 @@ void ProjectViewModel::syncDataset(int index) {
 }
 
 edi::Edit::ScanValues ProjectViewModel::pointValues(int index) const {
-    return edi::scan_point_values(scanTemplateOrModel(), scan_session_->datasets(), scan_session_->index(), index,
-                                  scan_session_->row(*project_, index), scan_session_->pointCheck(*project_, index));
+    const std::vector<std::string> row = scan_session_->rowNow(*project_, index);  // first: it may read the index again
+    return edi::scan_point_values(scanTemplateOrModel(), scan_session_->datasets(), scan_session_->index(), index, row,
+                                  scan_session_->pointCheck(*project_, index));
 }
 
 edi::Edit::ScanIntensities ProjectViewModel::pointIntensities(const edi::Project& from,
@@ -11139,7 +11140,7 @@ void ProjectViewModel::viewDatasetNow(int index, bool reread) {
     DatasetView view;
     try {
         view.values = pointValues(index);
-        view.intensities = pointIntensities(scanTemplateOrModel(), scan_session_->row(*project_, index));
+        view.intensities = pointIntensities(scanTemplateOrModel(), scan_session_->rowNow(*project_, index));
         const auto& held = project_->experiment().data;
         if (reread || !held || scan_session_->datasets().joint()) {
             readDataset(view, scan_session_->datasets(), index, beamModes(), templateCalibration(), seriesServing(),
@@ -11147,6 +11148,9 @@ void ProjectViewModel::viewDatasetNow(int index, bool reread) {
         } else {
             view.data = *held;
         }
+    } catch (const ScanSession::PassNotTold&) {
+        view_waits_pass_ = true;
+        return;
     } catch (const edi::ScanFileNotLocal& waiting) {
         // Asked of the downloader first; shown when it has come (scanFilesArrived).
         view_waits_download_ = index;
@@ -11209,6 +11213,7 @@ void ProjectViewModel::viewAfterStep(const std::vector<const edi::History::Step*
 void ProjectViewModel::startViewRead() {
     const std::uint64_t request = view_request_;
     const int index = view_wanted_;
+    view_waits_pass_ = false;
     // The dataset's row is one line at its offset, checked again as it is read; its file, and a series point's
     // experiment rows, are read off the GUI thread (edi ADR-0089 point 7).
     edi::Edit::ScanValues values;
@@ -11218,10 +11223,10 @@ void ProjectViewModel::startViewRead() {
     edi::SeriesPointCheck own_check;
     std::vector<std::string> own_row;
     try {
+        own_row = scan_session_->rowNow(*project_, index);
         if (overlaid) {
             own_check = scan_session_->pointCheck(*project_, index);
         }
-        own_row = scan_session_->row(*project_, index);
         values = edi::scan_dataset_values(scanTemplateOrModel(), scan_session_->index(), own_row);
         edi::overlay_point_starts(values, *project_, scan_session_->datasets().files, index);
         // A running parametric fit: the point's latest iterate values over its row's (ADR-0116), without s.u.
@@ -11240,6 +11245,9 @@ void ProjectViewModel::startViewRead() {
                 edi::overlay_live_values(values, point.values);
             }
         }
+    } catch (const ScanSession::PassNotTold&) {
+        view_waits_pass_ = true;
+        return;
     } catch (const std::exception& refusal) {
         refuseDatasetView(request, index, QString::fromUtf8(refusal.what()));
         return;
@@ -11419,7 +11427,7 @@ void ProjectViewModel::startViewRead() {
         }
         QMetaObject::invokeMethod(
             QCoreApplication::instance(),
-            [self, request, index, view = std::move(view)
+            [self, request, index, view = std::move(view), asked_row = std::move(own_row)
 #if EDI_UI_INSTRUMENTATION
              , capture_work = std::move(capture_work)
 #endif
@@ -11457,12 +11465,32 @@ void ProjectViewModel::startViewRead() {
                     }
                     return;
                 }
+                // The run replaced the results while they were read: the dataset is read again from the new ones.
+                if (!view.error.isEmpty() && !view.waits_download && self->scanRowMoved(index, asked_row)) {
+                    self->startViewRead();
+                    return;
+                }
                 // Asked of the downloader; shown when it has come (scanFilesArrived).
                 if (view.waits_download) self->view_waits_download_ = index;
                 self->applyDatasetView(request, index, std::move(view));
             },
             Qt::QueuedConnection);
     });
+}
+
+bool ProjectViewModel::scanRowMoved(int index, const std::vector<std::string>& asked) {
+    if (!scan_ || scan_session_ == nullptr) return false;
+    try {
+        return scan_session_->rowNow(*project_, index) != asked;
+    } catch (const ScanSession::PassNotTold&) {
+        return true;
+    } catch (const std::exception&) {
+        return false;
+    }
+}
+
+void ProjectViewModel::readWaitingView() {
+    if (!retired_ && scan_ && std::exchange(view_waits_pass_, false) && view_applied_ != view_request_) startViewRead();
 }
 
 void ProjectViewModel::refuseDatasetView(std::uint64_t request, int index, const QString& refusal, bool awaited) {
@@ -11818,6 +11846,7 @@ QString ProjectViewModel::prepareScan(bool fresh, bool refit) {
         run_note_.reset();
         return refusal;
     }
+    scan_session_->beginRun();
     // Whether a run over retained rows continues them or fits every file anew is the scan's own decision (crysta's
     // drivers report it before the first fit; scanPassDecided).
     if (!fresh) {
@@ -11826,6 +11855,7 @@ QString ProjectViewModel::prepareScan(bool fresh, bool refit) {
     }
     ScanSession::Cleared taken;
     if (const QString refusal = scan_session_->clearFiles(*project_, taken); !refusal.isEmpty()) {
+        scan_session_->endRun();
         run_note_.reset();
         if (!taken.files.empty()) {
             cleared_for_run_ = std::move(taken);
@@ -11837,6 +11867,7 @@ QString ProjectViewModel::prepareScan(bool fresh, bool refit) {
     cleared_for_run_ = std::move(taken);  // with none left, the record of those lost comes back if the run writes nothing
     // The run's own first change is counted from the cleared folder.
     if (const QString refusal = scan_session_->noteFiles(*project_, run_note_.emplace()); !refusal.isEmpty()) {
+        scan_session_->endRun();
         run_note_.reset();
         putResultsBack();
         return refusal;
@@ -11845,6 +11876,7 @@ QString ProjectViewModel::prepareScan(bool fresh, bool refit) {
 }
 
 void ProjectViewModel::scanNotStarted() {
+    if (scan_session_ != nullptr) scan_session_->endRun();
     run_note_.reset();
     previous_run_.reset();
     if (!cleared_for_run_) return;
@@ -11984,6 +12016,8 @@ void ProjectViewModel::scanPassDecided(bool new_pass) {
     // Every row is fitted anew, so nothing of the earlier run counts. The run is an edit from the first result file it
     // changes (runChangedFiles): stopped before that, it has changed nothing.
     if (new_pass) previous_run_.reset();
+    if (scan_session_ != nullptr) scan_session_->passDecided(new_pass);
+    readWaitingView();
 }
 
 void ProjectViewModel::checkRunFiles() {
@@ -12583,6 +12617,8 @@ bool ProjectViewModel::scanEnded(edi::FitStatus status, double seconds, const QS
         if (!projection_refusal.isEmpty()) fit_->showScanRefused(projection_refusal, {}, seconds);
         return false;
     }
+    scan_session_->endRun();
+    readWaitingView();
     // What the engine warned of during the scan (parameters it leaves undetermined, among others), once each, as a
     // single fit's are at its end: a scan ends here and never through FitViewModel::finished.
     tellEngineWarnings();
