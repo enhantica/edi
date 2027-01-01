@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from tests.fixtures.flat_ends import flat_end
 from tests.fixtures.online_links.hdf5 import archived_project_bytes
 from tests.fixtures.powder_calculation import (
     PAWLEY_EXAMPLE,
@@ -135,6 +136,8 @@ def run_project(
             },
             **units[variant_index],
         }
+        if 'quantities' in expected:
+            expected['quantities'] = flat_end(project_id, expected['quantities'])
         expected_path.write_text(json.dumps(expected))
         if project_id == PAWLEY_EXAMPLE:
             use_pawley_test_stop(target / 'project')
