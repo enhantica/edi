@@ -239774,12 +239774,14 @@ UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusa
 UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_project_record_fault_is_refused_by_name[no-version]
 UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_project_record_fault_is_refused_by_name[not-utf-8]
 UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_project_record_fault_is_refused_by_name[quote-inside-quotes]
-UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_project_record_fault_is_refused_by_name[single-quotes]
 UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_project_record_fault_is_refused_by_name[su-rule]
 UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_project_record_fault_is_refused_by_name[text-field-for-a-word]
 UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_project_record_link_that_leads_nowhere_is_refused[dangling]
 UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_project_record_link_that_leads_nowhere_is_refused[loop]
 UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_project_record_that_is_a_folder_is_refused
+UNMEASURED:awaiting-ci	tests/integration/py/test_loader_refusals.py::test_project_record_value_in_single_quotes_is_read
+UNMEASURED:awaiting-ci	tests/integration/py/test_loader_refusals.py::test_project_record_value_that_does_not_end_is_refused[two-words-without-quotes]
+UNMEASURED:awaiting-ci	tests/integration/py/test_loader_refusals.py::test_project_record_value_that_does_not_end_is_refused[unclosed-single-quote]
 UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_scan_declaration_fault_is_refused_by_name[parallel-fits]
 UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_scan_declaration_fault_is_refused_by_name[two-file-patterns]
 UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_time_of_flight_single_crystal_ignores_instrument_items
@@ -355404,41 +355406,41 @@ UNMEASURED:awaiting-ci	tests/test_stepped_data_files.py::test_a_long_file_with_h
 0.003	tests/test_stepped_data_files.py::test_values_after_the_last_point_are_said_and_not_read[100-100 values lie]
 0.670	tests/test_threaded_project_lock.py::test_a_thread_waiting_for_a_held_project_lets_the_holder_finish[load]
 UNMEASURED:not-completed-in-this-run	tests/test_threaded_project_lock.py::test_a_thread_waiting_for_a_held_project_lets_the_holder_finish[save]
+UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_a_repair_frees_it[changed]
+UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_a_repair_frees_it[one kind]
+UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_a_repair_frees_it[removed]
+UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_a_repair_frees_it[switched off]
+UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_a_report_beside_the_project_is_still_written
+UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_another_fault_still_refuses_the_load
+UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_another_letter_case_of_the_folder_is_the_same_folder
 UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_it_opens_with_its_values_as_saved
 UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_it_refuses_by_the_constraints_name[calculate]
 UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_it_refuses_by_the_constraints_name[fit]
 UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_it_refuses_by_the_constraints_name[save]
 UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_it_refuses_by_the_constraints_name[save_as]
-UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_undo_of_the_saved_fit_refuses_and_changes_nothing
 UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_no_report_is_written_over_the_saved_one[save]
-UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_no_report_is_written_over_the_saved_one[save_html]
-UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_no_report_is_written_over_the_saved_one[save_html inside]
 UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_no_report_is_written_over_the_saved_one[save_cif]
+UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_no_report_is_written_over_the_saved_one[save_html inside]
+UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_no_report_is_written_over_the_saved_one[save_html]
 UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_no_report_is_written_through_a_linked_folder
-UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_another_letter_case_of_the_folder_is_the_same_folder
-UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_a_report_beside_the_project_is_still_written
-UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_the_report_command_refuses_and_changes_nothing
-UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_a_repair_frees_it[removed]
-UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_a_repair_frees_it[switched off]
-UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_a_repair_frees_it[changed]
-UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_a_repair_frees_it[one kind]
-UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_two_such_constraints_are_put_right_one_after_another
-UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_another_fault_still_refuses_the_load
-UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_the_python_command_line_says_it_at_the_opening[in place-calc]
-UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_the_python_command_line_says_it_at_the_opening[in place-fit]
-UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_the_python_command_line_says_it_at_the_opening[in place-undo]
+UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_nothing_is_left_at_the_output[calc]
+UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_nothing_is_left_at_the_output[fit]
+UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_the_command_line_opens_it_and_fits_nothing[dry]
+UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_the_command_line_opens_it_and_fits_nothing[in place]
+UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_the_command_line_opens_it_and_fits_nothing[output]
+UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_the_other_commands_say_it_and_change_nothing[bonds list]
+UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_the_other_commands_say_it_and_change_nothing[bonds margin]
+UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_the_other_commands_say_it_and_change_nothing[export]
+UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_the_other_commands_say_it_and_change_nothing[instrument save]
 UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_the_python_command_line_says_it_at_the_opening[dry-calc]
 UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_the_python_command_line_says_it_at_the_opening[dry-fit]
 UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_the_python_command_line_says_it_at_the_opening[dry-undo]
-UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_nothing_is_left_at_the_output[calc]
-UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_nothing_is_left_at_the_output[fit]
-UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_the_command_line_opens_it_and_fits_nothing[in place]
-UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_the_command_line_opens_it_and_fits_nothing[output]
-UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_the_command_line_opens_it_and_fits_nothing[dry]
-UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_the_other_commands_say_it_and_change_nothing[bonds list]
-UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_the_other_commands_say_it_and_change_nothing[bonds margin]
-UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_the_other_commands_say_it_and_change_nothing[instrument save]
-UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_the_other_commands_say_it_and_change_nothing[export]
+UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_the_python_command_line_says_it_at_the_opening[in place-calc]
+UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_the_python_command_line_says_it_at_the_opening[in place-fit]
+UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_the_python_command_line_says_it_at_the_opening[in place-undo]
+UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_the_report_command_refuses_and_changes_nothing
+UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_two_such_constraints_are_put_right_one_after_another
+UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_undo_of_the_saved_fit_refuses_and_changes_nothing
 UNMEASURED:awaiting-candidate-run	tests/test_typed_value_uncertainty.py::test_a_fitted_value_saved_fixed_opens_without_uncertainty
 UNMEASURED:awaiting-candidate-run	tests/test_typed_value_uncertainty.py::test_a_typed_cell_length_ends_the_uncertainty_of_the_three
 UNMEASURED:awaiting-candidate-run	tests/test_typed_value_uncertainty.py::test_a_typed_displacement_ends_the_one_a_constraint_sets

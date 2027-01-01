@@ -194,10 +194,6 @@ RECORD_REFUSALS = {
         b'_edi.schema_version 3\n_metadata.title "a"b"\n',
         'project.edi _metadata.title has a malformed quoted value',
     ),
-    'single-quotes': (
-        b"_edi.schema_version 3\n_metadata.title 'two words'\n",
-        'project.edi _metadata.title has an unquoted value carrying whitespace',
-    ),
     # The version line is 22 bytes with its line end and `_metadata.title "` is 17, so the bad
     # byte is at offset 39.
     'not-utf-8': (
@@ -341,6 +337,29 @@ def test_project_record_fault_is_refused_by_name(folder, case):
     assert type(error) is edi.IoError, 'A malformed project record raises the loader error type'
     assert message in str(error), 'The refusal names the item and what is wrong with it'
     assert str(folder / RECORD) in str(error), 'The refusal names the project record'
+
+
+@pytest.mark.parametrize(
+    ('value', 'message'),
+    [
+        (b"'two words", 'CIF line 2: unterminated quoted string'),
+        (b'two words', "CIF line 2: unexpected token 'words'"),
+    ],
+    ids=['unclosed-single-quote', 'two-words-without-quotes'],
+)
+def test_project_record_value_that_does_not_end_is_refused(folder, value, message):
+    (folder / RECORD).write_bytes(b'_edi.schema_version 3\n_metadata.title ' + value + b'\n')
+    error = refusal(folder)
+    assert type(error) is edi.SyntaxValidationError, 'The record is read as the other files are'
+    assert message in str(error), 'The refusal names the line and what is wrong in it'
+    assert str(folder / RECORD) in str(error), 'The refusal names the project record'
+
+
+def test_project_record_value_in_single_quotes_is_read(folder):
+    (folder / RECORD).write_bytes(b"_edi.schema_version 3\n_metadata.title 'two words'\n")
+    assert edi.Project.load(str(folder)).metadata.title == 'two words', (
+        'Single quotes hold a value of the project record as they do in the other files'
+    )
 
 
 def test_project_record_that_is_a_folder_is_refused(folder):
