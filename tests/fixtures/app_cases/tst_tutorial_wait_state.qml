@@ -84,7 +84,8 @@ TestCase {
 
     function cleanup() {
         panel.stop();
-        tryVerify(() => !panel.opened);
+        // Closed once it has faded out: until then no other tutorial starts.
+        tryVerify(() => !panel.visible && panel.tutorial === null);
         // A dialog a test opened would lie over the next one's control.
         for (const dialog of AppState.openDialogs)
             dialog?.close();
