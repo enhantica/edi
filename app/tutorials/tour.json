@@ -303,6 +303,13 @@
           "tab": "basic"
         },
         {
+          "title": "Extra tab",
+          "text": "Extra: not used on this page yet.",
+          "page": "report",
+          "target": "sideBar.tab.extras",
+          "open": true
+        },
+        {
           "title": "End of the tour",
           "text": "Next, the tour **Sidebar in depth** in **Home › Tutorials** shows the Info, Text, Tools and Settings tabs of every page.",
           "page": "report",
