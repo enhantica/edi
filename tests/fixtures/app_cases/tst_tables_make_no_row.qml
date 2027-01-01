@@ -215,7 +215,7 @@ Item {
         }
         // Every painted frame that shows the table has its columns as they stay, the numbers of one kind equal.
         function test_the_first_frame_is_the_layout(data) {
-            verify(Session.openProject(Qt.resolvedUrl(`../../../docs/user/cli/${data.project ?? "pd-neut-cwl_ceb6-d20"}/project`)), Session.lastError);
+            verify(Session.openProject(Qt.resolvedUrl(`../projects/${data.project ?? "pd-neut-cwl_ceb6-d20"}/project`)), Session.lastError);
             // The calculation brings the reflections and each structure's column, so a table is opened after it.
             tryVerify(() => Session.project.currentExperiment.reflections.count > 0 && Session.project.currentExperiment.pattern.componentNames.length > 0, 20000);
             wait(100);
@@ -244,7 +244,7 @@ Item {
         // A shown table whose rows come later: in every painted frame the last number's room is its width without the
         // spare, never that of another frame.
         function test_rows_that_come_later_keep_the_spare_room() {
-            verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_ceb6-d20/project")), Session.lastError);
+            verify(Session.openProject(Qt.resolvedUrl("../projects/pd-neut-cwl_ceb6-d20/project")), Session.lastError);
             const holder = createTemporaryObject(sitesComponent, root, {
                 structure: null
             });
@@ -317,7 +317,7 @@ Item {
             compare(table.reads > 0, data.statusNamed, `${table.reads} names read after a change`);
         }
         function test_a_generated_table_fits_its_drawn_cells() {
-            verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
+            verify(Session.openProject(Qt.resolvedUrl("../projects/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
             generated.source = Session.project.currentExperiment.text;
             tryVerify(() => ItemLocator.findUnder(generated, "generated.excluded_region.list") !== null);
             const table = ItemLocator.findUnder(generated, "generated.excluded_region.list");
@@ -343,7 +343,7 @@ Item {
             ];
         }
         function test_the_parameters_fit_their_drawn_names(data) {
-            verify(Session.openProject(Qt.resolvedUrl(`../../../docs/user/cli/${data.project}/project`)), Session.lastError);
+            verify(Session.openProject(Qt.resolvedUrl(`../projects/${data.project}/project`)), Session.lastError);
             parameters.visible = true;
             parameters.project = Session.project;
             const table = ItemLocator.findUnder(parameters, "parameters.list");
@@ -376,7 +376,7 @@ Item {
         }
         // A table made narrower has its new columns in every painted frame; with the old ones its numbers were cut.
         function test_the_parameters_narrow_with_their_width() {
-            verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
+            verify(Session.openProject(Qt.resolvedUrl("../projects/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
             const table = ItemLocator.findUnder(createTemporaryObject(parametersComponent, root), "parameters.list");
             tryVerify(() => table.drawn && !table.refitting && table.count > 0 && table.contentWidths[1] > 0, 20000);
             wait(100);
@@ -406,7 +406,7 @@ Item {
         }
         // The values a fit started from: the name is the parameters' line, drawn without margins.
         function test_the_fit_start_values_fit_their_drawn_names() {
-            verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
+            verify(Session.openProject(Qt.resolvedUrl("../projects/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
             tryVerify(() => !Session.project.calculating, 20000);
             Session.project.analysis.maxIterations = 1;
             Session.project.fit.start();
@@ -446,7 +446,7 @@ Item {
             ];
         }
         function test_other_named_tables_fit_their_drawn_cells(data) {
-            verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project")), Session.lastError);
+            verify(Session.openProject(Qt.resolvedUrl("../projects/pd-neut-cwl_nio-d20_synthetic/project")), Session.lastError);
             const holder = createTemporaryObject(othersComponent, root, {
                 only: data.list
             });
@@ -479,7 +479,7 @@ Item {
             ];
         }
         function test_the_columns_fit_the_drawn_cells(data) {
-            verify(Session.openProject(Qt.resolvedUrl(`../../../docs/user/cli/${data.project}/project`)), Session.lastError);
+            verify(Session.openProject(Qt.resolvedUrl(`../projects/${data.project}/project`)), Session.lastError);
             group.structure = Session.project.currentStructure;
             const table = ItemLocator.findUnder(group, "atomSites.list");
             verify(table);

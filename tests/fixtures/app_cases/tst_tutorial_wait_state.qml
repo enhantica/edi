@@ -579,7 +579,7 @@ TestCase {
     }
     // Lesson 5.2: Analyse clicked while its step 24 only explains the list of vectors.
     function test_lesson_52_analyse_clicked_a_step_early() {
-        verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_cosio-d20/project")), Session.lastError);
+        verify(Session.openProject(Qt.resolvedUrl("../projects/pd-neut-cwl_cosio-d20/project")), Session.lastError);
         AppState.open(AppState.Page.Experiment);
         tryVerify(() => AppState.kChart?.shown && !Session.project.calculating, 20000);
         const lesson = ApplicationInfo.tutorials().find(entry => entry.id === "lesson-5.2");
@@ -773,7 +773,7 @@ TestCase {
     function test_a_fit_begun_a_step_earlier_does_not_pass_the_next_fit() {
         const results = Preferences.showFitResults;
         Preferences.showFitResults = false;
-        verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
+        verify(Session.openProject(Qt.resolvedUrl("../projects/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
         const fit = Session.project.fit;
         tryVerify(() => !Session.project.calculating && fit.available && Session.project.readyForEdit(), 60000);
         begin([
@@ -864,7 +864,7 @@ TestCase {
     function test_lesson_11_show_kept_from_before_is_no_choice() {
         const kept = Preferences.textShow;
         Preferences.textShow = "everything";
-        verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
+        verify(Session.openProject(Qt.resolvedUrl("../projects/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
         const lesson = ApplicationInfo.tutorials().find(entry => entry.id === "lesson-1.1");
         const first = lesson.steps.findIndex(step => step.title === "Note the Show setting");
         panel.begin({

@@ -735,7 +735,7 @@ private slots:
         QTemporaryDir root;
         QVERIFY(root.isValid());
         const std::filesystem::path folder = root.filePath(QStringLiteral("project")).toStdString();
-        std::filesystem::copy(std::string(EDI_SOURCE_DIR "/docs/user/cli/") + example.toStdString() + "/project", folder,
+        std::filesystem::copy(std::string(EDI_SOURCE_DIR "/tests/fixtures/projects/") + example.toStdString() + "/project", folder,
                               std::filesystem::copy_options::recursive);
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
@@ -815,7 +815,7 @@ private slots:
         QTemporaryDir root;
         QVERIFY(root.isValid());
         const std::filesystem::path folder = root.filePath(QStringLiteral("project")).toStdString();
-        std::filesystem::copy(std::string(EDI_SOURCE_DIR "/docs/user/cli/") + example.toStdString() + "/project", folder,
+        std::filesystem::copy(std::string(EDI_SOURCE_DIR "/tests/fixtures/projects/") + example.toStdString() + "/project", folder,
                               std::filesystem::copy_options::recursive);
         if (!added.isEmpty()) {
             const std::filesystem::path files = folder / (page.toStdString() + "s");
@@ -881,7 +881,7 @@ private slots:
         edi_app::configure_engine(engine);
         auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
         QVERIFY(session);
-        QVERIFY2(session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/%1/project").arg(example))),
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/projects/%1/project").arg(example))),
                  qPrintable(session->lastError()));
         auto* project = session->project();
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
@@ -931,7 +931,7 @@ private slots:
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
         auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
-        QVERIFY(session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project"))));
+        QVERIFY(session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project"))));
         auto* project = session->project();
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
         auto* const text = page == QLatin1String("project") ? project->metadataText() : page == QLatin1String("structure") ? project->structureAt(0)->text() : project->currentExperiment()->text();
@@ -949,7 +949,7 @@ private slots:
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
         auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
-        QVERIFY2(session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_yalo3-al2o3-spodi/project"))), qPrintable(session->lastError()));
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/projects/pd-neut-cwl_yalo3-al2o3-spodi/project"))), qPrintable(session->lastError()));
         auto* project = session->project();
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
         auto* const text = project->currentExperiment()->text();
@@ -986,7 +986,7 @@ private slots:
         QTemporaryDir root;
         QVERIFY(root.isValid());
         const std::filesystem::path folder = root.filePath(QStringLiteral("project")).toStdString();
-        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-xray-cwl_ceo2-round-robin/project", folder,
+        std::filesystem::copy(EDI_SOURCE_DIR "/tests/fixtures/projects/pd-xray-cwl_ceo2-round-robin/project", folder,
                               std::filesystem::copy_options::recursive);
         const auto rewrite = [&](const char* file, const auto& change) {
             std::stringstream held;
@@ -2639,7 +2639,7 @@ Window {
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
         auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
-        QVERIFY(session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project"))));
+        QVERIFY(session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project"))));
         QTRY_VERIFY_WITH_TIMEOUT(session->project()->readyForEdit(), 30000);
         engine.loadData(R"(
 import QtQuick

@@ -55,7 +55,7 @@ TestCase {
         start();
     }
     function open(example) {
-        verify(Session.openProject(Qt.resolvedUrl(`../../../docs/user/cli/${example}/project`)), Session.lastError);
+        verify(Session.openProject(Qt.resolvedUrl(`../projects/${example}/project`)), Session.lastError);
         tryVerify(() => named("appBar.tab.report").enabled, 30000);
         AppState.open(AppState.Page.Experiment);
     }

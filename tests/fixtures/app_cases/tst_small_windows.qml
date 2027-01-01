@@ -33,7 +33,7 @@ TestCase {
         window.width = 1400;
         window.height = 900;
         window.visible = true;
-        verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
+        verify(Session.openProject(Qt.resolvedUrl("../projects/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
         // The widest tab bar, the Analysis page's, sets the width that keeps both sides.
         AppState.open(AppState.Page.Analysis);
         tryVerify(() => (AppSizes.mainTabsWidths["analysis"] ?? 0) > 0, 30000);
@@ -622,7 +622,7 @@ TestCase {
             if (data.tag === "page")
                 openStructure();
             if (data.tag === "project") {
-                verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
+                verify(Session.openProject(Qt.resolvedUrl("../projects/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
                 openStructure();
             }
             ask("");
@@ -1339,7 +1339,7 @@ TestCase {
         AppState.textEdit.stayRequested();
         free();
         if (data.closed) {
-            verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
+            verify(Session.openProject(Qt.resolvedUrl("../projects/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
             openStructure();
         } else {
             resize(data.widths[1]);
@@ -1518,7 +1518,7 @@ TestCase {
         const preview = () => findChild(window, "report.preview");
         for (const again of [false, true]) {
             if (again)
-                verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
+                verify(Session.openProject(Qt.resolvedUrl("../projects/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
             AppState.open(AppState.Page.Report);
             tryVerify(() => preview() !== null, 20000);
             tryVerify(() => boxes()?.visible ?? false, 20000, "Contents lists the report's parts");
