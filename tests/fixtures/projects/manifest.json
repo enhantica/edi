@@ -2719,7 +2719,7 @@
       "sha256": {
         "PROVENANCE.md": "732057532ae50b704317dcaba046cf16caf8050dd9a671c2b9f5b0d3768c3379",
         "data/bm01.xye": "c38da76cc5e20e988d6a6122992b5cbad05330f961d6a85ccf8c4ffc53ede875",
-        "expected.json": "6f9fffdabba5bcbd068a934e05e4426e2463332fc0f027f83f18c6d72119ea57",
+        "expected.json": "09c5a4abcc542e61e4ba67d7b0d147ac9ef95265bcfafb9cbe6097a7755cf86e",
         "project/analysis/analysis.edi": "54e3863bd8ff2eda1080f5784b54d828a2bb6050903a9c9d86b2421f1f8deba3",
         "project/experiments/bm01.edi": "52950e8ef63968b460568c1d77ab159a958b95c4b40dce00a7248dcd8ed90ed5",
         "project/project.edi": "121255fd088a51b3e8a62fa56283048d7138ffc1083b9e6603db70831c862ccd",
