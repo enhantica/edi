@@ -8424,7 +8424,7 @@ ProjectViewModel::EditOutcome ProjectViewModel::estimateBackgroundFor(const edi:
         if(measured_alone)source.use_model="ignore";
         auto estimate=edi::estimate_background(*member,source);
         const auto summary=QString::fromStdString(estimate.summary);
-        const auto reason=options.use_model=="auto"?estimate.model_reason:std::string();
+        const auto reason=options.use_model=="auto"&&!measured_alone?estimate.model_reason:std::string();
         for(const auto& warning:estimate.warnings){emit message(QString::fromStdString(warning));if(!current())return result;}
         if(estimate.points.empty() && estimate.terms.empty())return result;
         const auto edit=edi::Edit::background_estimate(*member,std::move(estimate),options);
