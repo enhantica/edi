@@ -51,6 +51,7 @@ import signal
 import sys
 import tempfile
 import time
+import warnings
 from pathlib import Path
 from typing import Self
 
@@ -1135,6 +1136,22 @@ def _run_machine(project: edi.Project, verbosity, *, stream: bool, keep=None) ->
     return _exit_code(outcome)
 
 
+def _load(command: str, path: str) -> edi.Project:
+    """The project at `path`. A constraint it waits for is said at once, on a line of its own."""
+    with warnings.catch_warnings(record=True) as told:
+        warnings.simplefilter('always')
+        project = edi.Project.load(path)
+    for warning in told:
+        text = str(warning.message)
+        if text.startswith('crysta.domain.constraint_displacement'):
+            print(f'edi {command}: {text}', file=sys.stderr)
+        else:
+            warnings.warn_explicit(
+                warning.message, warning.category, warning.filename, warning.lineno
+            )
+    return project
+
+
 def _open(args: argparse.Namespace, *, save_output: bool = True) -> edi.Project:
     """Load the command's project; with --output, work in a private copy beside it.
 
@@ -1151,7 +1168,7 @@ def _open(args: argparse.Namespace, *, save_output: bool = True) -> edi.Project:
         # Before anything is read, and alike whether or not calc has a pattern to keep: a single
         # crystal writes nothing, but an --output it could not use is still refused.
         _check_output(str(args.output), args.project)
-    project = edi.Project.load(args.project)
+    project = _load(args.command, args.project)
     if getattr(args, 'output', None) and not args.dry:
         if save_output:
             args.staged = _private_folder(str(args.output), args.made)
@@ -1178,7 +1195,7 @@ def run_export(args: argparse.Namespace) -> int:
         if len(args.arguments) != 3:
             raise ValueError('export needs PROGRAM PROJECT DIRECTORY, or PROJECT -o FILE')
         program, project, directory = args.arguments
-        print(edi.Project.load(project).export(program, directory, fixed=args.fixed))
+        print(_load('export', project).export(program, directory, fixed=args.fixed))
         return 0
     if len(args.arguments) != 1 or args.fixed:
         raise ValueError('export -o FILE takes one PROJECT and no --fixed')
@@ -1188,7 +1205,7 @@ def run_export(args: argparse.Namespace) -> int:
         item = given.resolve()
         if found == item or item in found.parents:
             raise ValueError(f'--output {args.output} is the input project or lies inside it')
-    edi.Project.load(project).export_zip(args.output)
+    _load('export', project).export_zip(args.output)
     return 0
 
 
@@ -1196,7 +1213,7 @@ def run_instrument(args: argparse.Namespace) -> int:
     """The instrument file of one experiment, as the native `edi instrument` command."""
     if args.action != 'save' and Path(args.project).suffix.lower() == '.zip':
         raise ValueError(f'instrument {args.action} needs a project folder, not an archive')
-    project = edi.Project.load(args.project)
+    project = _load(args.command, args.project)
     if args.experiment not in project.experiments:
         raise ValueError(f"the project has no experiment '{args.experiment}'")
     experiment = project.experiments[args.experiment]
@@ -1214,7 +1231,7 @@ def run_bonds(args: argparse.Namespace) -> int:
     """A structure's bond rules per element pair and its margin, as the native `edi bonds`."""
     if args.action != 'list' and Path(args.project).suffix.lower() == '.zip':
         raise ValueError(f'bonds {args.action} needs a project folder, not an archive')
-    project = edi.Project.load(args.project)
+    project = _load(args.command, args.project)
     if args.structure not in project.structures:
         raise ValueError(f"the project has no structure '{args.structure}'")
     structure = project.structures[args.structure]
@@ -1241,7 +1258,7 @@ def run_bonds(args: argparse.Namespace) -> int:
 
 def run_magnetic(args: argparse.Namespace) -> int:
     """Run the same peak detection, ranking and magnetic group analysis as the app."""
-    project = edi.Project.load(args.project)
+    project = _load(args.command, args.project)
     if args.action in {'peaks', 'find-k'}:
         _native._prepare_magnetic_bank(
             project, args.experiment, args.parent, args.action == 'peaks' and args.unexplained
@@ -1928,7 +1945,7 @@ def run_undo(args: argparse.Namespace) -> int:
     # Undo the last fit — restore the persisted start state, clear the snapshot, and save the
     # restored project back unless --dry or the outcome was a no-op (a no-op mutates nothing,
     # byte-identically). The machine record mirrors `crysta undo` byte-for-byte.
-    project = edi.Project.load(args.project)
+    project = _load(args.command, args.project)
     restored, was_no_op = project._undo_fit()
     verbosity = _VERBOSITY[args.verbosity]
     if not args.dry and not was_no_op:
@@ -2012,7 +2029,7 @@ def run_report(args: argparse.Namespace) -> int:
     # The project's own report settings, a flag replacing one for this run only; nothing is
     # written to the project. Save report writes the ticked formats but the PDF, which is the
     # app's.
-    project = edi.Project.load(args.project)
+    project = _load(args.command, args.project)
     if args.check:
         states = project.report.check()
         for name, state in states:

@@ -9088,6 +9088,11 @@ std::vector<NamedSlot> named_slots(Project& project) {
 }
 
 UndoFitOutcome undo_fit(Project& project) {
+    // A constraint that does not hold at the start values refuses on a copy, before anything is put back (ADR-0024).
+    if (!project.constraints.empty()) {
+        Project earlier(project);
+        if (!restore_fit_start(earlier).was_no_op) refresh_relations(earlier);
+    }
     const UndoFitOutcome outcome = restore_fit_start(project);
     if (!outcome.was_no_op) {
         // / crysta, the undo half: an undone model is the PRE-FIT model, so the stored

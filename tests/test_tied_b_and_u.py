@@ -15,6 +15,7 @@ from pathlib import Path
 
 import edi
 import pytest
+from edi.__main__ import main
 
 EXAMPLE = (
     Path(__file__).resolve().parents[1] / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project'
@@ -84,6 +85,41 @@ def test_it_refuses_by_the_constraints_name(opened, saved, tmp_path, action):
     assert files(saved) == before
     assert not target.exists()
     assert ba(opened).adp_iso.value == pytest.approx(0.006)
+
+
+def states(project):
+    return {
+        parameter.unique_name: (parameter.value, parameter.uncertainty, parameter.free)
+        for parameter in project.parameters
+    }
+
+
+@pytest.fixture
+def saved_fit(saved):
+    """The same project with the start values that a saved fit keeps."""
+    analysis = saved / 'analysis/analysis.edi'
+    text = analysis.read_text(encoding='utf-8')
+    start = (
+        'loop_\n_fit_parameter.id\n_fit_parameter.start_value\n_fit_parameter.start_uncertainty\n'
+        'lbco.La.adp_iso 0.4 .\n'
+    )
+    analysis.write_text(f'{text.rstrip()}\n\n{start}', encoding='utf-8')
+    return saved
+
+
+def test_undo_of_the_saved_fit_refuses_and_changes_nothing(saved_fit):
+    before = files(saved_fit)
+    with pytest.warns(UserWarning, match=NAMED):
+        project = edi.Project.load(saved_fit)
+    shown = states(project)
+    assert_held(project._undo_fit)
+    assert states(project) == shown
+    project.analysis.constraints.remove('biso_Ba')
+    restored, nothing = project._undo_fit()
+    assert not nothing
+    assert restored
+    assert project.structures['lbco'].atom_sites['La'].adp_iso.value == pytest.approx(0.4)
+    assert files(saved_fit) == before
 
 
 def remove(project):
@@ -168,6 +204,25 @@ def cli(*arguments):
         timeout=60,
         check=False,
     )
+
+
+@pytest.mark.parametrize('command', ['calc', 'fit', 'undo'])
+@pytest.mark.parametrize('dry', [False, True], ids=['in place', 'dry'])
+def test_the_python_command_line_says_it_at_the_opening(saved_fit, capfd, command, dry):
+    before = files(saved_fit)
+    assert main([command, str(saved_fit), *(['--dry'] if dry else [])]) == 1
+    warning, refusal = [line for line in capfd.readouterr().err.splitlines() if NAMED in line]
+    assert warning.startswith(f'edi {command}: {CODE}: {NAMED}')
+    assert 'saved' not in refusal
+    assert files(saved_fit) == before
+
+
+@pytest.mark.parametrize('command', ['calc', 'fit'])
+def test_nothing_is_left_at_the_output(saved, tmp_path, command):
+    before = files(saved)
+    assert main([command, str(saved), '--output', str(tmp_path / 'made')]) == 1
+    assert files(saved) == before
+    assert [path.name for path in tmp_path.iterdir()] == ['project']
 
 
 @pytest.mark.parametrize('place', ['in place', 'output', 'dry'])
