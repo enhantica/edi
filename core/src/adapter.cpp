@@ -11356,7 +11356,7 @@ bool digits_hold(const Project& project, const WrittenDigits& now) {
            (!known->asked || unchanged_since(project, *known->asked));
 }
 
-SaveSpelling keep_answer(const Project& project, WrittenDigits now, SaveSpelling answer) {
+SaveSpelling keep_answer(const Project& project, WrittenDigits now, const SaveSpelling& answer) {
     now.asked = work_stamps(project);
     now.spelling = answer;
     project.link()->digits = std::make_shared<const WrittenDigits>(std::move(now));
@@ -19301,7 +19301,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         // The scan's results stay expected through this run, unless it is a new pass that wrote a set of its own: a
         // Continue adds to the set there is, and a run stopped before its first change leaves it.
         struct RunResults {
-            const std::string& root;
+            const std::string root;
             const ScanResultFiles before = scan_result_files(root);
             std::vector<std::string> expected = lost_scan_results(root);
             bool new_pass = false;
