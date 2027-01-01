@@ -227,6 +227,19 @@ def partial_app_members(members, population):
     return True
 
 
+INSTRUCTION = re.compile(
+    r'\W*(?:then |now |also )?'
+    r'(?:check|choose|clear|click|fix|free|hold|press|select|set|tick|untick)\b',
+    re.IGNORECASE,
+)
+
+
+def instructed(raw):
+    """The sentences of a step that tell the learner to do something, without the explanation."""
+    told = [part for part in re.split(r'(?<=[.:;])\s+', raw) if INSTRUCTION.match(part)]
+    return ' '.join(told) or raw
+
+
 def assert_app_group_actions(source, population=None):
     named = defaultdict(set)
     context = 'named parameters'
@@ -240,7 +253,7 @@ def assert_app_group_actions(source, population=None):
             continue
         members = [
             a or b
-            for a, b in re.findall(r'`([^`]+)`|\*\*([^*]+)\*\*', raw)
+            for a, b in re.findall(r'`([^`]+)`|\*\*([^*]+)\*\*', instructed(raw))
             if (a or b).casefold() not in {'free', 'fix', 'fit', 'analysis', 'parameters'}
         ] or re.split(r',|\band\b', re.split(r'\.(?:\s|$)', subject, maxsplit=1)[0])
         if population is not None:
