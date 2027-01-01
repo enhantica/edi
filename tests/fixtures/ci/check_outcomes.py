@@ -1201,7 +1201,9 @@ def test_the_qt_tier_keeps_the_stack_of_a_crash(tmp_path, monkeypatch):
     monkeypatch.setattr(qt_tier.subprocess, 'run', crash)
     done, _, crashed = qt_tier.execute('runner', case, ['Tabs::test_a'], None)
     assert crashed, 'A run that a signal ended is a crash'
-    assert '#0 libQt6Gui.so.6+0x1 draw()' in done['tst_tabs::totals'][1], 'Its outcome has the stack'
+    assert '#0 libQt6Gui.so.6+0x1 draw()' in done['tst_tabs::totals'][1], (
+        'Its outcome has the stack'
+    )
 
 
 def test_passing_qt_functions_leave_the_part_red_without_closing_totals(tmp_path, monkeypatch):
