@@ -6,8 +6,9 @@ Each file digest is SHA-256 of `git show <source_commit>:<path>`, collected by t
 independent tests lane on 2026-10-27. GUI and SDK values are the existing declared
 pins in `cmake/EdiGuiBase.cmake` and `pixi.toml` at that same revision.
 
-The owning dev estimator algorithm and exact-fraction ADR retain their original
-identities. The colour and scan-view ADRs follow their subsequent documented
+The exact-fraction ADR retains its original identity. The digest of the estimate's
+header is kept here as history only: what it stood for, that the assistant uses the
+app's own estimate, is checked in the sources, so the header can grow. The colour and scan-view ADRs follow their subsequent documented
 feature changes. Assistant ADRs receive distinct identities. These are source-preservation gates, not numerical correctness or
 native integration evidence. Other integration surfaces intentionally remain
 adaptable and are checked through existing ordinary app behavior tests and new
@@ -60,9 +61,7 @@ The 26.19 release moves the GUI pin from the prior assistant-port pin
 `10dc5828` to `e7e096ff` in `07fb53050`. ADR-0083 uses the shared
 `CRYSTA_COMMIT` instead of individual platform tags. The current source receipt
 is `1115e3c71` for `c7713c840`. The current ADR-0038 and ADR-0041 revisions
-come from `ec5876097` and `34d58575a`. The Estimate header at `e6d45c7ac`
-also declares the queries that preserve automatic estimates across fit edits
-(ADR-0040). The fixture records full digests and sources and keeps the original
+come from `ec5876097` and `34d58575a`. The fixture records full digests and sources and keeps the original
 baseline values.
 The parameterized node identities still use that baseline. ADR-0015 lists
 ListView as a deliberate base overlay and ADR-0029 names ListViewParameter as

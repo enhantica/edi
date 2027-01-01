@@ -22,11 +22,5 @@
     "after": "47a119c370c8ebbeaf2bfc15bd13fbe4a030d9a23da9542538f503ccd0d1eeae",
     "source_commit": "34d58575a402b662cf341409ca8d80576296d035",
     "path": "docs/dev/adrs/0041-scan-pattern-views.md"
-  },
-  "core/include/edi/background_estimate.hpp": {
-    "before": "a4aeb2902b2455a479908be47257e5f10a02a6feb05cb58b70b7c685ff59c9f0",
-    "after": "4d9acf33f9e5cfd3a3a269d87ceca12bfec96d8fb705c294946ab6028c886148",
-    "source_commit": "45bc3fec0143cb281d660da74bff7823f4b40a70",
-    "path": "core/include/edi/background_estimate.hpp"
   }
 }
