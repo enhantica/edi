@@ -7798,6 +7798,7 @@ private slots:
             for (edi::NamedSlot& slot : edi::named_slots(project)) slot.parameter->free = false;
             for (auto& entry : edi::parameter_entries(project))
                 if (entry.category == "iso_magneticmode" && entry.parameter) entry.parameter->value = 0.0;
+                else if (entry.path.ends_with(".broad_lorentz_y") && entry.parameter) entry.parameter->value = 0.0;
             edi::save_project_as(project, dir);
         }
         // The FCJ profile, S/L and D/L at 0, as the project file spells it.
