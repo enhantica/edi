@@ -1,0 +1,183 @@
+{
+  "reason": "The last file of this scan is measured at 497 K, above the ordering temperature, and its magnetic moments are not told from zero. Fits with and without vector instructions and from four starts moved by at most a millionth took 4 to 13 iterations. Their chi-squares lie within 0.08 % of each other, and each value of 2 s.u. or more within 0.2 s.u. An earlier set of 24 starts gave chi-squares within 0.32 %.",
+  "chi_square_tolerance": 0.0001,
+  "max_iterations": 50,
+  "values": {
+    "Co1.adp_iso": [
+      0.7161513802,
+      0.09024740165
+    ],
+    "Co1.crystalaxis_x": [
+      -0.02378699734,
+      2.531276973
+    ],
+    "Co1.crystalaxis_y": [
+      0.03313120516,
+      0.9574191176
+    ],
+    "Co1.crystalaxis_z": [
+      -0.05090258543,
+      1.042160144
+    ],
+    "Co2.crystalaxis_y": [
+      0.02019145376,
+      1.745999602
+    ],
+    "Co2.fract_x": [
+      0.279689964,
+      0.0007823783587
+    ],
+    "Co2.fract_z": [
+      0.9824935454,
+      0.00167381077
+    ],
+    "O1.adp_iso": [
+      1.319539953,
+      0.06967805281
+    ],
+    "O1.fract_x": [
+      0.09094751704,
+      0.0003587488851
+    ],
+    "O1.fract_z": [
+      0.7693899588,
+      0.0007725260419
+    ],
+    "O2.adp_iso": [
+      1.227029379,
+      0.06897034927
+    ],
+    "O2.fract_x": [
+      0.4484075422,
+      0.0003079783211
+    ],
+    "O2.fract_z": [
+      0.214914212,
+      0.0007991716262
+    ],
+    "O3.adp_iso": [
+      1.435026844,
+      0.05887706954
+    ],
+    "O3.fract_x": [
+      0.1634253375,
+      0.0002651535629
+    ],
+    "O3.fract_y": [
+      0.03236933282,
+      0.0004040194274
+    ],
+    "O3.fract_z": [
+      0.2798978602,
+      0.0005803595998
+    ],
+    "Si.adp_iso": [
+      0.7622600715,
+      0.0722647977
+    ],
+    "Si.fract_x": [
+      0.09438857336,
+      0.000454378026
+    ],
+    "Si.fract_z": [
+      0.4279009838,
+      0.0009323896262
+    ],
+    "background[0]": [
+      705.910121,
+      27.19205652
+    ],
+    "background[10]": [
+      470.9877487,
+      2.449703323
+    ],
+    "background[11]": [
+      461.1211722,
+      2.300674465
+    ],
+    "background[12]": [
+      448.9294759,
+      2.317336031
+    ],
+    "background[13]": [
+      394.5294672,
+      2.251369233
+    ],
+    "background[14]": [
+      318.5571195,
+      2.15750725
+    ],
+    "background[15]": [
+      264.7544675,
+      3.041243984
+    ],
+    "background[1]": [
+      692.483568,
+      16.8764814
+    ],
+    "background[2]": [
+      660.994314,
+      14.57597463
+    ],
+    "background[3]": [
+      629.8983889,
+      6.959999349
+    ],
+    "background[4]": [
+      530.028675,
+      6.970299858
+    ],
+    "background[5]": [
+      532.244843,
+      14.13968106
+    ],
+    "background[6]": [
+      516.1206999,
+      9.409991471
+    ],
+    "background[7]": [
+      512.8599652,
+      4.325719347
+    ],
+    "background[8]": [
+      468.4585139,
+      3.813870144
+    ],
+    "background[9]": [
+      459.7442174,
+      2.888404126
+    ],
+    "broad_gauss_u": [
+      0.1947421937,
+      0.006745416958
+    ],
+    "broad_gauss_v": [
+      -0.4240059241,
+      0.01542482548
+    ],
+    "broad_gauss_w": [
+      0.3208485812,
+      0.008544847512
+    ],
+    "calib_twotheta_offset": [
+      0.3802278613,
+      0.002186006098
+    ],
+    "cell_length_a": [
+      10.34303683,
+      0.000287640714
+    ],
+    "cell_length_b": [
+      6.034017199,
+      0.0001687055287
+    ],
+    "cell_length_c": [
+      4.80086848,
+      0.0001321431761
+    ],
+    "scale": [
+      1.960114614,
+      0.01906922149
+    ]
+  }
+}

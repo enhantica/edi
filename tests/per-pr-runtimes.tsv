@@ -237869,6 +237869,11 @@ UNMEASURED:requires-the-fixed-value-writer	tests/integration/py/test_fixed_value
 UNMEASURED:requires-the-fixed-value-writer	tests/integration/py/test_fixed_value_spelling.py::test_fixed_file_token_survives_two_saves_and_reopen[wavelength]
 UNMEASURED:requires-the-fixed-value-writer	tests/integration/py/test_fixed_value_spelling.py::test_python_fixed_value_writes_its_shortest_round_trip[binary-sum]
 UNMEASURED:requires-the-fixed-value-writer	tests/integration/py/test_fixed_value_spelling.py::test_python_fixed_value_writes_its_shortest_round_trip[decimal]
+UNMEASURED:awaiting-ci	tests/integration/py/test_flat_ends.py::test_a_case_without_a_record_keeps_its_limits
+UNMEASURED:awaiting-ci	tests/integration/py/test_flat_ends.py::test_a_wrong_result_is_still_refused[-1-pd-neut-cwl_cosio-d20_scan-213f]
+UNMEASURED:awaiting-ci	tests/integration/py/test_flat_ends.py::test_a_wrong_result_is_still_refused[1-pd-neut-cwl_cosio-d20_scan-213f]
+UNMEASURED:awaiting-ci	tests/integration/py/test_flat_ends.py::test_another_end_of_the_valley_is_accepted[pd-neut-cwl_cosio-d20_scan-213f]
+UNMEASURED:awaiting-ci	tests/integration/py/test_flat_ends.py::test_the_stopping_rule_is_the_one_of_the_project[pd-neut-cwl_cosio-d20_scan-213f]
 0.010	tests/integration/py/test_free_header_declaration.py::test_analysis_free_header_declares_the_owner_radio_popup
 0.350	tests/integration/py/test_frozen_writer_bytes.py::test_c11_t4_existing_tof_writer_goldens_remain_byte_exact
 0.990	tests/integration/py/test_frozen_writer_bytes.py::test_c11_t56_datablock_bytes_match_pre_fix_regression_pins
