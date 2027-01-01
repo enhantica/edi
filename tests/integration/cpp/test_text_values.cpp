@@ -145,7 +145,7 @@ TEST_CASE("an edited project opens with the texts typed, and saves them") {
     // Two texts in each file, the title and the description.
     const std::vector<std::pair<std::string, std::string>> pairs{
         {"[run", "#7"}, {"data_a", "[a b]"}, {"_a", "$a"}, {"loop_", "'a'"},
-        {";a", "."},    {"Köln", "it's"},    {"{x}", "{"}};
+        {";a", ".5"},   {"Köln", "it's"},    {"{x}", "{"}};
     const auto check = [&](const std::pair<std::string, std::string>& pair) {
         CHECK_MESSAGE(project.metadata.title == pair.first,
                       "The project opens with the title that was typed");
@@ -214,6 +214,38 @@ TEST_CASE("a new experiment links a structure whatever its name starts with") {
                 }
                 CHECK_MESSAGE(linked == name, "The experiment links the structure by its name");
             }
+        }
+    }
+}
+
+// Before: a typed `.` was expected back as text. After: bare, as the editor writes it, it stands for no value, as `?`
+// does; in quotes or in a text field it is the text.
+TEST_CASE("a bare point is no description, and one in quotes or a text field is the text") {
+    const Folder folder;
+    const fs::path file = folder.path / "project.edi";
+    edi::Project project = edi::empty_project("p", "old");
+    edi::add_loaded_structure(project, edi::structure_from_edi_text(kStructure));
+    edi::add_loaded_experiment(project, edi::simulation_experiment("e", {}, "s"));
+    edi::save_project(project, folder.path.string());
+    const std::string typed = edi::with_text_value(contents(file), "metadata", 0, "description", ".");
+    const std::string tag = "_metadata.description";
+    const std::size_t begin = typed.find_first_not_of(' ', typed.find(tag) + tag.size());
+    const std::size_t end = typed.find('\n', begin);
+    REQUIRE_MESSAGE(typed.substr(begin, end - begin) == ".", "The editor writes a typed point bare");
+    const std::vector<std::pair<std::string, std::string>> spellings{
+        {".", ""}, {"\".\"", "."}, {"\n;.\n;", "."}};
+    for (const auto& [written, text] : spellings) {
+        CAPTURE(written);
+        for (const std::string& heading : kHeadings) {
+            CAPTURE(heading);
+            std::ofstream(file, std::ios::binary)
+                << heading << typed.substr(0, begin) << written << typed.substr(end);
+            project = edi::load_project(folder.path.string());
+            CHECK_MESSAGE(project.metadata.description == text,
+                          "Only a bare point stands for no description");
+            edi::save_project(project, folder.path.string());
+            CHECK_MESSAGE(edi::load_project(folder.path.string()).metadata.description == text,
+                          "Saving keeps the description, or that there is none");
         }
     }
 }

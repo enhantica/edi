@@ -86,5 +86,11 @@ def test_c09_t7_stateless_api_remains_the_default() -> None:
     assert calculate_on_grid(edi, project, grid).shape == grid.shape, (
         'the stateless compatibility calculation must preserve the provided observation grid'
     )
-    outcome = project.fit()
+    # Before: the fit read the zero counts of the calculation above. After: the measured counts,
+    # since a pattern whose every count is zero is not fitted.
+    measured = _load_cheap_project()
+    assert np.any(np.asarray(measured.experiments[0].data.intensity_meas) > 0), (
+        'the fitted witness must carry measured counts above zero'
+    )
+    outcome = measured.fit()
     assert outcome.converged is True, 'the model-only stateless fit must still converge'

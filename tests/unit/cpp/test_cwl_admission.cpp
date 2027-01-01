@@ -98,6 +98,9 @@ TEST_CASE("CW native fit admits only a matching token and slot block") {
         CAPTURE(damage);
         const test_support::ProjectCopy damaged(admission_fixture(damage));
         auto project = admission_model(damage, damaged.path());
+        // Before: the file's zero counts, which a fit refuses before it looks at the peak. After: the control's.
+        project.experiment().data->intensity_meas =
+            std::vector<double>(project.experiment().data->axis().size(), 1.0);
         CHECK_MESSAGE(
             admission_refuses([&] { project.fit(); }),
             "Native fit must refuse stale, absent or foreign profile slots before consumption");
