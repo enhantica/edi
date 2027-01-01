@@ -101,8 +101,20 @@ def result_receipt(
         raise ValueError(f'{tutorial}: the App walkthrough opened an unexpected prepared project')
 
 
+def lesson_part(lessons: list[str], part: str) -> list[str]:
+    """Every N-th lesson from the K-th, so that N parts replay each lesson once."""
+    k, _, n = part.partition('/')
+    if not (k.isdigit() and n.isdigit() and 1 <= int(k) <= int(n)):
+        raise ValueError(f'part {part!r} is not K/N')
+    return lessons[int(k) - 1 :: int(n)]
+
+
 def replay_results(
-    output: Path, selected: list[str] | None = None, *, outside_project: Path | None = None
+    output: Path,
+    selected: list[str] | None = None,
+    *,
+    outside_project: Path | None = None,
+    part: str = '1/1',
 ) -> bool:
     """Run the App lesson inventory with one fresh profile per lesson."""
     sections, records = lesson_pages.load()
@@ -124,6 +136,7 @@ def replay_results(
     if selected is None and assistants:
         print(f'replay_plans: recorded assistant exchanges needed for {", ".join(assistants)}')
     chosen = selected if selected is not None else [x for x in lessons if x not in assistants]
+    chosen = lesson_part(chosen, part)
     if not chosen:
         raise ValueError('No ordinary App lessons to replay')
     jobs = []
@@ -272,6 +285,12 @@ def main(argv: list[str] | None = None) -> int:
     selection.add_argument('--checked-lessons', nargs='+', metavar='LESSON')
     selection.add_argument('--walkthroughs-only', action='store_true')
     selection.add_argument('--lesson-results-only', action='store_true')
+    parser.add_argument(
+        '--part',
+        default='1/1',
+        metavar='K/N',
+        help='with --lesson-results-only, every N-th lesson from the K-th',
+    )
     selection.add_argument(
         '--outside-assistant-project',
         type=Path,
@@ -291,7 +310,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.lesson_results_only:
         if args.plans:
             parser.error('--lesson-results-only and PLAN files cannot be combined')
-        return int(not replay_results(args.output))
+        return int(not replay_results(args.output, part=args.part))
+    if args.part != '1/1':
+        parser.error('--part goes with --lesson-results-only')
     if args.checked_lessons:
         if args.plans:
             parser.error('--checked-lessons and PLAN files cannot be combined')

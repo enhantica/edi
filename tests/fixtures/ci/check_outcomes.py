@@ -16,7 +16,7 @@ import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / 'tools/ci'))
+sys.path[:0] = [str(ROOT / 'tools/ci'), str(ROOT)]
 
 import ci_shard  # noqa: E402
 import cpp_outcomes  # noqa: E402
@@ -25,6 +25,8 @@ import outcomes  # noqa: E402
 import qt_tier  # noqa: E402
 import run_report  # noqa: E402
 import scan_save_outcomes  # noqa: E402
+
+from tools.ci import app_test_shard  # noqa: E402
 
 pytest_plugins = ['pytester']
 
@@ -566,7 +568,9 @@ def test_the_job_limit_stops_pytest_in_time(pytester, monkeypatch):
     done = pytester.runpytest_subprocess('-p', 'tools.ci.outcomes')
     part = outcomes.read(pytester.path / 'out/core-1-1.jsonl')
     assert done.ret == 2
-    assert len(part['outcomes']) < 2
+    assert [row['outcome'] for row in part['outcomes']] == ['not run', 'not run'], (
+        'A part whose time is over starts no test and writes each one as not run'
+    )
 
 
 def test_a_new_attempt_of_the_build_replaces_its_list(tmp_path):
@@ -1359,7 +1363,7 @@ SAYS_SO = [
     (('Linux', 'pr', 'true'), 6, [6]),
     (('Linux', 'pr', 'false'), 6, [1, 2, 3, 4, 5, 6]),
     (('Linux', 'push', 'true'), 34, []),
-    (('Linux', 'night', 'true'), 77, [57, 58]),
+    (('Linux', 'night', 'true'), 110, [86, 87, 88]),
     (('macOS', 'platform', 'true'), 3, []),
     (('macOS', 'push', 'true'), 7, []),
     (('Windows', 'pr', 'true'), 2, []),
@@ -1441,3 +1445,284 @@ def test_every_job_that_runs_tests_keeps_their_outcomes():
         if not any(step.get('name') == run_report.KEEPS for step in steps):
             found.add(name)
     assert found == set(NO_OUTCOMES)
+
+
+# A part planned to run a, b and c: the test it was in when its time ended, and what it writes.
+CUT_PARTS = {
+    'at its first test': ('a', {'a': 'passed', 'b': 'not run', 'c': 'not run'}),
+    'in the middle': ('b', {'a': 'passed', 'b': 'passed', 'c': 'not run'}),
+    'after its last test': ('c', {'a': 'passed', 'b': 'passed', 'c': 'passed'}),
+    'before it began': ('start', {'a': 'not run', 'b': 'not run', 'c': 'not run'}),
+    'in a test that hangs': ('hang', {'a': 'passed', 'b': 'unfinished', 'c': 'not run'}),
+    'not cut': ('', {'a': 'passed', 'b': 'passed', 'c': 'passed'}),
+}
+
+
+@pytest.mark.parametrize(('cut', 'written'), CUT_PARTS.values(), ids=CUT_PARTS)
+def test_a_cut_python_part_writes_each_test_it_did_not_reach(pytester, monkeypatch, cut, written):
+    # The time starts with pytest itself, so a slow start of the program takes none of it.
+    pytester.makeconftest("""
+        import os, time
+        import tools.ci.outcomes as outcomes
+        def pytest_configure():
+            cut = os.environ['CUT']
+            outcomes.GRACE = 0.01 if cut == 'hang' else 3
+            if cut:
+                seconds = -1 if cut == 'start' else 2
+                os.environ['EDI_JOB_DEADLINE'] = str(time.time() + seconds)
+    """)
+    pytester.makepyfile("""
+        import os, time
+        def stay(name):
+            cut = os.environ['CUT']
+            if cut == name:
+                time.sleep(max(float(os.environ['EDI_JOB_DEADLINE']) - time.time(), 0) + 0.3)
+            if cut == 'hang' and name == 'b':
+                time.sleep(60)
+        def test_a(): stay('a')
+        def test_b(): stay('b')
+        def test_c(): stay('c')
+    """)
+    monkeypatch.setenv('PYTHONPATH', str(ROOT))
+    monkeypatch.setenv('EDI_OUTCOME_PART', 'core 1/1')
+    monkeypatch.setenv('EDI_OUTCOMES', str(pytester.path / 'out'))
+    monkeypatch.delenv('EDI_JOB_DEADLINE', raising=False)
+    monkeypatch.setenv('CUT', cut)
+    done = pytester.runpytest_subprocess('-p', 'tools.ci.outcomes')
+    part = outcomes.read(pytester.path / 'out/core-1-1.jsonl')
+    found = {row['id'].rpartition('::test_')[2]: row for row in part['outcomes']}
+    assert {name: row['outcome'] for name, row in found.items()} == written, (
+        'The part itself writes every planned test it did not reach, and no other, as not run'
+    )
+    missed = [name for name, outcome in written.items() if outcome == 'not run']
+    assert all('time limit' in found[name]['message'] for name in missed), (
+        'The row of a test that was not reached says that the time ended'
+    )
+    printed = re.findall(r'not run: \S+::test_(\w)$', done.stdout.str(), re.MULTILINE)
+    assert printed == missed, "The part's own log names the same tests"
+    assert (done.ret == 0) == (not cut), 'A part that was cut is red, a whole one is green'
+
+
+QT_CUTS = {
+    'at its first test': ('one', {'one': 'unfinished', 'two': 'not run', 'three': 'not run'}),
+    'in the middle': ('two', {'one': 'passed', 'two': 'unfinished', 'three': 'not run'}),
+    'between two files': ('between', {'one': 'passed', 'two': 'passed', 'three': 'not run'}),
+    'after its last test': ('end', {'one': 'passed', 'two': 'passed', 'three': 'passed'}),
+    'not cut': ('', {'one': 'passed', 'two': 'passed', 'three': 'passed'}),
+}
+
+
+@pytest.mark.parametrize(('cut', 'written'), QT_CUTS.values(), ids=QT_CUTS)
+def test_a_cut_qt_part_writes_each_function_it_did_not_reach(
+    tmp_path, monkeypatch, capsys, cut, written
+):
+    files = [tmp_path / f'tests/unit/app/tst_{name}.qml' for name in ('tabs', 'window')]
+    functions = {files[0]: ['T::one', 'T::two'], files[1]: ['W::three']}
+    clock = {'left': 100.0}
+
+    def execute(_runner, case, batch, _limit):
+        done = {}
+        for function in batch or functions[case]:
+            if function.endswith(f'::{cut}'):
+                clock['left'] = -1.0
+                return done, True, False
+            done[function] = ('passed', '', 0.1)
+        if cut == ('between' if case == files[0] else 'end'):
+            clock['left'] = -1.0
+        return done, False, False
+
+    monkeypatch.setattr(qt_tier, 'ROOT', tmp_path)
+    monkeypatch.setattr(qt_tier, 'cases', lambda: files)
+    monkeypatch.setattr(qt_tier, 'limits', dict)
+    monkeypatch.setattr(qt_tier.ci_shard, 'table', dict)
+    monkeypatch.setattr(qt_tier, 'part_units', lambda *_: [(case, 0, 1) for case in files])
+    monkeypatch.setattr(qt_tier, 'planned', lambda _runner, unit: (functions[unit[0]], ''))
+    monkeypatch.setattr(qt_tier, 'execute', execute)
+    monkeypatch.setattr(qt_tier.outcomes, 'seconds_left', lambda: clock['left'])
+    monkeypatch.setattr(qt_tier.known_reds, 'read', dict)
+    monkeypatch.setenv('EDI_OUTCOMES', str(tmp_path / 'out'))
+    monkeypatch.setattr(sys, 'argv', ['qt_tier.py', 'runner', '--part', '1/1'])
+    status = qt_tier.main()
+    (path,) = (tmp_path / 'out').iterdir()
+    rows = {row['id'].rpartition('::')[2]: row for row in outcomes.read(path)['outcomes']}
+    assert {name: row['outcome'] for name, row in rows.items()} == written, (
+        'The function the cut came in is unfinished, and every later one of any file is not run'
+    )
+    missed = [name for name, outcome in written.items() if outcome == 'not run']
+    printed = re.findall(r'^not run: \S+::(\w+)$', capsys.readouterr().out, re.MULTILINE)
+    assert printed == missed, "The part's own log names the same functions"
+    assert (status == 0) == (set(written.values()) == {'passed'}), (
+        'A part is red when one of its functions has no result'
+    )
+
+
+def report_of(folder, monkeypatch, capsys, records):
+    """Report's exit status, log, summary and saved rows for these records of three core tests."""
+    names = [f'tests/a.py::{name}' for name in 'abc']
+    (folder / 'tests-Linux-1').mkdir(parents=True)
+    listed = [{'id': x, 'platform': 'Linux', 'part': 'core', 'applicable': True} for x in names]
+    (folder / 'tests-Linux-1/Linux.jsonl').write_text(
+        ''.join(json.dumps(row) + '\n' for row in listed), encoding='utf-8'
+    )
+    (folder / 'outcomes-Linux-test-1-1').mkdir()
+    head = {'platform': 'Linux', 'part': 'core 1/1', 'attempt': 1}
+    (folder / 'outcomes-Linux-test-1-1/core-1-1.jsonl').write_text(
+        ''.join(json.dumps(row) + '\n' for row in [head, *records]), encoding='utf-8'
+    )
+    monkeypatch.setattr(run_report, 'bind', lambda parts, *_: (parts, []))
+    summary, saved = folder / 'summary.md', folder / 'saved.json'
+    args = SimpleNamespace(
+        outcomes=folder, one_platform=True, previous='', save=str(saved), summary=str(summary)
+    )
+    status = run_report.report_outcomes(args, [], [])
+    rows = json.loads(saved.read_text(encoding='utf-8'))
+    return status, capsys.readouterr().out, summary.read_text(encoding='utf-8'), rows
+
+
+@pytest.mark.parametrize('kept', [0, 1, 2, 3])
+@pytest.mark.parametrize('form', ['written by the part', 'only planned', 'older, without a plan'])
+def test_report_counts_and_names_the_tests_that_were_not_run(
+    tmp_path, monkeypatch, capsys, kept, form
+):
+    names = [f'tests/a.py::{name}' for name in 'abc']
+    records = [] if form.startswith('older') else [{'plan': names}]
+    records += [
+        {'id': test, 'outcome': 'passed', 'duration': 0.5, 'message': ''} for test in names[:kept]
+    ]
+    if form == 'written by the part':
+        why = 'not run: the job reached its time limit before this test'
+        records += [
+            {'id': test, 'outcome': 'not run', 'duration': None, 'message': why}
+            for test in names[kept:]
+        ]
+    status, log, summary, rows = report_of(tmp_path, monkeypatch, capsys, records)
+    missed = names[kept:]
+    assert status == (1 if missed else 0), 'Report is red for a test that was not run'
+    assert sorted(row['id'] for row in rows if row['outcome'] == 'not run') == missed, (
+        'Each missing test is saved once as not run, whichever way its part left it out'
+    )
+    table = [
+        [cell.strip() for cell in line.strip('|').split('|')]
+        for line in summary.splitlines()
+        if line.startswith('|')
+    ]
+    header = table[0]
+    held = {}
+    for row in table[2:]:
+        for column in ('Passed', 'Failed', 'Skipped', 'Not run'):
+            held[column] = held.get(column, 0) + int(row[header.index(column)])
+    assert held == {'Passed': kept, 'Failed': 0, 'Skipped': 0, 'Not run': len(missed)}, (
+        'The summary counts the missing tests in a column of their own'
+    )
+    _, title, listed = summary.partition(f'### {len(missed)} tests not run')
+    assert bool(title) == bool(missed), 'A whole run has no list of missing tests'
+    assert re.findall(r'^ +- (\S+)$', listed, re.MULTILINE) == missed, (
+        'The list under the table names each missing test once'
+    )
+    assert [test for test in names if f'Linux: {test}' in log] == missed, (
+        "Report's log names the missing tests too"
+    )
+
+
+def test_no_linux_night_part_is_planned_over_fifteen_minutes_of_tests():
+    data = ci_shard.table()
+    parts = ci_shard.plan(data, 'Linux', 'night')
+    apart = len(data['night_apart']['Linux'])
+    long_cases = [part for part in parts if part.get('long_app_node')]
+    assert (len(parts), apart, len(long_cases)) == (110, 23, 2), (
+        'The night has 110 parts: 85 general, 23 for one kind of test and two long app cases'
+    )
+    # The plan gives each part an average share of the app's pytest files. Deal them as the run
+    # does, which leaves the parts with a long unit without any.
+    weights = app_test_shard.app_weights('Linux', 'night')
+    starts, pinned = app_test_shard.part_starts(data, 'Linux', 'night')
+    nodes = [node for node in weights if node not in {part.get('long_app_node') for part in parts}]
+    dealt = app_test_shard.plan_files(nodes, weights, len(parts), starts, pinned)
+    before = data['night_start']['Linux']
+    late, over = {}, {}
+    for number, (part, mine) in enumerate(zip(parts, dealt, strict=True), 1):
+        if part.get('long_app_node'):
+            continue
+        took = part['seconds'] - part.get('app_share', 0)
+        took += sum(
+            seconds
+            for node, seconds in weights.items()
+            if (node in mine or node.partition('::')[0] in mine)
+            and node.partition('::')[0] not in pinned
+        )
+        tests = took - before['part'] - (before['core'] if part['core_shard'] != 'none' else 0)
+        if tests > 15 * 60:
+            over[number] = round(tests / 60, 1)
+        if took > 25 * 60:
+            late[number] = round(took / 60, 1)
+    assert not over, f'ADR-0147: these parts are planned over 15 minutes of tests: {over}'
+    assert not late, f'These parts are planned past the 25 minutes at which tests stop: {late}'
+
+
+def test_the_two_lesson_parts_replay_each_lesson_once():
+    sys.path.insert(0, str(ROOT / 'tools/docs'))
+    import replay_plans  # noqa: PLC0415
+
+    lessons = [f'lesson-{number}' for number in range(7)]
+    count = ci_shard.table()['night_apart']['Linux'].count('replay_lessons')
+    parts = [replay_plans.lesson_part(lessons, f'{k}/{count}') for k in range(1, count + 1)]
+    assert count == 2, 'ADR-0147 gives the lesson results two parts'
+    assert sorted(lesson for part in parts for lesson in part) == lessons, (
+        'Each lesson is in exactly one part'
+    )
+    assert max(map(len, parts)) - min(map(len, parts)) <= 1, 'The parts are equally long'
+    for wrong in ('0/2', '3/2', '2', 'a/2', ''):
+        with pytest.raises(ValueError, match='is not K/N'):
+            replay_plans.lesson_part(lessons, wrong)
+
+
+@pytest.mark.parametrize(
+    ('kept', 'reads', 'status'),
+    [
+        (None, 1, 0),
+        ('same run, green', 0, 0),
+        ('same run, not ended', 1, 0),
+        ('another attempt', 1, 0),
+        ('cut file', 1, 0),
+        ('same run, red for good', 1, 1),
+    ],
+)
+def test_report_reads_the_job_list_again_only_for_a_step_that_is_not_green(
+    tmp_path, monkeypatch, capsys, kept, reads, status
+):
+    def found(result):
+        steps = [{'name': 'Check the app', 'status': 'completed', 'conclusion': result}]
+        return [{'name': 'test · Linux · 1/1', 'conclusion': 'success', 'steps': steps}]
+
+    path = tmp_path / 'build/run-jobs.json'
+    if kept:
+        path.parent.mkdir()
+        attempt = '1' if kept == 'another attempt' else '2'
+        held = found({'same run, green': 'success', 'another attempt': 'success'}.get(kept, ''))
+        text = json.dumps({'run': '7', 'attempt': attempt, 'jobs': held})
+        path.write_text(text[:-9] if kept == 'cut file' else text, encoding='utf-8')
+    asked = []
+
+    def jobs(*_):
+        asked.append(1)
+        return found('failure' if kept == 'same run, red for good' else 'success')
+
+    monkeypatch.setattr(run_report, 'jobs', jobs)
+    for name, value in {
+        'EDI_REPORT_JOBS': str(path),
+        'GITHUB_REPOSITORY': 'enhantica/edi',
+        'GITHUB_TOKEN': 'fixture-token',
+        'GITHUB_RUN_ID': '7',
+        'GITHUB_RUN_ATTEMPT': '2',
+    }.items():
+        monkeypatch.setenv(name, value)
+    command = ['run_report.py', '--platform', 'Linux', '--ran', 'Check the app']
+    monkeypatch.setattr(sys, 'argv', command)
+    assert run_report.main() == status, 'A step is judged by what GitHub says of this attempt'
+    assert len(asked) == reads, 'A green step of this attempt needs no second reading'
+    if status == 0:
+        assert run_report.main() == 0, 'The next step finds the list that was kept'
+        assert len(asked) == reads, 'The list is read from GitHub once for all green steps'
+    monkeypatch.setattr(sys, 'argv', [*command[:-1], 'A step that never ran'])
+    assert run_report.main() == 1, 'A step in no job is red'
+    assert 'ran green on no shard' in capsys.readouterr().out, 'and Report says why'

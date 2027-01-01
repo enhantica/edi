@@ -63,11 +63,16 @@ and two nightlies a day waited for each other.
 - `tests/test-groups.json` names the `macos-platform` files: what can differ on a Mac, such as opening and saving,
   native dialogs, fonts and drawing. A run that asks for the group refuses when it names no file.
 - `python3 tools/ci/ci_shard.py plan Linux night` lists Linux's night test parts. `night_shards` in `ci-shards.json`
-  counts them, with the dedicated parts of `night_apart`: the walkthroughs, the lesson results, seven parts of ordinary
-  assistant interface cases, four of the slow shown fits, four of the shown fit sequences and two of the project-load
-  cases. The report requires each of these parts. The planner adds one part for each of the two cases in the
-  `app-long` group in `tests/test-groups.json`, and `night_more` adds eight general parts. That makes 77
-  parts: 67, 8 and 2.
+  counts them, with the dedicated parts of `night_apart`: the walkthroughs, two parts of the lesson results, nine of
+  ordinary assistant interface cases, four of the slow shown fits, five of the shown fit sequences and two of the
+  project-load cases. The report requires each of these parts. The planner adds one part for each of the two cases in
+  the `app-long` group in `tests/test-groups.json`, and `night_more` adds eight general parts. That makes 110
+  parts: 100, 8 and 2.
+- The number follows from the measured times: no Linux night part is planned over 15 minutes of tests, apart from the
+  `app-long` cases, and a general part has about 7. Of a part's 25 minutes before its tests stop, the set-up takes about
+  10, measured on 1 January 2027, and 15 at most. That day 77 parts were planned to end after 21 minutes, and 13 of them
+  were cut. When a full run ends with new times, they go into `app-durations.json`, and the counts are raised if the
+  plan then breaks this rule. One more part costs about 10 minutes of a machine.
 - `tools/ci/assistant_split.py` fills the assistant's night parts by the times in `assistant-seconds.json`: at most 15
   minutes of tests each, since the set-up takes up to 9. A long function is cut into its data rows. A part that
   reaches its time limit ends the program and records every case it did not reach as not run.
@@ -118,7 +123,8 @@ run them. `Report` compares that list with what the parts recorded.
 
 - Each test writes a line when it starts and one when it ends, with its outcome, time and failure text
   (`tools/ci/outcomes.py`). pytest, the C++ programs, the Qt Quick files, the lessons and the browser checks all
-  write the same form. A Qt function normally has the worst outcome of its data rows. A file with
+  write the same form. A part that is cut writes each planned test it did not reach as `not run`. `Report` counts
+  these in a column of their own, lists them by name, and is red for them. A Qt function normally has the worst outcome of its data rows. A file with
   a declared data-row schedule lists, runs and records each scheduled tag by its full Qt selector.
 - Tests stop 5 minutes before the job's limit, so the record is uploaded and the failures are in the log. A test
   that runs past 10 minutes (`EDI_TEST_MINUTES`) fails with the line it was on, and its part goes on with the next

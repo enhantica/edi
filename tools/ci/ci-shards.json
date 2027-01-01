@@ -13,13 +13,15 @@
     "macOS": ["cpp_unit", "consumer", "surface_checks"]
   },
   "full_shards": {"Linux": 32, "macOS": 7, "WebAssembly": 3},
-  "night_shards": {"Linux": 67},
+  "night_shards": {"Linux": 100},
   "pr_apart": {"Linux": "cli_projects"},
   "full_apart": {"macOS": ["assistant_ui", "assistant_ui_long", "assistant_load"]},
-  "night_apart": {"Linux": ["replay", "replay_lessons",
-    "assistant_ui", "assistant_ui", "assistant_ui", "assistant_ui", "assistant_ui", "assistant_ui", "assistant_ui",
+  "night_apart": {"Linux": ["replay", "replay_lessons", "replay_lessons",
+    "assistant_ui", "assistant_ui", "assistant_ui", "assistant_ui", "assistant_ui",
+    "assistant_ui", "assistant_ui", "assistant_ui", "assistant_ui",
     "assistant_ui_slow", "assistant_ui_slow", "assistant_ui_slow", "assistant_ui_slow",
     "assistant_ui_sequence", "assistant_ui_sequence", "assistant_ui_sequence", "assistant_ui_sequence",
+    "assistant_ui_sequence",
     "assistant_load_night", "assistant_load_night"]},
   "qt_programs": {
     "assistant": {
@@ -86,18 +88,18 @@
     "assistant": {"app": true, "seconds": {"Linux": 280, "macOS": 380}, "night_seconds": {"Linux": 440}},
     "assistant_load": {"app": true, "when": "push", "seconds": {"macOS": 3480}},
     "assistant_load_night": {"app": true, "when": "night", "seconds": {"Linux": 470}},
-    "assistant_ui": {"app": true, "seconds": {"Linux": 1300, "macOS": 6120}, "night_seconds": {"Linux": 860}},
+    "assistant_ui": {"app": true, "seconds": {"Linux": 1300, "macOS": 6120}, "night_seconds": {"Linux": 720}},
     "assistant_ui_long": {"app": true, "when": "push", "seconds": {"macOS": 6800}},
     "assistant_ui_slow": {"app": true, "when": "night", "seconds": {"Linux": 750}},
-    "assistant_ui_sequence": {"app": true, "when": "night", "seconds": {"Linux": 870}},
+    "assistant_ui_sequence": {"app": true, "when": "night", "seconds": {"Linux": 700}},
     "wiring": {"app": true, "seconds": {"Linux": 69, "macOS": 111}},
     "voice": {"app": true, "seconds": {"Linux": 71, "macOS": 57}},
     "qml": {"app": true, "seconds": {"Linux": 13, "macOS": 19}},
     "replay": {"app": true, "seconds": {"Linux": 160}, "night_seconds": {"Linux": 650}},
-    "replay_lessons": {"app": true, "when": "night", "seconds": {"Linux": 1000}},
+    "replay_lessons": {"app": true, "when": "night", "seconds": {"Linux": 500}},
     "surfaces": {"app": true, "seconds": {"Linux": 7}},
     "app_nightly": {"app": true, "when": "night", "seconds": {"Linux": 0, "macOS": 0}},
-    "scan_save": {"app": true, "when": "night", "seconds": {"Linux": 590, "macOS": 480}, "night_seconds": {"Linux": 460}},
+    "scan_save": {"app": true, "when": "night", "seconds": {"Linux": 590, "macOS": 480}, "night_seconds": {"Linux": 620}},
     "app_programs": {"app": true, "when": "night", "seconds": {"Linux": 120}},
     "windows_cases": {"app": true, "seconds": {"Windows": 9}},
     "browser_app": {"seconds": {"WebAssembly": 270}, "night_seconds": {"WebAssembly": 1090}},
@@ -110,6 +112,7 @@
       "limit": 30,
       "functions": 77,
       "estimates": {
+        "test_back_never_replays_an_already_satisfied_action": 840,
         "test_field_has_an_explicit_group_and_tab_predecessor": 400,
         "test_status_strip_stays_fixed_and_drives_the_same_tutorial": 145
       },
@@ -153,8 +156,8 @@
     "tst_structure_bonds_and_types.qml",
     "tst_uncertainty_overflow.qml"
   ],
-  "night_about": "The Linux night parts from the times of run 52799493175. A part needs about 445 s before its first test and 100 s to collect its core tests (night_start). night_more is the number of general parts added to night_shards. scan_save took its night_seconds in that run. The estimates of qt_function_limits are the seconds planned for functions that no run has finished. The files of night_together build one set-up that all their tests read, 723 s and 557 s long, so each file stays in one part.",
-  "night_start": {"Linux": {"part": 445, "core": 100}},
+  "night_about": "The Linux night parts from the times of run 52799493175 and of the full run of 1 January 2027, whose 77 parts were planned to 21 minutes each and 13 of them cut at 25 (ADR-0147). A part needs about 475 s before its first test and 100 s to collect its core tests (night_start). night_more is the number of general parts added to night_shards. scan_save took its night_seconds in the later run. The estimates of qt_function_limits are the seconds planned for functions that no run has finished; one of them had not ended after 836 s. The files of night_together build one set-up that all their tests read, 723 s and 557 s long, so each file stays in one part.",
+  "night_start": {"Linux": {"part": 475, "core": 100}},
   "night_more": {"Linux": 8},
   "night_together": {
     "Linux": {

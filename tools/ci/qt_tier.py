@@ -575,6 +575,14 @@ def record(target: outcomes.Writer, case: Path, done: dict[str, tuple[str, str, 
         target.end(name(case, function), outcome, each, message, phase=phase, error=where or '')
 
 
+def note_running(
+    target: outcomes.Writer | None, case: Path, batch: list[str], found: dict
+) -> None:
+    """Record the function a cut run was in, the first without a result, as started."""
+    if target and (waiting := [function for function in batch if function not in found]):
+        target.start(name(case, waiting[0]))
+
+
 def all_listed(case: Path, found: dict[str, tuple[str, str, float]], known: dict) -> bool:
     """Whether every failure is a known red that failed where its entry says it does."""
     return all(
@@ -637,6 +645,7 @@ def run(
             record(target, case, done)
         found |= done
         if out_of_time:
+            note_running(target, case, batch or expected, found)
             break
         # A crash ends the program. The function it came in is the last one begun or the next, so
         # the first without a result runs alone, and the others go on after it.
@@ -730,6 +739,8 @@ def main() -> int:
         ran += count
         if not good:
             failed.append(shown(unit))
+    if target and target.rest() and not failed:
+        failed.append('tests not run')
     print(f'qt-tier: {ran} functions, {len(failed)} files not well: {", ".join(failed) or "none"}')
     return 1 if failed or not ran else 0
 

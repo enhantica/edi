@@ -1047,7 +1047,9 @@ jobs:
         run: pixi run -e app --skip-deps python tools/docs/replay_plans.py build/docs-replay --walkthroughs-only
       - name: Fast replay of the built-in App lessons
         if: ${{ steps.shard.outputs.replay_lessons == 'true' && runner.os == 'Linux' && !cancelled() && env.CI_CADENCE == 'night' && steps.apphost.outcome == 'success' }}
-        run: pixi run -e app --skip-deps python tools/docs/replay_plans.py build/docs-replay --lesson-results-only
+        env:
+          LESSONS_PART: ${{ steps.shard.outputs.unit_part }}
+        run: pixi run -e app --skip-deps python tools/docs/replay_plans.py build/docs-replay --lesson-results-only --part "$LESSONS_PART"
       # The Qt test prerequisites, made before the tests that use them and outside their timing: standalone
       # log, feedback and browser-geometry probes, plus a documentation capture from the app just built.
       - name: Fetch the onboarding bundle made once for the run
@@ -1409,7 +1411,7 @@ jobs:
           if-no-files-found: error
 
   report-linux:
-    timeout-minutes: 3  # only runs with a red report have finished; the longest took 2.5 minutes
+    timeout-minutes: 6  # only runs with a red report have finished; the longest took 2.5 minutes
     name: report · Linux
     if: ${{ !cancelled() && needs.changes.outputs.macos_only != 'true' && (needs.changes.outputs.mode == 'full' || needs.changes.outputs.mode == 'core') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     needs: [changes, native-linux, build-linux, app-inputs-linux, test-linux, two-threads-linux, static-linux]
@@ -1417,6 +1419,7 @@ jobs:
     env:
       EDI_STATIC_BASE: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev' && github.event.pull_request.base.sha || '' }}
       APP_PLATFORM: Linux
+      EDI_REPORT_JOBS: build/run-jobs.json  # the run's job list, read once for the steps below
       STATIC_PARTS: ${{ needs.changes.outputs.static_linux }}
       STATIC_APART: ${{ contains(fromJSON(needs.changes.outputs.static_shards_linux || '[]'), 'apart') }}
       STATIC_RESULT: ${{ needs.static-linux.result }}
@@ -1490,7 +1493,9 @@ jobs:
         if: ${{ !cancelled() && env.APP_PLATFORM == 'Linux' && needs.changes.outputs.test_cadence == 'night' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'Fast replay of the built-in App lessons'
+        run: |
+          parts=$(python3 tools/ci/ci_shard.py unit-matrix "$APP_PLATFORM" night replay_lessons)
+          python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'Fast replay of the built-in App lessons' --test-shards "$parts"
       - name: Replay the CIF import lesson
         if: ${{ !cancelled() && env.APP_PLATFORM == 'Linux' && inputs.pr_cadence == true }}
         env:
@@ -1808,7 +1813,7 @@ jobs:
     steps: *static-steps
 
   report-macos:
-    timeout-minutes: 3  # only runs with a red report have finished; the longest took 2.4 minutes
+    timeout-minutes: 6  # only runs with a red report have finished; the longest took 2.4 minutes
     name: report · macOS
     if: ${{ !cancelled() && (needs.changes.outputs.mode == 'full' || needs.changes.outputs.mode == 'core') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     needs: [changes, native-macos, build-macos, test-macos, static-macos]
@@ -1816,6 +1821,7 @@ jobs:
     env:
       EDI_STATIC_BASE: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev' && github.event.pull_request.base.sha || '' }}
       APP_PLATFORM: macOS
+      EDI_REPORT_JOBS: build/run-jobs.json  # the run's job list, read once for the steps below
       STATIC_PARTS: ${{ needs.changes.outputs.static_macos }}
       STATIC_RESULT: ${{ needs.static-macos.result }}
     steps: *report-steps
@@ -3277,6 +3283,7 @@ jobs:
     env:
       EDI_STATIC_BASE: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev' && github.event.pull_request.base.sha || '' }}
       APP_PLATFORM: Windows
+      EDI_REPORT_JOBS: build/run-jobs.json  # the run's job list, read once for the steps below
       STATIC_PARTS: ${{ needs.changes.outputs.static_windows }}
       STATIC_RESULT: ${{ needs.static-windows.result }}
     steps: *report-steps
