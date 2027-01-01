@@ -318,11 +318,12 @@ TestCase {
         duration = EaStyle.Times.translationChange;
         AppState.open(AppState.Page.Experiment);
         const area = () => findChild(window.contentItem, "workflow.experiment.mainContent");
-        tryVerify(() => area() !== null && inSight(window.contentItem, "chart.view.main") !== null && !Session.project.calculating, 30000);
+        // The page's own chart: another page's can still be in the window.
+        tryVerify(() => area() !== null && inSight(area(), "chart.view.main") !== null && !Session.project.calculating, 30000);
         window.requestActivate();
         tryVerify(() => window.active);
         const strip = findChild(window.contentItem, "workflow.experiment.sidebarHost");
-        const view = inSight(window.contentItem, "chart.view.main");
+        const view = inSight(area(), "chart.view.main");
         const keys = shortcuts.createObject(window.contentItem);
         const middle = item => item.mapToItem(null, item.width / 2, item.height / 2);
         const actions = {
@@ -475,7 +476,36 @@ TestCase {
         tryVerify(() => !panel.opened);
         verify(!AppState.moving);
         moved();
+        tryVerify(() => panel.tutorial === null);
         openStructure();
+    }
+    // Stopped while its card changes, a tutorial with its own project gives the user's back and opens nothing after that.
+    function test_a_stopped_tutorial_opens_no_page() {
+        const mine = Session.project.name;
+        panel.start({
+            id: "fixture-stopped",
+            title: "Test a stopped tutorial",
+            project: "temporary",
+            start: "aside",
+            completion: ["discard", "keep"],
+            steps: ["home", "structure", "home"].map(page => ({
+                        page: page,
+                        target: "",
+                        files: false,
+                        text: page
+                    }))
+        });
+        tryVerify(() => panel.opened && !panel.settling && panel.opacity === 1, 10000);
+        panel.forward();
+        verify(panel.leaving);
+        panel.stop();
+        compare(Session.project.name, mine, "The user's project is back");
+        const page = AppState.pageNow;
+        tryVerify(() => panel.tutorial === null);
+        wait(50);
+        const after = AppState.pageNow;
+        openStructure();
+        compare(after, page, "The stopped tutorial's next step opens no page");
     }
     // A press from before the move ends as it began.
     function test_a_release_goes_where_its_press_went() {
@@ -655,6 +685,27 @@ TestCase {
         if (drawnWidths.length === 0 || Math.abs(drawnWidths[drawnWidths.length - 1] - width) > 0.5)
             drawnWidths.push(width);
     }
+    // The slide moves by the time each frame took, 50 ms at most, and not in its first two frames: the main view takes
+    // its new width in those. So its duration is the sum of its moving frames, however fast the machine draws.
+    property real slideTime: 0
+    property real longestFrame: 0
+    Connections {
+        target: AppState.slide
+        function onTriggered() {
+            if (AppState.slide.currentFrame < 2)
+                return;
+            const took = Math.min(AppState.slide.frameTime, 0.05) * 1000;
+            test.slideTime += took;
+            test.longestFrame = Math.max(test.longestFrame, took);
+        }
+    }
+    // Presses the button; the slide starts, or turns round, once the press is handled.
+    function pressForSlide(shown) {
+        slideTime = 0;
+        longestFrame = 0;
+        mouseClick(button, button.width / 2, button.height / 2, Qt.LeftButton, Qt.NoModifier, 0);
+        tryVerify(() => AppState.slidesIn === shown, 5000, "The press changes where the sidebar goes");
+    }
     function sidebarFrame(milliseconds) {
         verify(SettingsProof.stepAnimationClock(milliseconds), "The sidebar and assistant timing share a controlled Qt animation clock");
         window.update();
@@ -677,6 +728,8 @@ TestCase {
         Preferences.sideBarBeside = false;
         resize(data.narrow ? wide - 1 : 1400);
         alone(main, side);
+        // The page opened before may still be sliding in.
+        tryVerify(() => main.mapToItem(window.contentItem, 0, 0).x === 0);
         verify(duration > 0, "The assistant's translation duration provides a positive timing reference");
         if (!animated)
             EaStyle.Times.translationChange = 0;
@@ -693,21 +746,22 @@ TestCase {
             drawnWidths = [];
             recordingWidth = true;
             recordMainWidth();
-            mouseClick(button, button.width / 2, button.height / 2, Qt.LeftButton, Qt.NoModifier, 0);
-            let opening = false, beganAt = null;
-            for (let elapsed = frameTime; elapsed <= duration + frameTime; elapsed += frameTime) {
+            pressForSlide(true);
+            let opening = false, beganAt = null, drawn = 0;
+            while (beganAt === null && drawn < 500) {
                 const frame = sidebarFrame(frameTime);
                 opening = opening || middle(frame);
-                if (beganAt === null && frame.visible && Math.abs(frame.x - openX) < 1)
-                    beganAt = elapsed;
-                if (data.mode === "reverse" && elapsed >= duration / 2) {
+                ++drawn;
+                if (!AppState.slide.running && frame.visible && Math.abs(frame.x - openX) < 1)
+                    beganAt = drawn;
+                if (data.mode === "reverse" && slideTime >= duration / 2) {
                     verify(middle(frame), "The second press occurs while the sidebar is drawn between its endpoints");
-                    mouseClick(button, button.width / 2, button.height / 2, Qt.LeftButton, Qt.NoModifier, 0);
+                    pressForSlide(false);
                     const reversed = sidebarFrame(frameTime);
                     verify(reversed.visible && middle(reversed), "The first reversed frame is still between the same endpoints");
                     verify(sign * (reversed.x - frame.x) >= -1, "The first reversed frame stops moving toward the open position");
                     let turned = false;
-                    for (let time = 0; time <= duration; time += frameTime) {
+                    for (let drawn = 0; AppState.slide.running && drawn < 500; ++drawn) {
                         const returning = sidebarFrame(frameTime);
                         turned = turned || (middle(returning) && sign * (returning.x - frame.x) > 1);
                     }
@@ -719,32 +773,35 @@ TestCase {
             }
             verify(side.visible && Math.abs(side.mapToItem(window.contentItem, 0, 0).x - openX) < 1,
                    "The sidebar settles on the selected edge of the small or wide window");
+            const cameIn = slideTime, slowestIn = longestFrame;
             const openedWidth = data.narrow ? 0 : window.width - sideWidth;
             const openWidths = drawnWidths;
             drawnWidths = [openedWidth];
-            mouseClick(button, button.width / 2, button.height / 2, Qt.LeftButton, Qt.NoModifier, 0);
+            pressForSlide(false);
             let closing = false, closedAt = null;
-            for (let elapsed = frameTime; elapsed <= duration + frameTime; elapsed += frameTime) {
+            drawn = 0;
+            while (closedAt === null && drawn < 500) {
                 const frame = sidebarFrame(frameTime);
                 closing = closing || middle(frame);
-                if (closedAt === null && !frame.visible)
-                    closedAt = elapsed;
+                ++drawn;
+                if (!frame.visible)
+                    closedAt = drawn;
             }
             verify(!side.visible, "The sidebar is gone after its closing transition");
             compare([opening, closing], [animated, animated], "Opening and closing draw intermediate positions only with animations enabled");
             if (animated)
-                verify(beganAt !== null && Math.abs(beganAt - duration) <= 2 * frameTime,
-                       "The sidebar reaches its open endpoint in the assistant's translation duration; observed " + beganAt);
+                verify(cameIn >= duration - 0.5 && cameIn <= duration + slowestIn + 0.5,
+                       "The sidebar reaches its open endpoint in the assistant's translation duration; observed " + cameIn);
             else
-                compare(beganAt, frameTime, "With animations off the first drawn frame is already open");
+                compare(beganAt, 1, "With animations off the first drawn frame is already open");
             compare(openWidths.length, 2, "Opening changes the displayed main width exactly once");
             fuzzyCompare(openWidths[openWidths.length - 1], openedWidth, 0.5, "The main view is either full width, hidden, or beside the settled sidebar");
 
             if (animated)
-                verify(closedAt !== null && Math.abs(closedAt - duration) <= 2 * frameTime,
-                       "The sidebar is hidden in the assistant's translation duration; observed " + closedAt);
+                verify(slideTime >= duration - 0.5 && slideTime <= duration + longestFrame + 0.5,
+                       "The sidebar is hidden in the assistant's translation duration; observed " + slideTime);
             else
-                compare(closedAt, frameTime, "With animations off the first drawn frame is already closed");
+                compare(closedAt, 1, "With animations off the first drawn frame is already closed");
             compare(drawnWidths.length, 2, "Closing changes the displayed main width exactly once");
             fuzzyCompare(drawnWidths[drawnWidths.length - 1], before, 0.5, "Closing restores the exact former main width");
         } finally {
@@ -856,6 +913,7 @@ TestCase {
         ];
     }
     function test_text_being_typed_stays(data) {
+        openStructure();
         window.requestActivate();
         tryVerify(() => window.active);
         if (!data.wide) {
@@ -893,7 +951,7 @@ TestCase {
         compare(Session.project.currentStructure.cell.lengthA.value, before);
         Session.project.currentStructure.cell.lengthA.value = given;
     }
-    // A number is short at rest and whole while it is edited: what is typed over a long one stays all the same.
+    // What is typed over a long number stays, whether it is half a number or a shorter one.
     function test_text_typed_over_a_long_number_stays_data() {
         return [
             {
@@ -926,7 +984,8 @@ TestCase {
         tryVerify(() => findChild(host, "minimizer.shiftTolerance")?.visible);
         const field = findChild(host, "minimizer.shiftTolerance");
         rests(field);
-        compare(field.text, "0.0123457");
+        // The tolerances of a fit show every digit also at rest; other numbers show six.
+        compare(field.text, "0.012345678", "The tolerance shows every digit at rest");
         window.requestActivate();
         tryVerify(() => window.active);
         field.forceActiveFocus();
@@ -948,7 +1007,7 @@ TestCase {
         AppState.takeHeldTyping();
         const number = Number(data.typed);
         compare(analysis.shiftTolerance, isNaN(number) ? 0.012345678 : number);
-        tryCompare(field, "text", isNaN(number) || number === 0.0123457 ? "0.0123457" : "0.0234568");
+        tryCompare(field, "text", isNaN(number) ? "0.012345678" : data.typed, 5000, "The tolerance kept shows every digit");
         openStructure();
     }
     function test_a_cell_being_typed_into_stays() {

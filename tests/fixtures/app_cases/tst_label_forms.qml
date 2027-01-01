@@ -28,6 +28,11 @@ Item {
         uid: "geom_bond.site_symmetry_1"
     }
 
+    FontMetrics {
+        id: metrics
+        font: label.font
+    }
+
     TestCase {
         name: "LabelForms"
         when: windowShown
@@ -43,13 +48,20 @@ Item {
             compare(label.text, "Site symmetry operator");
             verify(!label.shortened);
 
-            label.width = label.longWidth - 1;
+            // A text has room in a label up to half a pixel narrower than itself.
+            label.width = textWidth(label.longText) - 0.6;
             tryCompare(label, "form", "short");
             compare(label.text, "Sym");
 
-            label.width = label.shortWidth - 1;
+            label.width = textWidth(label.shortText) - 0.4;
+            wait(50);
+            compare(label.form, "short", "Less than half a pixel is no reason for the icon");
+            label.width = textWidth(label.shortText) - 0.6;
             tryCompare(label, "form", "icon");
             compare(label.text, "");
+        }
+        function textWidth(text) {
+            return metrics.advanceWidth(text) + label.leftPadding + label.rightPadding;
         }
         function test_the_long_text_is_the_tooltip_while_shortened() {
             label.width = label.shortWidth;

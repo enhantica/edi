@@ -84,7 +84,8 @@ TestCase {
 
     function cleanup() {
         panel.stop();
-        tryVerify(() => !panel.opened);
+        // Closed once it has faded out: until then no other tutorial starts.
+        tryVerify(() => !panel.visible && panel.tutorial === null);
         // A dialog a test opened would lie over the next one's control.
         for (const dialog of AppState.openDialogs)
             dialog?.close();
@@ -689,6 +690,7 @@ TestCase {
     }
 
     // The dialog is the action's, and only as long as that step lasts: neither the next step nor Back to this one has it.
+    // The next step has a control of its own: a press on that one would be the next step's too.
     function test_a_dialog_is_asked_for_by_its_step_alone() {
         begin([
             {
@@ -696,7 +698,7 @@ TestCase {
                 check: "files-saved"
             },
             {
-                target: "home.about"
+                target: "home.survey"
             }
         ]);
         ItemLocator.findAnywhere(window, "home.about").clicked();

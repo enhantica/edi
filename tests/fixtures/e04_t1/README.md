@@ -10,7 +10,8 @@ by hand. `test_e04_t1_app_contract.py` makes them again and compares.
   experiments, scan files and the warnings its opening gives (`projects`); every field of every
   experiment (`corpus`); and three projects with every field and row (`examples`).
 - `display_oracle.js`: the texts of the read-only fields of each page.
-- `app_selection.js`: the examples the app lists, in order.
+- `app_selection.js`: the examples the app lists, in order, and the rows of `projects` and `corpus` for
+  those a build takes from `docs/user/cli` itself (`_lesson_starts` in `app/CMakeLists.txt`).
 
 gemmi reads the files. No value comes from the app or the engine:
 
@@ -20,7 +21,7 @@ gemmi reads the files. No value comes from the app or the engine:
 - The fields of each peak shape are those of diffraction-lib `0ffba46f` (`generate.py`). A size,
   strain or second-wavelength field a file leaves out is a fixed zero.
 - Measured data files follow the written rule for their uncertainties:
-  a scan drops negative intensities, a point without a usable uncertainty stays with 0, and a file
+  a scan drops negative intensities that have no uncertainty of their own, a point without a usable uncertainty stays with 0, and a file
   without an uncertainty column takes the square root of the intensity.
 - `eta-project`, `gaussian-project` and `lorentzian-project` hold the peak shapes no example uses.
 
