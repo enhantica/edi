@@ -306,10 +306,10 @@ CreateEveryTypeSession {
                     compare(field.placeholderText, ["Wavelength 2", "Intensity ratio 2/1"].includes(field.shortPrettyName) ? "optional" : "",
                             "Only the second line and its ratio are optional: " + field.shortPrettyName);
                 const texts = Render.texts(dialog.contentItem);
-                // A section's title is bold, and what it is for stands after it.
+                // A section's title is bold, and what it is for stands after a middle dot, in the owner's words of 29 December 2026.
                 const top = (title, hint = "") => {
                     const item = texts.find(each => each.text.startsWith(`<b>${title}</b>`));
-                    verify(item, "The dialog shows the title of the approved design: " + title);
+                    verify(item, "The dialog shows the title of the section: " + title);
                     compare(item.text.replace(/<[^>]*>/g, ""), title + (hint === "" ? "" : " · " + hint), "The title is followed by its hint and nothing else");
                     return item.mapToItem(dialog.contentItem, 0, 0).y;
                 };

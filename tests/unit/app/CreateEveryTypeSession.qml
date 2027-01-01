@@ -298,7 +298,7 @@ CreateLoadQuestionsSession {
                     compare(rows.length, type.points, "Every measured row of the file is in the experiment");
             } else {
                 compare(rows.length > 0, type.simulates,
-                        "Without data the experiment simulates a pattern where its type can");
+                        "Left empty, the data section simulates the pattern where the type can");
             }
             // Undo of reflections created with their file is create_undo's.
             if (data.undo || data.route !== "file" || type.form === "powder") {

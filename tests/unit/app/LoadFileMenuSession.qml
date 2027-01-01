@@ -413,6 +413,7 @@ OnlineLoadSession {
             verify(gap >= -1 && Math.abs(field.width - (2 * button.width + gap)) <= 2, "The path spans the two columns to the right of Load");
         }
         const text = headings.map(item => item.text.replace(/<[^>]*>/g, ""));
+        // The owner's wording of 29 December 2026.
         compare(text[1], "Instrument · Load an instrument file, or set the wavelength here.", "The instrument section says how to give the wavelength");
         compare(text[2], "Data · Load measured data, or leave empty to simulate the pattern.", "The data section describes simulation without a file");
         const before = project.experiments.count;
