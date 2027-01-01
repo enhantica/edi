@@ -647,33 +647,6 @@ error = "tests/unit/app/tst_e04_t9.qml(363) (D#) ' O# S# completion is the reque
 issue = "508"
 
 [[test]]
-nodeid = "tests/unit/app/tst_e04_t9_visible_refresh.qml::E04T9VisibleRefresh::test_silicon_sepd_visible_refresh"
-platforms = ["Linux"]
-owner = "edi"
-reason = "One slider calculation replaces the visible chart's curves twice for silicon SEPD. Fix for 26.22."
-expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t9_visible_refresh.qml(139) () The visible chart replaces Calc, Bkg and Resid twice per calculation"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_e04_t9_visible_refresh.qml::E04T9VisibleRefresh::test_ncaf_wish_visible_refresh"
-platforms = ["Linux"]
-owner = "edi"
-reason = "One slider calculation replaces the visible chart's curves twice for NCAF WISH. Fix for 26.22."
-expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t9_visible_refresh.qml(139) () The visible chart replaces Calc, Bkg and Resid twice per calculation"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_e04_t9_visible_refresh.qml::E04T9VisibleRefresh::test_echidna_stress_visible_refresh"
-platforms = ["Linux"]
-owner = "edi"
-reason = "One slider calculation replaces the visible chart's curves twice for the Echidna stress pattern. Fix for 26.22."
-expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t9_visible_refresh.qml(139) () The visible chart replaces Calc, Bkg and Resid twice per calculation"
-issue = "508"
-
-[[test]]
 nodeid = "tests/unit/app/tst_magnetic_mode_support.qml::MagneticModeSupport::test_coupled_add"
 platforms = ["Linux"]
 owner = "slot D"
