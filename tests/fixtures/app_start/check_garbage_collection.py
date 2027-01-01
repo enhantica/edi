@@ -39,7 +39,7 @@ WHILE_LOADING = (
     'shot("start", "project", ["preference:loggingLevel=Debug", "home.start"]), '
     'shot("report-open-1", "project", ["open-cli-project:pd-neut-cwl_lbco-hrpt", "%s", '
     '"capture-now"]), '
-    # A tab is enabled once its page is built, so these two name the pages that are there at the end.
+    # A tab is enabled once its page is built, so these two name the pages that are there.
     'shot("settled", "project", ["wait-settled", "wait-enabled:appBar.tab.project", '
     '"wait-enabled:appBar.tab.structure"])'
 )
