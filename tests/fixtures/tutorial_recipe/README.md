@@ -1,5 +1,10 @@
 # Declared tutorial recipes
 
+The recipes are kept as history. They hold the examples as they were when the recipes were written; the examples have
+changed since then and the sources of the recipes are gone, so `generate.py` can no longer run. Only
+`test_tutorial_recipe_preservation.py` and the observer it drives read them. No lesson is checked against them: the lesson
+checks open the shipped examples.
+
 `generate.py` freezes the docs planner's declared recipes, the Command line pages'
 free-parameter populations, and source SHA-256 hashes. It never reads the built-in
 manifest or the built-in translator. Run it with the app Python environment from
