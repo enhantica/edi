@@ -154,9 +154,9 @@ def test_cli_fixture_inventory():
     assert scans == {witness['id']}, (
         'Every measured Joint scan in the CLI registry has its own point-record witness'
     )
-    assert witness == generate_joint_scan.declaration(ROOT / witness['project']), (
-        'The Joint scan fixture authenticates every declared input byte and its measured points'
-    )
+    assert witness == generate_joint_scan.declaration(
+        ROOT / fixed_source_path(witness['project'])
+    ), 'The Joint scan fixture authenticates every declared input byte and its measured points'
     assert len(witness['points']) == len(set(witness['points'])) == 213, (
         'The registered CoSiO scan must retain all 213 independent pattern identities'
     )

@@ -99,7 +99,7 @@ def saved_reader_model(tmp_path, row, original, data):
     api = importlib.import_module(case.API)
     factory = api.StructureFactory if row['kind'] == 'structure' else api.ExperimentFactory
     linked_latp = Path(row['path']) == latp_scan.EXPERIMENT
-    source = case.ROOT / latp_scan.EXPERIMENT if linked_latp else original
+    source = case.ROOT / fixed_source_path(latp_scan.EXPERIMENT) if linked_latp else original
     if not source.is_file():
         # The single-entity reader takes one file. Use the actual named block,
         # without reserializing it or changing its historical marker key.

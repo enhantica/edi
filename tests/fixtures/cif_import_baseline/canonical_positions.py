@@ -16,6 +16,7 @@ from tests.fixtures import experiment_blocks
 from tests.fixtures.metadata_transition import schema_six_inputs, task_inputs
 from tests.fixtures.metadata_transition.generate_task_inputs import BEER_N2
 from tests.fixtures.project_categories.historical_bytes import native_edi_bytes
+from tools.testing.project_fixtures import fixed_source_path
 
 SILICON = 'docs/user/cli/pd-neut-tof_lbco-si-mcstas/project'
 PRASEODYMIUM = {
@@ -60,7 +61,9 @@ def retain_beer_exclusion(path, expected):
 
     row = task_inputs.rows()[BEER_N2]
     before, after = (task_inputs.archived(row[key]) for key in ('before_sha256', 'after_sha256'))
-    current = experiment_blocks.read_source(task_inputs.HERE.parents[2] / BEER_N2)
+    current = experiment_blocks.read_source(
+        task_inputs.HERE.parents[2] / fixed_source_path(BEER_N2)
+    )
     current = schema_six_inputs.previous_profile_bytes(BEER_N2, current)
     if current == before:
         return
