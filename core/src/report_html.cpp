@@ -135,11 +135,10 @@ th, td {
 .table-scroll table { margin: 0; }
 .wide-table th, .wide-table td { padding: 0 var(--wide-colsep); }
 td.wrap { white-space: normal; }
-/* The change column: right-aligned on the percentage's last digit, the direction an arrow icon after a fixed gap. */
+/* The change and the bounds: right-aligned. */
 td.change, th.change { text-align: right; white-space: nowrap; }
 /* A poorly determined or strongly correlated parameter's s.u., its reasons in the title (edi ADR-0085). */
 td.su-flag, td.su-flag span, .su-flag-term { color: #c8323c; }
-.change-arrow { display: inline-block; width: 0.75em; height: 0.85em; margin-left: 0.25em; vertical-align: -0.1em; fill: currentColor; }
 table.correlations { border: none; }
 table.correlations tbody tr { background: none; }
 table.correlations thead tr { background: none; }
@@ -579,6 +578,8 @@ public:
                     heading(2, number(), "Analysis");
                     for (std::size_t i = 0; i < model_.analysis.size(); ++i) {
                         category(model_.analysis[i], 3);
+                        // No fitted values to list before a fit, or where a scan's template was refused.
+                        if (model_.analysis[i].id == "fit_result" && model_.fitted) fitted_parameters();
                     }
                     for (const ReportCategory& part : model_.relations) {
                         category(part, 3);
@@ -799,43 +800,42 @@ private:
         table(list);
     }
 
-    // Font Awesome's arrow-up and arrow-down (CC BY 4.0), the app table's arrows, sized and coloured by the text.
-    static std::string arrow_icon(bool up) {
-        return std::string("<svg class=\"change-arrow\" viewBox=\"0 0 384 512\" aria-label=\"") + (up ? "up" : "down") +
-               "\"><path d=\"" +
-               (up ? "M214.6 17.4c-12.5-12.5-32.8-12.5-45.3 0l-160 160c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0L160 "
-                     "117.3V488c0 17.7 14.3 32 32 32s32-14.3 32-32V117.3l105.4 105.4c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 "
-                     "0-45.3l-160-160z"
-                   : "M169.4 502.6c12.5 12.5 32.8 12.5 45.3 0l160-160c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L224 "
-                     "402.7V32c0-17.7-14.3-32-32-32s-32 14.3-32 32v370.7L54.6 297.3c-12.5-12.5-32.8-12.5-45.3 0s-12.5 "
-                     "32.8 0 45.3l160 160z") +
-               "\"/></svg>";
-    }
-    // A change cell's percentage and its arrow icon, from the text form "1.3% ↑".
-    static std::string change_cell(const std::string& text) {
-        for (const auto& [suffix, up] : {std::pair{" \u2191", true}, std::pair{" \u2193", false}}) {
-            if (text.size() > std::string_view(suffix).size() && text.ends_with(suffix)) {
-                return escaped(text.substr(0, text.size() - std::string_view(suffix).size())) + arrow_icon(up);
-            }
-        }
-        return escaped(text);
+    // A fitted parameter's name as the app's Analysis table has it, its block in words where the app draws an icon.
+    static std::string fitted_name(const ReportParameter& parameter) {
+        std::string name = parameter.datablock.empty() ? std::string() : parameter.datablock + " \u00B7 ";
+        if (!parameter.entry.empty()) name += parameter.entry + " ";
+        return name + parameter.label;
     }
 
-    // The fitted parameters after the fit's summary, as diffraction-lib's fit results show them: each one's place,
-    // units, value before the fit, fitted value, s.u. and change, then what the four columns mean.
+    // A bound as the app's table shows it: none for an unbounded mode amplitude.
+    static std::string bound(const ReportParameter& parameter, const std::string& cell) {
+        const bool amplitude = parameter.category.starts_with("iso_") && parameter.category.ends_with("mode");
+        return amplitude && cell.ends_with("inf") ? std::string() : cell;
+    }
+
+    // How far the fit moved a parameter, signed as the app writes it.
+    static std::string signed_change(const ReportParameter& parameter) {
+        if (!parameter.start) return {};
+        const std::string percent = change_percent(parameter.value, *parameter.start);
+        if (percent.empty()) return {};
+        const char* sign = parameter.value > *parameter.start ? "+" : parameter.value < *parameter.start ? "\u2212" : "";
+        return sign + display_exponents(percent);
+    }
+
+    // The fitted parameters after the fit's summary, in the columns of the app's Analysis table, then what four of them
+    // mean. The report and the fit_results view have the same table (ADR-0036).
     void fitted_parameters() {
         ReportTable list;
         list.wrap_names = true;
-        list.columns = {"#", "datablock", "category", "entry", "parameter", "units", "start", "value", "s.u.", "change"};
+        list.columns = {"#", "name", "start", "value", "", "s.u.", "change", "min", "max"};
         for (const ReportParameter& parameter : model_.parameters) {
             if (!parameter.fitted) continue;
-            const std::string change = parameter.start ? display_exponents(format_change(parameter.value, *parameter.start)) : "";
-            std::vector<std::string> row{whole(list.rows.size() + 1), parameter.datablock, parameter.category,
-                                         parameter.entry,        parameter.name,      parameter.units,
-                                         parameter.start_cell,   parameter.value_cell, parameter.su_cell,
-                                         change};
+            std::vector<std::string> row{whole(list.rows.size() + 1), fitted_name(parameter), parameter.start_cell,
+                                         parameter.value_cell,        parameter.units,        parameter.su_cell,
+                                         signed_change(parameter),    bound(parameter, parameter.min_cell),
+                                         bound(parameter, parameter.max_cell)};
             std::vector<std::string> links(row.size());
-            links[4] = documentation(parameter.uid);
+            links[1] = documentation(parameter.uid);
             list.rows.push_back(std::move(row));
             list.links.push_back(std::move(links));
             std::string reasons;
@@ -853,29 +853,23 @@ private:
             return;
         }
         heading(3, "", category_label("fit_result_parameter"));
-        change_column_ = list.columns.size() - 1;
-        su_column_ = list.columns.size() - 2;
+        su_column_ = 5;
+        right_from_ = 6;
         table(list);
-        change_column_ = static_cast<std::size_t>(-1);
+        right_from_ = static_cast<std::size_t>(-1);
         su_column_ = static_cast<std::size_t>(-1);
         su_reasons_.clear();
-        // What the four columns mean, one term to a line, as diffraction-lib lists them (fitted_columns), the arrows
-        // as the table draws them.
-        out_ += "<ul class=\"column-notes\">\n";
+        // What the four columns mean, one term to a line, as diffraction-lib lists them (fitted_columns).
+        if (!document()) out_ += "<ul class=\"column-notes\">\n";
         for (const auto& [term, meaning] : fitted_columns()) {
-            std::string shown = escaped(meaning);
-            for (const auto& [glyph, up] : {std::pair{"\u2191", true}, std::pair{"\u2193", false}}) {
-                for (std::size_t at = shown.find(glyph); at != std::string::npos; at = shown.find(glyph)) {
-                    shown.replace(at, std::string_view(glyph).size(), arrow_icon(up));
-                }
-            }
-            out_ += "<li><span class=\"term\">" + escaped(term) + "</span>" + shown + "</li>\n";
+            // The change is signed here; the text report draws arrows, which its meaning explains after a colon.
+            column_note(term, escaped(term == "change" ? meaning.substr(0, meaning.find(':')) : meaning));
         }
         const bool undefined = std::any_of(model_.parameters.begin(), model_.parameters.end(), [](const auto& parameter) {
             return parameter.fitted && parameter.su_cell == kUndefinedSu;
         });
         if (undefined) {
-            out_ += "<li><span class=\"term\">" + std::string(kUndefinedSu) + "</span>" + std::string(kUndefinedSuNote);
+            std::string meaning(kUndefinedSuNote);
             // The sentences the app's fit results have; a report saved before they were in it has the names alone.
             std::vector<std::string> notes = model_.rank_notes;
             if (notes.empty()) {
@@ -896,19 +890,33 @@ private:
                 }
                 notes = rank_notes(undetermined_names(unnamed), model_.rank_deficiency);
             }
-            if (!notes.empty()) out_ += "; where the fit's rank shows it:";
-            for (const std::string& note : notes) out_ += " " + escaped(note);
-            out_ += "</li>\n";
+            if (!notes.empty()) meaning += "; where the fit's rank shows it:";
+            for (const std::string& note : notes) meaning += " " + escaped(note);
+            column_note(kUndefinedSu, meaning);
         }
         const bool flagged = std::any_of(model_.parameters.begin(), model_.parameters.end(), [](const auto& parameter) {
             return parameter.fitted && (parameter.su_poor || !parameter.su_partner.empty());
         });
         if (flagged) {
-            out_ += "<li><span class=\"term su-flag-term\">s.u.</span>in red: a poorly determined or strongly correlated "
-                    "parameter; its title says why</li>\n";
+            column_note("s.u.", document() ? "in red: a poorly determined or strongly correlated parameter"
+                                           : "in red: a poorly determined or strongly correlated parameter; its title says why",
+                        true);
         }
-        out_ += "</ul>\n";
+        if (!document()) out_ += "</ul>\n";
     }
+
+    // One line under the fitted parameters: a term, red for a marked s.u., and what it means, as HTML.
+    void column_note(std::string_view term, const std::string& meaning, bool flagged = false) {
+        if (document()) {
+            out_ += "<p class=\"note\">" + (flagged ? red(escaped(term)) : escaped(term)) + "\u2002" + meaning + "</p>\n";
+            return;
+        }
+        out_ += std::string("<li><span class=\"term") + (flagged ? " su-flag-term" : "") + "\">" + escaped(term) + "</span>" +
+                meaning + "</li>\n";
+    }
+
+    // The static report's red, the web's su-flag.
+    static std::string red(const std::string& html) { return "<span style=\"color: #c8323c\">" + html + "</span>"; }
 
     std::string number() const { return whole(section_) + "."; }
 
@@ -1172,16 +1180,23 @@ private:
         std::vector<DocumentCell> header;
         header.reserve(data.columns.size());
         for (std::size_t i = 0; i < data.columns.size(); ++i) {
-            header.push_back({quantity_html(data.columns[i]), columns[i].numeric ? "center" : "left",
-                              columns[i].numeric ? 2U : 1U});
+            const bool number = columns[i].numeric && i < right_from_;
+            header.push_back({quantity_html(data.columns[i]), number ? "center" : i >= right_from_ ? "right" : "left",
+                              number ? 2U : 1U});
         }
         std::vector<std::vector<DocumentCell>> cells;
-        for (const std::vector<std::string>& row : data.rows) {
+        for (std::size_t r = 0; r < data.rows.size(); ++r) {
+            const std::vector<std::string>& row = data.rows[r];
             std::vector<DocumentCell> line;
             for (std::size_t i = 0; i < columns.size(); ++i) {
                 const std::string text = i < row.size() ? row[i] : std::string();
-                if (columns[i].numeric) {
-                    const std::vector<DocumentCell> number = number_cells(text, 4.0);
+                if (i >= right_from_) {
+                    line.push_back({escaped(text), "right"});
+                } else if (columns[i].numeric) {
+                    std::vector<DocumentCell> number = number_cells(text, 4.0);
+                    if (i == su_column_ && r < su_reasons_.size() && !su_reasons_[r].empty()) {
+                        for (DocumentCell& part : number) part.html = red(part.html);
+                    }
                     line.insert(line.end(), number.begin(), number.end());
                 } else {
                     line.push_back({escaped(text)});
@@ -1196,7 +1211,7 @@ private:
     void table_head(const ReportTable& data, const std::vector<ColumnLayout>& columns) {
         out_ += "<table class=\"wide-table\">\n<thead>\n<tr>";
         for (std::size_t i = 0; i < data.columns.size(); ++i) {
-            out_ += i == change_column_ ? "<th class=\"change\">" : columns[i].numeric ? "<th class=\"numeric-header\">" : "<th>";
+            out_ += i >= right_from_ ? "<th class=\"change\">" : columns[i].numeric ? "<th class=\"numeric-header\">" : "<th>";
             out_ += quantity_html(data.columns[i]) + "</th>";
         }
         out_ += "</tr>\n</thead>\n<tbody>\n";
@@ -1239,8 +1254,8 @@ private:
         for (std::size_t i = 0; i < columns.size(); ++i) {
             const std::string text = i < row.size() ? row[i] : std::string();
             const std::string link = r < data.links.size() && i < data.links[r].size() ? data.links[r][i] : "";
-            if (i == change_column_) {
-                out_ += "<td class=\"change\">" + change_cell(text) + "</td>";
+            if (i >= right_from_) {
+                out_ += "<td class=\"change\">" + escaped(text) + "</td>";
                 continue;
             }
             if ((!link.empty() || (data.wrap_names && names[i])) && !columns[i].numeric) {
@@ -1367,9 +1382,10 @@ private:
     const ReportModel& model_;
     std::optional<double> figure_width_;
     std::string out_;
-    // The column the web table draws as a change, its arrow an icon (fitted_parameters); none otherwise.
-    std::size_t change_column_ = static_cast<std::size_t>(-1);
-    // The s.u. column the web table marks red, and each row's reasons (fitted_parameters); none otherwise.
+    // The first of the last columns, texts set to the right: the change and the bounds (fitted_parameters); none
+    // otherwise.
+    std::size_t right_from_ = static_cast<std::size_t>(-1);
+    // The s.u. column with marks in red, and each row's reasons (fitted_parameters); none otherwise.
     std::size_t su_column_ = static_cast<std::size_t>(-1);
     std::vector<std::string> su_reasons_;
     std::size_t section_ = 0;
@@ -1414,7 +1430,6 @@ html, body { background: var(--paper); padding: 0; font-family: var(--body-font)
 .report-view td.wrap { white-space: normal; }
 .report-view td.change, .report-view th.change { text-align: right; white-space: nowrap; }
 .report-view td.su-flag, .report-view td.su-flag span, .report-view .su-flag-term { color: #c8323c; }
-.report-view .change-arrow { display: inline-block; width: 0.75em; height: 0.85em; margin-left: 0.25em; vertical-align: -0.1em; fill: currentColor; }
 )css";
 
 // A whole report document round `body`: the style, the libraries, the model's JSON and report.js.

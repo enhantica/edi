@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// The report lists the fitted parameters after the fit result, in the columns of the app's Analysis table, in its web
+// page, its PDF and a notebook's fit results alike.
+#include <doctest/doctest.h>
+
+#include <cstddef>
+#include <string>
+
+#include "edi/io.hpp"
+#include "edi/report_html.hpp"
+#include "edi/report_model.hpp"
+#include "example_copy.hpp"
+
+namespace {
+
+using edi_tests::ExampleCopy;
+
+// The text of `html` from the heading "Fitted parameters" up to the next one, a cell to a line; empty without it.
+std::string fitted_section(const std::string& page) {
+    const std::string html = edi_tests::replaced(page, "<wbr>", "");  // where a long name may break
+    const auto heading = html.find(">Fitted parameters</h3>");
+    if (heading == std::string::npos) return {};
+    const auto from = html.find("</h3>", heading) + 5;
+    std::string text;
+    bool tag = false;
+    for (const char c : html.substr(from, html.find("<h", from) - from)) {
+        if (c == '<') tag = true;
+        else if (c == '>') { tag = false; if (!text.empty() && text.back() != '\n') text += '\n'; }
+        else if (!tag && c != '\n') text += c;
+    }
+    return '\n' + text;
+}
+
+std::size_t count(const std::string& text, const std::string& part) {
+    std::size_t found = 0;
+    for (std::size_t at = text.find(part); at != std::string::npos; at = text.find(part, at + 1)) ++found;
+    return found;
+}
+
+}  // namespace
+
+TEST_CASE("a report lists the fitted parameters after a fit only") {
+    const ExampleCopy copy("pd-neut-cwl_lbco-hrpt");
+    edi::Project project = edi::load_project(copy.root());
+    edi::ReportModel model = edi::build_report(project, {});
+    REQUIRE_FALSE(model.fitted);
+    CHECK(fitted_section(edi::report_html(model)).empty());
+    CHECK(fitted_section(edi::report_static_html(model, 600.0)).empty());
+
+    project.fit();
+    model = edi::build_report(project, {});
+    REQUIRE(model.fitted);
+    edi::ReportView fit_results;
+    fit_results.kind = edi::ReportViewKind::FitResults;
+    for (const std::string& html : {edi::report_html(model), edi::report_static_html(model, 600.0),
+                                    edi::report_view_html(model, fit_results)}) {
+        CAPTURE(html.size());
+        CHECK(count(html, ">Fitted parameters</h3>") == 1);
+        CHECK(html.find(">Fit result</h3>") < html.find(">Fitted parameters</h3>"));
+        const std::string text = fitted_section(html);
+        CAPTURE(text);
+        CHECK(text.find("\n#\nname\nstart\nvalue\ns.u.\nchange\nmin\nmax\n") != std::string::npos);
+        CHECK(text.find("\nlbco \u00B7 Co B iso\n") != std::string::npos);
+        CHECK(text.find("\n\u221257.4%\n0\n10\n") != std::string::npos);
+        CHECK(text.find("\n+178.2%\n0\n10\n") != std::string::npos);
+        CHECK(count(text, "\n-inf\ninf\n") == 11);
+    }
+}
+
+TEST_CASE("the report of a joint fit tells two patterns' parameters apart") {
+    const ExampleCopy copy("pd-neut-tof_ferrite-austenite-beer_joint");
+    edi::Project project = edi::load_project(copy.root());
+    project.fit_joint();
+    const edi::ReportModel model = edi::build_report(project, {});
+    for (const std::string& html : {edi::report_html(model), edi::report_static_html(model, 600.0)}) {
+        const std::string text = fitted_section(html);
+        CHECK(count(text, "\nexpt_n2 \u00B7 TOF offset\n") == 1);
+        CHECK(count(text, "\nexpt_s2 \u00B7 TOF offset\n") == 1);
+        CHECK(count(text, "\nferrite \u00B7 Fe B iso\n") == 1);
+    }
+}
