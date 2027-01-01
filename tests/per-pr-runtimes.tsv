@@ -348520,7 +348520,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_scan_owner_additions.py::test
 0.000	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_map_edge_bands:file-smooth-light]
 0.000	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_map_edge_bands:file-stepped-dark]
 0.000	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_map_edge_bands:file-stepped-light]
-UNMEASURED:failed-in-this-run	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_map_edge_bands:value-smooth-dark]
+0.000	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_map_edge_bands:value-smooth-dark]
 UNMEASURED:failed-in-this-run	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_map_edge_bands:value-smooth-light]
 0.000	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_map_edge_bands:value-stepped-dark]
 0.000	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_map_edge_bands:value-stepped-light]
@@ -348545,8 +348545,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_scan_owner_additions.py::test
 UNMEASURED:failed-in-this-run	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_owner_d_availability:stacked]
 0.000	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_owner_excluded_regions:map-scan]
 UNMEASURED:failed-in-this-run	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_owner_excluded_regions:map]
-UNMEASURED:failed-in-this-run	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_owner_excluded_regions:stacked-scan]
-UNMEASURED:failed-in-this-run	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_owner_excluded_regions:stacked]
+0.000	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_owner_excluded_regions:stacked-scan]
+0.002	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_owner_excluded_regions:stacked]
 UNMEASURED:failed-in-this-run	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_owner_indicator:evolution-dark]
 UNMEASURED:failed-in-this-run	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_owner_indicator:evolution-light]
 UNMEASURED:failed-in-this-run	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_owner_indicator:map-dark]
@@ -348568,8 +348568,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_scan_owner_additions.py::test
 0.000	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_parametric_fit_reports_one_outcome]
 UNMEASURED:failed-in-this-run	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_parametric_shared_edit_uses_shown_value]
 UNMEASURED:failed-in-this-run	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_preferences_four_choices_remembered]
-UNMEASURED:failed-in-this-run	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_preferences_four_colour_choices:dark]
-UNMEASURED:failed-in-this-run	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_preferences_four_colour_choices:light]
+0.000	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_preferences_four_colour_choices:dark]
+0.000	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_preferences_four_colour_choices:light]
 UNMEASURED:failed-in-this-run	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_preferences_map_shortcut_and_roster]
 0.000	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_reverse_colour_group_and_memory:map-dark]
 0.000	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_reverse_colour_group_and_memory:map-light]
@@ -358928,7 +358928,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 1.016	tests/system/py/test_scan_lazy_input.py
 # module-cost: 1.968	tests/system/py/test_scan_native_boundary.py
 # module-cost: 0.318	tests/system/py/test_scan_output_aliases.py
-# module-cost: 6.185	tests/system/py/test_scan_owner_additions.py
+# module-cost: 24.948	tests/system/py/test_scan_owner_additions.py
 # module-cost: 0.058	tests/system/py/test_scan_screen.py
 # module-cost: 241.876	tests/system/py/test_scan_update_modes.py
 # module-cost: 2.935	tests/system/py/test_sealed_publication_contract.py
