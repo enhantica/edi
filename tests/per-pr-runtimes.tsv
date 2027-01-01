@@ -248209,6 +248209,10 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_sequence_magnetic.p
 0.000	tests/system/py/test_assistant_sequence_recordings.py::test_report_comparison_refuses_a_bad_numeric_result[nan]
 0.000	tests/system/py/test_assistant_sequence_recordings.py::test_report_comparison_refuses_a_bad_numeric_result[unit-type]
 0.000	tests/system/py/test_assistant_sequence_recordings.py::test_report_comparison_refuses_a_bad_numeric_result[value]
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_sequence_recordings.py::test_the_bound_of_a_recording_refuses_a_fit_that_ends_elsewhere[value-0.052-False]
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_sequence_recordings.py::test_the_bound_of_a_recording_refuses_a_fit_that_ends_elsewhere[value-0.79-True]
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_sequence_recordings.py::test_the_bound_of_a_recording_refuses_a_fit_that_ends_elsewhere[weighted_sum_of_squares-0.00108-True]
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_sequence_recordings.py::test_the_bound_of_a_recording_refuses_a_fit_that_ends_elsewhere[weighted_sum_of_squares-2.8e-05-False]
 0.150	tests/system/py/test_assistant_sequence_references.py::test_beer_reference_uses_both_unequal_banks_without_rescaling_the_weights
 0.040	tests/system/py/test_assistant_sequence_references.py::test_fullprof_observations_support_an_independent_reduced_objective[pd-neut-cwl_lbco-hrpt]
 0.070	tests/system/py/test_assistant_sequence_references.py::test_fullprof_observations_support_an_independent_reduced_objective[pd-neut-tof_si-sepd]

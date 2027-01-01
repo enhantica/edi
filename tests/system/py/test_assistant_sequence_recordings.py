@@ -20,6 +20,11 @@ from tests.fixtures.assistant_sequence.oracles import (
     ROOT,
     beer_reference_banks,
 )
+from tests.fixtures.rank_deficiency.fit_bound import (
+    STOP_RULE,
+    UNCERTAINTY_CHANGE,
+    VALUE_MOVE,
+)
 from tools.assistant_matrix import runtime_pin
 
 CAPTURE_MANIFEST = CAPTURES / 'capture-manifest.json'
@@ -45,6 +50,16 @@ CURRENT_ONLY_REPORT_FIELDS = {
     'warnings',
 }
 CURRENT_OPTIONAL_REPORT_FIELDS = {'blurred_cell', 'hints'}
+# The recordings come from a program that fitted in stages and then once more from that end. A fit
+# stops once its sum of squares changes by less than STOP_RULE, so the same minimum is met at other
+# digits. The largest differences are 2.8e-5 of the sum and 0.052 s.u., both of 5C2, where the
+# old program's own single fit, kept in its recording, ends at today's sum to the last digit.
+# A tenth of an s.u. is at most three units of a value's last printed digit.
+SUMS = {'reduced_chi_square', 'weighted_sum_of_squares'}
+# The sum of one bank and the factors are not what the fit makes smallest, so a small step moves
+# them more: by 2.7e-4 at most here. The bound is half a unit of the last digit of 5.00 %.
+SHARES = {'chi_square', 'rp', 'rwp', 'rf_squared', 'wrf_squared'}
+SHARE_CHANGE = 1e-3
 
 
 def peak_members(peak, path):
@@ -97,6 +112,38 @@ def compare(expected, received, path='report'):
         assert type(expected) is type(received) and expected == received, (
             f'Provider results must preserve each unit, status, reason and identity at {path}'
         )
+
+
+def same_end(expected, received, path):
+    """Compare two reports of one minimum: the numbers within a fit's bound, the rest exactly."""
+    if isinstance(expected, dict):
+        assert isinstance(received, dict) and expected.keys() == received.keys(), (
+            f'Both programs must return the same fields of the fit at {path}'
+        )
+        for field, number in expected.items():
+            at, now = f'{path}.{field}', received[field]
+            if type(number) is not float or field not in SUMS | SHARES | {'value', 'su'}:
+                same_end(number, now, at)
+                continue
+            if field == 'value' and expected.get('su'):
+                limit, unit = VALUE_MOVE * expected['su'], f'{VALUE_MOVE} of its s.u.'
+            elif field == 'su':
+                limit, unit = UNCERTAINTY_CHANGE * number, f'{UNCERTAINTY_CHANGE:.0%}'
+            else:
+                share = STOP_RULE if field in SUMS else SHARE_CHANGE
+                limit, unit = share * abs(number), f'{share} relative'
+            assert type(now) is float and math.isfinite(now) and abs(now - number) <= limit, (
+                f'The same fit must end at the same place, within {unit}, at {at}: '
+                f'{number!r} recorded, {now!r} now'
+            )
+    elif isinstance(expected, list):
+        assert isinstance(received, list) and len(expected) == len(received), (
+            f'Both programs must return the same rows of the fit at {path}'
+        )
+        for index, (left, right) in enumerate(zip(expected, received, strict=True)):
+            same_end(left, right, f'{path}[{index}]')
+    else:
+        compare(expected, received, path)
 
 
 def fixture_digest(project):
@@ -317,7 +364,7 @@ def compare_archived_report(archived, current):
         return result
 
     # Step attribution and the completion reason describe the current recipe.
-    compare(kept_result(archived), kept_result(current), 'archived kept result')
+    same_end(kept_result(archived), kept_result(current), 'archived kept result')
 
 
 def kept_summary_row(line):
@@ -391,12 +438,41 @@ def compare_archived_table(archived, current):
     differences = [
         f'{section}/{name}: {expected[section, name]!r} → {observed[section, name]!r}'
         for section, name in expected
-        if expected[section, name] != observed[section, name]
+        if without_digits(expected[section, name]) != without_digits(observed[section, name])
     ]
     assert not differences, (
-        'Every common displayed scientific value must match the independent archived table:\n'
+        'Every common row must read as in the independent archived table, apart from its digits:\n'
         + '\n'.join(differences)
     )
+
+
+def without_digits(row):
+    """The text of a table row with each number, its sign and its s.u. replaced by one mark."""
+    cells = (row,) if isinstance(row, str) else row
+    return tuple(
+        re.sub(r'[-+]?\d+(?:\.\d+)?(?:e[-+]?\d+)?(?:\([\d.]+\))?', '#', cell) for cell in cells
+    )
+
+
+def check_printed_numbers(table, report):
+    """The table prints the numbers of its own report, each to its last printed digit."""
+    numbers = {row['name']: row['value'] for row in report['parameters']}
+    printed = {
+        name: cells[1]
+        for (section, name), cells in kept_table_rows(table).items()
+        if section == 'parameters'
+    }
+    assert printed.keys() == numbers.keys(), 'The table lists the fitted parameters of its report'
+    for name, text in printed.items():
+        value = re.fullmatch(r'(-?\d+(\.\d+)?)(?:\((\d+)\))?', text)
+        assert value, f'The table prints a number for {name}: {text}'
+        # 910(60) rounds to the tens, as its s.u. does.
+        unit = 10.0 ** -(len(value[2]) - 1) if value[2] else 1.0
+        if not value[2] and value[3]:
+            unit = 10.0 ** (len(value[3]) - len(value[3].rstrip('0')))
+        assert abs(float(value[1]) - numbers[name]) <= 0.5 * unit * (1 + 1e-9), (
+            f'The table prints {name} as the report has it: {text} for {numbers[name]!r}'
+        )
 
 
 @pytest.fixture(scope='module', params=tuple(FAMILIES))
@@ -437,8 +513,9 @@ def test_chatgpt_recording_matches_inputs_and_engine_report(captured_engine_fit)
 
 
 def test_chatgpt_recording_matches_engine_table(captured_engine_fit):
-    _, _, captured, observed, _ = captured_engine_fit
+    _, _, captured, observed, direct = captured_engine_fit
     compare_archived_table(captured, observed)
+    check_printed_numbers(observed, direct)
 
 
 @pytest.mark.parametrize(
@@ -492,6 +569,27 @@ def test_report_comparison_refuses_a_bad_numeric_result(wrong):
             {'parameter': {'value': 2.0, 'unit': 'angstrom'}},
             {'parameter': {'value': wrong, 'unit': 'angstrom'}},
         )
+
+
+@pytest.mark.parametrize(
+    ('field', 'change', 'refused'),
+    [
+        # The moves of 5C2, whose fit ends at the same place, and of PbSO4, which ends elsewhere.
+        ('value', 0.052, False),
+        ('value', 0.79, True),
+        ('weighted_sum_of_squares', 2.8e-5, False),
+        ('weighted_sum_of_squares', 1.08e-3, True),
+    ],
+)
+def test_the_bound_of_a_recording_refuses_a_fit_that_ends_elsewhere(field, change, refused):
+    recorded = {'value': 8.4808, 'su': 8.8e-5, 'weighted_sum_of_squares': 17139.86}
+    step = change * (recorded['su'] if field == 'value' else recorded[field])
+    moved = {**recorded, field: recorded[field] + step}
+    if refused:
+        with pytest.raises(AssertionError, match='end at the same place'):
+            same_end(recorded, moved, 'fit')
+    else:
+        same_end(recorded, moved, 'fit')
 
 
 def test_capture_binding_refuses_a_common_wrong_scope():
