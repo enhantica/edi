@@ -1463,6 +1463,12 @@ void ProjectViewModel::noteLoaded(const LoadNotes& notes, const GsasNotes& gsas)
                 .arg(named(gsas.start_angle)).arg(edi::kStartTwothetaBank));
     if (self && !retired_) noteConversions(notes, gsas);
 }
+// A value with all its digits and its units. A DIFC shown to three digits, 2010 for 2011, is not the one to type again.
+static QString whole_value(const std::string& item, double value) {
+    const std::string units = edi::units_label(item);
+    return QString::fromStdString(edi::edit_text(edi::shown_number(item, value)) + (units.empty() ? "" : " " + units));
+}
+
 // What a file loaded over measured data did to the d-to-TOF conversions, in one line for what was kept and one for what was
 // replaced, however many banks it has. The old values are all named: such a load cannot be undone.
 void ProjectViewModel::noteConversions(const LoadNotes& notes, const GsasNotes& gsas) {
@@ -1476,8 +1482,7 @@ void ProjectViewModel::noteConversions(const LoadNotes& notes, const GsasNotes& 
         if (!terms.isEmpty()) kept.append(QStringLiteral("%1 (%2)").arg(name, terms.join(QStringLiteral(", "))));
         terms.clear();
         for (const auto& [item, value] : gsas.conversions[k].replaced)
-            terms.append(QStringLiteral("%1 %2").arg(QString::fromStdString(edi::shown_label(item)),
-                                                     QString::fromStdString(edi::statistic_text(item, value))));
+            terms.append(QStringLiteral("%1 %2").arg(QString::fromStdString(edi::shown_label(item)), whole_value(item, value)));
         if (!terms.isEmpty()) replaced.append(QStringLiteral("%1 (%2)").arg(name, terms.join(QStringLiteral(", "))));
     }
     const QString between = QStringLiteral("; ");
@@ -1492,7 +1497,7 @@ void ProjectViewModel::noteLoaded(const QString& name, const edi::DataLoadOutcom
     for (const edi::EssentialValue& value : outcome.essentials)
         emit information(tr("%1 of %2 set to %3")
                              .arg(QString::fromStdString(value.label), name,
-                                  QString::fromStdString(edi::statistic_text(value.item, value.value))));
+                                  whole_value(value.item, value.value)));
     // A constant-wavelength pattern's region is its direct beam; a time-of-flight pattern's are its noisy ends.
     const char* variant = outcome.noisy_ends ? "time-of-flight" : "";
     const int replaced = static_cast<int>(outcome.regions_replaced);

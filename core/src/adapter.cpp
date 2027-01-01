@@ -7847,7 +7847,7 @@ PlainDataLoad::Calibration keep_fitted_conversion(BraggPdExperiment& into, Instr
         if (!file) continue;
         Parameter& own = into.instrument.*term;
         const std::string item = uid_of(*own.spec);
-        const bool differs = statistic_text(item, file) != statistic_text(item, own.value.get());
+        const bool differs = *file != own.value.get();
         if (const auto fit = fitted.find(item); fit != fitted.end()) {
             if (differs) change.kept.push_back(item);
             file.reset();
