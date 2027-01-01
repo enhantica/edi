@@ -911,6 +911,9 @@ class Session : public QObject {
         bool replaces_project = false;  // it takes the place of the open project's own folder
         bool leaves_set_aside = false;  // a copy elsewhere: results set aside stay with the project they belong to
         QStringList written;  // what the save wrote itself into the stage (included data), not a carried file
+        // The scan frames as the last look before the swap must find them: as the save noted them, a copied one again
+        // after its copy (freezeCarriedFrames).
+        QJsonObject frames;
     };
     // After a zip is written the project works on from its stage: moved to where an opened zip's folder is, so nothing of
     // it is left beside the zip in the user's folder (a crash would leave it there for good). A stage whose linked data
@@ -935,12 +938,13 @@ class Session : public QObject {
     // confirmed, or it is moved back and nothing is replaced; only that folder is removed after.
     // `source`: the folder whose permissions a new one takes (accessSource).
     bool publishStaged(const QString& stage, const QString& destination, bool replace, const std::string& source,
-                       const UntitledOperation::Destination* approved = nullptr, const QString& receipt = {});
-    // `receipt`: the save's record of its inputs, when the folder replaced is the project's own: what another program
-    // put or changed there since is not removed with it, the save is refused.
+                       const UntitledOperation::Destination* approved = nullptr, const QString& receipt = {},
+                       const QJsonObject& frames = {});
+    // `receipt` and `frames` (Staged::frames): the save's record of its inputs, when the folder replaced is the project's
+    // own: what another program put or changed there since is not removed with it, the save is refused.
     bool publishStagedOrThrow(const QString& stage, const QString& destination, bool replace,
                               const std::string& source, const UntitledOperation::Destination* approved,
-                              const QString& receipt);
+                              const QString& receipt, const QJsonObject& frames);
     // The folder the project was opened from or last saved to, whose permissions a copy at a new name takes (ADR-0137);
     // for a new `archive` also the archive it was opened from or saved to. Empty for a project that has none of its own.
     std::string accessSource(bool archive) const;

@@ -1148,7 +1148,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void endSaveCopy();
     /// Names a file of `folder`, the project's own, that was added or changed since the receipt (`linkedInputsKey`) was
     /// made, as a refusal of the save; empty when there is none. A file that is gone is none: the save writes it again.
-    QString changedSincePlanned(const QString& receipt, const QString& folder) const;
+    /// `frames`: the scan frames as that receipt noted them, or as its copy left them, each compared by its state, unread.
+    QString changedSincePlanned(const QString& receipt, const QString& folder, const QJsonObject& frames) const;
     /// Why the bytes a save copied are not the ones its receipt (`linkedInputsKey`) planned, else empty: each carried
     /// file under `stagedFolder` (the regenerated ones excepted) against the hash recorded for it.
     // `copiedTree`: the stage is a plain copy of the project's folder (no writer ran), so nothing in it is exempt.
@@ -1160,7 +1161,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// Gives each scan frame of `frames` (linkedInputsKey) in the stage `stage` a copy of its own, which must have the
     /// SHA-256 the frame had as the save started; else why not (the frame changed, or could not be copied). With
     /// `replacesProject`, the stage takes the project's place: a frame that only the two of them hold is checked, not copied.
-    QString freezeCarriedFrames(const QJsonObject& frames, const QString& stage, bool replacesProject = false) const;
+    QString freezeCarriedFrames(const QJsonObject& frames, const QString& stage, bool replacesProject = false,
+                                QJsonObject* settled = nullptr) const;
     void setIncludeDataOnSave(const QString& mode);
     /// What a save of the project writes (edi ADR-0069): `linked` (a scan or an experiment reads files outside the
     /// project), their `linkedFiles` and `linkedBytes` (-1 when many stay linked), the save's `files` and `bytes` (its generated texts, every file

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "file_state.hpp"
 
-#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -14,18 +13,29 @@
 
 namespace edi_app {
 
-QJsonObject file_state(const QString& path) {
-    const QFileInfo info(path);
-    QJsonObject state{{QStringLiteral("physical"), info.canonicalFilePath()},
-                      {QStringLiteral("size"), static_cast<double>(info.size())},
-                      {QStringLiteral("modified"), static_cast<double>(info.lastModified().toMSecsSinceEpoch())},
-                      {QStringLiteral("changed"), QJsonValue()}};
+QJsonObject frame_state(const QFileInfo& frame) {
+    QJsonObject state{{QStringLiteral("size"), QJsonValue()},
+                      {QStringLiteral("modified"), QJsonValue()},
+                      {QStringLiteral("changed"), QJsonValue()},
+                      {QStringLiteral("file"), QJsonValue()}};
+    const auto file_id = [](quint64 device, quint64 number) {
+        return QString::number(device) + QLatin1Char(':') + QString::number(number);
+    };
 #if defined(_WIN32)
-    const QString native = QDir::toNativeSeparators(path);
+    const QString native = QDir::toNativeSeparators(frame.filePath());
     const HANDLE file = ::CreateFileW(reinterpret_cast<const wchar_t*>(native.utf16()), FILE_READ_ATTRIBUTES,
                                       FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
                                       FILE_FLAG_BACKUP_SEMANTICS, nullptr);
     if (file == INVALID_HANDLE_VALUE) return state;
+    const auto joined = [](DWORD high, DWORD low) { return (static_cast<quint64>(high) << 32) | static_cast<quint64>(low); };
+    BY_HANDLE_FILE_INFORMATION info{};
+    if (::GetFileInformationByHandle(file, &info) != 0) {
+        state.insert(QStringLiteral("size"), static_cast<double>(joined(info.nFileSizeHigh, info.nFileSizeLow)));
+        state.insert(QStringLiteral("modified"),
+                     QString::number(joined(info.ftLastWriteTime.dwHighDateTime, info.ftLastWriteTime.dwLowDateTime)));
+        state.insert(QStringLiteral("file"),
+                     file_id(static_cast<quint64>(info.dwVolumeSerialNumber), joined(info.nFileIndexHigh, info.nFileIndexLow)));
+    }
     FILE_BASIC_INFO times{};
     if (::GetFileInformationByHandleEx(file, FileBasicInfo, &times, sizeof times) != 0 &&
         times.ChangeTime.QuadPart != 0)  // 0: the file system keeps none (FAT, some network folders)
@@ -33,7 +43,7 @@ QJsonObject file_state(const QString& path) {
     ::CloseHandle(file);
 #else
     struct stat status {};
-    if (::stat(QFile::encodeName(path).constData(), &status) == 0) {
+    if (::stat(QFile::encodeName(frame.filePath()).constData(), &status) == 0) {
 #if defined(__APPLE__)
         const timespec written = status.st_mtimespec, changed = status.st_ctimespec;
 #else
@@ -47,8 +57,24 @@ QJsonObject file_state(const QString& path) {
         state.insert(QStringLiteral("size"), static_cast<double>(status.st_size));
         state.insert(QStringLiteral("modified"), nanoseconds(written));
         state.insert(QStringLiteral("changed"), nanoseconds(changed));
+        state.insert(QStringLiteral("file"), file_id(static_cast<quint64>(status.st_dev), static_cast<quint64>(status.st_ino)));
     }
 #endif
+    return state;
+}
+
+bool frame_replaced(const QJsonObject& noted, const QJsonObject& now) {
+    const auto differs = [&](const QString& field) { return noted.value(field) != now.value(field); };
+    return differs(QStringLiteral("size")) || differs(QStringLiteral("modified")) ||
+           (differs(QStringLiteral("changed")) &&
+            (noted.value(QStringLiteral("settled")).toBool() || differs(QStringLiteral("file"))));
+}
+
+QJsonObject file_state(const QString& path) {
+    const QFileInfo info(path);
+    QJsonObject state = frame_state(info);
+    state.remove(QStringLiteral("file"));
+    state.insert(QStringLiteral("physical"), info.canonicalFilePath());
     return state;
 }
 

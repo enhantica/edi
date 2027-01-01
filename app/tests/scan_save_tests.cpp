@@ -10640,6 +10640,50 @@ private slots:
 #endif
     }
 
+    // The last look before the swap tells a frame that changed after the stage had it, its size and even its write time
+    // the same: another file renamed to its name, as many programs write one, and a copied frame written again (edi
+    // ADR-0069). The save's own links are no change.
+    void theLastLookTellsAChangedFrame_data() {
+        QTest::addColumn<bool>("copied");
+        QTest::addColumn<bool>("replaced");
+        QTest::newRow("one file, replaced") << false << true;
+        QTest::newRow("copied, replaced") << true << true;
+        QTest::newRow("copied, written again") << true << false;
+    }
+    void theLastLookTellsAChangedFrame() {
+        QFETCH(const bool, copied);
+        QFETCH(const bool, replaced);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString saved = root.filePath(QStringLiteral("saved"));
+        edi_app::Session session(nullptr);
+        QCOMPARE(openWithFrames(session, root.filePath(QStringLiteral("frames")), saved, true), QString());
+        QDirIterator it(saved, {QStringLiteral("a.xye")}, QDir::Files, QDirIterator::Subdirectories);
+        QVERIFY(it.hasNext());
+        const QString frame = it.next(), next = root.filePath(QStringLiteral("next.xye"));
+        if (copied) std::filesystem::create_hard_link(frame.toStdString(), root.filePath(QStringLiteral("third")).toStdString());
+        const auto* project = session.project();
+        QJsonObject frames;
+        const QString receipt = project->linkedInputsKey(true, &frames);
+        edi::Project written = project->savedModel();
+        const QString stage = root.filePath(QStringLiteral("stage"));
+        edi::save_project_as(written, stage.toStdString());
+        QJsonObject settled = frames;
+        QCOMPARE(project->freezeCarriedFrames(frames, stage, true, &settled), QString());
+        QCOMPARE(project->changedSincePlanned(receipt, saved, settled), QString());
+        if (replaced) {
+            const auto time = std::filesystem::last_write_time(frame.toStdString());
+            std::filesystem::copy_file(frame.toStdString(), next.toStdString());
+            std::filesystem::last_write_time(next.toStdString(), time);
+            QVERIFY(rewriteKeepingTime(next));
+            std::filesystem::rename(next.toStdString(), frame.toStdString());
+        } else {
+            QVERIFY(rewriteKeepingTime(frame));
+        }
+        const QString refusal = project->changedSincePlanned(receipt, saved, settled);
+        QVERIFY2(refusal.contains(QStringLiteral("a.xye changed")), qPrintable(refusal));
+    }
+
     static QStringList manyFrames(int count) {
         QStringList names;
         for (int i = 0; i < count; ++i) names << QStringLiteral("f%1.xye").arg(i, 4, 10, QLatin1Char('0'));
