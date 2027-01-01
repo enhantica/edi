@@ -12,6 +12,7 @@
 
 #include <array>
 #include <functional>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -207,6 +208,18 @@ struct IsotopeRow {
 // structure no experiment links; a structure X-ray experiments alone link lists its ions without numbers. D stands for
 // 2H. Empty for an element no table holds.
 std::vector<IsotopeRow> atom_type_isotopes(const Project& project, const Structure& structure, const std::string& element);
+
+// The atom types, each with the share of |b|² left out in whole percent, whose neutron scattering length has an imaginary part that the
+// calculation leaves out and that matters: 1 % of |b|² or more, as |b|² is the atom's own intensity. In practice the
+// strong absorbers (Sm, Gd, Eu, Cd) and some isotopes. Of the structures `experiment` links, or of every neutron
+// experiment's.
+std::map<std::string, long> incomplete_neutron_lengths(const Project& project, const ExperimentBase* experiment = nullptr);
+
+// What they mean for the results, in words; empty without such an atom.
+std::string incomplete_neutron_lengths_note(const Project& project);
+
+// Whether `note` is said of this project for the first time; its loading and its calculations share the answer.
+bool first_told_lengths(const Project& project, const std::string& note);
 
 // The atom types of sites with a moment whose europium names no ion: crysta takes them as Eu2+, where an older project
 // or another program may mean Eu3+.

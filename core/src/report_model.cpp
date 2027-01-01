@@ -1028,6 +1028,17 @@ void add_scattering_source(ReportCategory& next, const BraggPdExperiment& experi
     }
 }
 
+// The atoms whose neutron scattering length is calculated with its real part only, where that matters.
+void add_incomplete_lengths(ReportExperiment& out, const Project& project, const BraggPdExperiment& experiment) {
+    std::string atoms;
+    for (const auto& [type, share] : incomplete_neutron_lengths(project, &experiment))
+        atoms += (atoms.empty() ? "" : ", ") + type + " (" + std::to_string(share) + " % of |b|²)";
+    if (atoms.empty()) return;
+    auto at = std::ranges::find(out.categories, "scattering_source", &ReportCategory::id);
+    if (at == out.categories.end()) at = out.categories.insert(out.categories.end(), category("scattering_source"));
+    at->rows.push_back({"Imaginary part of the scattering length, not used", atoms, ""});
+}
+
 // A single crystal's measured reflections: where they were read from and how many, after the experiment type;
 // then each reflection with its calculated F² and normalised residual, as the app's reflection group writes them
 // (edi ADR-0049). `reflections_shown`: whether Contents shows the long table; one it leaves out is not made.
@@ -1190,6 +1201,7 @@ ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& 
             out.categories.push_back(std::move(next));
         }
     }
+    add_incomplete_lengths(out, project, experiment);
     add_special_reflections(out, experiment, value_cell);
     if (experiment.reflections.has_value()) {
         add_measured_reflections(out, project, experiment, *experiment.reflections, reflections_shown);

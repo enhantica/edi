@@ -8582,6 +8582,10 @@ static Project load_project_folder(const std::string& given, const WarningSink& 
                  "_magnetic_form_factor.ion");
         }
     }
+    if (const std::string note = incomplete_neutron_lengths_note(project);
+        !note.empty() && first_told_lengths(project, note)) {
+        warn(note);
+    }
     rename_for_saving(project, on_warning);
     if (relations_hold) {
         remember_saved_scan_names(project);

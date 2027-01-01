@@ -1374,6 +1374,13 @@ void configure_pattern(const PCR& pcr, Pattern& pattern, Refinement& refine,
             refine.set(instrument.calib_d_to_tof_linear, {zero[2], zero[3]});
             refine.set(instrument.calib_d_to_tof_quadratic, {zero[4], zero[5]});
             refine.set(instrument.calib_d_to_tof_reciprocal, reciprocal);
+            if (reciprocal.value != 0.) {
+                note(std::format("The PCR gives experiment '{}' the time-of-flight term Dtt_1overD = {}. EasyDiffraction "
+                                 "keeps the value but does not use it: each peak is calculated {}/d µs {} than in "
+                                 "FullProf (d in Å). Check the peak positions at small d",
+                                 exp.name.value(), number_text(reciprocal.value), number_text(std::abs(reciprocal.value)),
+                                 reciprocal.value > 0. ? "earlier" : "later"));
+            }
             take_value(instrument.setup_twotheta_bank, zero.back());
         }
     } else {

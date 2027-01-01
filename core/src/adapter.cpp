@@ -1644,6 +1644,73 @@ std::vector<IsotopeRow> atom_type_isotopes(const Project& project, const Structu
     return rows;
 }
 
+namespace {
+// The share of |b|² in percent of the imaginary part, for the rows of a neutron table where it is 1 % or more.
+const std::map<std::string, long>& absorber_shares(const std::string& source) {
+    static std::mutex mutex;
+    static std::map<std::string, std::map<std::string, long>> held;
+    const std::lock_guard<std::mutex> lock(mutex);
+    const auto [at, fresh] = held.try_emplace(source);
+    if (!fresh) return at->second;
+    try {
+        for (const crysta::NeutronTableRow& row : crysta::neutron_table_rows(source)) {
+            const double share = 100.0 * row.b_c.imag() * row.b_c.imag() / std::norm(row.b_c);
+            if (share >= 1.0) at->second.emplace(row.key, std::lround(share));
+        }
+    } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the loader has reported a source crysta does not know
+    }
+    return at->second;
+}
+}  // namespace
+
+std::map<std::string, long> incomplete_neutron_lengths(const Project& project, const ExperimentBase* experiment) {
+    std::map<std::string, long> out;
+    for (const auto& member : project.experiments) {
+        if (experiment != nullptr && member.get() != experiment) continue;
+        if (member->experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY) continue;
+        const std::string source = source_or_default(
+            false, scattering_source_value(*member, ScatteringSourceItem::NEUTRON_SCATTERING_LENGTH));
+        const std::map<std::string, long>& shares = absorber_shares(source);
+        for (const auto& link : member->linked_structures) {
+            if (!link->enabled.get()) continue;
+            for (const auto& structure : project.structures) {
+                if (structure->name.value() != link->structure_id.value()) continue;
+                // A length the structure gives itself is a real number: nothing of it is left out.
+                const auto& own = structure->scattering_lengths_fm.get();
+                for (const auto& atom : structure->atom_sites) {
+                    const std::string type = atom->type_symbol.value();
+                    if (own.contains(type)) continue;
+                    const auto [symbol, mass_number] = type_element(type);
+                    const auto found = shares.find(mass_number > 0 ? std::to_string(mass_number) + symbol : symbol);
+                    if (found != shares.end()) out.emplace(type, found->second);
+                }
+            }
+        }
+    }
+    return out;
+}
+
+std::string incomplete_neutron_lengths_note(const Project& project) {
+    const std::map<std::string, long> types = incomplete_neutron_lengths(project);
+    if (types.empty()) return {};
+    std::string names, shares;
+    for (const auto& [type, share] : types) {
+        names += (names.empty() ? "" : ", ") + type;
+        shares += (shares.empty() ? "" : ", ") + std::to_string(share) + " % for " + type;
+    }
+    return "The neutron scattering of " + names +
+           " is calculated too weak: only the real part of the scattering length is used. The imaginary part left out is "
+           "this share of |b|²: " +
+           shares + ". Occupancies and displacement parameters fitted for these atoms can be wrong.";
+}
+
+bool first_told_lengths(const Project& project, const std::string& note) {
+    static std::mutex mutex;
+    static std::set<std::pair<std::uint64_t, std::string>> told;
+    const std::lock_guard<std::mutex> lock(mutex);
+    return told.emplace(project.message_scope, note).second;
+}
+
 bool atom_type_computes(const Project& project, const Structure& structure, const std::string& type) {
     const auto sources = linked_sources(project, structure);
     if (sources.empty()) {
@@ -13455,6 +13522,7 @@ namespace {
 std::atomic<std::uint64_t> messages_of{0};
 // The same on this thread, as two projects can calculate at once; 0 on a thread that started neither.
 thread_local std::uint64_t messages_here = 0;
+void warn_of_incomplete_lengths(const Project& project);
 }  // namespace
 
 void Project::calculate(DueEstimates due) {
@@ -13465,6 +13533,7 @@ void Project::calculate(DueEstimates due) {
         throw std::invalid_argument(why);
     }
     detail::require_shared_names(*this);
+    warn_of_incomplete_lengths(*this);
     if (due == DueEstimates::Run) {
         refresh_background_estimates(*this);  // ADR-0040: auto background mode re-estimates first
     }
@@ -21102,6 +21171,14 @@ const bool peak_shapes_ready = [] {
     return true;
 }();
 
+// Said once for each such set of atoms of a project: by its loading, else by the first calculation or fit that has them.
+void warn_of_incomplete_lengths(const Project& project) {
+    const std::string note = incomplete_neutron_lengths_note(project);
+    if (note.empty() || !first_told_lengths(project, note)) return;
+    messages_of = messages_here = project.message_scope;
+    say_warning("edi.scattering.real_part_only", note);
+}
+
 // An automatic background of data with only zero counts stays as it was. Said once for each such data of a project,
 // where the engine's own warnings go, and not at every calculation.
 void warn_of_zero_counts(const Project& project) {
@@ -21128,6 +21205,7 @@ void warn_of_zero_counts(const Project& project) {
 
 bool refresh_background_estimates(Project& project, std::vector<std::pair<std::string, std::string>>* reasons) {
     warn_of_zero_counts(project);
+    warn_of_incomplete_lengths(project);
     if (!background_estimates_due(project)) {
         return false;
     }
