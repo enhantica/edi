@@ -233413,6 +233413,8 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_constraint_geometry_rene
 UNMEASURED:failed-in-this-run	tests/integration/py/test_constraint_geometry_renewal.py::test_geometry_read_completes_declaration_only_changes[True-stored-coordinate]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_constraint_geometry_renewal.py::test_geometry_read_completes_declaration_only_changes[True-window-cell]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_constraint_geometry_renewal.py::test_geometry_read_completes_declaration_only_changes[True-window-coordinate]
+UNMEASURED:awaiting-ci	tests/integration/py/test_constraint_marks_after_edits.py::test_a_loop_over_all_parameters_reads_the_relations_once
+UNMEASURED:awaiting-ci	tests/integration/py/test_constraint_marks_after_edits.py::test_marks_after_each_edit_are_those_of_a_freshly_loaded_project
 0.000	tests/integration/py/test_constraint_no_interpreter.py::test_interpreter_symbol_detector_reaches_each_escape
 0.060	tests/integration/py/test_constraint_no_interpreter.py::test_product_constraint_code_cannot_delegate_to_an_interpreter
 0.080	tests/integration/py/test_constraint_owner_transitions.py::test_retained_child_free_setter_agrees_with_dependence_after_owner_exit[read-first-destroy-absorption]
@@ -337776,10 +337778,10 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_cwl_cli.py::test_each_cw_prof
 0.000	tests/system/py/test_cwl_token_migration.py::test_external_profile_literal_is_limited_to_its_reader_boundary[wrong-backend]
 0.010	tests/system/py/test_cwl_token_migration.py::test_historical_refusal_capture_requires_exact_bytes_and_location[saved-before-rounded.json]
 0.010	tests/system/py/test_cwl_token_migration.py::test_historical_refusal_capture_requires_exact_bytes_and_location[saved-main.json]
+1.620	tests/system/py/test_cwl_token_migration.py::test_no_tracked_file_keeps_a_retired_cw_token
 UNMEASURED:awaiting-ci	tests/system/py/test_cwl_token_migration.py::test_pinned_record_keeps_only_its_one_old_refusal[digest]
 UNMEASURED:awaiting-ci	tests/system/py/test_cwl_token_migration.py::test_pinned_record_keeps_only_its_one_old_refusal[second-refusal]
 UNMEASURED:awaiting-ci	tests/system/py/test_cwl_token_migration.py::test_pinned_record_keeps_only_its_one_old_refusal[token-elsewhere]
-1.620	tests/system/py/test_cwl_token_migration.py::test_no_tracked_file_keeps_a_retired_cw_token
 0.000	tests/system/py/test_cwl_token_migration.py::test_retained_capture_exception_requires_exact_bytes_and_location[changed-input]
 0.000	tests/system/py/test_cwl_token_migration.py::test_retained_capture_exception_requires_exact_bytes_and_location[copied-path]
 0.000	tests/system/py/test_cwl_token_migration.py::test_retained_capture_exception_requires_exact_bytes_and_location[extra-token]
@@ -354424,23 +354426,6 @@ UNMEASURED:not-completed-in-this-run	tests/test_crystallite_shape_tau_saved_free
 UNMEASURED:awaiting-candidate-run	tests/test_danmax_start_dataset.py::test_a_start_dataset_is_one_of_the_scans_own_points
 UNMEASURED:awaiting-candidate-run	tests/test_estimate_width_in_other_locale.py::test_a_decimal_width_of_the_background_estimate_is_read
 0.020	tests/test_experiment_cif_blocks.py::test_the_blocks_around_the_measurement_are_passed_over
-0.940	tests/test_fit_identity.py::test_a_digest_that_is_none_is_refused_by_name
-2.580	tests/test_fit_identity.py::test_a_fit_says_which_points_and_weights_it_had[None]
-1.230	tests/test_fit_identity.py::test_a_fit_says_which_points_and_weights_it_had[west]
-0.990	tests/test_fit_identity.py::test_a_fixed_value_changed_in_its_seventh_digit_is_a_change
-2.100	tests/test_fit_identity.py::test_a_real_fit_stays_current_through_saves[pd-neut-cwl_cosio-d20_2k]
-1.610	tests/test_fit_identity.py::test_a_real_fit_stays_current_through_saves[pd-neut-cwl_lbco-hrpt]
-5.300	tests/test_fit_identity.py::test_a_real_fit_stays_current_through_saves[pd-neut-xray-cwl_pbso4-d1a-lab]
-1.110	tests/test_fit_identity.py::test_a_real_fit_stays_current_through_saves[sc-neut-cwl_tb2ti2o7-heidi_exclusions]
-1.480	tests/test_fit_identity.py::test_a_save_and_what_only_the_next_fit_reads_change_nothing
-2.430	tests/test_fit_identity.py::test_a_save_leaves_the_figures_of_a_fit_of_something_else[_gone-a part the fit used was removed-None]
-2.870	tests/test_fit_identity.py::test_a_save_leaves_the_figures_of_a_fit_of_something_else[_gone-a part the fit used was removed-west]
-2.950	tests/test_fit_identity.py::test_a_save_leaves_the_figures_of_a_fit_of_something_else[_other_weight-the weight of west-None]
-3.720	tests/test_fit_identity.py::test_a_save_leaves_the_figures_of_a_fit_of_something_else[_other_weight-the weight of west-west]
-2.700	tests/test_fit_identity.py::test_a_save_leaves_the_figures_of_a_fit_of_something_else[_other_window-the fitted data points of west-None]
-2.590	tests/test_fit_identity.py::test_a_save_leaves_the_figures_of_a_fit_of_something_else[_other_window-the fitted data points of west-west]
-2.480	tests/test_fit_identity.py::test_an_older_file_saves_as_it_was_and_is_not_called_outdated
-1.610	tests/test_fit_identity.py::test_the_command_line_leaves_them_too
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_a_new_experiment_saves_with_a_loaded_instrument
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_an_older_project_with_a_locked_instrument_opens_editable[False-all]
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_an_older_project_with_a_locked_instrument_opens_editable[False-no]
@@ -354541,6 +354526,23 @@ UNMEASURED:awaiting-ci	tests/test_fcj_table_interchange.py::test_fullprof_table_
 UNMEASURED:awaiting-ci	tests/test_fcj_table_interchange.py::test_fullprof_table_shared_column_keeps_refinement[sample-U-broad_gauss_u-strain_gauss-0]
 UNMEASURED:awaiting-ci	tests/test_fcj_table_interchange.py::test_fullprof_table_shared_column_keeps_refinement[sample-X-broad_lorentz_x-strain_lorentz-3]
 UNMEASURED:awaiting-ci	tests/test_fcj_table_interchange.py::test_fullprof_table_shared_column_keeps_refinement[sample-Y-broad_lorentz_y-size_lorentz-4]
+0.940	tests/test_fit_identity.py::test_a_digest_that_is_none_is_refused_by_name
+2.580	tests/test_fit_identity.py::test_a_fit_says_which_points_and_weights_it_had[None]
+1.230	tests/test_fit_identity.py::test_a_fit_says_which_points_and_weights_it_had[west]
+0.990	tests/test_fit_identity.py::test_a_fixed_value_changed_in_its_seventh_digit_is_a_change
+2.100	tests/test_fit_identity.py::test_a_real_fit_stays_current_through_saves[pd-neut-cwl_cosio-d20_2k]
+1.610	tests/test_fit_identity.py::test_a_real_fit_stays_current_through_saves[pd-neut-cwl_lbco-hrpt]
+5.300	tests/test_fit_identity.py::test_a_real_fit_stays_current_through_saves[pd-neut-xray-cwl_pbso4-d1a-lab]
+1.110	tests/test_fit_identity.py::test_a_real_fit_stays_current_through_saves[sc-neut-cwl_tb2ti2o7-heidi_exclusions]
+1.480	tests/test_fit_identity.py::test_a_save_and_what_only_the_next_fit_reads_change_nothing
+2.430	tests/test_fit_identity.py::test_a_save_leaves_the_figures_of_a_fit_of_something_else[_gone-a part the fit used was removed-None]
+2.870	tests/test_fit_identity.py::test_a_save_leaves_the_figures_of_a_fit_of_something_else[_gone-a part the fit used was removed-west]
+2.950	tests/test_fit_identity.py::test_a_save_leaves_the_figures_of_a_fit_of_something_else[_other_weight-the weight of west-None]
+3.720	tests/test_fit_identity.py::test_a_save_leaves_the_figures_of_a_fit_of_something_else[_other_weight-the weight of west-west]
+2.700	tests/test_fit_identity.py::test_a_save_leaves_the_figures_of_a_fit_of_something_else[_other_window-the fitted data points of west-None]
+2.590	tests/test_fit_identity.py::test_a_save_leaves_the_figures_of_a_fit_of_something_else[_other_window-the fitted data points of west-west]
+2.480	tests/test_fit_identity.py::test_an_older_file_saves_as_it_was_and_is_not_called_outdated
+1.610	tests/test_fit_identity.py::test_the_command_line_leaves_them_too
 UNMEASURED:awaiting-ci	tests/test_fit_needs_a_free_parameter.py::test_a_fit_with_nothing_free_is_refused[pd-neut-cwl_cosio-d20_scan-3f-sequential-le_bail]
 UNMEASURED:awaiting-ci	tests/test_fit_needs_a_free_parameter.py::test_a_fit_with_nothing_free_is_refused[pd-neut-cwl_cosio-d20_scan-3f-sequential-pawley]
 UNMEASURED:awaiting-ci	tests/test_fit_needs_a_free_parameter.py::test_a_fit_with_nothing_free_is_refused[pd-neut-cwl_cosio-d20_scan-3f-sequential-rietveld]
