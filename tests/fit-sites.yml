@@ -446,6 +446,14 @@ sites:
     case: multiphase-scales
     why: Authored two-phase inputs isolate retained-state admission and the fitted-plus-skipped population, never new diffraction accuracy.
 
+  - file: tests/system/py/test_zero_count_files.py
+    case: multiphase-scales
+    why: The authored two-phase scan with files of zero counts; the other files are compared with the scan without them.
+
+  - file: tests/system/py/test_zero_count_files_app.py
+    case: multiphase-scales
+    why: The app opens the same authored scan and a pattern of zero counts alone, whose fit it refuses.
+
   - file: tests/integration/app/test_phase_scan_progress.py
     case: multiphase-scales
     why: Authored two-phase inputs isolate retained-state admission and the fitted-plus-skipped population, never new diffraction accuracy.
