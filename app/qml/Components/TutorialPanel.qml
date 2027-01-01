@@ -4795,7 +4795,7 @@ Popup {
                 stop();
         }
     }
-    // Watches the step's control until it stays put: four readings in the same place, 0.3 s, with two new frames drawn
+    // Watches the step's control until it stays put: five readings in the same place, 0.4 s, with two new frames drawn
     // meanwhile, so a control that moves by jumps or on a slow computer counts as moving. It waits three seconds for a
     // control that is not there and six in all, however often the control goes and comes back.
     FrameAnimation {
@@ -4814,6 +4814,7 @@ Popup {
 
         interval: 100
         repeat: true
+        triggeredOnStart: true
         onTriggered: {
             if (!panel.opened || !panel.current) {
                 stop();
@@ -4828,7 +4829,7 @@ Popup {
                 same = 0;
                 frame = drawn.currentFrame;
             }
-            const rests = ++same > 3 && drawn.currentFrame - frame > 1;
+            const rests = ++same > 4 && drawn.currentFrame - frame > 1;
             if ((!rests || missing) && elapsed < (missing ? 3000 : 6000))
                 return;
             stop();

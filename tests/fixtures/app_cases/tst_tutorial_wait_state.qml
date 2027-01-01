@@ -996,7 +996,8 @@ TestCase {
         ];
     }
     function test_the_next_card_comes_soon(row) {
-        begin([{}, row.step, {}, row.step]);
+        const other = {};
+        begin([other, row.step, other, row.step]);
         // The first time the page may still have to be built: this is about the card.
         for (const step of [1, 2]) {
             panel.forward();
