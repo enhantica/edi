@@ -32,7 +32,7 @@ you arranged them.
   the tick box **Stay in this project** (save a copy) under them, then asks where. A project saved as a zip archive or a NeXus file keeps that
   file as its location, and later saves rewrite it. A copy is written as the project stands now, and you keep working where you were.
   In the desktop app, a zip archive or NeXus file with the same name is replaced only after you confirm it, and the earlier file goes
-  to the system's trash. A folder is never replaced: choose a name that does not exist yet.
+  to the system's trash. **Save project as** never replaces a folder: choose a name that does not exist yet.
 - A NeXus file (**As NeXus file…** in the Save project as menu) holds the project folder's files unchanged (in
   `/entry/edi_project`), opens like a `.zip`, and other programs that read NeXus can plot its data. The edi command
   line, Python and the web app open and save it too.

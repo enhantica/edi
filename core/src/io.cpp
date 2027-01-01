@@ -8321,18 +8321,10 @@ static void warn_letters_not_taken(const Project& project, const std::map<std::s
 
 namespace {
 
-// Whether edi reads the category of `tag`. An older file's peak items and a magnetic file's mode tables are read under
-// names the dictionary does not list.
-bool reads_category_of(const std::string& tag) {
-    const std::string name = detail::current_edi_name(tag, true);
-    const std::string category = name.substr(1, name.find('.') - 1);
-    return has_category(category) || category == "peak" || category.starts_with("iso_") || category.starts_with("edi_");
-}
-
 // Whether edi reads the item `tag`, or wrote it in an earlier version as a result that a save works out again.
 bool reads_item(const std::string& tag) {
-    if (!reads_category_of(tag)) return false;
-    // Read or written by edi under names the dictionary does not list.
+    // Read or written by edi under names the dictionary does not list, as are an older file's peak items and a magnetic
+    // file's mode tables.
     static const std::set<std::string> own{
         "_edi.dataset_id", "_joint_fit.experiment_id", "_minimizer.stop_rule", "_fit_result_bank.experiment_id",
         "_fit_result_phase.experiment_id", "_fit_result_phase.structure_id",

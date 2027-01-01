@@ -3,6 +3,7 @@
 
 import re
 import shutil
+from pathlib import Path
 
 import edi
 import pytest
@@ -13,6 +14,7 @@ PROJECT = fixture_project('pd-neut-cwl_lbco-hrpt')
 ANALYSIS = 'analysis/analysis.edi'
 EXPERIMENT = 'experiments/hrpt.edi'
 STRUCTURE = 'structures/lbco.edi'
+FIXTURES = Path(__file__).resolve().parent / 'fixtures'
 
 
 @pytest.fixture
@@ -106,3 +108,59 @@ def test_a_setting_is_named_before_the_results_of_another_program(project, capfd
     said = _said(project, capfd)[ANALYSIS]
     assert said.startswith(f'items edi does not read (_minimizer.max_iteration in line {line}, ')
     assert said.endswith(' and 2 more)')
+
+
+def _items(files):
+    """The names of the items in `files`."""
+    return {
+        name
+        for file in files
+        for name in re.findall(
+            r'^\s*(_[A-Za-z]\S*)', file.read_text(encoding='utf-8'), re.MULTILINE
+        )
+    }
+
+
+def _fewest_with_every_item(items):
+    """The fewest of `items`' keys that hold every item between them, by taking the fullest first."""
+    left = set().union(*items.values())
+    taken = []
+    while left:
+        fullest = max(sorted(items), key=lambda key: len(items[key] & left))
+        taken.append(fullest)
+        left -= items[fullest]
+    return taken
+
+
+def _saved_and_opened(folder, copy, capfd):
+    edi.Project.load(folder).save_as(copy)
+    return _said(copy, capfd)
+
+
+def test_a_saved_project_of_every_kind_opens_without_the_message(tmp_path, capfd):
+    projects = {
+        record.parent: _items(
+            file
+            for part in ('structures', 'experiments', 'analysis')
+            for file in record.parent.glob(f'{part}/*.edi')
+        )
+        for record in (FIXTURES / 'projects').glob('*/project/project.edi')
+    }
+    taken = _fewest_with_every_item(projects)
+    assert len(taken) > 10
+    for number, folder in enumerate(taken):
+        said = _saved_and_opened(folder, tmp_path / str(number), capfd)
+        assert said == {}, folder.parent.name
+
+
+@pytest.mark.parametrize('name', ['mixed', 'pure'])
+def test_the_order_parameter_rows_of_a_magnetic_structure_are_read(tmp_path, capfd, name):
+    folder = tmp_path / 'project'
+    (folder / 'structures').mkdir(parents=True)
+    shutil.copy(PROJECT / 'project.edi', folder)
+    shutil.copy(FIXTURES / f'magnetic_k_set/partial/{name}.edi', folder / 'structures/partial.edi')
+    assert _said(folder, capfd) == {}
+    assert _saved_and_opened(folder, tmp_path / 'saved', capfd) == {}
+    saved = (tmp_path / 'saved/structures/partial.edi').read_text()
+    assert '_irrep_id' in saved
+    assert '_irrep_direction' in saved
