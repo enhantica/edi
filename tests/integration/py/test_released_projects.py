@@ -18,19 +18,19 @@ RELEASES = Path(__file__).resolve().parents[2] / 'fixtures/released_projects'
 EXPECTED = {
     path.parent.name: json.loads(path.read_text()) for path in RELEASES.glob('*/expected.json')
 }
-# A B tied to a U: the app opens it, Python and the command line do not (ADR-0024 point 10).
-REFUSED = [('26.21', 'mixed_displacements')]
+# A B tied to a U opens, but nothing is calculated, fitted or saved before its repair (ADR-0024).
+UNREPAIRED = [('26.21', 'mixed_displacements')]
 PROJECTS = [
     (version, name)
     for version in sorted(EXPECTED)
     for name in EXPECTED[version]['projects']
-    if (version, name) not in REFUSED
+    if (version, name) not in UNREPAIRED
 ]
 MARKS = {"'?'", '"?"', "'.'", '"."'}
 
 
 def copied(version, name, folder):
-    return Path(shutil.copytree(RELEASES / version / name, folder / 'released'))
+    return Path(shutil.copytree(RELEASES / version / name, folder / name))
 
 
 def same_facts(project, version, name):
@@ -109,11 +109,46 @@ def test_save_leaves_out_a_quoted_mark_of_the_parent(version, tmp_path):
     }, 'The next save leaves the marks out and keeps what the file really gives'
 
 
-@pytest.mark.parametrize(('version', 'name'), REFUSED)
-def test_python_refuses_a_b_tied_to_a_u_by_the_constraint_s_name(version, name, tmp_path):
+def displacements(folder):
+    """Return the kind and value of each atom's displacement as gemmi finds them."""
+    block = gemmi.cif.read_file(str(folder / 'structures/phase.edi')).sole_block()
+    table = block.find('_atom_site.', ['id', 'adp_type', 'adp_iso'])
+    return {row[0]: (row[1], float(row[2].partition('(')[0])) for row in table}
+
+
+@pytest.mark.parametrize(('version', 'name'), UNREPAIRED)
+def test_project_with_a_b_tied_to_a_u_opens_and_waits_for_its_repair(version, name, tmp_path):
     released = copied(version, name, tmp_path)
-    assert EXPECTED[version]['projects'][name]['structures'] == ['phase'], (
-        'The release itself opened the project it saved'
+    before = {path: path.read_bytes() for path in released.rglob('*') if path.is_file()}
+    given = displacements(released)
+    assert {kind for kind, _ in given.values()} == {'Biso', 'Uiso'}, (
+        'The release saved a B and a U that its constraint ties'
     )
-    with pytest.raises(ValueError, match=r"constraint 'tie' mixes .*Uiso.*Biso"):
-        edi.Project.load(str(released))
+    with pytest.warns(UserWarning, match="constraint 'tie' mixes"):
+        project = edi.Project.load(str(released))
+
+    def kept():
+        return {
+            site.id: (str(site.adp_type), site.adp_iso.value)
+            for site in project.structure.atom_sites
+        }
+
+    assert kept() == given, 'The project opens with the values the release saved'
+    saved = tmp_path / 'saved'
+    for what, act in (
+        ('calculate', project.analysis.calculate),
+        ('fit', project.analysis.fit),
+        ('save', lambda: project.save_as(str(saved))),
+    ):
+        with pytest.raises(ValueError, match="constraint 'tie' mixes"):
+            act()
+        assert kept() == given, f'The refusal to {what} changes no value'
+    assert not saved.exists(), 'Nothing is written before the repair'
+    assert {path: path.read_bytes() for path in released.rglob('*') if path.is_file()} == before, (
+        "The release's own files stay as they were"
+    )
+    project.analysis.constraints['tie'].enabled = False
+    assert kept() == given, 'Switching the constraint off changes no value'
+    project.analysis.calculate()
+    project.save_as(str(saved))
+    assert displacements(saved) == given, 'Once repaired it is saved with the same values'

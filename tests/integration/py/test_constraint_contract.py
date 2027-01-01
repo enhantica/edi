@@ -46,8 +46,8 @@ def add(project, expression):
 
 
 @pytest.mark.parametrize('entrance', ['python', 'cli'])
-def test_mixed_displacement_projects_are_refused_at_strict_entrances(tmp_path, capfd, entrance):
-    """Waiting for the Crysta pin to include ef216ef2e. Exercise the real load gates."""
+def test_mixed_displacement_projects_open_but_are_not_calculated(tmp_path, capfd, entrance):
+    """Python opens such a project and names the constraint; neither entrance calculates it."""
     project = MATERIALIZE(tmp_path / 'old', ALIASES, ['b = a'])
     structure = project / 'structures/phase.edi'
     original = structure.read_text(encoding='utf-8')
@@ -62,10 +62,15 @@ def test_mixed_displacement_projects_are_refused_at_strict_entrances(tmp_path, c
         if path.is_file()
     }
     if entrance == 'python':
+        with pytest.warns(UserWarning, match='mixes') as named:
+            opened = engine.Project.load(project)
+        message = '\n'.join(str(item.message) for item in named)
+        assert [site.adp_iso.value for site in opened.structure.atom_sites] == [0.3, 0.3], (
+            'The project opens with the two values it was saved with'
+        )
         with pytest.raises(engine.ValidationError) as failure:
-            engine.Project.load(project)
+            opened.analysis.calculate()
         assert_code(failure.value, 'crysta.domain.constraint_displacement')
-        message = str(failure.value)
     else:
         output = tmp_path / 'calculated'
         assert cli.main(['calc', str(project), '--output', str(output)]) != 0, (
@@ -75,7 +80,7 @@ def test_mixed_displacement_projects_are_refused_at_strict_entrances(tmp_path, c
         message = observed.err + observed.out
         assert not output.exists(), 'Refusal leaves no partially written calculated project'
     assert all(text in message for text in ('mixes', 'A (Biso)', 'B (Uiso)')), (
-        'Both strict entrances name the two displacement values and kinds'
+        'Both entrances name the two displacement values and kinds'
     )
     older = (
         'Earlier versions copied the number without converting it, '
@@ -89,7 +94,7 @@ def test_mixed_displacement_projects_are_refused_at_strict_entrances(tmp_path, c
         for path in project.rglob('*')
         if path.is_file()
     }
-    assert after == before, 'Neither strict entrance changes the old project on disk'
+    assert after == before, 'Neither entrance changes the old project on disk'
 
 
 @pytest.mark.parametrize(

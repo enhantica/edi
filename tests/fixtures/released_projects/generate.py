@@ -245,6 +245,18 @@ def mixed_displacements(root):
     return project
 
 
+def project_files(name):
+    """The files of the one project here that a test may ask to fit, which edi then refuses."""
+    if name != 'mixed_displacements':
+        return {}
+    root = Path(__file__).with_name('26.21') / name
+    return {
+        path.relative_to(root).as_posix(): path.read_bytes()
+        for path in root.rglob('*')
+        if path.is_file()
+    }
+
+
 CASES = {
     'parent_marks': parent_marks,
     'fitted': fitted,
