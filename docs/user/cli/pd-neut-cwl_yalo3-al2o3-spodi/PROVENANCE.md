@@ -70,3 +70,21 @@ another start or result, the project's files and this section hold. One fit from
 A second fit from the result changes χ² by less than 0.03 %.
 
 Both B iso of Al₂O₃ are fixed at 0.1 Å²; free, that of Al1 went negative.
+
+### Values of FullProf for the former model
+
+`expected.json` keeps these values of FullProf under `references`, with their limits. They are compared with a fit of
+the former example, kept unchanged in `tests/fixtures/projects/pd-neut-cwl_yalo3-al2o3-spodi`. They belong to the
+former model, with both B iso of Al₂O₃ free and the range 4–153.95°; the project now fits 10–152°.
+
+| | FullProf | Limit | edi, former model | edi, present model |
+| --- | --- | --- | --- | --- |
+| Al2O3 Al1, B iso | -0.1909912 | 0.57 | -0.3909742 | fixed |
+| Al2O3 Al1, B iso (asymmetry-off) | -0.6711301 | 0.55 | -0.6978152 | fixed |
+| Al2O3 O1, x (asymmetry-off) | 0.3614107 | 0.0067 | 0.3607077 | 0.310821 |
+| Al2O3 O1, B iso (asymmetry-off) | 0.06312201 | 0.48 | 0.1626158 | fixed |
+| Al2O3, cell a (asymmetry-off) | 4.756124 | 0.00081 | 4.756185 | 4.756999 |
+
+For O1 x and cell a the start matters, not the model. The present model ends in one of two minima: with O1 x started
+at 0.33, as here, at x = 0.306 and reduced χ² 10.11; started at 0.35, as before, at x = 0.361 and 10.15. FullProf's
+fit started at 0.35. With the asymmetry off the order is reversed: 13.43 from 0.33 and 13.37 from 0.35.
