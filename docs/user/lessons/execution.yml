@@ -91,19 +91,20 @@
         - '^O3 O .* d 8 0\.96[0-2]\('
 
 '2.4':
+  # The example gives the tensors as U in Å², and the free Lorentzian Y takes part of the width.
   app:
     manual: Inspect the fitted structure values in the App.
   python:
     result:
       step-07:
-        - '^adp_11 .*0\.000(?:69|7[01])\d+ fitted$'
-        - '^adp_12 .*-0\.0000[89]\d+ fitted$'
+        - '^adp_11 .*0\.0029\d+ fitted$'
+        - '^adp_12 .*-0\.0009\d+ fitted$'
         - '^adp_23 .*held by symmetry$'
   cli:
     commands: [step-01, step-02, step-03, step-04, step-05, step-06, step-07]
     result:
       step-07:
-        - '^Y2\s+0\.000(?:69|7[01])\('
+        - '^Y2\s+0\.0029\d\('
 
 '2.5':
   app:
