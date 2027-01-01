@@ -454,15 +454,6 @@ error = "tests/unit/app/tst_report_settings.qml(200) () The desktop store uses Q
 issue = "507"
 
 [[test]]
-nodeid = "tests/unit/app/tst_saved_image_alpha.qml::SavedImageAlpha::test_saved_png_background_follows_preferences"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "tests/unit/app/tst_saved_image_alpha.qml(104) (structure-chart) 'The actual Structure view contains atoms under a supported graphics API' returned FALSE. ()"
-issue = "507"
-
-[[test]]
 nodeid = "tests/system/py/test_simulation_parameter_filters.py::test_analysis_filter_availability_and_real_selection[simulation]"
 platforms = ["Linux"]
 owner = "slot D"

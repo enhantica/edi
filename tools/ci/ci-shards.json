@@ -144,6 +144,7 @@
     "tst_fast_chart_redraws.qml",
     "tst_fit_table_polish.qml",
     "tst_pattern_polish_drawn.qml",
+    "tst_saved_image_alpha.qml",
     "tst_structure_appearance_completion.qml",
     "tst_structure_bonds_and_types.qml",
     "tst_uncertainty_overflow.qml"
