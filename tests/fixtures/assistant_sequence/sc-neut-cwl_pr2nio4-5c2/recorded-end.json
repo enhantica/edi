@@ -1,0 +1,268 @@
+{
+  "about": "Where Auto fit ends today from the start of the recording beside this file, a regression pin of edi. It is the same minimum as the recording's: the weighted sum of squares went from 1706.121432 to 1706.169527, 3e-05 of itself, and no value moved by more than 0.05 of its uncertainty (pr2nio4.atom_site.Od.fract_x). Since ADR-0171, point 2, everything selected is fitted at once first, without the earlier stages, so the fit takes other steps and stops at another place near the minimum. The machine does not decide it: the same end came out on two machines, with crysta f30f97243 and b3f23fd8b, to eleven digits.",
+  "source": "The wheel of CI run 53093913957 (edi 9eb90db5a, crysta f30f97243), one thread on Linux, 1 January 2027; two fits gave the same numbers.",
+  "report": {
+    "parameters": [
+      {
+        "path": "structure.atom_sites[Pr].fract_z",
+        "name": "pr2nio4.atom_site.Pr.fract_z",
+        "label": "Pr.fract_z",
+        "unit": "",
+        "scope": "pr2nio4",
+        "stage": "first_fit",
+        "start": 0.362,
+        "value": 0.3597394300996006,
+        "su": 7.594985287824515e-05
+      },
+      {
+        "path": "structure.atom_site_aniso[Pr].adp_11",
+        "name": "pr2nio4.atom_site_aniso.Pr.adp_11",
+        "label": "Pr.adp_11",
+        "unit": "angstrom_squared",
+        "scope": "pr2nio4",
+        "stage": "first_fit",
+        "start": 0,
+        "value": 0.8215293005201546,
+        "su": 0.030218109921647748
+      },
+      {
+        "path": "structure.atom_site_aniso[Pr].adp_22",
+        "name": "pr2nio4.atom_site_aniso.Pr.adp_22",
+        "label": "Pr.adp_22",
+        "unit": "angstrom_squared",
+        "scope": "pr2nio4",
+        "stage": "first_fit",
+        "start": 0,
+        "value": 0.8326348706365327,
+        "su": 0.029166260164760944
+      },
+      {
+        "path": "structure.atom_site_aniso[Pr].adp_33",
+        "name": "pr2nio4.atom_site_aniso.Pr.adp_33",
+        "label": "Pr.adp_33",
+        "unit": "angstrom_squared",
+        "scope": "pr2nio4",
+        "stage": "first_fit",
+        "start": 0,
+        "value": 0.5188351008910254,
+        "su": 0.023785127298726918
+      },
+      {
+        "path": "structure.atom_site_aniso[Ni].adp_11",
+        "name": "pr2nio4.atom_site_aniso.Ni.adp_11",
+        "label": "Ni.adp_11",
+        "unit": "angstrom_squared",
+        "scope": "pr2nio4",
+        "stage": "first_fit",
+        "start": 0,
+        "value": 0.31540674694449533,
+        "su": 0.01904324707275095
+      },
+      {
+        "path": "structure.atom_site_aniso[Ni].adp_22",
+        "name": "pr2nio4.atom_site_aniso.Ni.adp_22",
+        "label": "Ni.adp_22",
+        "unit": "angstrom_squared",
+        "scope": "pr2nio4",
+        "stage": "first_fit",
+        "start": 0,
+        "value": 0.3342212820581421,
+        "su": 0.018037103411315137
+      },
+      {
+        "path": "structure.atom_site_aniso[Ni].adp_33",
+        "name": "pr2nio4.atom_site_aniso.Ni.adp_33",
+        "label": "Ni.adp_33",
+        "unit": "angstrom_squared",
+        "scope": "pr2nio4",
+        "stage": "first_fit",
+        "start": 0,
+        "value": 0.9382695433280542,
+        "su": 0.017902360022448775
+      },
+      {
+        "path": "structure.atom_site_aniso[O1].adp_11",
+        "name": "pr2nio4.atom_site_aniso.O1.adp_11",
+        "label": "O1.adp_11",
+        "unit": "angstrom_squared",
+        "scope": "pr2nio4",
+        "stage": "first_fit",
+        "start": 0,
+        "value": 0.5808687615073115,
+        "su": 0.027055245145600898
+      },
+      {
+        "path": "structure.atom_site_aniso[O1].adp_22",
+        "name": "pr2nio4.atom_site_aniso.O1.adp_22",
+        "label": "O1.adp_22",
+        "unit": "angstrom_squared",
+        "scope": "pr2nio4",
+        "stage": "first_fit",
+        "start": 0,
+        "value": 0.5850015884385302,
+        "su": 0.02635754132422843
+      },
+      {
+        "path": "structure.atom_site_aniso[O1].adp_33",
+        "name": "pr2nio4.atom_site_aniso.O1.adp_33",
+        "label": "O1.adp_33",
+        "unit": "angstrom_squared",
+        "scope": "pr2nio4",
+        "stage": "first_fit",
+        "start": 0,
+        "value": 2.5696304467507844,
+        "su": 0.03160397856499339
+      },
+      {
+        "path": "structure.atom_site_aniso[O1].adp_12",
+        "name": "pr2nio4.atom_site_aniso.O1.adp_12",
+        "label": "O1.adp_12",
+        "unit": "angstrom_squared",
+        "scope": "pr2nio4",
+        "stage": "first_fit",
+        "start": 0,
+        "value": -0.1644696678047816,
+        "su": 0.01678325915093737
+      },
+      {
+        "path": "structure.atom_sites[O2].fract_z",
+        "name": "pr2nio4.atom_site.O2.fract_z",
+        "label": "O2.fract_z",
+        "unit": "",
+        "scope": "pr2nio4",
+        "stage": "first_fit",
+        "start": 0.176,
+        "value": 0.1738332771068027,
+        "su": 9.425609354056344e-05
+      },
+      {
+        "path": "structure.atom_site_aniso[O2].adp_11",
+        "name": "pr2nio4.atom_site_aniso.O2.adp_11",
+        "label": "O2.adp_11",
+        "unit": "angstrom_squared",
+        "scope": "pr2nio4",
+        "stage": "first_fit",
+        "start": 0,
+        "value": 2.1261458092941083,
+        "su": 0.06765237791137872
+      },
+      {
+        "path": "structure.atom_site_aniso[O2].adp_22",
+        "name": "pr2nio4.atom_site_aniso.O2.adp_22",
+        "label": "O2.adp_22",
+        "unit": "angstrom_squared",
+        "scope": "pr2nio4",
+        "stage": "first_fit",
+        "start": 0,
+        "value": 2.172600207917177,
+        "su": 0.06474253707067998
+      },
+      {
+        "path": "structure.atom_site_aniso[O2].adp_33",
+        "name": "pr2nio4.atom_site_aniso.O2.adp_33",
+        "label": "O2.adp_33",
+        "unit": "angstrom_squared",
+        "scope": "pr2nio4",
+        "stage": "first_fit",
+        "start": 0,
+        "value": 0.2971054869976189,
+        "su": 0.032428391974399534
+      },
+      {
+        "path": "structure.atom_site_aniso[Oi].adp_11",
+        "name": "pr2nio4.atom_site_aniso.Oi.adp_11",
+        "label": "Oi.adp_11",
+        "unit": "angstrom_squared",
+        "scope": "pr2nio4",
+        "stage": "first_fit",
+        "start": 0,
+        "value": 1.2668564283228816,
+        "su": 0.37067935209180697
+      },
+      {
+        "path": "structure.atom_site_aniso[Oi].adp_22",
+        "name": "pr2nio4.atom_site_aniso.Oi.adp_22",
+        "label": "Oi.adp_22",
+        "unit": "angstrom_squared",
+        "scope": "pr2nio4",
+        "stage": "first_fit",
+        "start": 0,
+        "value": 1.369883080702201,
+        "su": 0.358517052949807
+      },
+      {
+        "path": "structure.atom_site_aniso[Oi].adp_33",
+        "name": "pr2nio4.atom_site_aniso.Oi.adp_33",
+        "label": "Oi.adp_33",
+        "unit": "angstrom_squared",
+        "scope": "pr2nio4",
+        "stage": "first_fit",
+        "start": 0,
+        "value": 0.6171666125344892,
+        "su": 0.22450838192379338
+      },
+      {
+        "path": "structure.atom_sites[Od].fract_x",
+        "name": "pr2nio4.atom_site.Od.fract_x",
+        "label": "Od.fract_x",
+        "unit": "",
+        "scope": "pr2nio4",
+        "stage": "first_fit",
+        "start": 0.075,
+        "value": 0.07949303037075807,
+        "su": 0.0021301559793997
+      },
+      {
+        "path": "structure.atom_sites[Od].fract_y",
+        "name": "pr2nio4.atom_site.Od.fract_y",
+        "label": "Od.fract_y",
+        "unit": "",
+        "scope": "pr2nio4",
+        "stage": "first_fit",
+        "start": 0.075,
+        "value": 0.07408341891778429,
+        "su": 0.0018619533219667098
+      },
+      {
+        "path": "structure.atom_sites[Od].fract_z",
+        "name": "pr2nio4.atom_site.Od.fract_z",
+        "label": "Od.fract_z",
+        "unit": "",
+        "scope": "pr2nio4",
+        "stage": "first_fit",
+        "start": 0.175,
+        "value": 0.17351941029635126,
+        "su": 0.0006802563532459852
+      },
+      {
+        "path": "structure.atom_sites[Od].adp_iso",
+        "name": "pr2nio4.atom_site.Od.adp_iso",
+        "label": "Od.adp_iso",
+        "unit": "angstrom_squared",
+        "scope": "pr2nio4",
+        "stage": "first_fit",
+        "start": 0,
+        "value": 2.574120538524581,
+        "su": 0.1533631154002493
+      },
+      {
+        "path": "experiment.linked_structures[pr2nio4].scale",
+        "name": "llb_5c2.linked_structure.pr2nio4.scale",
+        "label": "scale",
+        "unit": "",
+        "scope": "llb_5c2",
+        "stage": "first_fit",
+        "start": 4,
+        "value": 4.0221396671508325,
+        "su": 0.02824968356818725
+      }
+    ],
+    "reduced_chi_square": 9.74954015300721,
+    "rf_squared": 0.029118903061929016,
+    "rp": 0.029118903061929016,
+    "rwp": 0.04256593056377118,
+    "weighted_sum_of_squares": 1706.1695267762618,
+    "wrf_squared": 0.04256593056377118
+  },
+  "report_table": "Fit: completed (first_fit)\nDatasets llb_5c2\nReduced chi-square: 9.75  N 198  P 23  N − P 175\nWeighted sum of squares 1706.169527\nReduced chi-square at the start 7222 (the starting weighted sum of squares over the same N − P)\nR(F²) 2.91 %  wR(F²) 4.26 %\n\nParameter | Start | Value | Unit | Step\npr2nio4.atom_site.Pr.fract_z | 0.362 | 0.35974(8) |  | first_fit\npr2nio4.atom_site_aniso.Pr.adp_11 | 0 | 0.82(4) | angstrom_squared | first_fit\npr2nio4.atom_site_aniso.Pr.adp_22 | 0 | 0.83(3) | angstrom_squared | first_fit\npr2nio4.atom_site_aniso.Pr.adp_33 | 0 | 0.52(3) | angstrom_squared | first_fit\npr2nio4.atom_site_aniso.Ni.adp_11 | 0 | 0.32(2) | angstrom_squared | first_fit\npr2nio4.atom_site_aniso.Ni.adp_22 | 0 | 0.334(19) | angstrom_squared | first_fit\npr2nio4.atom_site_aniso.Ni.adp_33 | 0 | 0.938(18) | angstrom_squared | first_fit\npr2nio4.atom_site_aniso.O1.adp_11 | 0 | 0.58(3) | angstrom_squared | first_fit\npr2nio4.atom_site_aniso.O1.adp_22 | 0 | 0.59(3) | angstrom_squared | first_fit\npr2nio4.atom_site_aniso.O1.adp_33 | 0 | 2.57(4) | angstrom_squared | first_fit\npr2nio4.atom_site_aniso.O1.adp_12 | 0 | -0.164(17) | angstrom_squared | first_fit\npr2nio4.atom_site.O2.fract_z | 0.176 | 0.17383(10) |  | first_fit\npr2nio4.atom_site_aniso.O2.adp_11 | 0 | 2.13(7) | angstrom_squared | first_fit\npr2nio4.atom_site_aniso.O2.adp_22 | 0 | 2.17(7) | angstrom_squared | first_fit\npr2nio4.atom_site_aniso.O2.adp_33 | 0 | 0.30(4) | angstrom_squared | first_fit\npr2nio4.atom_site_aniso.Oi.adp_11 | 0 | 1.3(4) | angstrom_squared | first_fit\npr2nio4.atom_site_aniso.Oi.adp_22 | 0 | 1.4(4) | angstrom_squared | first_fit\npr2nio4.atom_site_aniso.Oi.adp_33 | 0 | 0.6(3) | angstrom_squared | first_fit\npr2nio4.atom_site.Od.fract_x | 0.075 | 0.079(3) |  | first_fit\npr2nio4.atom_site.Od.fract_y | 0.075 | 0.0741(19) |  | first_fit\npr2nio4.atom_site.Od.fract_z | 0.175 | 0.1735(7) |  | first_fit\npr2nio4.atom_site.Od.adp_iso | 0 | 2.57(16) | angstrom_squared | first_fit\nllb_5c2.linked_structure.pr2nio4.scale | 4 | 4.02(3) |  | first_fit\n\nStep | Status | Chi-square before → after | Rwp | Iterations | Note\nfirst_fit | accepted | 7222.013919 → 9.749540 | 4.26 % | 7 |  chi_square_change\n  Tried experiment.linked_structures[pr2nio4].scale, structure.atom_sites[Pr].fract_z, structure.atom_sites[O2].fract_z, structure.atom_sites[Od].fract_x, structure.atom_sites[Od].fract_y, structure.atom_sites[Od].fract_z, structure.atom_site_aniso[Pr].adp_11, structure.atom_site_aniso[Pr].adp_22, structure.atom_site_aniso[Pr].adp_33, structure.atom_site_aniso[Ni].adp_11, structure.atom_site_aniso[Ni].adp_22, structure.atom_site_aniso[Ni].adp_33, structure.atom_site_aniso[O1].adp_11, structure.atom_site_aniso[O1].adp_22, structure.atom_site_aniso[O1].adp_33, structure.atom_site_aniso[O1].adp_12, structure.atom_site_aniso[O2].adp_11, structure.atom_site_aniso[O2].adp_22, structure.atom_site_aniso[O2].adp_33, structure.atom_site_aniso[Oi].adp_11, structure.atom_site_aniso[Oi].adp_22, structure.atom_site_aniso[Oi].adp_33, structure.atom_sites[Od].adp_iso\n  Accepted experiment.linked_structures[pr2nio4].scale, structure.atom_sites[Pr].fract_z, structure.atom_sites[O2].fract_z, structure.atom_sites[Od].fract_x, structure.atom_sites[Od].fract_y, structure.atom_sites[Od].fract_z, structure.atom_site_aniso[Pr].adp_11, structure.atom_site_aniso[Pr].adp_22, structure.atom_site_aniso[Pr].adp_33, structure.atom_site_aniso[Ni].adp_11, structure.atom_site_aniso[Ni].adp_22, structure.atom_site_aniso[Ni].adp_33, structure.atom_site_aniso[O1].adp_11, structure.atom_site_aniso[O1].adp_22, structure.atom_site_aniso[O1].adp_33, structure.atom_site_aniso[O1].adp_12, structure.atom_site_aniso[O2].adp_11, structure.atom_site_aniso[O2].adp_22, structure.atom_site_aniso[O2].adp_33, structure.atom_site_aniso[Oi].adp_11, structure.atom_site_aniso[Oi].adp_22, structure.atom_site_aniso[Oi].adp_33, structure.atom_sites[Od].adp_iso\n  Strongest pair experiment.linked_structures[pr2nio4].scale / structure.atom_site_aniso[Ni].adp_11 (0.564380)\nstructure.scale | undone | 6415.494598 → 1161.925361 | 49.30 % | 2 | higher_end chi_square_change\n  Tried experiment.linked_structures[pr2nio4].scale\nfirst_fit, part 2 | undone | 1161.925361 → 9.749560 | 4.26 % | 6 | higher_end chi_square_change\n  Tried experiment.linked_structures[pr2nio4].scale, structure.atom_sites[Pr].fract_z, structure.atom_sites[O2].fract_z, structure.atom_sites[Od].fract_x, structure.atom_sites[Od].fract_y, structure.atom_sites[Od].fract_z, structure.atom_site_aniso[Pr].adp_11, structure.atom_site_aniso[Pr].adp_22, structure.atom_site_aniso[Pr].adp_33, structure.atom_site_aniso[Ni].adp_11, structure.atom_site_aniso[Ni].adp_22, structure.atom_site_aniso[Ni].adp_33, structure.atom_site_aniso[O1].adp_11, structure.atom_site_aniso[O1].adp_22, structure.atom_site_aniso[O1].adp_33, structure.atom_site_aniso[O1].adp_12, structure.atom_site_aniso[O2].adp_11, structure.atom_site_aniso[O2].adp_22, structure.atom_site_aniso[O2].adp_33, structure.atom_site_aniso[Oi].adp_11, structure.atom_site_aniso[Oi].adp_22, structure.atom_site_aniso[Oi].adp_33, structure.atom_sites[Od].adp_iso\n  Strongest pair experiment.linked_structures[pr2nio4].scale / structure.atom_site_aniso[Ni].adp_11 (0.564383)\n"
+}
