@@ -1,0 +1,11 @@
+_metadata.name             pd-neut-tof_ferrite-austenite-beer
+_metadata.title            "Ferrite [Im-3m] / Austenite [Fm-3m] · BEER @ ESS"
+_metadata.description      "Duplex steel · 2 banks fitted together"
+_metadata.authors          "."
+_metadata.created          "01 Jan 2027 14:55:13"
+_metadata.last_modified    "01 Jan 2027 14:55:14"
+_metadata.timestamp        ?
+
+_su_format.rule iucr_99
+
+_edi.schema_version 3

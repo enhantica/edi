@@ -7,6 +7,7 @@ Each folder of `tests/fixtures/released_projects` is the output of one published
 import argparse
 import csv
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -25,6 +26,7 @@ from tests.fixtures.released_projects.generate import (
     facts,
     free_parameters,
     project_files,
+    tied_parameters,
 )
 
 RELEASES = Path(__file__).resolve().parents[2] / 'fixtures/released_projects'
@@ -33,11 +35,24 @@ EXPECTED = {
 }
 # The free strain coefficient, in FullProf's unit then and in 1/A^4 now, 4e-12 times it (ADR-0129).
 CONVERTED = {1656.18: 6.62472e-9}
+RENAMED = {'asym_fcj_1': 'asym_fcj_sl', 'asym_fcj_2': 'asym_fcj_dl'}
 # A B tied to a U opens, but nothing is calculated, fitted or saved before its repair (ADR-0024).
 UNREPAIRED = [
     (version, 'mixed_displacements')
     for version in sorted(EXPECTED)
     if 'mixed_displacements' in EXPECTED[version]['projects']
+]
+FITTED = [
+    (version, name)
+    for version in sorted(EXPECTED)
+    for name, record in EXPECTED[version]['projects'].items()
+    if 'start' in record
+]
+SCANS = [
+    (version, name)
+    for version in sorted(EXPECTED)
+    for name in ('scan', 'fitted_scan', 'fitted_parametric')
+    if name in EXPECTED[version]['projects']
 ]
 PROJECTS = [
     (version, name)
@@ -69,11 +84,19 @@ def same_facts(project, version, name):
             numbers['chi_square'], rel=1e-6
         ), f'{dataset} has the chi-square that {version} itself calculated'
     if 'free' in expected:
-        now = [CONVERTED.get(value, value) for value, _ in expected['free']]
-        then = [su for _, su in expected['free']]
-        assert free_parameters(project) == [list(row) for row in zip(now, then, strict=True)], (
-            f'Every free parameter has the value and uncertainty {version} gave it'
-        )
+        for which, now in (
+            ('free', free_parameters(project)),
+            ('tied', tied_parameters(project)),
+        ):
+            then = [
+                [RENAMED.get(name, name), CONVERTED.get(value, value), su]
+                for name, value, su in expected[which]
+            ]
+            if which == 'tied':  # worked out again at the open, so its last bit may differ
+                then = [[name, pytest.approx(value, rel=1e-14), su] for name, value, su in then]
+            assert now == then, (
+                f'Every {which} parameter has the value and uncertainty {version} gave it'
+            )
 
 
 def parent_tokens(folder):
@@ -125,9 +148,111 @@ def test_project_of_a_release_is_the_same_after_a_save(version, name, tmp_path):
     same_facts(edi.Project.load(str(saved)), version, name)
 
 
-@pytest.mark.parametrize('version', sorted(EXPECTED))
-def test_results_of_a_released_scan_are_kept_by_a_save(version, tmp_path):
-    released = copied(version, 'scan', tmp_path)
+@pytest.mark.parametrize(('version', 'name'), FITTED)
+def test_undo_of_a_released_fit_gives_its_start_back(version, name, tmp_path):
+    project = edi.Project.load(str(copied(version, name, tmp_path)))
+    project._undo_fit()
+    found = [row for row in free_parameters(project) if row[0] != 'f_squared']
+    expected = EXPECTED[version]['projects'][name]['start']
+    if name == 'fitted_two_phases_shared':
+        # The scales that the first dataset shares with the second are not asked yet.
+        found, expected = ([*rows[:2], *rows[4:]] for rows in (found, expected))
+    # A release writes six digits of a value, and no file keeps an uncertainty of the start.
+    assert [row[:2] for row in found] == [
+        [parameter, pytest.approx(value, rel=5e-6, abs=0)] for parameter, value, _ in expected
+    ], f'Undo gives every free parameter the value from before the fit of {version}'
+
+
+def fit_result(folder):
+    """Return the numbers of the saved fit: its own, each bank's and each parameter's."""
+    text = (folder / 'analysis/analysis.edi').read_text()
+    block = gemmi.cif.read_string('data_analysis\n' + text).sole_block()
+    single = {
+        item.pair[0]: item.pair[1]
+        for item in block
+        if item.pair and item.pair[0].startswith('_fit_result.')
+    }
+    loops = {
+        tag: list(block.find_values(tag))
+        for item in block
+        if item.loop
+        for tag in item.loop.tags
+        if tag.startswith('_fit_result')
+    }
+    return single | loops
+
+
+@pytest.mark.parametrize(('version', 'name'), FITTED)
+def test_result_of_a_released_fit_is_kept_by_a_save(version, name, tmp_path):
+    released = copied(version, name, tmp_path)
+    saved = tmp_path / 'saved'
+    edi.Project.load(str(released)).save_as(str(saved))
+    before, after = fit_result(released), fit_result(saved)
+    assert before or name == 'fitted_scan', f'{version} saved the result of its fit'
+    assert {tag: after.get(tag) for tag in before} == before, (
+        f'The result of the fit keeps every number {version} wrote'
+    )
+
+
+def column(folder, part, tag):
+    """Return the values of one item in the files of a part, read line by line."""
+    values = []
+    for path in sorted((folder / part).glob('*.edi')):
+        names = []
+        for line in path.read_text().splitlines():
+            if line.startswith('_'):
+                names.append(line.strip())
+            elif line.strip() and tag in names:
+                values.append(line.split()[names.index(tag)])
+            if not line.strip() or line == 'loop_':
+                names = []
+    return values
+
+
+# Numbers of a release that are right to change with no edit, and the rule that changes them.
+CHANGED = {
+    # ADR-0114: a phase with extracted intensities has no weight fraction.
+    'le_bail': ('experiments', '_linked_structure.weight_fraction'),
+    # ADR-0078: a mode of a moment is in Bohr magnetons, no longer divided by its axis.
+    'magnetic': ('structures', '_iso_deltamoment_value'),
+    # ADR-0129: a strain is a fraction, no longer parts per million.
+    'strain_coefficients': ('experiments', '_refln.strain'),
+}
+
+
+@pytest.mark.parametrize('name', CHANGED)
+def test_number_that_changes_without_an_edit_is_one_a_decision_names(name, tmp_path):
+    released = copied('26.19', name, tmp_path)
+    saved = tmp_path / 'saved'
+    project = edi.Project.load(str(released))
+    project.analysis.calculate()
+    project.save_as(str(saved))
+    before, after = (column(folder, *CHANGED[name]) for folder in (released, saved))
+    assert before and len(before) == len(after), 'The item is in both files, row for row'
+    if name == 'le_bail':
+        assert (before, after) == (['1.0'], ['.']), 'The fraction of the one phase is left open'
+        return
+    factors = [1e-6] * len(before)
+    if name == 'magnetic':
+        lengths = {
+            axis: float(value)
+            for axis in 'abc'
+            for value in re.findall(
+                rf'(?m)^_cell\.length_{axis} ([0-9.]+)',
+                next((released / 'structures').glob('*.edi')).read_text(),
+            )
+        }
+        axes = column(released, 'structures', '_iso_deltamoment_label')
+        factors = [lengths['abc'['xyz'.index(label[-1])]] for label in axes]
+    assert [float(value) for value in after] == [
+        pytest.approx(float(value) * factor, rel=2e-3, abs=1e-9)
+        for value, factor in zip(before, factors, strict=True)
+    ], 'Every row is the number of the release times the factor of the decision'
+
+
+@pytest.mark.parametrize(('version', 'name'), SCANS)
+def test_results_of_a_released_scan_are_kept_by_a_save(version, name, tmp_path):
+    released = copied(version, name, tmp_path)
     saved = tmp_path / 'saved'
     edi.Project.load(str(released)).save_as(str(saved))
 

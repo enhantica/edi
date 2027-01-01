@@ -6,10 +6,12 @@ Download the published wheel and run, for example,
 
 The script unpacks the wheel and imports `edi` from it, so every file and every number in
 `expected.json` is the release's own output. Another version than the one named is refused.
+With names of projects after the wheel it writes only those and keeps the files of the others.
 """
 
 import hashlib
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -26,6 +28,9 @@ if __name__ == '__main__':
 
 import edi
 import numpy as np
+
+if __name__ == '__main__' and not Path(edi.__file__).is_relative_to(WHEEL.name):
+    raise SystemExit(f'{edi.__file__} is not the edi of the wheel')
 
 HERE = Path(__file__).resolve().parent
 COMMAND = 'python -I tests/fixtures/released_projects/generate.py {} {}'
@@ -347,26 +352,97 @@ EXAMPLES = {
 }
 
 
-def example(version, name, folder):
-    """Open an example as the release shipped it, from its tag."""
+# Examples that each release fits after their data are cut: the range of x, one point of how many,
+# the scan files kept, and the beginnings of the names that stay free.
+FITTED_VERSIONS = ('26.19', '26.20.2', '26.21')
+FITTED = {
+    'fitted_joint': (
+        *('pd-neut-xray-cwl_pbso4-d1a-lab', 20, 70, 2, 0),
+        ('length_', 'scale', 'calib_twotheta_offset', 'broad_gauss_w'),
+    ),
+    'fitted_two_phases_shared': (
+        *('pd-neut-tof_ferrite-austenite-beer', 40158, 100000, 4, 0),
+        ('scale', 'adp_iso', 'broad_gauss_sigma_1'),
+    ),
+    'fitted_parametric': (
+        *('pd-neut-cwl_cosio-d20_parametric', 20, 90, 2, 3),
+        ('length_', 'scale', 'calib_twotheta_offset', 'broad_gauss_'),
+    ),
+    'fitted_scan': (
+        *('pd-neut-cwl_cosio-d20_scan-3f', 20, 90, 2, 3),
+        ('length_', 'scale', 'calib_twotheta_offset', 'broad_gauss_w'),
+    ),
+    'fitted_pawley': (
+        *('pd-xray-cwl_pbso4-lab_pawley', 20, 50, 2, 0),
+        ('length_', 'f_squared', 'calib_twotheta_offset'),
+    ),
+}
+
+
+def shipped(version, name, folder):
+    """Return an example's project as the release shipped it, from its tag."""
     source = f'docs/user/cli/{name}/project'
     archive = subprocess.check_output(
         ['git', 'archive', f'v{version}', source], cwd=HERE.parents[2], timeout=60
     )
     with tarfile.open(fileobj=BytesIO(archive)) as tar:
         tar.extractall(folder, filter='data')
-    project = edi.Project.load(str(folder / source))
+    return folder / source
+
+
+def example(version, name, folder):
+    project = edi.Project.load(str(shipped(version, name, folder)))
     project.analysis.calculate()
     return project
 
 
+def cut(path, first, last, every):
+    """Keep one of `every` points between first and last, and every line that is no point."""
+    kept, count, in_data = [], 0, path.suffix != '.edi'
+    for line in path.read_text().splitlines():
+        if path.suffix == '.edi' and (not line.strip() or line.startswith(('loop_', '_'))):
+            in_data = line.startswith('_data.')
+        words = line.split()
+        if in_data and len(words) > 1 and re.fullmatch(r'[-+0-9.eE]+', words[0]):
+            count += 1
+            if not first <= float(words[0]) <= last or count % every:
+                continue
+        kept.append(line)
+    path.write_text('\n'.join(kept) + '\n')
+
+
+def fitted_example(version, name, folder):
+    """Fit an example with fewer points; return it with its parameters from before the fit."""
+    source, first, last, every, files, names = FITTED[name]
+    root = shipped(version, source, folder)
+    scan_files = sorted((root / 'experiments').glob('*/*.dat'))
+    for path in scan_files[files:]:
+        path.unlink()
+    for path in (*(root / 'experiments').glob('*.edi'), *scan_files[:files]):
+        cut(path, first, last, every)
+    project = edi.Project.load(str(root))
+    for parameter in project.parameters:
+        if parameter.free and not parameter.name.startswith(names):
+            parameter.free = False
+    # Undo of a saved fit does not bring back the extracted intensities, as no file keeps them.
+    start = [row for row in free_parameters(project) if row[0] != 'f_squared']
+    if not project.analysis.fit().success:
+        raise SystemExit(f'{version} does not fit {name}')
+    return project, start
+
+
+def described(parameter):
+    return [parameter.name, parameter.value, parameter.uncertainty or None]
+
+
 def free_parameters(project):
-    """Return the value and uncertainty of each free parameter, in the project's order."""
-    return [
-        [parameter.value, parameter.uncertainty or None]
-        for parameter in project.parameters
-        if parameter.free
-    ]
+    """Return the name, value and uncertainty of each free parameter, in the project's order."""
+    return [described(parameter) for parameter in project.parameters if parameter.free]
+
+
+def tied_parameters(project):
+    """Return the same of each parameter that a constraint gives its value."""
+    return [described(parameter) for parameter in project.parameters if parameter.user_constrained]
 
 
 def facts(project):
@@ -389,31 +465,53 @@ def facts(project):
     return {'structures': sorted(s.name for s in project.structures), 'datasets': banks}
 
 
-def main(version, wheel):
+def main(version, wheel, names):
     if metadata.version('easydiffraction') != version:
         raise SystemExit(f'{wheel} is not version {version}')
     target = HERE / version
-    shutil.rmtree(target, ignore_errors=True)
+    writers = {
+        name: write
+        for name, write in CASES.items()
+        if name != 'not_measured' or version in OPENS_NOT_MEASURED
+    }
+    for name, source in EXAMPLES.get(version, {}).items():
+        writers[name] = lambda folder, source=source: example(version, source, folder)
+    starts = {}
+    if names:
+        before = json.loads((target / 'expected.json').read_text())['projects']
+        starts = {name: record['start'] for name, record in before.items() if 'start' in record}
+    else:
+        shutil.rmtree(target, ignore_errors=True)
+        names = [*writers, *(FITTED if version in FITTED_VERSIONS else ())]
+    for name in names:
+        shutil.rmtree(target / name, ignore_errors=True)
+        with tempfile.TemporaryDirectory() as folder:
+            if name in FITTED:
+                project, starts[name] = fitted_example(version, name, Path(folder))
+            else:
+                project = writers[name](Path(folder) / 'input')
+            project.save_as(str(target / name))
     expected = {
         'version': version,
         'command': COMMAND.format(version, wheel.name),
         'wheel_sha256': hashlib.sha256(wheel.read_bytes()).hexdigest(),
         'projects': {},
     }
-    for name, write in CASES.items():
-        if name == 'not_measured' and version not in OPENS_NOT_MEASURED:
+    for name in (*writers, *FITTED):
+        if not (target / name).is_dir():
             continue
-        with tempfile.TemporaryDirectory() as folder:
-            write(Path(folder) / 'input').save_as(str(target / name))
-        expected['projects'][name] = facts(edi.Project.load(str(target / name)))
-    for name, source in EXAMPLES.get(version, {}).items():
-        with tempfile.TemporaryDirectory() as folder:
-            example(version, source, Path(folder)).save_as(str(target / name))
-        expected['projects'][name] = facts(edi.Project.load(str(target / name)))
-    for name, record in expected['projects'].items():
-        record['free'] = free_parameters(edi.Project.load(str(target / name)))
-    (target / 'expected.json').write_text(json.dumps(expected, indent=1) + '\n')
+        # Each is opened anew for its parameters.
+        record = facts(edi.Project.load(str(target / name)))
+        project = edi.Project.load(str(target / name))
+        record['free'] = free_parameters(project)
+        record['tied'] = tied_parameters(project)
+        if name in starts:
+            record['start'] = starts[name]
+        expected['projects'][name] = record
+    text = json.dumps(expected, indent=1)
+    text = re.sub(r'\[\s+([^][{}]*?)\s+\]', lambda row: f'[{" ".join(row[1].split())}]', text)
+    (target / 'expected.json').write_text(text + '\n')
 
 
 if __name__ == '__main__':
-    main(sys.argv[1], Path(sys.argv[2]))
+    main(sys.argv[1], Path(sys.argv[2]), sys.argv[3:])

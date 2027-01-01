@@ -4,30 +4,18 @@
  "wheel_sha256": "d2b720d2d04856fc5f557f4317875376bc4372dba0243704e3b5cce907db1f88",
  "projects": {
   "parent_marks": {
-   "structures": [
-    "magnetic_both_unknown",
-    "magnetic_number_none",
-    "magnetic_number_unknown",
-    "magnetic_symbol_none",
-    "magnetic_symbol_unknown",
-    "ordinary_both_unknown",
-    "ordinary_number_none",
-    "ordinary_number_unknown",
-    "ordinary_symbol_none",
-    "ordinary_symbol_unknown"
-   ],
+   "structures": ["magnetic_both_unknown", "magnetic_number_none", "magnetic_number_unknown", "magnetic_symbol_none", "magnetic_symbol_unknown", "ordinary_both_unknown", "ordinary_number_none", "ordinary_number_unknown", "ordinary_symbol_none", "ordinary_symbol_unknown"],
    "datasets": {
     "bank": {
      "points": 41,
      "chi_square": 598173.7582470495
     }
    },
-   "free": []
+   "free": [],
+   "tied": []
   },
   "fitted": {
-   "structures": [
-    "phase"
-   ],
+   "structures": ["phase"],
    "datasets": {
     "bank": {
      "points": 73,
@@ -35,20 +23,13 @@
     }
    },
    "free": [
-    [
-     3.23,
-     0.16
-    ],
-    [
-     21.5,
-     2.0
-    ]
-   ]
+    ["scale", 3.23, 0.16],
+    ["intensity", 21.5, 2.0]
+   ],
+   "tied": []
   },
   "scan": {
-   "structures": [
-    "phase"
-   ],
+   "structures": ["phase"],
    "datasets": {
     "bank": {
      "points": 73,
@@ -56,20 +37,13 @@
     }
    },
    "free": [
-    [
-     3.87,
-     0.19
-    ],
-    [
-     21.6,
-     2.2
-    ]
-   ]
+    ["scale", 3.87, 0.19],
+    ["intensity", 21.6, 2.2]
+   ],
+   "tied": []
   },
   "zero_counts": {
-   "structures": [
-    "phase"
-   ],
+   "structures": ["phase"],
    "datasets": {
     "bank": {
      "points": 73,
@@ -77,20 +51,13 @@
     }
    },
    "free": [
-    [
-     1.0,
-     null
-    ],
-    [
-     20.0,
-     null
-    ]
-   ]
+    ["scale", 1.0, null],
+    ["intensity", 20.0, null]
+   ],
+   "tied": []
   },
   "mixed_displacements": {
-   "structures": [
-    "phase"
-   ],
+   "structures": ["phase"],
    "datasets": {
     "bank": {
      "points": 73,
@@ -98,18 +65,12 @@
     }
    },
    "free": [
-    [
-     1.54,
-     0.16
-    ],
-    [
-     3.96,
-     0.18
-    ],
-    [
-     21.7,
-     1.8
-    ]
+    ["adp_iso", 1.54, 0.16],
+    ["scale", 3.96, 0.18],
+    ["intensity", 21.7, 1.8]
+   ],
+   "tied": [
+    ["adp_iso", 1.54, 0.16]
    ]
   }
  }
