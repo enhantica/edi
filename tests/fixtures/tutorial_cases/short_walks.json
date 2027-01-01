@@ -70,6 +70,23 @@
     "analysis-27",
     "analysis-30"
   ],
+  "test_back_never_replays_an_already_satisfied_action": [
+    "lesson-2.1-1",
+    "lesson-2.1-2",
+    "lesson-2.1-3",
+    "lesson-2.1-4",
+    "lesson-2.1-5",
+    "lesson-2.1-6",
+    "lesson-3.2-1",
+    "lesson-3.2-2",
+    "lesson-3.2-3",
+    "lesson-3.2-4",
+    "lesson-3.2-5",
+    "lesson-3.2-6",
+    "lesson-3.2-7",
+    "lesson-3.2-8",
+    "lesson-3.2-9"
+  ],
   "test_required_async_next_waits_for_the_real_state": [
     "example",
     "structure",

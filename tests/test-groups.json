@@ -56,7 +56,7 @@
         "tests/system/app/test_shown_fit_history.py::test_kept_shown_fit_is_one_reversible_edit[hand-back-clean]",
         "tests/system/app/test_shown_fit_history.py::test_kept_shown_fit_is_one_reversible_edit[hand-back-modified]"
       ],
-      "seconds_per_node": 1200,
+      "seconds_per_node": 1000,
       "timeout_minutes": 24
     },
     "macos-platform": {

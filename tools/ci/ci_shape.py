@@ -12,6 +12,7 @@ Each platform P has `build · P`, `test · P · <shard>` over the shards the `ch
 `static · P · <shard>` beside the build, and `report · P` after all of them. Each desktop platform
 also has `native · P` beside its build, whose archive the build restores. The run-wide `Report`
 job needs every one of these jobs.
+No test part may be planned to end within LATE_MARGIN minutes of the minute its tests stop.
 Prints each problem and exits 1.
 """
 
@@ -25,6 +26,11 @@ import tomllib
 from pathlib import Path
 
 import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import ci_shard
+import outcomes
 
 ROOT = Path(__file__).resolve().parents[2]
 TABLE = ROOT / 'tools/ci/ci-shards.json'
@@ -671,6 +677,45 @@ def problems(workflow: dict, table: dict) -> list[str]:  # noqa: PLR0915
     return found
 
 
+# The cadences of each platform's tests in the full runs. A pull request is not checked: it runs
+# none of the app's steps, which its plan still counts.
+CADENCES = {
+    'Linux': ('night',),
+    'macOS': ('platform', 'push'),
+    'Windows': ('night',),
+    'WebAssembly': ('night',),
+}
+# Minutes a part's planned end stays before its stop: in the full run of 1 January 2027 a part's
+# tests ended up to 2.7 minutes after the set-up in ci-shards.json and their own times.
+LATE_MARGIN = 3
+
+
+def late_parts(workflow: dict, table: dict) -> list[str]:
+    """Every test part whose planned end is too near the minute its tests stop."""
+    found = []
+    for platform in table['shards']:
+        job = workflow['jobs'].get(f'test-{platform.lower()}', {})
+        minutes = (job.get('env') or {}).get('JOB_MINUTES')
+        if type(minutes) is not int:
+            found.append(f'test-{platform.lower()} gives no JOB_MINUTES to stop its tests by')
+            continue
+        for cadence in CADENCES[platform]:
+            ends = ci_shard.ends(table, platform, cadence)
+            shards = ci_shard.plan(table, platform, cadence)
+            for k, (shard, end) in enumerate(zip(shards, ends, strict=True), 1):
+                # A part with one pytest case alone may end it in the minutes of grace.
+                stop = minutes - outcomes.RESERVE
+                stop += outcomes.GRACE if shard.get('long_app_node') else 0
+                if end / 60 > stop - LATE_MARGIN:
+                    runs = ', '.join(ci_shard.test_units(shard)) or 'core'
+                    found.append(
+                        f'{platform} {cadence} part {k}/{len(shards)} ({runs}) is planned to end '
+                        f'after {end / 60:.1f} minutes; its tests stop after {stop}, and it needs '
+                        f'{LATE_MARGIN} before that: split it (tools/ci/ci-shards.json)'
+                    )
+    return found
+
+
 PART = re.compile(r' · (?:\S+ )?(\d+)/(\d+)$')
 PLACEHOLDER = re.compile(r'\$\{\{(.*?)\}\}')
 
@@ -1011,6 +1056,7 @@ def main(argv: list[str]) -> int:
     table = json.loads(TABLE.read_text(encoding='utf-8'))
     workflow = yaml.safe_load(path.read_text(encoding='utf-8'))
     found = problems(workflow, table)
+    found += late_parts(workflow, table)
     schedule = yaml.safe_load((WORKFLOWS / 'dev-nightly.yml').read_text(encoding='utf-8'))
     found += cadence_problems(workflow, schedule)
     workflow_paths = set(WORKFLOWS.glob('*.yml')) | set(WORKFLOWS.glob('*.yaml'))

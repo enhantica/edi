@@ -267,6 +267,30 @@ def app_parts(
     return parts
 
 
+def ends(data: dict, platform: str, cadence: str) -> list[float]:
+    """The second each part's tests are planned to end, its set-up included.
+
+    The app's Python files go to the parts with the least, so their time fills those first.
+    """
+    shards = plan(data, platform, cadence)
+    counted = bool(night_table(data, 'night_start', platform, cadence))
+    before = 0 if counted else data.get('set_up', {}).get(platform, 0)
+    loads = [before + shard['seconds'] - shard.get('app_share', 0) for shard in shards]
+    left = sum(shard.get('app_share', 0) for shard in shards)
+    filled: list[int] = []
+    order = sorted((load, k) for k, load in enumerate(loads) if shards[k]['app_python'])
+    for at, (load, k) in enumerate(order):
+        filled.append(k)
+        following = order[at + 1][0] if at + 1 < len(order) else math.inf
+        level = min(following, load + left / len(filled))
+        left -= (level - load) * len(filled)
+        for part in filled:
+            loads[part] = level
+        if left <= 0:
+            break
+    return loads
+
+
 def unit_loads(platform: str, cadence: str, n: int) -> list[float] | None:
     """Each part's seconds before its Qt Quick files, None where the plan has no n parts."""
     data = table()
