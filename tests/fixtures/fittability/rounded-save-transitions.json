@@ -5737,6 +5737,38 @@
       "before": "1e5bf4f36a252cf78a4bdd5e54d47fd8bc4671e3b453e1b04d5e2be4361fcd9e",
       "after": "1068201a446e7d4609f7102071f28816afcbc5ea5fee7eacdd319f78f6046e88",
       "reason": "Joint weights follow the banks in the committed experiment file; reversing only those rows recovers the historical byte pin."
+    },
+    {
+      "case": "tests/fixtures/fit_tables/one",
+      "rule": "iucr_19",
+      "path": "analysis/analysis.edi",
+      "before": "6ea1dacadb36ec6e6f2e3f4b6b754a6d6d22ac197bc5d743254739c9b7a05a0d",
+      "after": "ebfc030aba58ce1551419195bd14732d99a00ec19a8eddf2f5019250d9545fb0",
+      "reason": "A fit saved without its points and weights keeps the figures of the input file (ADR-0152)."
+    },
+    {
+      "case": "tests/fixtures/fit_tables/one",
+      "rule": "iucr_99",
+      "path": "analysis/analysis.edi",
+      "before": "6ea1dacadb36ec6e6f2e3f4b6b754a6d6d22ac197bc5d743254739c9b7a05a0d",
+      "after": "ebfc030aba58ce1551419195bd14732d99a00ec19a8eddf2f5019250d9545fb0",
+      "reason": "A fit saved without its points and weights keeps the figures of the input file (ADR-0152)."
+    },
+    {
+      "case": "tests/fixtures/fit_tables/five",
+      "rule": "iucr_19",
+      "path": "analysis/analysis.edi",
+      "before": "8c478f7e1701f72723b7c9ea9645dbf3731785914ac006ecb2d9221a8da7fc51",
+      "after": "5f78520fa658e26a987ac5e19635d39e96907f791021ccda02c72f3f136cf1e9",
+      "reason": "A fit saved without its points and weights keeps the figures of the input file (ADR-0152)."
+    },
+    {
+      "case": "tests/fixtures/fit_tables/five",
+      "rule": "iucr_99",
+      "path": "analysis/analysis.edi",
+      "before": "8c478f7e1701f72723b7c9ea9645dbf3731785914ac006ecb2d9221a8da7fc51",
+      "after": "5f78520fa658e26a987ac5e19635d39e96907f791021ccda02c72f3f136cf1e9",
+      "reason": "A fit saved without its points and weights keeps the figures of the input file (ADR-0152)."
     }
   ],
   "retained_path_mismatches": [],

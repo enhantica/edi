@@ -3505,7 +3505,7 @@
     },
     "tests/fixtures/fit_tables/five": {
       "iucr_19": {
-        "analysis/analysis.edi": "8c478f7e1701f72723b7c9ea9645dbf3731785914ac006ecb2d9221a8da7fc51",
+        "analysis/analysis.edi": "5f78520fa658e26a987ac5e19635d39e96907f791021ccda02c72f3f136cf1e9",
         "experiments/wish_1_10.edi": "a846013ad8228eba5cc0ce239de8649f0977d383967588fb3c820a84806d200d",
         "experiments/wish_2_9.edi": "aa494cfa476091af82c17441f13051bf963b5035cc89e8332f1ccc8e89b8100c",
         "experiments/wish_3_8.edi": "2c47b514fcc7dee52567feffab65fb67bd87ac659d3e1a00b51ac82434dff673",
@@ -3515,7 +3515,7 @@
         "structures/ncaf.edi": "c7bca37b2421512b16a9a54159765bd98e8f2bce5a60d1d1b73700f5ba5afbb2"
       },
       "iucr_99": {
-        "analysis/analysis.edi": "8c478f7e1701f72723b7c9ea9645dbf3731785914ac006ecb2d9221a8da7fc51",
+        "analysis/analysis.edi": "5f78520fa658e26a987ac5e19635d39e96907f791021ccda02c72f3f136cf1e9",
         "experiments/wish_1_10.edi": "aab007fb998cf0897b5e54ff27fa2a99b4ddbc2f84f39593d79d293b7bbd45a4",
         "experiments/wish_2_9.edi": "ce0fa9fd429dc28ec84a8396050192641ae318561569891b7a27c6dbf25477ec",
         "experiments/wish_3_8.edi": "934450c0f31e7aa4fc87a6a684b3d5be9d814f5b3f107dc1cc6980523b8c314c",
@@ -3527,13 +3527,13 @@
     },
     "tests/fixtures/fit_tables/one": {
       "iucr_19": {
-        "analysis/analysis.edi": "6ea1dacadb36ec6e6f2e3f4b6b754a6d6d22ac197bc5d743254739c9b7a05a0d",
+        "analysis/analysis.edi": "ebfc030aba58ce1551419195bd14732d99a00ec19a8eddf2f5019250d9545fb0",
         "experiments/wish_1_10.edi": "a846013ad8228eba5cc0ce239de8649f0977d383967588fb3c820a84806d200d",
         "project.edi": "f4183fe2b4becf08ec69d7959b3f928eec1f431902daa265db78303f27eede00",
         "structures/ncaf.edi": "c7bca37b2421512b16a9a54159765bd98e8f2bce5a60d1d1b73700f5ba5afbb2"
       },
       "iucr_99": {
-        "analysis/analysis.edi": "6ea1dacadb36ec6e6f2e3f4b6b754a6d6d22ac197bc5d743254739c9b7a05a0d",
+        "analysis/analysis.edi": "ebfc030aba58ce1551419195bd14732d99a00ec19a8eddf2f5019250d9545fb0",
         "experiments/wish_1_10.edi": "aab007fb998cf0897b5e54ff27fa2a99b4ddbc2f84f39593d79d293b7bbd45a4",
         "project.edi": "990ff29bb3d572b0373839d3f58935946867a4414262f351868d84721249f059",
         "structures/ncaf.edi": "e2ed8f63c101c11c36cca9b189c009dd3de4b736f3638f9cd54298dfa2063654"
