@@ -17,10 +17,13 @@ from tests.fixtures.bank_order.project import PHASE, SCHEMA, TYPE, WIDTHS
 SPACING = 3.0
 TRUE_DIFC = {1: 1003.0, 2: 2004.0}
 ANGLES = {1: 60.0, 2: 150.0}
-# What each file states: bank, DIFC, TZERO. The later file has twice the counts.
+# What each file states: bank, DIFC, TZERO. The later files have twice and three times the counts.
+# `one.h5` has the first bank alone.
 FILES = {
     'first.h5': (1, [(1, 1000.0, 6.0), (2, 2000.0, -8.0)]),
     'later.h5': (2, [(1, 1006.0, 3.0), (2, 2011.0, -5.0)]),
+    'third.h5': (3, [(1, 1009.0, 1.0), (2, 2017.0, -2.0)]),
+    'one.h5': (1, [(1, 1000.0, 6.0)]),
 }
 TRUE_TZERO = {1: 6.0, 2: -8.0}
 
@@ -28,7 +31,7 @@ TRUE_TZERO = {1: 6.0, 2: -8.0}
 def write(path, factor, banks):
     with h5py.File(path, 'w', track_order=False) as archive:
         entry = archive.create_group('entry')
-        entry.attrs.update(NX_class='NXentry', default='data_bank1')
+        entry.attrs.update(NX_class='NXentry', default=f'data_bank{banks[0][0]}')
         instrument = entry.create_group('instrument')
         instrument.attrs['NX_class'] = 'NXinstrument'
         for number, difc, tzero in banks:

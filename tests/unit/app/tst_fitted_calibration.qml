@@ -17,6 +17,8 @@ TestCase {
     readonly property string inputs: "tests/fixtures/fitted_calibration/"
     readonly property var first: [{difc: 1000, tzero: 6}, {difc: 2000, tzero: -8}]
     readonly property var later: [{difc: 1006, tzero: 3}, {difc: 2011, tzero: -5}]
+    readonly property var third: [{difc: 1009, tzero: 1}, {difc: 2017, tzero: -2}]
+    readonly property int thirdCounts: 3 * 940
     readonly property real fittedDifc: 1003
     readonly property int laterCounts: 2 * 940  // the highest point of the later file
     property string location: ""
@@ -212,6 +214,29 @@ TestCase {
         verify(/later\.h5.*\bother\b/.test(kept[0]), "The line says that the file holds another value: " + kept[0]);
     }
 
+    // What a file brought was never fitted, also where it took the place of a fitted value: the next file replaces it.
+    function test_a_files_value_is_not_fitted() {
+        loadOver("one.h5");
+        let held = banks();
+        compare(held.length, 1, "The first file has one pattern");
+        fitFirstBank(held);
+        loadOver("later.h5");
+        held = banks();
+        compare(held.map(bank => [bank.difc, bank.tzero]), later.map(bank => [bank.difc, bank.tzero]),
+                "A file of two banks over one pattern brings each bank's own calibration");
+        Session.loadWarnings.dismissAll();
+        loadOver("third.h5");
+        const now = banks();
+        compare(now.map(bank => [bank.difc, bank.tzero]), third.map(bank => [bank.difc, bank.tzero]),
+                "The third file's calibration replaces that of the second file");
+        compare(now.map(bank => bank.highest), [thirdCounts, thirdCounts], "The measured points come from the third file");
+        const lines = told();
+        verify(!lines.some(text => /kept/i.test(text)), "Messages does not say that a file's value was a fitted one: " + lines.join(" | "));
+        const replaced = lines.filter(text => /calibration was taken from/i.test(text));
+        compare(replaced.length, 1, "One line names the values of the second file: " + lines.join(" | "));
+        verify(/TOF linear 1006(?![.\d]*[1-9])/.test(replaced[0]) && /TOF linear 2011(?![.\d]*[1-9])/.test(replaced[0]),
+               "Both numbers of the second file are named: " + replaced[0]);
+    }
     function test_a_second_experiment_takes_the_files() {
         const held = loadFirst(), fitted = fitFirstBank(held), project = Session.project;
         Session.loadWarnings.dismissAll();
