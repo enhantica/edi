@@ -131,7 +131,39 @@ TestCase {
                 points: s.points.map(row => [row[0], row[1], row[3]]),
                 terms: s.terms.map(row => [row[0], row[1], row[3]])};
     }
-    function undoTransition(source, target) {
+    // Fits and saves the background; gives what each Undo up to here restores, the last edit first.
+    function fitAndSave(kind) {
+        const e = Session.project.currentExperiment, fit = Session.project.fit, before = [];
+        const first = Probe.rows(kind === "line-segment" ? e.background : e.backgroundTerms)[0];
+        const value = kind === "line-segment" ? first.intensity : first.coef;
+        if (!value.free) {
+            before.unshift(JSON.stringify(state()));
+            value.free = true;
+            ready();
+        }
+        before.unshift(JSON.stringify(state()));
+        verify(fit.available, "The project with a free background value can be fitted: " + fit.unavailableReason);
+        fit.start();
+        tryVerify(() => !fit.running, 3000, "The fit between the edits and their Undo ends");
+        verify(fit.outcome !== "refused" && fit.outcome !== "failed", "The fit between the edits and their Undo is accepted: " + Session.project.lastError);
+        ready();
+        verify(JSON.stringify(state()) !== before[0], "The fit changes the background values");
+        // The end of the fit is still being published for a moment, and a save is refused until then (ADR-0069).
+        const destination = Probe.scratchProjectUrl();
+        let saved = false;
+        tryVerify(() => saved = saved || Session.saveAs(destination), 3000, "The fitted background is saved before the Undo");
+        return before;
+    }
+    // The estimated background once a save has written it: a computed value takes six significant digits then, in the open
+    // project too (ADR-0152, point 7). The fitted first value is the one that Undo brings back with all its digits.
+    function savedDigits(text) {
+        const kept = JSON.parse(text);
+        for (const rows of [kept.points, kept.terms])
+            rows.forEach((row, index) => row[2] = index === 0 ? row[2] : Number(row[2].toPrecision(6)));
+        return JSON.stringify(kept);
+    }
+    // With `fitted` a fit and its save stand between the edits and their Undo.
+    function undoTransition(source, target, fitted = false) {
         open(source, "single", false, false, true);
         Session.project.currentExperiment.backgroundEstimateMode = "manual";ready();
         const original = JSON.stringify(state());
@@ -139,15 +171,22 @@ TestCase {
         ready();
         const estimated = JSON.stringify(state());
         verify(estimated !== original, "Estimate changes the authored original background");
+        const beforeFit = fitted ? fitAndSave(source) : [], beforeType = JSON.stringify(state());
         Session.project.currentExperiment.backgroundType = target;
         ready();
         compare(state().type, target, "The background type edit takes effect after Estimate");
         Session.project.undo();
         ready();
-        compare(JSON.stringify(state()), estimated, "The first Undo restores the entire estimated background");
+        compare(JSON.stringify(state()), beforeType, "The first Undo restores the entire background before the type edit");
+        for (const kept of beforeFit) {
+            Session.project.undo();
+            ready();
+            compare(JSON.stringify(state()), savedDigits(kept), "Undo of a saved fit, and of the edit before it, restores the estimated background");
+        }
+        compare(JSON.stringify(state()), fitted ? savedDigits(estimated) : estimated, "The entire estimated background is back before its own Undo");
         Session.project.undo();
         ready();
-        compare(JSON.stringify(state()), original, "The second Undo restores the entire original background");
+        compare(JSON.stringify(state()), original, "The last Undo restores the entire original background");
         const expected = JSON.stringify(state()), destination = Probe.scratchProjectUrl();
         const preSave = {state: JSON.parse(expected), parameters: undoSaveParameters(),
                          suRule: Session.project.suRule};
@@ -251,6 +290,12 @@ TestCase {
     function test_transition_line_segment_polynomial() { typeTransition("line-segment", "polynomial"); }
     function test_undo_line_segment_polynomial() { undoTransition("line-segment", "polynomial"); }
     function test_transition_line_segment_chebyshev() { typeTransition("line-segment", "chebyshev"); }
+    function test_undo_after_saved_fit_line_segment() { undoTransition("line-segment", "polynomial", true); }
+
+    function test_undo_after_saved_fit_polynomial() { undoTransition("polynomial", "chebyshev", true); }
+
+    function test_undo_after_saved_fit_chebyshev() { undoTransition("chebyshev", "line-segment", true); }
+
     function test_undo_line_segment_chebyshev() { undoTransition("line-segment", "chebyshev"); }
     function test_transition_polynomial_line_segment() { typeTransition("polynomial", "line-segment"); }
     function test_undo_polynomial_line_segment() { undoTransition("polynomial", "line-segment"); }
