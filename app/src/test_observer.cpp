@@ -37,7 +37,9 @@
 #include "test_observer_input.hpp"
 
 #include "analysis_view_model.hpp"
+#ifndef __EMSCRIPTEN__
 #include "demo_driver.hpp"
+#endif
 #include "app_build_info.hpp"
 #include "edi/categories.hpp"
 #include "edi/fit_job.hpp"
@@ -334,10 +336,14 @@ bool pattern_updates_shown(ScreenObservation& o) {
 
 void drive(ScreenObservation& o) {
     // The 162-file test scan, which the app does not bundle: a copy of the CLI project, as the demo opens one.
+#ifdef __EMSCRIPTEN__
+    const QString scan;  // the browser has no source tree
+#else
     static QTemporaryDir copies;
     const QString scan = copies.isValid() ? copy_cli_project(QStringLiteral("pd-neut-cwl_cosio-d20_scan-162f"),
                                                              QDir(copies.path()))
                                           : QString();
+#endif
     if (scan.isEmpty() || !o.session->openProject(QUrl::fromLocalFile(scan))) {
         o.result["error"] = scan.isEmpty() ? QStringLiteral("cannot copy the 162-file test scan") : o.session->lastError();
         publish(o.result);

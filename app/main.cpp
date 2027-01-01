@@ -25,7 +25,9 @@
 #include "app_info.hpp"
 #include "edi/online_link.hpp"
 #include "edi/symmetry.hpp"
+#ifndef __EMSCRIPTEN__
 #include "demo_driver.hpp"
+#endif
 #include "web_page_hooks.hpp"
 #include "engine_setup.hpp"
 #include "neutral_formats.hpp"
@@ -131,6 +133,7 @@ int main(int argc, char* argv[]) {
             return *code;
         }
     }
+#ifndef __EMSCRIPTEN__
     // `--demo <dir>`: the scripted click-through that saves one image per page state; `--demo-only <prefix>`
     // runs just the steps whose image name starts with the prefix.
     const qsizetype demo_flag = arguments.indexOf(QStringLiteral("--demo"));
@@ -177,6 +180,7 @@ int main(int argc, char* argv[]) {
         ApplicationInfo::useDemoIdentity();
         edi_app::use_fresh_settings();  // never the machine's saved settings
     }
+#endif
     // Every message of this run to the terminal and its log file (ADR-0062), at the level Preferences keeps.
     edi_app::migrate_legacy_settings();  // before anything reads the settings or the data folder
     edi_app::RunLog run_log({edi_app::run_log_directory()});
@@ -244,6 +248,7 @@ int main(int argc, char* argv[]) {
     }
 #endif
     edi_app::install_web_page_hooks(engine);  // the web build's page hooks for the browser checks
+#ifndef __EMSCRIPTEN__
     std::unique_ptr<edi_app::DemoDriver> driver;
     if (demo) {
         auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
@@ -266,6 +271,7 @@ int main(int argc, char* argv[]) {
         }
         driver->start();
     }
+#endif
     const int code = QGuiApplication::exec();
     // Work on the shared thread pool (a scan's file reads, a report build) must not outlive the objects it reports to:
     // queued work is dropped and running work finishes before the engine and its view models are destroyed.
