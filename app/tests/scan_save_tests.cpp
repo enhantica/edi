@@ -10339,6 +10339,8 @@ private slots:
         QVERIFY(QFile::copy(QStringLiteral(EDI_SOURCE_DIR "/app/tests/fixtures/series_3_patterns.h5"), source));
         edi_app::Session session(nullptr);
         QCOMPARE(openWithSeries(session, source, false), QString());
+        // The choice is kept for the example's folder, and an earlier test may have made another one.
+        session.project()->setIncludeDataOnSave(QStringLiteral("linked"));
         // Only one background parameter is fitted: the patterns are flat.
         const QString start = root.filePath(QStringLiteral("start"));
         QVERIFY2(session.saveAs(QUrl::fromLocalFile(start)), qPrintable(session.lastError()));
