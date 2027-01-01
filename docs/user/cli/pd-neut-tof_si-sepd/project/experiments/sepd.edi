@@ -16,7 +16,7 @@ _scattering_source.neutron_scattering_length sears1992
 _peak_profile.function tof_jorgensen_von_dreele
 _peak_profile.cutoff_widths 8.2
 _instrument_profile.rise_alpha_0 0
-_instrument_profile.rise_alpha_1 0.5
+_instrument_profile.rise_alpha_1 0.5971
 _instrument_profile.decay_beta_0 0.04()
 _instrument_profile.decay_beta_1 0.01()
 _instrument_profile.broad_gauss_sigma_0 3()
