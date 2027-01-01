@@ -3587,7 +3587,7 @@ Popup {
     }
     // Measured the same way for the width the card has and for any other, so two places are compared alike. `help` and
     // `close` are its targetHelp and needsRoom, which place() gives it only at the end.
-    function heightAtWidth(width, help, close) {
+    function heightAtWidth(width, help = panel.targetHelp, close = panel.needsRoom) {
         let height = panel.topPadding + panel.bottomPadding;
         let visibleCount = 0;
         for (const child of cardBody.children) {
