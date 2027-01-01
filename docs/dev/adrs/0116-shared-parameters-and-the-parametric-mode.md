@@ -39,6 +39,8 @@ equality (TOPAS, GSAS-II, FullProf, Jana); general fitting tools put a Share col
    - A parameter that is not in every experiment cannot be shared: its Shared box is disabled and says so.
    - A shared group has one value and one Free flag: editing either on any member changes all members, as one undo
      step. A copy whose phase is off takes them too, and stops the Free flag only when no copy can be fitted.
+   - Undo of a fit gives every copy the value the shared parameter had before the fit, in every experiment, and what a
+     constraint or the pattern makes of a copy follows it.
    - In a joint fit, a parameter with no copy in another experiment (every structure parameter, or one only one
      experiment holds) is already one value for all experiments: its Shared box is disabled and says so. In a scan every
      point has its own copy, so structure parameters keep the box.

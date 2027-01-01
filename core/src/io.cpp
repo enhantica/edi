@@ -9123,6 +9123,30 @@ UndoFitOutcome undo_fit(Project& project) {
     return outcome;
 }
 
+namespace {
+// A shared group has one value, and the fit's start is kept only by the member it varied: the others take that one.
+void restore_shared_copies(Project& project, const std::set<const Parameter*>& restored) {
+    const auto marks = shared_marks(project);
+    if (marks.empty()) return;
+    for (const NamedSlot& slot : named_slots(project)) {
+        Parameter* const copy = slot.parameter;
+        const auto mark = marks.find(copy);
+        if (mark == marks.end()) continue;
+        // The leader's own start, or the first member's where the fit varied another in the leader's place.
+        const Parameter* source = mark->second.leader;
+        if (!restored.contains(source)) {
+            const auto group = shared_group(project, *copy);
+            const auto varied = std::ranges::find_if(group, [&](const Parameter* one) { return restored.contains(one); });
+            if (varied == group.end()) continue;
+            source = *varied;
+        }
+        if (copy->value.get() == source->value.get()) continue;
+        copy->value = source->value.get();
+        copy->given = source->given;
+    }
+}
+}  // namespace
+
 UndoFitOutcome restore_fit_start(Project& project) {
     // Restore each parameter carrying persisted start state and clear the snapshot; report the
     // structured outcome (upstream UndoFitOutcome). No persisted state = a reported no-op that
@@ -9169,6 +9193,7 @@ UndoFitOutcome restore_fit_start(Project& project) {
     }
     outcome.was_no_op = outcome.restored_parameters.empty();
     if (!outcome.was_no_op) {
+        restore_shared_copies(project, restored);
         // Review-7 F1 (edi half): a restored representative pulls its symmetry-tied dependents
         // back too. Review-9 F1: the snapshot may ride a non-representative free axis, so the
         // positional pass derives the basic back from the restored axis sign-correctly and
