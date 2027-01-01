@@ -45,6 +45,31 @@ TestCase {
         }
     }
 
+    // Stands still between two jumps, as a control does on a computer too slow to draw its way.
+    Component {
+        id: jumpingControl
+
+        Rectangle {
+            property int jumps: 0
+            readonly property alias moving: jump.running
+
+            objectName: "test.jumping"
+            x: 300
+            y: 100 + 30 * jumps
+            width: 60
+            height: 30
+            color: "gray"
+            Timer {
+                id: jump
+
+                interval: 250
+                repeat: true
+                running: parent.jumps < 8
+                onTriggered: ++parent.jumps
+            }
+        }
+    }
+
     Component {
         id: narrowToolbar
 
@@ -929,6 +954,60 @@ TestCase {
         rests(1);
         compare(panel.placedTarget, late);
         late.destroy();
+    }
+
+    function test_the_card_waits_for_a_jumping_control_to_rest() {
+        begin([
+            {},
+            {
+                target: "test.jumping"
+            }
+        ]);
+        const jumping = jumpingControl.createObject(window.contentItem);
+        panel.forward();
+        tryVerify(() => panel.settling);
+        tryVerify(() => !panel.settling, 10000);
+        verify(!jumping.moving, `the card shows after ${jumping.jumps} jumps`);
+        rests(1);
+        compare(panel.placedTarget, jumping);
+        jumping.destroy();
+    }
+
+    // The card is there soon after Next, about a second later; 2.5 s at the most.
+    function test_the_next_card_comes_soon_data() {
+        return [
+            {
+                tag: "no control",
+                step: {
+                    target: ""
+                }
+            },
+            {
+                tag: "a control on the page",
+                step: {}
+            },
+            {
+                tag: "a control on another page",
+                step: {
+                    page: "project",
+                    target: "appBar.tab.structure"
+                }
+            }
+        ];
+    }
+    function test_the_next_card_comes_soon(row) {
+        begin([{}, row.step, {}, row.step]);
+        // The first time the page may still have to be built: this is about the card.
+        for (const step of [1, 2]) {
+            panel.forward();
+            rests(step);
+        }
+        const from = Date.now();
+        panel.forward();
+        tryVerify(() => panel.shownStep === 3 && !panel.settling && panel.opacity === 1, 20000);
+        const took = Date.now() - from;
+        console.info(`the card of ${row.tag} took ${took} ms`);
+        verify(took < 2500, `${took} ms`);
     }
 
     // One that goes and comes back does not hold the card for longer: six seconds in all.

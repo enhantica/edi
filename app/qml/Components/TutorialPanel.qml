@@ -4795,14 +4795,22 @@ Popup {
                 stop();
         }
     }
-    // Watches the step's control until it stays put: twice in the same place, at least a quarter of a second after
-    // the reveal, so a group that has just started unfolding counts as moving. It waits three seconds for a control that is
-    // not there and six in all, however often the control goes and comes back.
+    // Watches the step's control until it stays put: four readings in the same place, 0.3 s, with two new frames drawn
+    // meanwhile, so a control that moves by jumps or on a slow computer counts as moving. It waits three seconds for a
+    // control that is not there and six in all, however often the control goes and comes back.
+    FrameAnimation {
+        id: drawn
+
+        running: settled.running
+    }
     Timer {
         id: settled
 
         property real since: 0
         property string last: ""
+        // Readings in that place, and the frame of the first.
+        property int same: 0
+        property int frame: 0
 
         interval: 100
         repeat: true
@@ -4815,10 +4823,14 @@ Popup {
                 panel.revealControl();
             const now = panel.placeOf(panel.revealed);
             const missing = now === "none" && panel.stepTarget(), elapsed = Date.now() - since;
-            if ((now !== last || elapsed < 250 || missing) && elapsed < (missing ? 3000 : 6000)) {
+            if (now !== last) {
                 last = now;
-                return;
+                same = 0;
+                frame = drawn.currentFrame;
             }
+            const rests = ++same > 3 && drawn.currentFrame - frame > 1;
+            if ((!rests || missing) && elapsed < (missing ? 3000 : 6000))
+                return;
             stop();
             if (panel.shownStep !== panel.step && panel.tutorial !== null)
                 RunLog.note(`tutorial ${panel.tutorial.id}: step ${panel.step + 1 - panel.firstStep} of ${panel.stepCount}`);
