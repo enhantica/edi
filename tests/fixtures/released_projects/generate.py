@@ -246,15 +246,22 @@ def mixed_displacements(root):
 
 
 def project_files(name):
-    """The files of the one project here that a test may ask to fit, which edi then refuses."""
-    if name != 'mixed_displacements':
+    """The files of a project here that a test may ask to fit, which edi then refuses."""
+    if name not in {'mixed_displacements', 'another_number'}:
         return {}
-    root = Path(__file__).with_name('26.21') / name
-    return {
+    root = Path(__file__).parent / '26.21/mixed_displacements'
+    files = {
         path.relative_to(root).as_posix(): path.read_bytes()
         for path in root.rglob('*')
         if path.is_file()
     }
+    if name == 'another_number':
+        # B has a number of its own, so that a tie worked out again at the open would show.
+        structure, copied = files['structures/phase.edi'], b' 1.54(16) Uiso'
+        if structure.count(copied) != 1:
+            raise ValueError('The release saved the copied number as a U')
+        files['structures/phase.edi'] = structure.replace(copied, b' 0.77(5) Uiso')
+    return files
 
 
 CASES = {

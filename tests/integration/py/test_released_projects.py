@@ -6,13 +6,15 @@ Each folder of `tests/fixtures/released_projects` is the output of one published
 
 import json
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import edi
 import gemmi
 import pytest
 
-from tests.fixtures.released_projects.generate import NAME, NUMBER, PARENTS, facts
+from tests.fixtures.released_projects.generate import NAME, NUMBER, PARENTS, facts, project_files
 
 RELEASES = Path(__file__).resolve().parents[2] / 'fixtures/released_projects'
 EXPECTED = {
@@ -116,39 +118,123 @@ def displacements(folder):
     return {row[0]: (row[1], float(row[2].partition('(')[0])) for row in table}
 
 
+def files(folder):
+    return {path: path.read_bytes() for path in folder.rglob('*') if path.is_file()}
+
+
+def parameters(project):
+    """Return the name, value, uncertainty and free box of every parameter, in their order."""
+    return [
+        (item.name, item.value, item.uncertainty, item.free and not item.user_constrained)
+        for item in project.parameters
+    ]
+
+
+def untied(released, folder):
+    """Return the parameters of the same files without their constraint, which ties nothing."""
+    copy = Path(shutil.copytree(released, folder / 'untied'))
+    analysis = copy / 'analysis/analysis.edi'
+    text = analysis.read_text()
+    tie = 'loop_\n_constraint.id\n_constraint.expression\ntie "b = a"\n'
+    assert text.count(tie) == 1, 'The release saved the one constraint'
+    analysis.write_text(text.replace(tie, ''))
+    return parameters(edi.Project.load(str(copy)))
+
+
+def fitted_numbers(folder):
+    """Return each fitted value with its uncertainty from the release's own table of results."""
+    text = (folder / 'analysis/analysis.edi').read_text()  # it has no block name of its own
+    block = gemmi.cif.read_string('data_analysis\n' + text).sole_block()
+    return sorted(
+        tuple(map(float, row))
+        for row in block.find('_fit_result_parameter.', ['value', 'uncertainty'])
+    )
+
+
+def with_another_b(folder):
+    """Write the same project with a number of its own for B."""
+    released = folder / 'another_number'
+    for path, content in project_files(released.name).items():
+        (released / path).parent.mkdir(parents=True, exist_ok=True)
+        (released / path).write_bytes(content)
+    return released
+
+
+@pytest.mark.parametrize('other', [False, True], ids=['as-saved', 'another-number'])
 @pytest.mark.parametrize(('version', 'name'), UNREPAIRED)
-def test_project_with_a_b_tied_to_a_u_opens_and_waits_for_its_repair(version, name, tmp_path):
-    released = copied(version, name, tmp_path)
-    before = {path: path.read_bytes() for path in released.rglob('*') if path.is_file()}
+def test_project_with_a_b_tied_to_a_u_opens_and_waits_for_its_repair(
+    version, name, other, tmp_path
+):
+    released = with_another_b(tmp_path) if other else copied(version, name, tmp_path)
+    before = files(released)
     given = displacements(released)
-    assert {kind for kind, _ in given.values()} == {'Biso', 'Uiso'}, (
-        'The release saved a B and a U that its constraint ties'
+    assert given == {'A': ('Biso', 1.54), 'B': ('Uiso', 0.77 if other else 1.54)}, (
+        'The files hold a B and a U that their constraint ties'
     )
     with pytest.warns(UserWarning, match="constraint 'tie' mixes"):
         project = edi.Project.load(str(released))
+    opened = parameters(project)
 
-    def kept():
-        return {
-            site.id: (str(site.adp_type), site.adp_iso.value)
-            for site in project.structure.atom_sites
-        }
+    def boxes_but_b(rows):
+        # The box of B belongs to its tie, so it is not asked of the files without one.
+        b = [index for index, row in enumerate(rows) if row[0] == 'adp_iso'][1]
+        return [row[:3] if index == b else row for index, row in enumerate(rows)]
 
-    assert kept() == given, 'The project opens with the values the release saved'
+    assert boxes_but_b(opened) == boxes_but_b(untied(released, tmp_path)), (
+        'The project opens with every value, uncertainty and free box its files hold'
+    )
+    free = sorted(row[1:3] for row in boxes_but_b(opened) if row[3:] == (True,))
+    assert free == fitted_numbers(released), (
+        'The free parameters are those the release fitted, with its values and uncertainties'
+    )
     saved = tmp_path / 'saved'
     for what, act in (
         ('calculate', project.analysis.calculate),
         ('fit', project.analysis.fit),
-        ('save', lambda: project.save_as(str(saved))),
+        ('save in place', project.save),
+        ('save as', lambda: project.save_as(str(saved))),
+        ('undo', project._undo_fit),
     ):
         with pytest.raises(ValueError, match="constraint 'tie' mixes"):
             act()
-        assert kept() == given, f'The refusal to {what} changes no value'
+        assert parameters(project) == opened, f'The refusal to {what} changes no parameter'
+        assert files(released) == before, f'The refusal to {what} leaves every byte of the project'
     assert not saved.exists(), 'Nothing is written before the repair'
-    assert {path: path.read_bytes() for path in released.rglob('*') if path.is_file()} == before, (
-        "The release's own files stay as they were"
-    )
-    project.analysis.constraints['tie'].enabled = False
-    assert kept() == given, 'Switching the constraint off changes no value'
+
+
+@pytest.mark.parametrize('repair', ['switch-off', 'same-kind'])
+def test_project_with_a_b_tied_to_a_u_works_again_once_repaired(repair, tmp_path):
+    released = with_another_b(tmp_path)
+    with pytest.warns(UserWarning, match="constraint 'tie' mixes"):
+        project = edi.Project.load(str(released))
+    if repair == 'switch-off':
+        project.analysis.constraints['tie'].enabled = False
+        expected = displacements(released)
+    else:
+        project.structure.atom_sites['B'].adp_type = 'Biso'
+        expected = {'A': ('Biso', 1.54), 'B': ('Biso', 1.54)}  # both a B now, so b = a holds
+    saved = tmp_path / 'saved'
     project.analysis.calculate()
     project.save_as(str(saved))
-    assert displacements(saved) == given, 'Once repaired it is saved with the same values'
+    assert displacements(saved) == expected, 'The repaired project is calculated and saved'
+
+
+@pytest.mark.parametrize('command', ['fit', 'calc', 'undo'])
+@pytest.mark.parametrize(('version', 'name'), UNREPAIRED)
+def test_command_on_a_project_with_a_b_tied_to_a_u_leaves_it_as_it_was(
+    version, name, command, tmp_path
+):
+    released = copied(version, name, tmp_path)
+    before = files(released)
+    run = subprocess.run(
+        [sys.executable, '-m', 'edi', command, str(released)],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert run.returncode != 0, f'The command {command} refuses the project before its repair'
+    assert files(released) == before, f'The command {command} leaves every byte of the project'
+    assert run.stderr.count("constraint 'tie' mixes") >= 2, (
+        'The command warns as it opens the project, and names the constraint again as it refuses'
+    )
