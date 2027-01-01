@@ -59,6 +59,22 @@ TestCase {
                 table: "geom.bondRules",
                 kept: "geom.bondRules.element2.0",
                 last: "geom.bondRules.reset.0"
+            },
+            {
+                tag: "bonds",
+                tab: "info",
+                group: "group.geom_bond",
+                table: "geom.bonds",
+                kept: "geom.bonds.site1.0",
+                last: "geom.bonds.distance.0"
+            },
+            {
+                tag: "moments",
+                tab: "basic",
+                group: "group.atom_site_moment",
+                table: "atomSiteMoments.list",
+                kept: "atomSiteMoment.label.0",
+                last: "atomSiteMoment.symmform.0"
             }
         ];
     }
@@ -97,7 +113,7 @@ TestCase {
             return left >= -0.5 && left + item.width <= table.width + 0.5;
         };
         verify(!place(data.last));
-        for (let press = 0; press < 7; ++press) {
+        for (let press = 0; press < 12; ++press) {
             table.forceActiveFocus();
             keyClick(Qt.Key_Right);
         }

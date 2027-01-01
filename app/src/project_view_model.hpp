@@ -2,6 +2,7 @@
 #ifndef EDI_APP_PROJECT_VIEW_MODEL_HPP
 #define EDI_APP_PROJECT_VIEW_MODEL_HPP
 
+#include <QDir>
 #include <QElapsedTimer>
 #include <QHash>
 #include <QVariantMap>
@@ -533,7 +534,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     };
     // A processed scan's results written into the staged project's directory, and what the project will read there read
     // into `scan`, before the save is published. Why not, or empty.
-    QString stageScan(const edi::Project& staged, StagedScan& scan);
+    /// `carriedResults`: the staged result files hold the project's bytes, proven by carriedBytesDiffer.
+    QString stageScan(const edi::Project& staged, StagedScan& scan, bool carriedResults);
     // The project takes a published staged save: `staged` is the staged copy, which already wrote `directory`. It works
     // there and holds the staged values and results, and a scan the listing `scan` read. Reads and writes no file.
     void takeStaged(const QString& directory, const edi::Project& staged, StagedScan scan);
@@ -1146,7 +1148,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void endSaveCopy();
     /// Names a file of `folder`, the project's own, that was added or changed since the receipt (`linkedInputsKey`) was
     /// made, as a refusal of the save; empty when there is none. A file that is gone is none: the save writes it again.
-    static QString changedSincePlanned(const QString& receipt, const QString& folder);
+    QString changedSincePlanned(const QString& receipt, const QString& folder) const;
     /// Why the bytes a save copied are not the ones its receipt (`linkedInputsKey`) planned, else empty: each carried
     /// file under `stagedFolder` (the regenerated ones excepted) against the hash recorded for it.
     // `copiedTree`: the stage is a plain copy of the project's folder (no writer ran), so nothing in it is exempt.
@@ -3217,6 +3219,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     std::optional<SaveCopy> save_copy_;  // while a save copies a scan's files
     // The SHA-256 of each large file the current save read, with the file's state just before (linkedInputsKey).
     mutable QHash<QString, std::pair<QJsonObject, QString>> large_hashes_;
+    /// The SHA-256 of `file`; one of megabytes is read once in a save while its state stays. `was`: the place it was
+    /// moved from with its folder, when it was.
+    QString savedFileHash(const QString& file, const QString& was = {}) const;
     std::map<std::string, ReadOutcome> preread_;
     bool second_phase_ = false;
     std::optional<PreparedScan> prepared_scan_;
@@ -3350,8 +3355,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void settleUnreadRun(const ScanSession::Run& provenance);
     // Results an earlier app or another one set aside: taken back, or the project held until they can be.
     void takeSetAside();
-    // Names each folder of results that stays set aside once per opened project.
-    void tellKeptResults(const QStringList& places);
+    // Names each folder of results that stays set aside once per opened project, and where it is after a save that
+    // moved the project from `before`.
+    void tellKeptResults(const QString& reason, const QStringList& places);
+    void tellMovedResults(const QDir& before);
     QStringList kept_told_;
     // Results that were missing are there: read again, with the chosen dataset.
     void showReturnedResults();

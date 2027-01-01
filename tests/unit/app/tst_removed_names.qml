@@ -64,7 +64,7 @@ TestCase {
     }
     // The messages listed that name `word`.
     function told(word) {
-        return Probe.rows(Session.loadWarnings).map(row => row.text).filter(text => new RegExp("(^|\\W)" + word + "(\\W|$)").test(text));
+        return Probe.rows(Session.loadWarnings).map(row => row.message).filter(text => new RegExp("(^|\\W)" + word + "(\\W|$)").test(text));
     }
 
     function test_the_question_names_what_goes_and_messages_do_not_repeat_it() {
@@ -169,8 +169,12 @@ TestCase {
     }
 
     function test_data_of_another_name_keep_the_names_of_what_stays() {
-        const simulation = "hrpt";
+        // Only a name the program gave gives way to the file's; a name the user chose stays.
+        const simulation = "experiment1";
         open("pd-neut-cwl_lbco_simulation", single, ["width hrpt.instrument_profile.broad_gauss_w"], ["width = 0.125"]);
+        project.currentExperiment.name = simulation;
+        ready();
+        compare(names().aliases, ["width experiment1.instrument_profile.broad_gauss_w"], "The alias follows the name the program would give");
 
         MeasuredLoad.run(test, appWindow, project, () => verify(project.loadDataInto(project.currentExperiment, Probe.repoUrl("tests/fixtures/background_estimate/meas-lbco-hrpt.xye")), "A data file is loaded into the simulation"), {
             uncheck: ["excludedRegions", "background"]
@@ -178,7 +182,7 @@ TestCase {
         ready();
 
         verify(!project.currentExperiment.calculationOnly, "The experiment has measured data");
-        verify(project.currentExperiment.name !== simulation, "and the name of its file");
+        compare(project.currentExperiment.name, "meas-lbco-hrpt", "and the name of its file");
         compare(names(), {
             aliases: ["width " + project.currentExperiment.name + ".instrument_profile.broad_gauss_w"],
             constraints: ["width = 0.125"]

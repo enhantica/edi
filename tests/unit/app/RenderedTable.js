@@ -1,9 +1,12 @@
 .pragma library
 
 function descendants(root) {
-    if (!root) return [];
-    let result = [root];
-    for (const child of root.children || []) result = result.concat(descendants(child));
+    const result = [];
+    const visit = item => {
+        result.push(item);
+        for (const child of item.children || []) visit(child);
+    };
+    if (root) visit(root);
     return result;
 }
 function cells(root) {

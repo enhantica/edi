@@ -39,14 +39,16 @@ def generate():
         )
     # A nonempty custom-length row permits an edit without assuming any append API.
     project = HERE / 'editable-project'
-    original = ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project'
+    original = ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt_start-2/project'
     for source in original.rglob('*.edi'):
         target = project / source.relative_to(original)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(source.read_bytes())
     structure = project / 'structures/lbco.edi'
+    text = structure.read_text()
+    assert text.count('_edi.schema_version 2\n') == 1, 'The source structure has schema version 2'
     structure.write_text(
-        structure.read_text().replace('_edi.schema_version 2', '_edi.schema_version 3', 1)
+        text.replace('_edi.schema_version 2', '_edi.schema_version 3')
         + '\nloop_\n_scattering_length.type_symbol\n_scattering_length.length_fm\nLa 8.24\n'
     )
 

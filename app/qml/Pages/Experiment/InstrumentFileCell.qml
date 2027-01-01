@@ -15,8 +15,10 @@ Item {
     property ExperimentViewModel experiment: null
     property bool holds: false
     property bool arrowOnly: false
-    // The row stands a moment longer than its experiment when the project closes, and `holds` with it.
+    // The row stands a moment longer than its experiment when the project closes, and `holds` with it: the cell is
+    // empty then.
     readonly property string file: experiment ? experiment.instrumentFile : ""
+    readonly property bool shows: holds && experiment !== null
     signal menuRequested(Item anchor)
 
     height: parent ? parent.height : 0
@@ -24,7 +26,7 @@ Item {
     TableFileSelector {
         id: selector
         objectName: `${cell.prefix}.instrument.${cell.rowIndex}`
-        visible: cell.holds && !cell.arrowOnly && cell.file !== ""
+        visible: cell.shows && !cell.arrowOnly && cell.file !== ""
         x: AppSizes.tableCellMargin
         height: parent.height
         maxWidth: cell.width - 2 * AppSizes.tableCellMargin
@@ -34,7 +36,7 @@ Item {
     LoadCellButton {
         objectName: `${cell.prefix}.loadInstrument.${cell.rowIndex}`
         anchors.fill: parent
-        visible: cell.holds && (cell.arrowOnly || cell.file === "")
+        visible: cell.shows && (cell.arrowOnly || cell.file === "")
         text: cell.arrowOnly ? "" : qsTr("Load")
         arrowOnly: cell.arrowOnly
         accessibleName: cell.arrowOnly ? qsTr("Load an instrument file") : text

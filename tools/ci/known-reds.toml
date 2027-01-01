@@ -68,7 +68,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "After an unfinished fit the saved pattern has a chi-square 8e-9 away from the last step of the fit, more than the 5e-9 allowed; the finished fit agrees. For 26.22."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c09_t9_output_contract_and_cli.py:600"
+error = "AssertionError tests/system/py/test_c09_t9_output_contract_and_cli.py:649"
 issue = "529"
 
 [[test]]
@@ -86,7 +86,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "The frozen copies of the example files are older than the examples, and quotes are written only where CIF needs them."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:594"
+error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:596"
 issue = "529"
 
 [[test]]
@@ -95,7 +95,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "Beq and the saved values have six significant digits; the test compares more."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_adp_site_symmetry.py:48"
+error = "AssertionError tests/system/py/test_adp_site_symmetry.py:33"
 issue = "529"
 
 [[test]]
@@ -104,7 +104,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "Beq and the saved values have six significant digits; the test compares more."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_adp_site_symmetry.py:48"
+error = "AssertionError tests/system/py/test_adp_site_symmetry.py:33"
 issue = "529"
 
 [[test]]
@@ -113,7 +113,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "Beq and the saved values have six significant digits; the test compares more."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_adp_site_symmetry.py:48"
+error = "AssertionError tests/system/py/test_adp_site_symmetry.py:33"
 issue = "529"
 
 [[test]]
@@ -122,7 +122,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "Beq and the saved values have six significant digits; the test compares more."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_adp_site_symmetry.py:48"
+error = "AssertionError tests/system/py/test_adp_site_symmetry.py:33"
 issue = "529"
 
 [[test]]
@@ -131,7 +131,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "Beq and the saved values have six significant digits; the test compares more."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_adp_site_symmetry.py:48"
+error = "AssertionError tests/system/py/test_adp_site_symmetry.py:33"
 issue = "529"
 
 [[test]]
@@ -140,7 +140,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "Beq and the saved values have six significant digits; the test compares more."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_adp_site_symmetry.py:48"
+error = "AssertionError tests/system/py/test_adp_site_symmetry.py:33"
 issue = "529"
 
 [[test]]
@@ -149,7 +149,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "Beq and the saved values have six significant digits; the test compares more."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_adp_site_symmetry.py:48"
+error = "AssertionError tests/system/py/test_adp_site_symmetry.py:33"
 issue = "529"
 
 [[test]]
@@ -158,7 +158,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "Beq and the saved values have six significant digits; the test compares more."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_adp_site_symmetry.py:48"
+error = "AssertionError tests/system/py/test_adp_site_symmetry.py:33"
 issue = "529"
 
 [[test]]
@@ -167,7 +167,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "Beq and the saved values have six significant digits; the test compares more."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_adp_site_symmetry.py:48"
+error = "AssertionError tests/system/py/test_adp_site_symmetry.py:33"
 issue = "529"
 
 [[test]]
@@ -178,15 +178,6 @@ reason = "Without asymmetry the fit takes 17 iterations where the pin of Novembe
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_c34_t24_cli_variants.py:347"
 issue = "529"
-
-[[test]]
-nodeid = "tests/system/app/test_gsas_measured_refusal.py::test_app_gsas_copies_refusals_and_plain_headers[test_copies_gsas]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Confirming the question on measured data does not refuse the file the test expects refused; the cause is not known."
-expires = 2027-01-15
-error = "AssertionError tests/system/app/test_gsas_measured_refusal.py:351"
-issue = "533"
 
 [[test]]
 nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[app-pd-neut-cwl_cosio-d20_scan-213f]"
@@ -350,66 +341,12 @@ expires = 2027-01-15
 issue = "504"
 
 [[test]]
-nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_coincident_dataset_identity:all-stacked-pixels]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_coincident_dataset_identity:all-stacked-selection]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_coincident_dataset_identity:file-stacked-selection]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_coincident_dataset_identity:interior-stacked-selection]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_joint_labels_outside_axis:map-dark]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_joint_labels_outside_axis:map-light]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
-issue = "506"
-
-[[test]]
 nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_map_edge_bands:file-smooth-dark]"
 platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
+error = "AssertionError tests/system/py/test_scan_owner_additions.py:252"
 issue = "506"
 
 [[test]]
@@ -418,7 +355,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
+error = "AssertionError tests/system/py/test_scan_owner_additions.py:252"
 issue = "506"
 
 [[test]]
@@ -427,7 +364,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
+error = "AssertionError tests/system/py/test_scan_owner_additions.py:252"
 issue = "506"
 
 [[test]]
@@ -436,7 +373,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
+error = "AssertionError tests/system/py/test_scan_owner_additions.py:252"
 issue = "506"
 
 [[test]]
@@ -445,7 +382,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
+error = "AssertionError tests/system/py/test_scan_owner_additions.py:252"
 issue = "506"
 
 [[test]]
@@ -454,25 +391,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_owner_toolbar_centred:map]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_owner_toolbar_centred:stacked]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
+error = "AssertionError tests/system/py/test_scan_owner_additions.py:252"
 issue = "506"
 
 [[test]]
@@ -481,7 +400,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
+error = "AssertionError tests/system/py/test_scan_owner_additions.py:252"
 issue = "506"
 
 [[test]]
@@ -490,16 +409,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_sequential_scan_performance.py::test_adaptive_162_file_end_to_end_time_is_within_five_percent_of_c22_t26"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_sequential_scan_performance.py:13"
+error = "AssertionError tests/system/py/test_scan_owner_additions.py:252"
 issue = "506"
 
 [[test]]
@@ -644,15 +554,6 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
 error = "AssertionError tests/system/app/test_release_application_behavior.py:218"
-issue = "508"
-
-[[test]]
-nodeid = "tests/system/py/test_parametric_sharing_controls.py::test_current_parameter_values_use_the_status_badge_renderers"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_parametric_sharing_controls.py:92"
 issue = "508"
 
 [[test]]
@@ -980,19 +881,10 @@ error = "AssertionError tests/system/py/test_e09_t58_absorption_cli_canonicaliza
 issue = "499"
 
 [[test]]
-nodeid = "tests/system/py/test_magnetic_token_consumer_inventory.py::test_every_magnetic_field_and_consumer_has_qualified_route_witnesses"
+nodeid = "tests/system/py/test_magnetic_token_consumer_inventory.py::test_quoted_question_mark_is_no_parent_number"
 platforms = ["Linux"]
 owner = "slot D"
-reason = "The list of functions in the test is older than the program, and a quoted '?' is read as absent where the test wants a refusal."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_magnetic_token_consumer_inventory.py:91"
-issue = "499"
-
-[[test]]
-nodeid = "tests/system/py/test_magnetic_token_consumer_inventory.py::test_every_magnetic_value_path_reaches_the_decoder_and_strict_number_boundary"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "The list of functions in the test is older than the program, and a quoted '?' is read as absent where the test wants a refusal."
+reason = "A quoted '?' given for the number of the parent space group is kept as its text, where ADR-0108 of the engine refuses it."
 expires = 2027-01-15
 error = "Failed tests/system/py/test_magnetic_token_consumer_inventory.py:129"
 issue = "499"
@@ -1142,42 +1034,6 @@ error = "AssertionError tests/system/py/test_project_page_readiness.py:122"
 issue = "533"
 
 [[test]]
-nodeid = "tests/unit/app/tst_structure_description.qml::LegacyStructurePersistence::test_legacy_saved_project_regression_pin_retains_bytes"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-error = "tests/unit/app/tst_structure_description.qml(305) () 'Legacy save/reload preserves every member byte outside its two clock values"
-
-[[test]]
-nodeid = "tests/system/py/test_docs_image_reference.py::test_required_image_slots_and_decoding_reach_the_browser_witness[None]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The image check needs Playwright in the default environment, which it has never had."
-issue = "516"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_docs_image_reference.py:80"
-
-[[test]]
-nodeid = "tests/system/py/test_docs_image_reference.py::test_required_image_slots_and_decoding_reach_the_browser_witness[hidden-slot]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The image check needs Playwright in the default environment, which it has never had."
-issue = "516"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_docs_image_reference.py:80"
-
-[[test]]
-nodeid = "tests/system/py/test_docs_image_reference.py::test_required_image_slots_and_decoding_reach_the_browser_witness[undecodable-svg]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The image check needs Playwright in the default environment, which it has never had."
-issue = "516"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_docs_image_reference.py:80"
-
-[[test]]
 nodeid = "tests/system/py/test_e11_t5_notification_reentry.py::test_connected_consent_notice_retires_after_same_owner_approval[nested]"
 platforms = ["Linux"]
 owner = "slot B"
@@ -1221,15 +1077,6 @@ reason = "The comparison fixture explicitly awaits Root’s binding of the fresh
 issue = "514"
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_e11_t5_usage_account_original_controls.py:228"
-
-[[test]]
-nodeid = "tests/system/py/test_report_native_codec.py::test_native_offline_html_renders_with_collision_shaped_style_metadata"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The hosted browser reports Error creating WebGL context before the native HTML rendering checks can complete."
-error = "BrowserWebGLContextError tests/system/py/test_report_native_codec.py:183"
-issue = "507"
-expires = 2027-01-15
 
 [[test]]
 nodeid = "tests/unit/app/tst_experiment_datasets.qml::ExperimentDatasets::test_narrow_experiment_table_folds_type_chips_only"
@@ -1319,91 +1166,10 @@ expires = 2027-01-15
 nodeid = "tests/system/py/test_project_output_source_boundary.py::test_project_output_sources_use_only_shared_output_helpers"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "The search counts remove() of a list as the removal of a file."
+reason = "The undo of an assistant's trial, the copies into a scan and the assistant's work report write into the open project without the engine."
 issue = "526"
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:71"
-
-[[test]]
-nodeid = "tests/system/py/test_project_output_source_boundary.py::test_additions_in_every_production_source_reach_the_scan[existing-nonwriter-native]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The search counts remove() of a list as the removal of a file."
-issue = "526"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:255"
-
-[[test]]
-nodeid = "tests/system/py/test_project_output_source_boundary.py::test_additions_in_every_production_source_reach_the_scan[existing-allowed-native]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The search counts remove() of a list as the removal of a file."
-issue = "526"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:255"
-
-[[test]]
-nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write[app/src/demo_driver.cpp]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The search counts remove() of a list as the removal of a file."
-issue = "526"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:291"
-
-[[test]]
-nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write[app/src/engine_setup.cpp]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The search counts remove() of a list as the removal of a file."
-issue = "526"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:291"
-
-[[test]]
-nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write[app/src/session.cpp]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The search counts remove() of a list as the removal of a file."
-issue = "526"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:291"
-
-[[test]]
-nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write[app/src/web_files.cpp]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The search counts remove() of a list as the removal of a file."
-issue = "526"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:291"
-
-[[test]]
-nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write[core/src/adapter.cpp]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The search counts remove() of a list as the removal of a file."
-issue = "526"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:291"
-
-[[test]]
-nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write[core/src/io.cpp]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The search counts remove() of a list as the removal of a file."
-issue = "526"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:291"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_performance_work.py::test_scan_performance_proves_complete_work_controls_and_the_owner_bound"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The timing run sees changed input bytes between its runs; dev fails the same way."
-issue = "525"
-expires = 2027-01-15
-error = "ValueError tests/system/py/test_scan_performance_work.py:18"
+error = "AssertionError tests/system/py/test_project_output_source_boundary.py:129"
 
 [[test]]
 nodeid = "tests/system/slow/assistant_fit_fullprof.py::test_standard_fit_adopts_fullprof_parameter_population[pd-neut-tof_cecoal-polaris_chebyshev]"

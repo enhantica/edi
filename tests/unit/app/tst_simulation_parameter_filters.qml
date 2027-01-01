@@ -107,23 +107,28 @@ TestCase {
         const block = control("parameters.datablock"), category = control("parameters.category"), name = control("parameters.nameFilter"), variability = control("parameters.variability");
         for (const item of [block, category, name, variability])
             verify(Ui.rendered(item), "All parameter filters remain visible without measured data: " + item.objectName);
-        compare(variability.enabled, data.measured, "Only variability requires measured data; the control stays visible in simulation");
-        if (!data.measured)
-            verify(String(variability.toolTip || variability.ToolTip.text || "").trim().length > 0, "Disabled simulation variability has a nonempty explanation tooltip");
-        for (const item of [block, category, name])
-            verify(item.enabled, "Datablock, category and name filtering remain usable in simulation");
+        // The three pickers wait for measured data and say so; the name filter does not (the owner, 2026-11-15).
+        for (const picker of [block, category, variability]) {
+            compare(picker.enabled, data.measured, "A parameter picker is enabled once measured data exist: " + picker.objectName);
+            if (!data.measured)
+                verify(String(picker.toolTip || picker.ToolTip.text || "").trim().length > 0, "A disabled picker explains itself: " + picker.objectName);
+        }
+        verify(name.enabled, "Filtering by name works with and without measured data");
         const table = control("parameters.list"), inventory = Probe.rows(table.sourceModel);
-        select(block, project.currentStructure.name);
-        const structural = Probe.rows(table.sourceModel);
-        verify(structural.length > 0 && structural.length < inventory.length && structural.every(row => row.parameter.blockName === project.currentStructure.name), "The datablock filter narrows actual parameters to the selected structure");
-        select(category, "Cell");
-        const cell = Probe.rows(table.sourceModel);
-        verify(cell.length > 0 && cell.length < structural.length && cell.every(row => /^cell\./.test(row.parameter.uid)), "The Cell category narrows the actual structure parameter rows");
+        let cell = inventory;
+        if (data.measured) {
+            select(block, project.currentStructure.name);
+            const structural = Probe.rows(table.sourceModel);
+            verify(structural.length > 0 && structural.length < inventory.length && structural.every(row => row.parameter.blockName === project.currentStructure.name), "The datablock filter narrows actual parameters to the selected structure");
+            select(category, "Cell");
+            cell = Probe.rows(table.sourceModel);
+            verify(cell.length > 0 && cell.length < structural.length && cell.every(row => /^cell\./.test(row.parameter.uid)), "The Cell category narrows the actual structure parameter rows");
+        }
         typeName("length");
         tryVerify(() => {
             const named = Probe.rows(table.sourceModel);
             return named.length > 0 && named.length < cell.length && named.every(row => /length/i.test(row.parameter.name));
-        }, 1000, "The typed name query publishes only the matching Cell length rows");
+        }, 1000, "The typed name query publishes only the matching length rows");
         Ui.click(test, Probe, appWindow, "parameters.clearFilters");
         compare(Probe.rows(table.sourceModel).map(row => row.parameter.uid).sort(), inventory.map(row => row.parameter.uid).sort(), "Clear restores the actual full parameter inventory with and without measurements");
     }

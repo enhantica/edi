@@ -18,6 +18,26 @@ from tests.fixtures.weight_fractions.single_phase_bytes import historical_single
 HERE = Path(__file__).resolve().parent
 EXPERIMENT = 'experiments/hrpt.edi'
 CASES = {'corpus:lbco-hrpt-s2/project', 'repo:docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project'}
+STRUCTURE = 'structures/lbco.edi'
+# The 17 parameter values the former pin altered: each line as given in the input and as it was.
+AS_GIVEN = {
+    EXPERIMENT: (
+        (b'1 10 169.0()', b'1 10 169()'),
+        (b'lbco 10.0()', b'lbco 10()'),
+        (b'_instrument_profile.broad_lorentz_x 0.', b'_instrument_profile.broad_lorentz_x 0'),
+        (b'_absorption.mu_r 0.', b'_absorption.mu_r 0'),
+        (b'lbco 0.8() 0 0 1 0.', b'lbco 0.8() 0 0 1 0'),
+    ),
+    STRUCTURE: (
+        (b'_cell.angle_alpha 90.', b'_cell.angle_alpha 90'),
+        (b'_cell.angle_beta 90.', b'_cell.angle_beta 90'),
+        (b'_cell.angle_gamma 90.', b'_cell.angle_gamma 90'),
+        (b'La La 0. 0. 0. a 1 0.5 0.5() Biso', b'La La 0 0 0 a 1 0.5 0.5() Biso'),
+        (b'Ba Ba 0. 0. 0. a 1 0.5 0.5() Biso', b'Ba Ba 0 0 0 a 1 0.5 0.5() Biso'),
+        (b'Co Co 0.5 0.5 0.5 b 1 1. 0.5() Biso', b'Co Co 0.5 0.5 0.5 b 1 1 0.5() Biso'),
+        (b'O O 0. 0.5 0.5 c 3 1. 0.5() Biso', b'O O 0 0.5 0.5 c 3 1 0.5() Biso'),
+    ),
+}
 BLOCK = b'_background_estimate.mode manual\n_background_estimate.method arpls\n\n'
 
 
@@ -61,9 +81,25 @@ def require_input(source, before, after):
     )
 
 
-def require_saved(directory, before, after):
+def former_values(name, contents):
+    """Check the renewed pin of a saved file, then put back only the values it changed."""
+    renewed = json.loads((HERE / 'manual-bytes.json').read_text())['renewed']['saved_sha256']
+    digest = hashlib.sha256(contents).hexdigest()
+    assert digest == renewed[name], f'The renewed pin retains every saved byte of {name}: {digest}'
+    lines = contents.split(b'\n')
+    for given, former in AS_GIVEN[name]:
+        assert lines.count(given) == 1, f'The saved file holds the value as given once: {given!r}'
+        lines[lines.index(given)] = former
+    return b'\n'.join(lines)
+
+
+def require_saved(directory, before, after, structure):
+    former = former_values(STRUCTURE, (directory / STRUCTURE).read_bytes())
+    assert prior_digest(former, structure, name=STRUCTURE, historical_profile=True) == structure, (
+        'The structure differs from its former pin only in the values that stand as given'
+    )
     contents = historical_single_fraction(EXPERIMENT, (directory / EXPERIMENT).read_bytes())
-    data = legacy.without_saved_calculator(EXPERIMENT, contents)
+    data = former_values(EXPERIMENT, legacy.without_saved_calculator(EXPERIMENT, contents))
     assert prior_digest(data, after, name=EXPERIMENT, historical_profile=True) == after, (
         'The manual estimate output retains every byte apart from the declared category ordering'
     )

@@ -6,11 +6,14 @@ import importlib.util
 import json
 import os
 import subprocess
+import tempfile
 from collections import defaultdict
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
 import pytest
+
+from tests.fixtures.report_evolution.observe_browser import chromium
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -62,7 +65,11 @@ def observe_site(site, temporary):
             'python',
         ]
     log = temporary / 'browser.log'
-    with log.open('w', encoding='utf-8') as stream:
+    # Chrome keeps a socket in its profile and does not start when the path to it is long.
+    with (
+        log.open('w', encoding='utf-8') as stream,
+        tempfile.TemporaryDirectory(prefix='edi-docs-') as profiles,
+    ):
         result = subprocess.run(
             [
                 *command,
@@ -75,7 +82,12 @@ def observe_site(site, temporary):
             text=True,
             timeout=600,
             check=False,
-            env={**os.environ, 'TMPDIR': str(temporary), 'PYTHONDONTWRITEBYTECODE': '1'},
+            env={
+                **os.environ,
+                'BROWSER_EXECUTABLE': chromium(),
+                'TMPDIR': profiles,
+                'PYTHONDONTWRITEBYTECODE': '1',
+            },
         )
         assert result.returncode == 0 and output.is_file(), (
             'The offline browser must observe the built site through its real scheme control: '

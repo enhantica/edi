@@ -526,6 +526,16 @@ def require_load_lines(record, case):
     assert after['background'] != before['background'] and after['scale'] != before['scale'], (
         'Load data messages: the background and the scale are of the new data'
     )
+    # Measured points at or below zero with an uncertainty of their own are fitted, and a load says
+    # how many there are (the engine's ADR-0081, point 3).
+    below = sum(intensity <= 0 for _, intensity, _ in case['rows'])
+    note = (
+        f'{case["file"]}: {below} of {len(case["rows"])} points are at or below zero '
+        'with an uncertainty of their own: they count in the fit'
+    )
+    assert len(take(re.escape(note))) == bool(below), (
+        'Load data messages: one line counts the points at or below zero that the fit uses'
+    )
     # Said only where the calculated peaks miss the measured ones.
     misses = take(
         rf'Warning: the calculated peaks of {name} do not line up with the measured ones '
@@ -592,6 +602,60 @@ def test_load_line_observer_rejects_missing_repeated_and_false_lines(damage):
         lines[2] = 'Background of pattern estimated automatically'
     else:
         lines.append('Something else happened to pattern')
+    with pytest.raises(AssertionError, match='Load data messages'):
+        require_load_lines(record, case)
+
+
+@pytest.mark.parametrize(
+    'damage', ['missing', 'repeated', 'wrong-number', 'wrong-total', 'unasked']
+)
+def test_load_line_observer_binds_the_points_at_or_below_zero(damage):
+    case = CASES['cwl/nonpositive']
+    first, last = case['rows'][0], case['rows'][-1]
+    before = {
+        'name': 'experiment1',
+        'essentials': {},
+        'excluded': [[60, 61]],
+        'background': [[14, 4.25, False]],
+        'scale': 1,
+    }
+    after = dict(
+        before,
+        name='pattern',
+        excluded=[],
+        background=[[first[0], 0, False], [last[0], 0, False]],
+        scale=3.5,
+    )
+    note = (
+        'pattern.dat: 2 of 4 points are at or below zero with an uncertainty of their own: '
+        'they count in the fit'
+    )
+    lines = [
+        note,
+        'The 1 excluded region(s) of pattern removed: the new data ask for none',
+        'Loading new data replaced the background for pattern.',
+        "pattern.dat loaded into 'pattern': 4 point(s)",
+    ]
+    record = {
+        'before': {'experiments': [before]},
+        'after': {'experiments': [after]},
+        'messages': lines,
+    }
+    require_load_lines(record, case)
+    if damage == 'missing':
+        lines.remove(note)
+    elif damage == 'repeated':
+        lines.insert(0, note)
+    elif damage == 'unasked':
+        rows_above = [[x, abs(y) + 1, sigma] for x, y, sigma in case['rows']]
+        case = dict(case, rows=rows_above)
+        after['background'] = [[first[0], 1, False], [last[0], 1, False]]
+    else:
+        lines[0] = (
+            note.replace('2 of', '1 of')
+            if damage == 'wrong-number'
+            else note.replace('of 4', 'of 3')
+        )
     with pytest.raises(AssertionError, match='Load data messages'):
         require_load_lines(record, case)
 

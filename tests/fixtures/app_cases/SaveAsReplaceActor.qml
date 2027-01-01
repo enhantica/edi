@@ -80,7 +80,10 @@ TestCase {
         mouseClick(item, item.width / 2, item.height / 2);
     }
     function button(container, label) {
-        return Render.descendants(container).find(item =>
+        // A dialog is no item: its text and its buttons are in its content and its footer.
+        const dialog = typeof container.accept === "function";
+        const items = dialog ? Render.descendants(container.contentItem).concat(Render.descendants(container.footer)) : Render.descendants(container);
+        return items.find(item =>
             item.visible && typeof item.clicked === "function" &&
             typeof item.text === "string" && label.test(item.text.replace(/&/g, "")));
     }

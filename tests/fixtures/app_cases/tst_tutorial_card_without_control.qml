@@ -3,6 +3,7 @@ import QtQuick
 import QtTest
 
 import edi.app
+import "../projects/ExampleRoots.js" as ExampleRoots
 
 // A step that names a control the page does not have, or keeps hidden, shows no card until the control is there. The card
 // stays for what the user can bring back, points at a folded group's header, and a step that names no control always shows it.
@@ -45,7 +46,7 @@ TestCase {
         window.visible = true;
         panel = findChild(window, "tutorialPanel");
         verify(panel);
-        verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
+        verify(Session.openProject(ExampleRoots.fixedUrl("pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
         tryVerify(() => !Session.project.calculating && Session.project.readyForEdit(), 60000);
         // The pages are built one after another.
         tryVerify(() => ItemLocator.find(window, "appBar.tab.report").enabled, 60000);

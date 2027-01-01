@@ -46,7 +46,10 @@ class ScanSession : public QObject {
     ~ScanSession() override;
 
     // Lists the datasets and indexes the results; the refusal, if any (the index then holds no row).
-    QString load(const edi::Project& project);
+    /// `same_results`: a session of the project `project` was copied from, when the copy's result files hold the bytes
+    /// that session read; its index is taken instead of reading them again, where everything else it is made from is
+    /// the same too.
+    QString load(const edi::Project& project, const ScanSession* same_results = nullptr);
     // What `listing` loaded of the same project in another place, taken whole: the datasets, the index and the run.
     // Nothing is read, so a save takes the listing it read of its staged folder before it was published.
     void take(ScanSession& listing);
@@ -162,8 +165,8 @@ class ScanSession : public QObject {
     // The run has a dataset: what it replaces is let go.
     static void dropCleared(const Cleared& taken);
     // What was taken away stays in its folder, and each opening tells. Beside results that can be read the folder gets
-    // a name that is never put back. Returns the folder.
-    static QString keepCleared(const edi::Project& project, const Cleared& taken);
+    // a name that is never put back, as `replaced` does for the older of two. Returns the folder.
+    static QString keepCleared(const edi::Project& project, const Cleared& taken, bool replaced = false);
     // Whether the project's folder holds fit results of the scan, even those of a run that finished no dataset.
     bool holdsResults(const edi::Project& project) const;
     // The provenance file's bytes (absent: none) in `bytes`; false when it is there but cannot be read.
@@ -249,6 +252,7 @@ class ScanSession : public QObject {
     bool reading_ = false;    // one background read at a time
     std::uint64_t metadata_generation_ = 0;  // bumped by every listing; a read delivers only to its own
     std::shared_ptr<const edi::Project> source_;  // what the files' extract rules are read with
+    bool whole_index_ = false;  // the index is as one read of the finished files gave it, no row written since
     std::shared_ptr<std::atomic<bool>> metadata_stop_;
     void readWanted();
     QString readRun(const edi::Project& project);

@@ -371,8 +371,8 @@ return observed;
     filler = block(common, 'readonly property int fillerIndex: {').split('{', 1)[1]
     filler = filler.rsplit('}', 1)[0]
     widths_check = (
-        'const observations=[[930,[]],[360,[]],[930,["T","P","H"]],'
-        '[520,["T","P","H"]]].map(([width,scanColumns])=>{'
+        'const observations=[[930,[]],[360,[]],[930,["T","Press","H"]],'
+        '[520,["T","Press","H"]]].map(([width,scanColumns])=>{'
         'const group={scan:scanColumns.length>0,scanColumns,'
         'fitColumnWidth:35,startColumnWidth:31};'
         'const numberColumnWidth=20,controlColumnWidth=25,rowPadding=3,contentGap=14;'
@@ -447,12 +447,13 @@ return observed;
     assert observations[2] == [
         [[20, 25, 35, 300, -1, 0.001, 0.001, 25], 4, 0, 0],
         [[20, 25, 35, 139, -1, 0.001, 0.001, 25], 4, 0, 0],
-        [[20, 25, 35, 300, 140, 31, -1, 0.001], 6, 80, 278],
+        [[20, 25, 35, 300, 140, 31, -1, 0.001], 6, 40, 158],
         [[20, 25, 35, 131, 90, 31, -1, 0.001], 6, 40, 158],
     ], (
         'Name keeps its natural width when roomy and yields with scan values under pressure. '
         'The scan file stays within the fixture cut and natural widths of 90 and 140, '
-        'Start follows it at its own width, and extracted values receive the spare space. '
+        'Start follows it at its own width, and the extracted values are all as wide as the '
+        'widest whole text among them, also where there is more room. '
         'On ordinary lists the file remains the filler and Start has no visible column.'
     )
 

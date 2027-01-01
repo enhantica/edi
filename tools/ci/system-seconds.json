@@ -549,7 +549,6 @@
 "tests/system/py/test_scan_owner_additions.py": 0.01,
 "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_map_default_and_saved_choice]": 247.1,
 "tests/system/py/test_scan_owner_adjustments.py": 0.84,
-"tests/system/py/test_scan_performance_work.py": 0.07,
 "tests/system/py/test_scan_projection_wiring_escapes.py": 1.23,
 "tests/system/py/test_scan_resume_normal_app.py": 3.12,
 "tests/system/py/test_scan_screen.py": 0.14,

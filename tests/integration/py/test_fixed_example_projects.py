@@ -168,20 +168,6 @@ def test_cli_archive_and_unregistered_case_are_distinct():
         fixture_project('unknown-case')
 
 
-def in_saved_units(name, spec):
-    """A fixed value in the units of a project saved now (ADR-0129: strain coefficients)."""
-    if 'strain_coefficient' not in name:
-        return spec
-    return {
-        **spec,
-        **{
-            key: pytest.approx(4e-12 * spec[key], rel=1e-9, abs=0)
-            for key in ('value', 'tol_abs')
-            if spec[key] is not None
-        },
-    }
-
-
 # The present model of these has another number of free parameters, and nothing else of the
 # former one is kept: a fit of that model only to count its parameters is not worth its time.
 COUNTS_OF_FORMER_MODELS = {
@@ -222,7 +208,7 @@ def test_shipped_records_keep_every_value_of_another_program():
                 for name, spec in old.items()
                 if spec['kind'] == 'reference'
                 and not (name == 'n_free' and (case, variant) in COUNTS_OF_FORMER_MODELS)
-                and now.get(name) != in_saved_units(name, spec) != kept.get(name)
+                and now.get(name) != spec != kept.get(name)
             ]
     assert not missing, 'A value of another program is never replaced by an edi pin:\n' + (
         '\n'.join(missing)

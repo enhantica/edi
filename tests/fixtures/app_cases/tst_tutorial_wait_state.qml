@@ -6,6 +6,7 @@ import QtTest
 import EasyApplication.Gui.Globals as EaGlobals
 
 import edi.app
+import "../projects/ExampleRoots.js" as ExampleRoots
 
 TestCase {
     name: "TutorialWaitState"
@@ -41,6 +42,31 @@ TestCase {
                 from: 100
                 to: 400
                 duration: 1500
+            }
+        }
+    }
+
+    // Stands still between two jumps, as a control does on a computer too slow to draw its way.
+    Component {
+        id: jumpingControl
+
+        Rectangle {
+            property int jumps: 0
+            readonly property alias moving: jump.running
+
+            objectName: "test.jumping"
+            x: 300
+            y: 100 + 30 * jumps
+            width: 60
+            height: 30
+            color: "gray"
+            Timer {
+                id: jump
+
+                interval: 250
+                repeat: true
+                running: parent.jumps < 8
+                onTriggered: ++parent.jumps
             }
         }
     }
@@ -952,6 +978,61 @@ TestCase {
         late.destroy();
     }
 
+    function test_the_card_waits_for_a_jumping_control_to_rest() {
+        begin([
+            {},
+            {
+                target: "test.jumping"
+            }
+        ]);
+        const jumping = jumpingControl.createObject(window.contentItem);
+        panel.forward();
+        tryVerify(() => panel.settling);
+        tryVerify(() => !panel.settling, 10000);
+        verify(!jumping.moving, `the card shows after ${jumping.jumps} jumps`);
+        rests(1);
+        compare(panel.placedTarget, jumping);
+        jumping.destroy();
+    }
+
+    // The card is there soon after Next, about a second later; 2.5 s at the most.
+    function test_the_next_card_comes_soon_data() {
+        return [
+            {
+                tag: "no control",
+                step: {
+                    target: ""
+                }
+            },
+            {
+                tag: "a control on the page",
+                step: {}
+            },
+            {
+                tag: "a control on another page",
+                step: {
+                    page: "project",
+                    target: "appBar.tab.structure"
+                }
+            }
+        ];
+    }
+    function test_the_next_card_comes_soon(row) {
+        const other = {};
+        begin([other, row.step, other, row.step]);
+        // The first time the page may still have to be built: this is about the card.
+        for (const step of [1, 2]) {
+            panel.forward();
+            rests(step);
+        }
+        const from = Date.now();
+        panel.forward();
+        tryVerify(() => panel.shownStep === 3 && !panel.settling && panel.opacity === 1, 20000);
+        const took = Date.now() - from;
+        console.info(`the card of ${row.tag} took ${took} ms`);
+        verify(took < 2500, `${took} ms`);
+    }
+
     // One that goes and comes back does not hold the card for longer: six seconds in all.
     function test_a_control_that_comes_and_goes_holds_the_card_for_a_limited_time() {
         begin([
@@ -1016,6 +1097,39 @@ TestCase {
         wait(600);
         compare(AppState.pageNow, page);
         compare(panel.locate("structures.load.web"), null);
+    }
+
+    // Stopped while its last card still fades, a tutorial begins no step over the user's project, here one with the
+    // experiment of its next fit in it too.
+    function test_a_stopped_change_of_cards_leaves_the_project_alone() {
+        tryVerify(() => panel.tutorial === null);
+        verify(Session.openProject(ExampleRoots.fixedUrl("pd-neut-xray-cwl_pbso4-d1a-lab/project")), Session.lastError);
+        tryVerify(() => Session.project?.experiments.count === 2);
+        const mine = Session.project;
+        mine.currentExperimentIndex = 0;
+        panel.start({
+            id: "fixture-stopped-change",
+            title: "Test a stopped change of cards",
+            completion: ["discard", "keep"],
+            project: "temporary",
+            start: "aside",
+            steps: ["", "", "fit-done"].map(check => ({
+                        page: "home",
+                        target: "",
+                        files: false,
+                        text: "Here.",
+                        check: check,
+                        expectFree: check === "" ? undefined : ["experiments[lab].linked_structures[pbso4].scale"]
+                    }))
+        });
+        tryVerify(() => panel.shownStep === 0 && !panel.settling, 10000);
+        panel.forward();
+        verify(panel.leaving);
+        panel.stop();
+        compare(Session.project, mine);
+        wait(300);
+        compare(mine.currentExperimentIndex, 0);
+        compare(Session.project, mine);
     }
 
     // Back takes what Next has put off with it.
@@ -1092,6 +1206,41 @@ TestCase {
         compare(panel.onlineDialog()?.kind, "structure");
         panel.onlineDialog().close();
         tryVerify(() => panel.onlineDialog() === null);
+    }
+
+    // The user was quicker than Next: the line's question is up, and Next chooses no line a second time.
+    function test_next_does_not_choose_a_line_twice() {
+        verify(Session.openProject(ExampleRoots.fixedUrl("pd-neut-cwl_cosio-d20/project")), Session.lastError);
+        AppState.open(AppState.Page.Experiment);
+        begin(["", "web-dialog:data", ""].map(check => ({
+                    page: "experiment",
+                    target: "",
+                    check: check
+                })));
+        panel.forward();
+        rests(1);
+        tryVerify(() => panel.menuButton("experiments.load.dataWeb")?.enabled ?? false);
+        panel.forward();
+        panel.press(panel.menuButton("experiments.load.dataWeb"));
+        tryVerify(() => panel.locate("experiments.load.dataWeb")?.visible ?? false);
+        panel.locate("experiments.load.dataWeb").click();
+        tryVerify(() => panel.replaceQuestion() !== null);
+        compare(panel.download?.stage, 0);
+        const button = panel.menuButton("experiments.load.dataWeb");
+        let pressed = 0;
+        const note = () => ++pressed;
+        button.clicked.connect(note);
+        wait(900);
+        button.clicked.disconnect(note);
+        compare(pressed, 0);
+        verify(panel.replaceQuestion() !== null);
+        compare(panel.step, 1);
+        // Cancel is the user's answer: it is not asked again.
+        keyClick(Qt.Key_Escape);
+        tryVerify(() => panel.replaceQuestion() === null);
+        wait(900);
+        compare(panel.replaceQuestion(), null);
+        compare(panel.locate("experiments.load.dataWeb"), null);
     }
 
     // A card dragged aside stays there until it is gone.

@@ -68,6 +68,16 @@ TestCase {
         compare(matches.length, 1, "The tutorial exposes its actual control " + name);
         return matches[0];
     }
+    // While a card is on its way the app takes no press (edi ADR-0103), so the user's comes after it.
+    function waitForCard(name) {
+        tryVerify(() => {
+            if (AppState.cardMoving) {
+                OnboardingProbe.advanceClock(100);
+                OnboardingProbe.incubate(app);
+            }
+            return !AppState.cardMoving;
+        }, 5000, "The change of the card ends before the user's press: " + name);
+    }
     function activate(item, name, localLayout = false) {
         verify(item !== null && item !== undefined, "The tutorial action exists before input: " + name);
         tryVerify(() => item.visible && item.enabled && Ui.exposed(item), 2000,
@@ -75,6 +85,7 @@ TestCase {
         verify(waitForPolish(localLayout ? item : app, 2000), "The tutorial control and its required layout finish before input: " + name);
         app.update();
         verify(waitForRendering(app.contentItem, 2000), "The exposed action reaches a rendered frame before input: " + name);
+        waitForCard(name);
         const point = Ui.clickPoint(item);
         verify(point !== null, "The tutorial input point remains inside the exposed control: " + name);
         clickedSpy.target = item;
@@ -307,6 +318,7 @@ TestCase {
         panel.step = panel.firstStep + entry.steps.length - 1;
         panel.show();
         tryCompare(control("tutorial"), "atEnd", true, 2000, "The completion choices replace Next only at the final written step");
+        waitForCard("tutorial.keep");
         const keep = control("tutorial.keep"), discard = control("tutorial.discard");
         compare(keep.ToolTip.text, "Keep working in this project", "The keep icon explains its action");
         compare(discard.ToolTip.text, "Close the tutorial and its project", "The close icon explains its action");

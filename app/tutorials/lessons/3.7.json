@@ -206,7 +206,7 @@
         },
         {
           "title": "Read the domain minimum",
-          "text": "**x min** is 3001.5891 µs. The Chebyshev polynomials are evaluated over the interval from here to **x max**.",
+          "text": "**x min** is 3001.59 µs. The Chebyshev polynomials are evaluated over the interval from here to **x max**.",
           "page": "experiment",
           "target": "background.xMin",
           "tab": "basic",
@@ -216,7 +216,7 @@
         },
         {
           "title": "Read the domain maximum",
-          "text": "**x max** is 19004.6582 µs. The two limits scale time of flight to the interval from −1 to 1.",
+          "text": "**x max** is 19004.7 µs. The two limits scale time of flight to the interval from −1 to 1.",
           "page": "experiment",
           "target": "background.xMax",
           "tab": "basic",

@@ -4480,7 +4480,7 @@ private slots:
             done = (a->value() != a_before) + (b->value() != b_before);
         };
         QList<QJsonObject> answers;
-        toolAnswers(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project"), storage.filePath("receipt"),
+        toolAnswers(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project"), storage.filePath("receipt"),
                     {QJsonObject{{"tool", "set_parameters"}, {"arguments", QJsonObject{{"values", values}}}}}, true, answers, watch, settled);
         if (QTest::currentTestFailed()) return;
         QVERIFY2(clicked, "The user clicked in time");
@@ -4490,7 +4490,9 @@ private slots:
         QVERIFY2(answer.value("steps_completed").toInt(-1) == 1,
                  qPrintable(QString::number(done) + " done, " +
                             QJsonDocument(answers.front()).toJson(QJsonDocument::Compact)));
-        QVERIFY2(answer.value("message").toString().contains("read the present value"),
+        // First, so that a long reason cannot cut it off.
+        QVERIFY2(answer.value("message").toString().startsWith(
+                     "The user may have taken the last step back: read the present value"),
                  qPrintable(answer.value("message").toString()));
     }
 
@@ -4966,14 +4968,14 @@ private slots:
         const auto answer = answers.constFirst();
         QCOMPARE(answer.value("complete"), QJsonValue(false));
         QCOMPARE(answer.value("status").toString(), QString("partial"));
-        // Why it ended, then once that an Undo may follow, and the two steps that were done: the
+        // Once that an Undo may follow, then why it ended, and the two steps that were done: the
         // row added and named.
         QCOMPARE(
             answer.value("message").toString(),
             QString(
-                "The request ended because the row of alias la_adp is in use. The row stays and "
-                "still points at %1. The user may have "
-                "taken the last step back: read the present value before saying what was kept.")
+                "The user may have taken the last step back: read the present value before saying "
+                "what was kept. The request ended because the row of alias la_adp is in use. The "
+                "row stays and still points at %1.")
                 .arg(before));
         QCOMPARE(answer.value("steps_completed").toInt(), 2);
     }

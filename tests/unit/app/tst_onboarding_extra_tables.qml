@@ -127,6 +127,8 @@ TestCase {
                 : typeof label.fullText === "string" ? label.fullText : label.text;
             const width = advance(full, label.font);
             need = Math.max(need, width);
+            if (typeof label.longText === "string" && label.longText !== "" && advance(label.longText, label.font) + 1 <= textRoom(label))
+                compare(full, label.longText, "A header with room for its long form shows that form");
             verify(label.truncated !== true && !/…|\.\.\./.test(label.text), "Every Extra-table header and cell shows its complete label without elision: " + full);
             verify(textRoom(label) + 1 >= width, "The full header or value fits its painted text viewport: " + full);
         }
