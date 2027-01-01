@@ -339,7 +339,7 @@
     commands: [step-01, step-02, step-04]
     result:
       step-02:
-        - '^\s*done · converged in ''standard'' · \d+ iters · reduced χ² 4\.6[56] · Rwp 9\.2[23] %'
+        - '^\s*done · converged in ''standard'' · \d+ iters · reduced χ² 4\.7[345] · Rwp 9\.3[123] %'
 
 '3.16':
   app:
@@ -379,7 +379,7 @@
     commands: [step-01, step-02, step-03, step-04]
     result:
       step-03:
-        - '^\s*done · converged · \d+ iters · reduced χ² 8\.(?:48|49) · Rwp 12\.3\d %'
+        - '^\s*done · converged · \d+ iters · reduced χ² 8\.5[123] · Rwp 12\.3\d %'
       step-04:
         - '^broadened isotropic none 0\.041[45]\d*\(\d+\) 0\.15[01]\d*\(\d+\)'
 

@@ -92,7 +92,7 @@
         },
         {
           "title": "Read the fitted TOF d",
-          "text": "**TOF d** now reads about 4677.88 µs/Å, with an s.u. of 0.56 µs/Å. It started at 4680.",
+          "text": "**TOF d** now reads about 4677.88 µs/Å, with an s.u. of 0.56 µs/Å. It started at 4685.",
           "page": "analysis",
           "tab": "basic",
           "target": "parameters.value@experiment.instrument.calib_d_to_tof_linear",
@@ -102,7 +102,7 @@
         },
         {
           "title": "Read the fitted TOF d²",
-          "text": "**TOF d²** now reads about 1.76 µs/Å², with an s.u. of 0.16 µs/Å². It started at 1.7621.",
+          "text": "**TOF d²** now reads about 1.76 µs/Å², with an s.u. of 0.16 µs/Å². It started at 1.8.",
           "page": "analysis",
           "tab": "basic",
           "target": "parameters.value@experiment.instrument.calib_d_to_tof_quadratic",
