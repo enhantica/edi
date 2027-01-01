@@ -12,6 +12,7 @@ import yaml
 
 from tests.fixtures.magnetic_pnma import reference
 from tests.fixtures.metadata_transition import d20_background
+from tools.testing.project_fixtures import FIXTURES
 
 ROOT = Path(__file__).resolve().parents[3]
 CLI = ROOT / 'docs/user/cli'
@@ -43,10 +44,12 @@ def test_magnetic_examples_have_records_and_documentation(name, execution):
     assert quantities, 'Magnetic examples carry nonempty fit-result records'
     if name.endswith('_2k'):
         reference_quantities = record['variants']['form-factor-j0']['quantities']
-        assert all(value.get('kind') == 'reference' for value in reference_quantities.values()), (
-            'The j0 variant retains the independent FullProf reference quantities'
-        )
-        path = directory / 'expected.json'
+        former = record['references']['variants']['form-factor-j0']['quantities']
+        assert all(
+            {**value, **former.get(key, {})}.get('kind') == 'reference'
+            for key, value in reference_quantities.items()
+        ), 'The j0 variant retains the independent FullProf reference quantities'
+        path = ROOT / FIXTURES / name / 'expected.json'
         manual_bytes = d20_background.previous_bytes(d20_background.DOCUMENT, path.read_bytes())
         manual = json.loads(manual_bytes)
         assert manual['quantities']['n_free']['kind'] == 'reference', (
@@ -107,7 +110,11 @@ def test_low_temperature_fit_record_has_independent_moment_sanity_bounds():
         cobalt[site] = [float(value) for value in row[1].split()]
     quantities = record['variants']['form-factor-j0']['quantities']
     rwp = float(re.search(r'Rwp:\s+([\d.]+)', summary)[1]) / 100
-    assert quantities['rwp']['value'] == pytest.approx(rwp, abs=0.00005, rel=0), (
+    former = record['references']['variants']['form-factor-j0']['quantities']['rwp']
+    assert former['kind'] == 'reference' and former['tol_rel'] == 0.05, (
+        'FullProf Rwp stays a reference with its five-percent limit beside the new pin'
+    )
+    assert former['value'] == pytest.approx(rwp, abs=0.00005, rel=0), (
         'The Rwp target comes from the rerun with both apertures held at 0.0619'
     )
     for site, axis, index in [('Co1', 'x', 0), ('Co1', 'y', 2), ('Co2', 'y', 2)]:
@@ -125,6 +132,24 @@ def test_low_temperature_fit_record_has_independent_moment_sanity_bounds():
     assert 2.620 <= cobalt['Co2'][2] <= 3.35, (
         'The fitted Co2 moment lies within the packet declared physical sanity interval'
     )
+
+
+def assert_only_dead_cell_is_excluded(data, *, wide):
+    # The scan leaves out the points beside the dead cell as well.
+    beside = 'excl' if wide else 'incl'
+    grid = np.asarray(data.two_theta)
+    for angle, expected in [
+        (64.4953, 'incl'),
+        (64.5953, beside),
+        (64.6953, 'excl'),
+        (64.7953, beside),
+        (64.8953, 'incl'),
+    ]:
+        index = np.flatnonzero(np.abs(grid - angle) < 1e-5)
+        assert len(index) == 1, 'The mask controls occur on each examples own observed point list'
+        assert str(data.calc_status[int(index[0])]) == expected, (
+            'Each example excludes the dead cell with its declared width and nothing beyond it'
+        )
 
 
 @pytest.mark.live_examples('The shipped magnetic examples keep their records and inputs.')
@@ -149,8 +174,8 @@ def test_magnetic_examples_share_cobalt_displacements_and_exclude_only_dead_cell
     else:
         assert descent == ['fast_descent'], 'The magnetic scan selects the recorded fast descent'
         assert not sample.free and not detector.free, 'The scan fixes both axial apertures'
-        assert sample.value == pytest.approx(0.0619, abs=1e-12), (
-            'The scan holds the common aperture used in the committed FullProf rerun'
+        assert sample.value == pytest.approx(0.05551, abs=1e-12), (
+            'The scan holds the common aperture that its provenance names'
         )
     structure = model.structure
     structure.atom_sites['Co1'].adp_iso.value = 0.42
@@ -159,18 +184,21 @@ def test_magnetic_examples_share_cobalt_displacements_and_exclude_only_dead_cell
         'The magnetic examples tie both cobalt displacement parameters to one shared value'
     )
     moments = structure.atom_site_moment
-    independent = [('Co1', 'x'), ('Co1', 'y'), ('Co1', 'z'), ('Co2', 'y')]
-    assert all(getattr(moments[site], 'crystalaxis_' + axis).free for site, axis in independent), (
-        'The magnetic examples free all four symmetry-independent moment components'
+    independent = {('Co1', 'x'), ('Co1', 'y'), ('Co1', 'z'), ('Co2', 'y')}
+    free = {
+        (site, axis)
+        for site, axis in independent
+        if getattr(moments[site], 'crystalaxis_' + axis).free
+    }
+    # Powder data barely determine the c component of Co1: the scan holds it at zero.
+    held = set() if name.endswith('_2k') else {('Co1', 'z')}
+    assert free == independent - held, (
+        'The 2.3 K fit frees all four moment components, the scan all but the c component of Co1'
     )
-    grid = np.asarray(model.experiment.data.two_theta)
-    status = model.experiment.data.calc_status
-    for angle, expected in [(64.5953, 'incl'), (64.6953, 'excl'), (64.7953, 'incl')]:
-        index = np.flatnonzero(np.abs(grid - angle) < 1e-5)
-        assert len(index) == 1, 'The mask controls occur on each examples own observed point list'
-        assert str(status[int(index[0])]) == expected, (
-            'Each example excludes the dead cell and retains both neighbours'
-        )
+    assert all(getattr(moments[site], 'crystalaxis_' + axis).value == 0 for site, axis in held), (
+        'The held moment component stays at zero'
+    )
+    assert_only_dead_cell_is_excluded(model.experiment.data, wide=not name.endswith('_2k'))
     model.save_as(tmp_path / 'saved')
     original = reference.columns((directory / 'structures/cosio.edi').read_text())
     saved = reference.columns((tmp_path / 'saved/structures/cosio.edi').read_text())
@@ -207,10 +235,11 @@ def test_preview_example_background_leaves_the_first_magnetic_peak_unpinned():
     path = CLI / 'pd-neut-cwl_cosio-d20_2k/project/experiments/d20.edi'
     values = reference.columns(path.read_text())
     positions = [float(value.split('(')[0]) for value in values['_background.position']]
-    assert not any(8 <= position <= 12 for position in positions), (
+    # The peak is at 10.7 degrees and the pattern is flat again from 11.6 degrees.
+    assert not any(8 <= position < 11.9 for position in positions), (
         'The preview background has no interpolation point in the first magnetic peak and rise'
     )
-    assert sum(6 <= x < 8 for x in positions) >= 2 and sum(12 < x <= 16 for x in positions) >= 2, (
+    assert any(6 <= x < 8 for x in positions) and sum(11.9 < x <= 16 for x in positions) >= 2, (
         'Background control points bracket the first magnetic peak on both sides'
     )
     assert values['_excluded_region.start'][0] == '0', 'The first exclusion starts at zero degrees'

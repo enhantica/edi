@@ -73,6 +73,7 @@ Rectangle {
             font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.9
             color: chip.ink
             text: chip.label
+            textFormat: Text.PlainText
             TextMetrics {
                 id: capital
                 font: word.font

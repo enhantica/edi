@@ -58,7 +58,8 @@ LoadFileMenuSession {
             const sidebar = findChild(Ui.page(app), "workflow.experiment.sidebarHost");
             if (!Ui.exposed(sidebar))
                 Ui.click(this, Probe, app, "appBar.button.sideBar");
-            tryVerify(() => { settle(); return Ui.exposed(sidebar) && Math.abs(sidebar.width - data.width) <= 1; },
+            // A side that slides in takes no press until it has arrived (edi ADR-0103).
+            tryVerify(() => { settle(); return !InputPause.active && Ui.exposed(sidebar) && Math.abs(sidebar.width - data.width) <= 1; },
                       5000, "The actual narrow Experiment sidebar is exposed before opening Create");
         }
         const draft = createDialog();

@@ -515,6 +515,7 @@ Popup {
                     visible: panel.assistant.workAccountHost.length > 0
                     Layout.fillWidth: true
                     text: visible ? qsTr("Work account · %1").arg(panel.assistant.workAccountHost) : ""
+                    textFormat: Text.PlainText
                     font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.85
                     elide: Text.ElideRight
                 }
@@ -992,6 +993,7 @@ Popup {
                                 width: parent.width
                                 EaElements.Label {
                                     text: allowance.modelData.title
+                                    textFormat: Text.PlainText
                                     Layout.fillWidth: true
                                 }
                                 EaElements.Label {

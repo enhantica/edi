@@ -19,6 +19,7 @@ WYCKOFF_ALPHABET = '¼½¾⅓⅔⅙⅚⅛⅜⅝⅞\u2212'
 # A lexer alternation consumes whole strings before comment markers inside them.
 TOKENS = re.compile(
     r'//[^\n]*|/\*[\s\S]*?\*/|R"([^ ()\\]*)\([\s\S]*?\)\1"'
+    r"|\b\d[\w.]*(?:'[\w.]+)+"  # a C++ number such as 30'000, whose marks open no literal
     r'|"(?:\\[\s\S]|[^"\\])*"|\'(?:\\[\s\S]|[^\'\\])*\'|`(?:\\[\s\S]|[^`\\])*`'
 )
 ESCAPES = re.compile(r'\\(?:u([\da-fA-F]{4})|U([\da-fA-F]{8})|x([\da-fA-F]+)|(.))')
@@ -79,7 +80,7 @@ def literals(text, *, cpp=False):
         if joined is not None:
             yield match.start(), joined.decode('utf-8', errors='ignore')
             continue
-        if value.startswith(('//', '/*')):
+        if value.startswith(('//', '/*')) or value[0].isdigit():
             continue
         if cpp and value.startswith('R"'):
             yield match.start(), value
@@ -215,6 +216,9 @@ def test_display_census_includes_literals_escapes_and_formatter_domain():
     assert [value for _, value in literals(r'"\\u2153"', cpp=True)] == [r'"\u2153"'], (
         'An escaped backslash never turns a literal escape spelling into a displayed fraction'
     )
+    assert [
+        value for _, value in literals('int a = 30\'000;\n// today\'s §\nauto b = "Å";', cpp=True)
+    ] == ['"Å"'], 'The digit mark of a C++ number opens no literal, so a comment stays undisplayed'
     census = json.loads((ROOT / 'data/display-glyphs.json').read_text())['characters']
     sites = {(site.rsplit(':', 1)[0], row['char']) for row in census for site in row['sites']}
     missing = sorted({
@@ -230,6 +234,9 @@ def test_display_census_includes_literals_escapes_and_formatter_domain():
 
 @pytest.mark.parametrize('family', sorted(REFERENCE['fonts']))
 def test_each_recorded_display_site_has_a_real_glyph_in_its_rendering_face(family):
+    assert [
+        value for _, value in literals('int a = 30\'000;\n// today\'s §\nauto b = "Å";', cpp=True)
+    ] == ['"Å"'], 'The digit mark of a C++ number opens no literal, so a comment stays undisplayed'
     census = json.loads((ROOT / 'data/display-glyphs.json').read_text())['characters']
     assert all(row['font'] in REFERENCE['fonts'] for row in census), (
         'Every display row must name a rendering face with independently proven bundled glyphs'

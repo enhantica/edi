@@ -66,7 +66,8 @@ and two nightlies a day waited for each other.
   counts them, with the dedicated parts of `night_apart`: the walkthroughs, the lesson results, seven parts of ordinary
   assistant interface cases, four of the slow shown fits, four of the shown fit sequences and two of the project-load
   cases. The report requires each of these parts. The planner adds one part for each of the two cases in the
-  `app-long` group in `tests/test-groups.json`.
+  `app-long` group in `tests/test-groups.json`, and `night_more` adds eight general parts. That makes 77
+  parts: 67, 8 and 2.
 - `tools/ci/assistant_split.py` fills the assistant's night parts by the times in `assistant-seconds.json`: at most 15
   minutes of tests each, since the set-up takes up to 9. A long function is cut into its data rows. A part that
   reaches its time limit ends the program and records every case it did not reach as not run.
@@ -164,6 +165,11 @@ run them. `Report` compares that list with what the parts recorded.
   a part counts.
 - A skipped test must pass on another platform at the same commit. One that passed on that platform in the last
   accepted run may not skip there. There is no list of allowed skips.
+- Every test file and native test program has a CI job, or stands in `tests/tests-without-a-job.toml` with its reason
+  and a last day (`tools/checks/tests_have_a_job.py`, part of lint). Until January 2027 the Qt Quick files in
+  `tests/fixtures/app_cases` ran in no job. They run with the Qt Quick tier now, and a pull request that builds the app
+  runs those on save, load, fit, undo and export (`app-user-data` in `tests/test-groups.json`). The nightly also runs
+  the small native test programs (`tools/ci/app-test-programs.sh`).
 - The Qt Quick tier starts one process per file or scheduled piece. A file with individually scheduled
   data rows or a per-function time limit starts one process per scheduled selector. The shard plan
   spreads files with an explicit minimum piece count across parts before assigning a second piece of

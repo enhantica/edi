@@ -16,15 +16,15 @@ from tests.fixtures.example_catalogue.fullprof_hold_references import retained_e
 from tests.fixtures.metadata_transition import d20_background
 from tests.fixtures.metadata_transition import pin_sources as source
 from tests.fixtures.stop_defaults import retention
+from tools.testing.project_fixtures import fixed_source_path
 
 ROOT = Path(__file__).resolve().parents[3]
 
 
-@pytest.mark.live_examples('The shipped records keep their source documents.')
 @pytest.mark.parametrize('name', sorted(source.rows()))
 def test_pin_annotation_retains_its_exact_committed_source_document(name, monkeypatch):
     row = source.rows()[name]
-    current = retained_expected_bytes(name, (ROOT / name).read_bytes())
+    current = retained_expected_bytes(name, (ROOT / fixed_source_path(name)).read_bytes())
     live = experiment_blocks.historical_pin_bytes(name, current)
     data = d20_background.previous_bytes(name, live)
     with zipfile.ZipFile(source.HERE / 'pin-sources.zip') as archive:

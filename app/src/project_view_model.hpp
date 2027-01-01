@@ -2,6 +2,7 @@
 #ifndef EDI_APP_PROJECT_VIEW_MODEL_HPP
 #define EDI_APP_PROJECT_VIEW_MODEL_HPP
 
+#include <QElapsedTimer>
 #include <QHash>
 #include <QVariantMap>
 #include <QJsonObject>
@@ -394,6 +395,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // second: "Reading <file>, <size> MB", then "Preparing <file>"; empty otherwise.
     Q_PROPERTY(bool loadingData READ loadingData NOTIFY loadingDataChanged)
     Q_PROPERTY(QString readingData READ readingData NOTIFY readingDataChanged)
+    Q_PROPERTY(bool copyingForSave READ copyingForSave NOTIFY readingDataChanged)
     // The load options popup (edi ADR-0126): after a load's reads and before its data is applied, what the popup shows;
     // empty while no load asks. `askDataLoadOptions` is the Settings switch: off, a load that asks no essential value
     // applies the defaults silently.
@@ -998,10 +1000,12 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // pre-armed input is loaded in the call that consumes it.
     Q_INVOKABLE bool loadData(int index, const QUrl& file);
     Q_INVOKABLE int startedDataLoad() const { return started_load_; }
-    // Stops the running load: its result is dropped, nothing changes, and it settles as not loaded.
+    // Stops the running load: its result is dropped, nothing changes, and it settles as not loaded. While a save copies a
+    // scan's files it stops that save instead, which then writes nothing.
     Q_INVOKABLE void cancelDataLoad();
     bool loadingData() const { return pending_load_.has_value(); }
     QString readingData() const { return load_text_; }
+    bool copyingForSave() const { return save_copy_.has_value() && !load_text_.isEmpty(); }
     // Apply the popup's answers and selected steps in one undo step (ADR-0126).
     // `copy` false links a file from a data collection or a web address instead of copying it (ADR-0130).
     Q_INVOKABLE bool applyDataLoad(const QList<edi_app::DataLoadAnswer>& essentials, bool excludedRegions,
@@ -1095,6 +1099,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Notes whether the aliases and constraints hold for the project as opened, so a later edit announces a problem
     // only when it changes.
     void noteOpenedRelations();
+    // Says once which fitted backgrounds opening the project estimated again. Called when Messages listens.
+    void noteOpenedBackgrounds();
     /// Lists a local folder's data files off the GUI thread; datasetFolderListed answers, or `refused` when it has none.
     /// `joining`, whether they are added to the experiment as its datasets, comes back with the answer.
     Q_INVOKABLE void listDatasetFolder(edi_app::ExperimentViewModel* experiment, const QUrl& folder, bool joining = false);
@@ -1115,10 +1121,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         // A linked input whose data is not here (not downloaded, or not found): the default save keeps the links.
         bool missing = false;
     };
-    LinkedInventory linkedInventory() const;
+    // Without `sizes`, a scan of more files than are copied by default has its files counted only, and `bytes` is -1.
+    LinkedInventory linkedInventory(bool sizes = true) const;
     // Whether the project reads data from outside its folder, and the copy-or-link choice Save as presets (edi
     // ADR-0088 point 5): Data on save's, or by size when it asks (copied up to 20 files and 50 MB).
-    Q_INVOKABLE bool hasLinkedData() const { return linkedInventory().linked; }
+    Q_INVOKABLE bool hasLinkedData() const { return linkedInventory(false).linked; }
     Q_INVOKABLE QString presetSaveData() const;
     // A series of joint fits' data state (edi ADR-0088 points 1 and 4): its incomplete points, never fitted, and the
     // points whose files changed since they were fitted; empty when there is nothing to say.
@@ -1128,9 +1135,15 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// The inputs a save reads from disk as found now, to tell whether they changed: the linked files and, for a save
     /// writing the whole project, every file it carries over; each by its physical place, size and SHA-256. A scan's
     /// files are not read: the one HDF5 file of a series counts by its place, size and modification time.
-    // `frames`, when given, takes as the save starts each carried scan frame's SHA-256, and each frame's state (size and
-    // times from one stat) of a scan folder outside the project, by its place.
+    // `frames`, when given, takes as the save starts each carried scan frame's SHA-256, by its place.
     QString linkedInputsKey(bool wholeTree = false, QJsonObject* frames = nullptr) const;
+    // For a save that may copy a linked scan in: each frame's state (file_state), by its place, as the save starts. No
+    // frame is read.
+    void noteLinkedFrames(QJsonObject& frames) const;
+    // A save copying a scan's files: shown in the status bar as a data load is, with its Stop (cancelDataLoad). False
+    // once stopped. endSaveCopy ends it.
+    bool showSaveCopy(qint64 done, qint64 total);
+    void endSaveCopy();
     /// Names a file of `folder`, the project's own, that was added or changed since the receipt (`linkedInputsKey`) was
     /// made, as a refusal of the save; empty when there is none. A file that is gone is none: the save writes it again.
     static QString changedSincePlanned(const QString& receipt, const QString& folder);
@@ -1147,7 +1160,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QString freezeCarriedFrames(const QJsonObject& frames, const QString& stage) const;
     void setIncludeDataOnSave(const QString& mode);
     /// What a save of the project writes (edi ADR-0069): `linked` (a scan or an experiment reads files outside the
-    /// project), their `linkedFiles` and `linkedBytes`, the save's `files` and `bytes` (its generated texts, every file
+    /// project), their `linkedFiles` and `linkedBytes` (-1 when many stay linked), the save's `files` and `bytes` (its generated texts, every file
     /// carried over as it is when `wholeTree`, a save writing the whole project, and the linked ones unless the mode
     /// keeps them linked), the `mode`, `large` (over 100 MB) and `ask`: whether the user chooses first.
     // `countCarried`: the save writes every carried file even into the project's own folder (it is staged whole).
@@ -1168,7 +1181,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// place. The open project is not touched. Empty, or the refusal (then nothing copied stays and `written` still
     /// links its data). `linked` is the scan folder copied, `changed` whether anything was included.
     QString includeDataInto(edi::Project& written, const QString& directory, QString* linked = nullptr,
-                            bool* changed = nullptr, const QJsonObject* frames = nullptr) const;
+                            bool* changed = nullptr, const QJsonObject* frames = nullptr,
+                            const std::function<bool(qint64, qint64)>& goesOn = {}) const;
     /// After a save that included the data: the open project reads what `written` declares.
     void pointAtIncluded(const edi::Project& written);
     /// And so do the earlier states the app holds, which named what `linkedState` links (`linkedScan` the scan folder, if
@@ -2100,6 +2114,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void holdPublicationFailure(const QString& warning) noexcept;
     void setModified(bool modified, bool recorded = false);
 
+    std::vector<std::string> replaced_on_opening_;  // before project_, whose opening fills it
     std::unique_ptr<edi::Project> project_;
     ParameterRegistry* registry_;
     QList<StructureViewModel*> structure_models_;
@@ -3194,6 +3209,14 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void endLoadWork();
     QTimer load_timer_;
     QString load_text_;
+    struct SaveCopy {
+        QElapsedTimer started, shown;
+        QMetaObject::Connection closed;
+        bool stopped = false;
+    };
+    std::optional<SaveCopy> save_copy_;  // while a save copies a scan's files
+    // The SHA-256 of each large file the current save read, with the file's state just before (linkedInputsKey).
+    mutable QHash<QString, std::pair<QJsonObject, QString>> large_hashes_;
     std::map<std::string, ReadOutcome> preread_;
     bool second_phase_ = false;
     std::optional<PreparedScan> prepared_scan_;
@@ -3213,7 +3236,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Every edit goes through here, and one that changes the project is a step of its own, or part of the open one.
     EditOutcome applyEdit(const edi::Edit& change, bool structural, bool restoring = false);
     // Estimates again the backgrounds due after an edit; `applied_result` of that edit takes over what changed.
-    void refreshBackgroundEstimates(edi::Edit::AppliedResult* applied_result);
+    static QString fittedBackgroundReplaced(const QString& name, const QString& note = {});
+    // `fitted`: the fitted backgrounds before the edit (edi::fitted_backgrounds).
+    void refreshBackgroundEstimates(edi::Edit::AppliedResult* applied_result,
+                                    const std::map<std::string, std::vector<double>>& fitted);
     // What an edit settles as soon as it is applied; `load` is the load whose publication it is, or 0.
     void settleAppliedEdit(int load);
     // Brings a scan's template after an edit made while one of its datasets is shown.
@@ -3263,6 +3289,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     int one_way_question_ = 0;
     // Whether the edit may go on. Without a window to ask in, the call is itself the decision.
     bool agreedOneWay(OneWayAsk ask);
+    // Says which aliases and constraints a removal took along, unless its question has said it.
+    void tellRemovedNames(const edi::Edit& change);
+    QString told_removed_names_;
     bool asksOneWay() const;
     QByteArray measuredTarget(const std::vector<std::size_t>& blocks) const;
     QByteArray resultsTarget() const;
@@ -3321,6 +3350,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void settleUnreadRun(const ScanSession::Run& provenance);
     // Results an earlier app or another one set aside: taken back, or the project held until they can be.
     void takeSetAside();
+    // Names each folder of results that stays set aside once per opened project.
+    void tellKeptResults(const QStringList& places);
+    QStringList kept_told_;
     // Results that were missing are there: read again, with the chosen dataset.
     void showReturnedResults();
     // The run ended without a dataset: what was set aside for it comes back, or stays where it is

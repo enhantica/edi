@@ -113,7 +113,9 @@ takes.
    terms (2026-10-21): the fitted values, and those an undo of the fit restores, become the ones the estimate is
    compared with, so the next calculation neither refuses nor estimates again. Only a change of the measured data
    or the settings estimates again; when that replaces values a fit refined, the messages say so as an information
-   entry. A fit of a project mixing measured and calculation-only experiments keeps the fitted values of those it
+   entry, once, whether an edit, a load or opening the project estimated again, also when the points or terms were
+   fixed again after the fit; a background never fitted, or an estimate with the same values, is not named. A fit of
+   a project mixing measured and calculation-only experiments keeps the fitted values of those it
    fitted. A native fit given measurements other than an auto-mode experiment's own, or whose estimate is due, is
    refused: its background belongs to the experiment's data. A series' estimate also follows its type and its
    origin or domain, and a type change in auto mode estimates the new type at the next calculation. A save that

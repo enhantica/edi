@@ -329,7 +329,7 @@ results:
 - Check the coverage per point and per bank, and that nothing is declared shared across points.
 - The saved `analysis/results.csv` (in `wishscan` on the command line, in the downloaded project folder in Python) has 32 result
   rows, one per point. Line 2 records `45350` with success True and reduced χ² 40; line 4 records `45352` with success True
-  and reduced χ² 8.5. The first point has several times the counts of the others.
+  and reduced χ² 8.6. The first point has several times the counts of the others.
 - 'The saved `analysis/results_experiments.csv` beside it has 128 bank rows: 4 for each of the 32 points.'
 - In the App, the counts are those of the points fitted before **Stop**, four bank rows for each.
 - 'Within a point the four banks share one structure through the joint fit. Across points nothing is shared: the analysis

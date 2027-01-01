@@ -9,6 +9,7 @@ import pytest
 from tests.fixtures.metadata_transition import source_bytes
 from tests.fixtures.table_display import metadata_bytes, stored_id_bytes
 from tests.system.py import test_c34_t28_saved_bytes as pins
+from tools.testing.project_fixtures import fixed_source_path
 
 
 @pytest.mark.parametrize(
@@ -212,10 +213,11 @@ def test_plain_description_wrapping_keeps_paragraphs_and_scientific_bytes():
     )
 
 
-@pytest.mark.live_examples('The adapter starts from the whole shipped file.')
 @pytest.mark.parametrize('damage', ['scientific-byte', 'extra-byte'])
 def test_staged_metadata_adapter_requires_the_whole_archived_input(damage):
-    path = source_bytes.ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20/project/experiments/d20.edi'
+    path = source_bytes.ROOT / fixed_source_path(
+        'docs/user/cli/pd-neut-cwl_cosio-d20/project/experiments/d20.edi'
+    )
     current = path.read_bytes()
     assert source_bytes.previous_content(current) == source_bytes.read_previous(path), (
         'A private runner copy recovers the same sealed historical input as its named source'

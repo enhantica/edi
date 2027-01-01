@@ -5342,9 +5342,9 @@ std::vector<RewrittenConstraint> convert_older_constraints(const Block& analysis
                 const auto alias = aliases.find(name);
                 const auto parameter = parameters.find(alias == aliases.end() ? name : alias->second);
                 if (parameter == parameters.end()) {
-                    throw IoError(detail::joined({where, ": the constraint '", text, "' names '", name,
-                                                  "', which is no parameter of the project; correct or remove it, then "
-                                                  "open the project again"}));
+                    const std::string advice = "', which is no parameter of the project; correct or remove it, then "
+                                               "open the project again";
+                    throw IoError(detail::joined({where, ": the constraint '", text, "' names '", name, advice}));
                 }
                 const auto found = older.find(parameter->second);
                 return found == older.end() ? std::nullopt : std::optional(found->second);
@@ -7832,10 +7832,11 @@ static void read_fit_parameter_state(const Block& block, const std::string& wher
             if (slot->start_value.has_value()) {
                 throw IoError(detail::joined({"analysis.edi: _fit_parameter declares '", id, "' more than once: ", where}));
             }
-            slot->start_value = to_double(
+            const double start = to_double(
                 loop_cell(*fit_rows, row, "_fit_parameter.start_value",
                           where),
                 where);
+            slot->start_value = start;
             const std::string su = loop_cell(*fit_rows, row,
                                               "_fit_parameter.start_uncertainty",
                                               where);
@@ -7844,7 +7845,7 @@ static void read_fit_parameter_state(const Block& block, const std::string& wher
             if (none) stated->second = true;
             slot->start_uncertainty = start_state(su, none, where);
             if (const auto change = changes.find(slot); change != changes.end()) {
-                slot->start_value = change->second(slot->start_value.get().value());
+                slot->start_value = change->second(start);
                 slot->start_uncertainty = in_present_unit(slot->start_uncertainty, change->second);
             }
             const std::optional<std::string> tied =
@@ -8730,7 +8731,6 @@ const Parameter* ActiveView::resolve(const std::string& name) const {
 }
 
 // The aliases a constraint names, read by crysta's own grammar: its target and its right-hand references.
-namespace {
 std::vector<std::string> constraint_aliases(const std::string& expression) {
     try {
         return detail::constraint_names(expression);
@@ -8765,7 +8765,6 @@ std::vector<std::string> constraint_aliases(const std::string& expression) {
         return out;
     }
 }
-}  // namespace
 
 namespace {
 
@@ -8885,6 +8884,12 @@ std::vector<const LinkedStructure*> ActiveView::links_of(const BraggPdExperiment
     for (const auto& link : experiment.linked_structures)
         if (link->enabled.get()) out.push_back(link.get());
     return out;
+}
+
+bool ActiveView::links_of(const BraggPdExperiment& experiment, const std::string& id) {
+    return std::ranges::any_of(links_of(experiment), [&](const LinkedStructure* link) {
+        return links_structure(experiment, *link, id);
+    });
 }
 
 bool ActiveView::admits(const std::string& expression) const {

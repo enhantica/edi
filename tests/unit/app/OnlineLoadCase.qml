@@ -986,20 +986,19 @@ TestCase {
     }
 
     function check_collection_examples() {
+        // The Examples are the app's own catalogue; a collection serves the files of an example the catalogue lists
+        // (edi ADR-0068). A project that only a collection has is neither listed nor opened as an example.
         const model = Session.examples;
         model.filterProperty = "";
         model.filterValue = "";
         model.searchText = "";
-        let row = -1;
-        tryVerify(() => {
-            for (let i = 0; i < model.count; ++i)
-                if (model.text(i, "exampleId") === "lbco-hrpt-project") row = i;
-            return row >= 0;
-        }, 3000, "The Examples list includes the project from the collection fixture");
-        compare(model.text(row, "origin"), "HRPT @ PSI", "The collection example retains its declared origin");
-        verify(Session.openExample("lbco-hrpt-project"), "The collection example dispatches its ordinary archive loader");
-        tryCompare(Session, "openingExample", false, 3000, "The fixture archive finishes opening");
-        verify(Session.project !== null && Session.project.experiments.count > 0, "The collection archive opens a real populated project");
+        verify(model.count > 0, "The Examples list shows the app's own catalogue");
+        for (let i = 0; i < model.count; ++i)
+            verify(model.text(i, "exampleId") !== "lbco-hrpt-project", "An entry of a collection adds no row to the Examples list");
+        const before = Session.project;
+        verify(!Session.openExample("lbco-hrpt-project"), "A project the catalogue does not list is not opened as an example");
+        verify(Session.lastError.includes("lbco-hrpt-project"), "The refusal names the project that was asked for: " + Session.lastError);
+        verify(!Session.openingExample && Session.project === before, "A refused example leaves the open project alone");
     }
 
     function check_unavailable_http_data() {

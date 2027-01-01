@@ -113,7 +113,7 @@ def tour_walks(lessons):
             )
             for tag in short_walks[function]
         ]
-        + ['next_opens_the_steps_tabs_after_the_user_left_them:lesson-2.3-10']
+        + ['next_opens_the_steps_tabs_after_the_user_left_them:lesson-3.9']
         + ['a_settled_card_stands_still:lesson-3.2-32']
         + [
             f'next_keeps_a_text_edit_beside_a_main_view_step:{step}'
@@ -133,7 +133,7 @@ TIME = {
     'limits': {
         'TutorialNavigation::test_' + row: 120
         for row in (
-            'next_opens_the_steps_tabs_after_the_user_left_them:lesson-2.3-10',
+            'next_opens_the_steps_tabs_after_the_user_left_them:lesson-3.9',
             'a_settled_card_stands_still:lesson-3.2-32',
             # CI's shared machines stopped these at 45 s.
             'callout_is_one_opaque_curve_outline',

@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tomllib
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from functools import cache
 from operator import itemgetter
@@ -735,6 +736,8 @@ def test_bootstrap_migrations_refuse_each_missing_tool_witness(tool):
         'current-public-workflows',
         'save-as-new-name',
         'table-header-count',
+        'library-warning-fixed-copy',
+        'nonpositive-retention',
     ],
 )
 def test_inventory_migration_refuses_every_dropped_successor(retired):
@@ -943,7 +946,7 @@ def check_full_system_route(tmp_path, workflow, event, platform):
     )
     if expected:
         parts = job['strategy']['matrix']['part']
-        count, tier = 24, 'system'
+        count, tier = 44, 'system'
         assert parts == list(range(1, count + 1)), (
             'The complete numbered system matrix runs each Linux part once'
         )
@@ -1243,6 +1246,7 @@ ASSISTANT_UI_SCRIPT = 'tools/ci/app-test-assistant-ui.sh'
 
 
 def assistant_ui_calls(tmp_path, source, functions, *, mode=None, failure=''):
+    tmp_path.mkdir(exist_ok=True)
     wrapper = tmp_path / 'wrapper.sh'
     wrapper.write_text(source)
     runner = tmp_path / 'assistant-ui'
@@ -1251,6 +1255,7 @@ def assistant_ui_calls(tmp_path, source, functions, *, mode=None, failure=''):
         'if [[ $1 == -functions ]]; then\n'
         + ''.join(f"  printf '%s\\n' '{name}()'\n" for name in functions)
         + '  exit 0\nfi\n'
+        'if [[ "$*" == *-datatags* ]]; then exit 0; fi\n'
         '{ printf \'%s\\t%s\' "$QT_QPA_PLATFORM" "$QTEST_FUNCTION_TIMEOUT";'
         ' printf \'\\t%s\' "$@"; printf \'\\n\'; } >> "$CALLS"\n'
         'if [[ -n $FAILURE && " $* " == *" $FAILURE "* ]]; then exit 23; fi\n',
@@ -1260,17 +1265,35 @@ def assistant_ui_calls(tmp_path, source, functions, *, mode=None, failure=''):
     calls = tmp_path / 'calls'
     calls.unlink(missing_ok=True)
     env = {**os.environ, 'CALLS': str(calls), 'FAILURE': failure}
-    for key in ('EDI_ASSISTANT_UI_CASES', 'QT_QPA_PLATFORM', 'QTEST_FUNCTION_TIMEOUT'):
+    for key in (
+        'EDI_ASSISTANT_UI_CASES',
+        'EDI_ASSISTANT_UI_PART',
+        'EDI_OUTCOMES',
+        'QT_QPA_PLATFORM',
+        'QTEST_FUNCTION_TIMEOUT',
+    ):
         env.pop(key, None)
+    if mode or failure:
+        # Without EDI_OUTCOMES, outcomes.py lists nothing and returns the program's own result. The
+        # default run uses it; the many others take this short form of the same.
+        shim = tmp_path / 'short/python3'
+        shim.parent.mkdir(exist_ok=True)
+        shim.write_text(
+            '#!/bin/bash\n[[ $1 == tools/ci/outcomes.py ]] || exit 2\n'
+            '[[ $2 == qt-run ]] || exit 0\nshift 2\nexec "$@"\n',
+            newline='\n',
+        )
+        shim.chmod(0o755)
+        env['PATH'] = f'{shim.parent}{os.pathsep}{env["PATH"]}'
     if mode is not None:
         env['EDI_ASSISTANT_UI_CASES'] = mode
     run = subprocess.run(
         [environment_bash(), wrapper.as_posix(), runner.as_posix()],
-        cwd=tmp_path,
+        cwd=ROOT,
         env=env,
         capture_output=True,
         text=True,
-        timeout=5,
+        timeout=20,
         check=False,
     )
     observed = calls.read_text().splitlines() if calls.exists() else []
@@ -1281,46 +1304,73 @@ def nightly_assistant_ui_modes(wrapper):
     permitted = re.search(r'^case "\$mode" in\n\s+([a-z0-9_|-]+)\) ;;', wrapper, re.MULTILINE)
     assert permitted, 'The assistant UI wrapper must declare its permissible modes'
     modes = set(permitted[1].split('|'))
-    assert {'all', 'ordinary', 'shown'} <= modes, 'The assistant UI wrapper must retain its modes'
+    assert {'all', 'ordinary', 'shown', 'sequence', 'shown-sequence', 'load'} <= modes, (
+        'The assistant UI wrapper must retain its modes'
+    )
     workflow = document(ROOT / '.github/workflows/ci.yml')
     titles = {
         step['name']
         for step in workflow['jobs']['test-linux']['steps']
         if 'EDI_ASSISTANT_UI_CASES' in step.get('env', {})
     }
+    named = ' '.join(
+        str(step['env']['EDI_ASSISTANT_UI_CASES'])
+        for step in workflow['jobs']['test-linux']['steps']
+        if step.get('name') in titles
+    )
+    unused = modes - set(re.findall(r'[a-z][a-z0-9_-]*', named))
+    assert not unused, f'Every mode of the wrapper is run by a job of the workflow: {unused}'
     scheduled = Counter(
-        (step['env'].get('EDI_ASSISTANT_UI_CASES'), step['command'])
+        (
+            step['env']['EDI_ASSISTANT_UI_CASES'],
+            step['env'].get('EDI_ASSISTANT_UI_PART'),
+            step['command'],
+        )
         for shard in linux_steps(workflow, 'schedule', titles=titles).values()
         for step in shard.values()
     )
-    script = (
-        f'pixi run -e app --skip-deps bash {ASSISTANT_UI_SCRIPT} '
-        'build/app/app/edi_assistant_ui_tests'
+    script = f'pixi run -e app --skip-deps bash {ASSISTANT_UI_SCRIPT} build/app/app/'
+    first_part_adds_the_task = (
+        'case "$EDI_ASSISTANT_UI_PART" in\n'
+        '1/*) pixi run -e app --skip-deps app-test-assistant-ui ;;\n'
+        f'*) {script}edi_assistant_ui_tests ;;\n'
+        'esac'
     )
-    task = 'pixi run -e app --skip-deps app-test-assistant-ui'
-    groups = sorted(modes - {'all'})
+    # 58a33ec37: the night cuts each group into the parts that ADR-0147 counts.
+    commands = {
+        'ordinary': (7, first_part_adds_the_task),
+        'shown': (4, script + 'edi_assistant_ui_tests'),
+        'sequence': (4, script + 'edi_assistant_ui_tests'),
+        'load': (2, script + 'edi_load_attempt_tests'),
+    }
     assert scheduled == Counter(
-        (mode, task if mode == 'ordinary' else script) for mode in groups
-    ), 'The Linux schedule must run each complementary assistant UI group once'
-    return groups
+        (mode, f'{part}/{count}', command)
+        for mode, (count, command) in commands.items()
+        for part in range(1, count + 1)
+    ), 'The Linux schedule must run each part of each complementary assistant UI group once'
+    return [mode for mode in commands if mode != 'load']
 
 
 def assert_assistant_ui_companions(source):
     main = source.split('int main(', 1)[1]
     dispatch = re.findall(
-        r'^        if \(argc == 2 && QByteArray\(argv\[1\]\) == "--companion-suites"\) \{\n'
+        r'^        if \(argc > 1 && QByteArray\(argv\[1\]\) == "--companion-suites"\) \{\n'
         r'(.*?)^        \}',
         main,
         re.MULTILINE | re.DOTALL,
     )
     expected = (
-        'char* programOnly[]{argv[0], nullptr}; '
-        'return connection_services_tests(1, programOnly) '
-        '+ copilot_follow_up_tests(1, programOnly);'
+        'std::vector<char*> rest(argv, argv + argc + 1); rest.erase(rest.begin() + 1); '
+        'return run_suites(argc - 1, rest.data(), '
+        '{connection_services_tests, copilot_follow_up_tests});'
     )
     assert [' '.join(body.split()) for body in dispatch] == [expected], (
         'Both companion suites must run unfiltered and contribute their failure counts'
     )
+    runner = (ROOT / 'app/tests/combined_suites.hpp').read_text()
+    assert ' failed += suites.begin()[suite](argc, argv); } } return failed; }' in ' '.join(
+        runner.split()
+    ), 'A combined program must run each suite and add its failures to the result'
     for function, suite in (
         ('connection_services_tests', 'ConnectionServicesTests'),
         ('copilot_follow_up_tests', 'CopilotFollowUpTests'),
@@ -1369,7 +1419,7 @@ def check_nightly_assistant_ui(tmp_path):
     wrapper = (ROOT / ASSISTANT_UI_SCRIPT).read_text()
     source = (ROOT / 'app/tests/assistant_ui_tests.cpp').read_text()
     assert_assistant_ui_companions(source)
-    without_copilot = source.replace(' + copilot_follow_up_tests(1, programOnly)', '', 1)
+    without_copilot = source.replace('tests, copilot_follow_up_tests});', 'tests});', 1)
     with pytest.raises(AssertionError, match='Both companion suites must run'):
         assert_assistant_ui_companions(without_copilot)
     functions = assistant_ui_functions(source)
@@ -1382,6 +1432,7 @@ def check_nightly_assistant_ui(tmp_path):
         expected['offscreen', timeout, f'{name}:Show actions on'] = 1
 
     grouped = Counter()
+    failures = []
     for mode in [*nightly_assistant_ui_modes(wrapper), None]:
         code, calls = assistant_ui_calls(tmp_path, wrapper, functions, mode=mode)
         assert code == 0 and calls, f'Assistant UI mode {mode} must run its selected tests'
@@ -1391,23 +1442,31 @@ def check_nightly_assistant_ui(tmp_path):
             )
         else:
             grouped.update(assistant_ui_selections(calls))
-        for _, _, first, *_ in calls:
-            failed, attempted = assistant_ui_calls(
-                tmp_path, wrapper, functions, mode=mode, failure=first
-            )
-            assert failed != 0 and attempted == calls, (
-                f'A Qt failure must keep mode {mode} red and let later rows run: {first}'
-            )
+        failures += [(mode, first, calls) for _, _, first, *_ in calls]
+
+    def still_runs(number, failure):
+        mode, first, calls = failure
+        folder = tmp_path / f'failure-{number}'
+        code, attempted = assistant_ui_calls(folder, wrapper, functions, mode=mode, failure=first)
+        assert code != 0 and attempted == calls, (
+            f'A Qt failure must keep mode {mode} red and let later rows run: {first}'
+        )
+
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(still_runs, range(len(failures)), failures))
+    macos = Counter()
+    for mode in ('ordinary', 'shown-sequence'):
+        macos.update(
+            assistant_ui_selections(assistant_ui_calls(tmp_path, wrapper, functions, mode=mode)[1])
+        )
+    assert macos == expected, 'The two parts of macOS must run the default selection as well'
     assert grouped == expected, (
         'The scheduled groups must run exactly the default selection with no duplicate case'
     )
 
     omitted = 'testPreferencesSpinBoxSteps'
-    damaged = wrapper.replace(
-        '*) ordinary+=("$name") ;;',
-        f'*) [[ $name == {omitted} ]] || ordinary+=("$name") ;;',
-        1,
-    )
+    keep = 'ordinary+=("$name") ;;'
+    damaged = wrapper.replace(keep, f'[[ $name == {omitted} ]] || {keep}', 1)
     code, calls = assistant_ui_calls(tmp_path, damaged, functions)
     assert (
         damaged != wrapper
@@ -1494,8 +1553,7 @@ def check_native_scan_save_outcomes(tmp_path):
     extra_red = failure.replace(function, 'unregisteredFailure') + complete.replace(
         '99 passed, 1 failed', '98 passed, 2 failed'
     )
-    native = tmp_path / 'scan-save'
-    for label, report, status, expected in (
+    cases = (
         ('registered red only', complete, 1, 0 if active_exception else 1),
         *native_scan_save_identity_faults(
             complete, function, location, error, row['message_contains']
@@ -1513,8 +1571,17 @@ def check_native_scan_save_outcomes(tmp_path):
             1,
             1,
         ),
-    ):
-        native.write_text(f"#!/bin/sh\ncat <<'QT_OUTPUT'\n{report}QT_OUTPUT\nexit {status}\n")
+    )
+
+    def check(number, case):
+        label, report, status, expected = case
+        native = tmp_path / f'scan-save-{number}'
+        # a71c87f80: the wrapper asks the program for its cases before it runs them.
+        native.write_text(
+            '#!/bin/sh\n'
+            f'if [ "${{1:-}}" = -datatags ]; then echo "ScanSaveTests {function}"; exit 0; fi\n'
+            f"cat <<'QT_OUTPUT'\n{report}QT_OUTPUT\nexit {status}\n"
+        )
         native.chmod(0o755)
         run = subprocess.run(
             [sys.executable, str(ROOT / 'tools/ci/scan_save_outcomes.py'), str(native)],
@@ -1528,6 +1595,9 @@ def check_native_scan_save_outcomes(tmp_path):
             f'expected {expected}. '
             f'{run.stdout}{run.stderr}'
         )
+
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(check, range(len(cases)), cases))
 
 
 @pytest.mark.parametrize('event', ['pull_request', 'push', 'schedule', 'workflow_dispatch'])

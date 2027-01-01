@@ -807,6 +807,7 @@ def test_example_gate_rejects_swapped_names_with_matching_local_provenance(count
         assert_source_inventory(inventory, count)
 
 
+@pytest.mark.live_examples('The search covers every published page, the example pages included.')
 def test_user_page_and_scale_adr_document_approved_limits():
     nav = (ROOT / 'mkdocs.yml').read_text()
     pages = [

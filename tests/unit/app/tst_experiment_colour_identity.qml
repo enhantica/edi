@@ -67,6 +67,7 @@ Item {
                 {
                     kind: "scan",
                     example: "pd-neut-cwl_cosio-d20_scan-162f",
+                    fixture: true,
                     count: 162
                 }
             ];

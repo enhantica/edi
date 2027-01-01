@@ -104,6 +104,7 @@ AppDialog {
             width: parent.width
             elide: Text.ElideMiddle
             text: qsTr("From %1").arg(dialog.plan.file)
+            textFormat: Text.PlainText
         }
         DataTable {
             id: table
@@ -181,6 +182,7 @@ AppDialog {
                 width: column.width
                 wrapMode: Text.Wrap
                 text: modelData
+                textFormat: Text.PlainText
             }
         }
     }

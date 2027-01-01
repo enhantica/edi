@@ -1,11 +1,6 @@
 {
   "schema": 1,
   "source": {
-    "reference_exceptions": {
-      "param.iso_magneticmode.1.value.value": "fixed in this start",
-      "param.iso_magneticmode.2.value.value": "fixed in this start",
-      "param.iso_magneticmode.4.value.value": "fixed in this start"
-    },
     "pins": {
       "commit": "66d91235f46467bd2b419bd4243f4463e41f487c",
       "reason": "Edi first fit of this case, linked against crysta 553225746. See PROVENANCE.md.",
@@ -17,7 +12,7 @@
     "new_start": {
       "kind": "fit-rerun",
       "engine": "edi (regression pins)",
-      "reason": "The project now starts away from the result in every kind of parameter; edi's own pins are from one fit of that start. A value of another program stays the reference, also where the fit no longer meets it."
+      "reason": "The project now starts away from the result in every kind of parameter; edi's own pins are from one fit of that start. A value of another program stays the reference; one of the former model stands under references."
     }
   },
   "quantities": {
@@ -68,6 +63,32 @@
       "kind": "reference",
       "tol_abs": 0.182996482,
       "tol_rel": null
+    }
+  },
+  "references": {
+    "engine": "FullProf 8.50",
+    "artifact": "fullprof/fit.out",
+    "project": "tests/fixtures/projects/pd-neut-cwl_ho2banio5-d1b",
+    "difference": "The values belong to the model with all six mode amplitudes free; the project now fixes amplitudes 1, 2 and 4 at 0.",
+    "quantities": {
+      "param.iso_magneticmode.1.value.value": {
+        "value": -0.26228725693845517,
+        "kind": "reference",
+        "tol_abs": 2.575691010831236,
+        "tol_rel": null
+      },
+      "param.iso_magneticmode.2.value.value": {
+        "value": -0.43943677004283205,
+        "kind": "reference",
+        "tol_abs": 0.23460956734373925,
+        "tol_rel": null
+      },
+      "param.iso_magneticmode.4.value.value": {
+        "value": -1.00497996,
+        "kind": "reference",
+        "tol_abs": 2.5125242,
+        "tol_rel": null
+      }
     }
   }
 }

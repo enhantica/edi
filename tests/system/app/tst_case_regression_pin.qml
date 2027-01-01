@@ -24,8 +24,13 @@ TestCase {
     function finishExample(templateOnly) {
         const identity = CasePinProof.identity();
         verify(identity.length > 0, "Gate 2: the runner declares one concrete case");
-        Session.openExample(identity);
-        tryVerify(() => Session.hasProject && Session.openedExample === identity, 10000, "Gate 2: the actual app bundle supplies the requested case");
+        if (String(CasePinProof.project()) !== "") {
+            verify(Session.openProject(CasePinProof.project()), "Gate 2: the app opens the fixed project of the requested case: " + Session.lastError);
+            verify(Session.hasProject, "Gate 2: the fixed project is the open one");
+        } else {
+            Session.openExample(identity);
+            tryVerify(() => Session.hasProject && Session.openedExample === identity, 10000, "Gate 2: the actual app bundle supplies the requested case");
+        }
         tryVerify(() => !Session.project.calculating && CasePinProof.ready(Session.project), 30000, "Gate 2: the actual app finishes its initial calculation before fitting or observing it");
         // One bank only: a scan of several banks would need "joint" here, as in Python.
         if (templateOnly)

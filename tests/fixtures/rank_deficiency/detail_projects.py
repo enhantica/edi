@@ -27,7 +27,7 @@ CASES = {
 def cosio_profile(root):
     # For Gaussian widths, sec²(theta) = 1 + tan²(theta), so Gs
     # duplicates the sum of the U and W effects on this measured pattern.
-    examples = Path(__file__).resolve().parents[3] / 'docs/user/cli'
+    examples = Path(__file__).resolve().parents[3] / 'tests/fixtures/projects'
     source = examples / 'pd-neut-cwl_cosio-d20/project'
     shutil.copytree(source, root)
     for path in (root / 'structures').glob('*.edi'):

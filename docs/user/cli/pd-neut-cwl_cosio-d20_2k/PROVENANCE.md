@@ -23,12 +23,9 @@
   3.18 μB, Co2 2.74 to 2.62 μB.
 - **Reference:** A. Sazonov et al., *Magnetic behaviour of synthetic Co₂SiO₄*, Acta Cryst. B65 (2009) 664–675.
 - **Excluded:** 0–6° and 150–180°, and 64.65–64.74°, which holds only the dead D20 detector cell at 64.6953°.
-- **Background:** estimated automatically (`_background_estimate.mode auto`): the engine places its line-segment points
-  from the pattern outside the excluded regions at the first calculation and keeps them fixed, so the fit has 31 free
-  parameters where FullProf's hand-placed background gave 47; `n_free` is therefore edi's own pin, not FullProf's
-  reference. The 2026-12-01 automatic-background rerun ended at 10 iterations, reduced χ² 6.69, C₂ 0.695 (the hand
-  background gave 6.25 and 0.617).
-- **Background:** sixteen points, none between 7.6° and 12.6°, so none sits under the first magnetic peak.
+- **Background:** 17 line-segment points from 6.0953° to 149.9953°, all free, so the fit has 48 free parameters. One lies
+  at 11.9953°, behind the first magnetic peak at 10.7°, where the pattern is flat again. Until 2026-12-31 the program
+  estimated the background itself (`_background_estimate.mode auto`) and the fit had 31 free parameters.
 - **Profile:** the Thompson-Cox-Hastings pseudo-Voigt with Finger-Cox-Jephcoat asymmetry, which describes the
   low-angle flank of the first magnetic peak. S/L and D/L share one free value (the analysis constrains D/L to S/L),
   fitted from 0: the profile is symmetric under swapping them, so freed separately they trade off along a flat valley
@@ -97,3 +94,17 @@ another start or result, the project's files and this section hold. One fit from
 | R<sub>wp</sub> | 4.88 % | 4.47 % |
 
 A second fit from the result changes χ² by less than 0.03 %.
+
+### A value of FullProf for the former model
+
+`expected.json` keeps this value of FullProf under `references`, with its limit. It is compared with a fit of the
+former example, kept unchanged in `tests/fixtures/projects/pd-neut-cwl_cosio-d20_2k`. It belongs to the model whose
+background the program estimated itself; the project now has 17 free background points of its own. The three moment
+components of FullProf still hold for the present model.
+
+| | FullProf | Limit | edi, former model | edi, present model |
+| --- | --- | --- | --- | --- |
+| R<sub>wp</sub> (form-factor-j0) | 0.0491 | 0.0025 | 0.05096242 | 0.04655246 |
+
+From the former start this variant of the present model ends at the same reduced χ² (6.160), so the model makes the
+difference, not the start.

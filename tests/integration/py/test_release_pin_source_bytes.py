@@ -12,6 +12,7 @@ from tests.fixtures.example_catalogue.fullprof_hold_references import retained_e
 from tests.fixtures.experiment_blocks import historical_pin_bytes
 from tests.fixtures.metadata_transition import joined_pin_sources, pin_sources, schema_six_inputs
 from tests.fixtures.metadata_transition import release_pin_bytes as source
+from tools.testing.project_fixtures import fixed_source_path
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -34,7 +35,7 @@ def test_complete_release_source_pairs_retain_their_archived_byte_identities():
             assert hashlib.sha256(after).hexdigest() == row['after_sha256'], (
                 'Complete release source pairs retain their archived byte identities.'
             )
-            current = retained_expected_bytes(name, (ROOT / name).read_bytes())
+            current = retained_expected_bytes(name, (ROOT / fixed_source_path(name)).read_bytes())
             current = historical_pin_bytes(name, current)
             current = schema_six_inputs.previous_profile_bytes(name, current)
             assert (

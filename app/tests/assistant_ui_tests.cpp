@@ -5859,7 +5859,7 @@ private slots:
         const QString receipt = folder.filePath("peer");
         const QString saved = folder.filePath("first");
         std::error_code copied;
-        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project",
+        std::filesystem::copy(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project",
                               saved.toStdString(), std::filesystem::copy_options::recursive,
                               copied);
         QVERIFY2(!copied, copied.message().c_str());
@@ -7601,7 +7601,8 @@ private slots:
             const auto* readout = edi_app::test::status_chi_readout(window);
             auto* dialog = window.findChild<QObject*>(QStringLiteral("statusBar.fitResults"));
             const auto* other = window.findChild<QObject*>(QStringLiteral("fit.results"));
-            QVERIFY(outcome && readout && dialog && other);
+            if (!outcome || !readout || !dialog || !other)
+                QFAIL("The status bar's outcome and readout and both result views exist");
             QVERIFY(outcome->isVisible() && readout->isVisible());
             QCOMPARE(outcome->property("valueText").toString(), QStringLiteral("Outdated"));
             QCOMPARE(readout->property("text").toString(), status);
@@ -7613,9 +7614,10 @@ private slots:
             const auto* table = edi_app::test::visible_result_item(*dialog, QStringLiteral("fit.results.list"));
             QVERIFY(table);
             QCOMPARE(table->property("count").toInt(), count);
-            const QQuickItem* chi_cell = nullptr;
-            QTRY_VERIFY2_WITH_TIMEOUT((chi_cell = edi_app::test::result_chi_cell(*dialog, count)),
+            QTRY_VERIFY2_WITH_TIMEOUT(edi_app::test::result_chi_cell(*dialog, count) != nullptr,
                                       "Outdated Fit Results shows the earlier chi-square", 10000);
+            const QQuickItem* chi_cell = edi_app::test::result_chi_cell(*dialog, count);
+            if (!chi_cell) QFAIL("The earlier chi-square stays shown in the outdated Fit Results");
             QCOMPARE(chi_cell->property("text").toString(), chi);
             QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
             QTRY_VERIFY_WITH_TIMEOUT(!dialog->property("visible").toBool(), 10000);

@@ -99,6 +99,10 @@ QPushButton#qt_wizard_finish, QPushButton#qt_wizard_cancel {
     /* The icon and its gap (18 px) are not in the width Qt reckons from the text: half on each side, so a long text
        ("Make more changes") is not cut. */
     padding: 0 23px;
+    /* Not seen, as the sheet draws the button: it makes Qt ask again for the room it leaves around the button. macOS
+       makes Cancel only after this sheet is read, and Qt then gives it the system button's room, 4 px above and 8 px
+       below, where the others have none: it stood 2 px lower than the button beside it. */
+    qproperty-flat: true;
 }
 
 QPushButton#__qt__passive_wizardbutton0 {

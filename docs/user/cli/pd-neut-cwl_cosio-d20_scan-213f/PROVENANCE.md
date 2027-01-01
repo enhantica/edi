@@ -11,10 +11,11 @@
   zip, byte for byte; the table below names each file's zip member and its SHA-256.
 - **Model:** the structure and experiment of [`pd-neut-cwl_cosio-d20_2k`](../pd-neut-cwl_cosio-d20_2k/PROVENANCE.md),
   with every atom's Biso free here (the owner, 2026-11-03), Co1 and Co2 sharing one value through the analysis's
-  constraint: the nuclear and magnetic structure (Pnma.1, k = 0, moments free from Co1 (0, 2.5, 0) and Co2 (0, 2, 0) μB,
-  Co1's component along c held at 0), the Thompson-Cox-Hastings
-  pseudo-Voigt profile with Finger-Cox-Jephcoat asymmetry, the 21-point background, and the excluded regions
-  0–6°, 150–180° and 64.5–64.8°, the last holding only the dead D20 detector cell at 64.6953°. The asymmetry's S/L
+  constraint: the nuclear and magnetic structure (Pnma.1, k = 0; Co1's moment starts at (0, 2.5, 0) μB with its a
+  and b components free and its c component held at 0, Co2's at (0, 2, 0) μB with its b
+  component free), the Thompson-Cox-Hastings
+  pseudo-Voigt profile with Finger-Cox-Jephcoat asymmetry, a background of 21 free points, and the excluded regions
+  0–6°, 150–180° and 64.5–64.8°, the last around the dead D20 detector cell at 64.6953°. The asymmetry's S/L
   and D/L are both held at 0.0619, the shared value the 2.3 K example fitted when this project was made (it now
   fits 0.0627(9), within its s.u.): they describe the instrument, not the sample, so they stay the same at every
   temperature. The Lorentzian width Y is held at 0.0114, the value the 2.3 K example fits with Y free (0.0114(48)):
@@ -29,8 +30,9 @@
   the first file is the 2.3 K pattern fitted with the displacement parameters free as well. With the default descent
   a scan started the other way, from 497 K, stopped its first file in a shallower minimum of the profile widths and
   kept it at every temperature (summed reduced χ² 1151.6 against 1146.4); with the fast descent both directions
-  reach the same result, for about 30 % more time. The moments stay free at every temperature, except the Co1 moment along c,
-  which is held at 0; above the Néel temperature, about 50 K, most fit to exactly zero, with an s.u. that bounds their size.
+  reach the same result, for about 30 % more time. These three moment components stay free at every temperature;
+  above the Néel temperature, about 50 K,
+  most fit to exactly zero, with an s.u. that bounds their size.
 
 ## Expected values
 

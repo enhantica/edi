@@ -6,6 +6,13 @@
 set(QT_QML_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/qml)
 include(${PROJECT_SOURCE_DIR}/cmake/EdiGuiBase.cmake)
 
+# The scripted demo makes the UI test's images and the documentation's captures. It runs on the desktop only.
+if(EMSCRIPTEN)
+    set(EDI_APP_DEMO_SOURCES)
+else()
+    set(EDI_APP_DEMO_SOURCES src/demo_driver.hpp src/demo_driver.cpp src/demo_documentation.cpp src/demo_replay.cpp)
+endif()
+
 # The AI assistant is built into the desktop app and left out of the web kits (ADR-0023 §6): its C++, QML and
 # resources are not compiled at all when the option is off, and nothing stands in for them.
 if(EMSCRIPTEN)
@@ -141,7 +148,7 @@ qt_add_qml_module(edi_app_module
         src/example_list_model.hpp src/example_list_model.cpp
         src/engine_setup.hpp src/engine_setup.cpp
         src/neutral_formats.hpp
-        src/demo_driver.hpp src/demo_driver.cpp src/demo_documentation.cpp src/demo_replay.cpp
+        ${EDI_APP_DEMO_SOURCES}
         src/run_log.hpp src/run_log.cpp
         src/graphics_adapter.hpp src/graphics_adapter.cpp
         src/stall_probe.hpp src/stall_probe.cpp
@@ -212,6 +219,7 @@ qt_add_qml_module(edi_app_module
         src/data_file_types.hpp
         src/file_families_list.hpp src/file_families_list.cpp
         src/file_places.hpp src/file_places.cpp
+        src/file_state.hpp src/file_state.cpp
         src/scan_files.hpp
         src/online_search.hpp src/online_search.cpp
         src/online_values.hpp
@@ -483,9 +491,9 @@ qt_add_shaders(edi_app_module "edi_scan_shaders" PREFIX "/edi" FILES shaders/sca
 target_include_directories(edi_app_module PUBLIC src ${CMAKE_CURRENT_BINARY_DIR})
 target_compile_definitions(edi_app_module PUBLIC QT_MESSAGELOGCONTEXT)  # file and line in the run log (ADR-0062)
 # The UI observation trace (ADR-0102, app/src/ui_probe.hpp): built into development, test, CI and demo builds, and
-# compiled out of release builds and installed apps, so users carry none of it.
+# compiled out of release builds, installed apps and the web app, so users carry none of it.
 option(EDI_UI_INSTRUMENTATION "Build the UI observation trace the GUI watchdog reads" ON)
-if(EDI_RELEASE_VERSION OR EDI_DEPLOY_APP)
+if(EDI_RELEASE_VERSION OR EDI_DEPLOY_APP OR EMSCRIPTEN)
     set(EDI_UI_INSTRUMENTATION OFF CACHE BOOL "Build the UI observation trace the GUI watchdog reads" FORCE)
 endif()
 target_compile_definitions(edi_app_module PUBLIC EDI_UI_INSTRUMENTATION=$<IF:$<BOOL:${EDI_UI_INSTRUMENTATION}>,1,0>)

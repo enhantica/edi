@@ -122,6 +122,7 @@ def test_install_is_the_only_hidden_cell_and_buttons_are_not_notebook_content(ca
     ), 'Gate 3: a notebook carrying a failed cell cannot be published as an executed tutorial'
 
 
+@pytest.mark.live_examples('The published notebooks show the tags that ship.')
 @pytest.mark.parametrize('case', CASES)
 def test_one_visible_font_derived_tag_cell_follows_the_case_title(case):
     record = record_for(case)
@@ -165,6 +166,7 @@ def authored_tag_cell():
     return {'cell_type': 'markdown', 'metadata': {}, 'source': ' '.join(badges)}, {'tags': tags}
 
 
+@pytest.mark.live_examples('The published notebooks show the tags that ship.')
 @pytest.mark.parametrize(
     'damage',
     [

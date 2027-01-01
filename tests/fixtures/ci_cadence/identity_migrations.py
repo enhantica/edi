@@ -776,3 +776,18 @@ renamed(
     },
 )
 MIGRATIONS.update(BEFORE_26_20)
+
+RETAINED = 'tests/integration/py/test_plain_data.py::test_nonpositive_retention_escape_is_rejected'
+WARNING_CHANNEL = (
+    'tests/integration/py/test_e04_t1_amendments.py::'
+    'test_independent_project_inputs_observe_actual_library_warning_channel'
+    '[{}/pd-neut-cwl_cosio-d20_scan-3f/project-crysta (lm)]'
+)
+# 32c618cc7 and befbcdd71: the library warning is read from the fixed copy of the same project, and
+# the refused point of the plain-data import is tried at zero and below it, in both beam modes.
+MIGRATIONS.update({
+    WARNING_CHANNEL.format('docs/user/cli'): [WARNING_CHANNEL.format('tests/fixtures/projects')],
+    RETAINED: [
+        f'{RETAINED}[{case}]' for case in ('zero-cwl', 'zero-tof', 'negative-cwl', 'negative-tof')
+    ],
+})

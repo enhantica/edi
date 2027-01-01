@@ -76,6 +76,7 @@ def test_verify_requires_core_build() -> None:
     )
 
 
+@pytest.mark.live_examples('The search for QML files covers the whole app folder.')
 def test_app_is_one_option_gated_cpp_qml_host() -> None:
     root_cmake = (ROOT / 'CMakeLists.txt').read_text()
     app_cmake = (ROOT / 'app/CMakeLists.txt').read_text()

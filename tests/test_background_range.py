@@ -12,16 +12,16 @@ from __future__ import annotations
 
 import re
 import shutil
-from pathlib import Path
 
 import edi
 import numpy as np
 import pytest
 
-CLI = Path(__file__).parents[1] / 'docs/user/cli'
-JOINT = CLI / 'pd-neut-xray-cwl_pbso4-d1a-lab/project'
-BANKS = CLI / 'pd-neut-tof_ncaf-wish-2bank_start-3/project'
-SCAN = CLI / 'pd-neut-cwl_cosio-d20_scan-3f/project'
+from tools.testing.project_fixtures import fixture_project
+
+JOINT = fixture_project('pd-neut-xray-cwl_pbso4-d1a-lab')
+BANKS = fixture_project('pd-neut-tof_ncaf-wish-2bank_start-3')
+SCAN = fixture_project('pd-neut-cwl_cosio-d20_scan-3f')
 SIGMA = 14.0
 
 

@@ -122,9 +122,13 @@ TestCase {
         const labels = Render.descendants(cell).filter(item => typeof item.text === "string" && item.font && item.color !== undefined);
         let need = 0;
         for (const label of labels) {
-            const full = typeof label.written === "string" ? label.written : typeof label.fullText === "string" ? label.fullText : label.text;
+            // A column header shows the widest of its registered forms that fits (ADR-0103, T9): that form stands whole.
+            const full = typeof label.written === "string" ? label.written : typeof label.plainText === "string" && label.plainText !== "" ? label.plainText
+                : typeof label.fullText === "string" ? label.fullText : label.text;
             const width = advance(full, label.font);
             need = Math.max(need, width);
+            if (typeof label.longText === "string" && label.longText !== "" && advance(label.longText, label.font) + 1 <= textRoom(label))
+                compare(full, label.longText, "A header with room for its long form shows that form");
             verify(label.truncated !== true && !/…|\.\.\./.test(label.text), "Every Extra-table header and cell shows its complete label without elision: " + full);
             verify(textRoom(label) + 1 >= width, "The full header or value fits its painted text viewport: " + full);
         }

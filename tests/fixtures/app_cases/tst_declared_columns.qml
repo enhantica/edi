@@ -146,6 +146,13 @@ Item {
         font.pixelSize: EaStyle.Sizes.fontPixelSize
     }
 
+    FontMetrics {
+        id: boldMetrics
+        font.family: EaStyle.Fonts.fontFamily
+        font.pixelSize: EaStyle.Sizes.fontPixelSize
+        font.bold: true
+    }
+
     TestCase {
         name: "DeclaredColumns"
         when: windowShown
@@ -157,13 +164,19 @@ Item {
                 return kind;
             if (kind === "index")
                 return table.numberColumnWidth;
-            const samples = {
-                "displacement": "0.0000",
-                "value": "-0.0000",
-                "number": "-00000.00"
+            // A parameter's typical value counts with its sign, its digits or its power of ten and the mark after it, a
+            // displacement's in the bold of a free value (ADR-0103, rule T5).
+            const plain = {
+                "value": ["-0.0745749"],
+                "number": ["-00000.00"]
             };
-            if (samples[kind] !== undefined)
-                return Math.ceil(metrics.advanceWidth(samples[kind])) + 2 * margin - 1;
+            const bold = {
+                "displacement": ["-0.00026", "-2.6×10⁻⁵"]
+            };
+            const widestOf = (font, texts) => Math.max(...texts.map(text => font.advanceWidth(text)));
+            const mark = kind === "number" ? 0 : AppSizes.valueBadgeSpace;
+            if (plain[kind] || bold[kind])
+                return Math.ceil(plain[kind] ? widestOf(metrics, plain[kind]) : widestOf(boldMetrics, bold[kind])) + 2 * margin - 1 + mark;
             let widest = 0;
             for (let row = 0; row < table.sourceModel.count; ++row)
                 widest = Math.max(widest, metrics.advanceWidth(String(table.sourceModel.get(row)[table.columnTexts[column]])));
