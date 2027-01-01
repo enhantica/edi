@@ -11650,7 +11650,7 @@ void ProjectViewModel::putResultsBack() {
     const QString refusal = scan_session_->putBack(*project_, *cleared_for_run_, &kept);
     if (refusal.isEmpty()) {
         cleared_for_run_.reset();
-        if (!kept.isEmpty()) tellKeptResults({kept});
+        if (!kept.isEmpty()) tellKeptResults(tr("A fit of this scan ended before its first dataset."), {kept});
         if (std::exchange(results_missing_, {}).isEmpty() || retired_) return;
         setLastError({});
         showReturnedResults();
@@ -11701,7 +11701,7 @@ void ProjectViewModel::takeSetAside() {
                "ones: delete the folder if you do not need them."),
             aside.earlier);
     }
-    tellKeptResults(aside.kept);
+    tellKeptResults(tr("A fit of this scan ended before its first dataset."), aside.kept);
     if (!aside.why.isEmpty()) {
         results_missing_ = tr("The scan's results are set aside and cannot be shown yet: %1. The project cannot be "
                               "changed or saved until they are back; this is tried again every few seconds.")
@@ -11720,21 +11720,35 @@ void ProjectViewModel::takeSetAside() {
     showReturnedResults();
 }
 
-void ProjectViewModel::tellKeptResults(const QStringList& places) {
+void ProjectViewModel::tellKeptResults(const QString& reason, const QStringList& places) {
     QStringList untold;
     for (const QString& place : places)
         if (!kept_told_.contains(place)) untold << place;
     if (untold.isEmpty()) return;
     kept_told_ << untold;
+    // A .zip stores no set-aside results, and its project works in a temporary folder (edi ADR-0137 point 5).
+    const QString where =
+        edi::in_archive_directories(edi::link_folder(*project_))
+            ? tr("The results it had before are only in %1 and are gone when the project is closed: copy them from "
+                 "there before, or save the project to a folder")
+            : tr("The results it had before are kept in %1");
     // Said once a window can show it.
     QMetaObject::invokeMethod(
         this,
-        [this, said = tr("A fit of this scan ended before its first dataset. The results "
-                         "it had before are kept in %1")
-                          .arg(untold.join(QStringLiteral(", ")))] {
+        [this, said = reason + QLatin1Char(' ') + where.arg(untold.join(QStringLiteral(", ")))] {
             if (!retired_) emit message(said);
         },
         Qt::QueuedConnection);
+}
+
+void ProjectViewModel::tellMovedResults(const QDir& before) {
+    QStringList moved;
+    for (const QString& told : std::exchange(kept_told_, {})) {
+        const QString now = QDir(QString::fromStdString(edi::link_folder(*project_)))
+                                .filePath(before.relativeFilePath(QDir::fromNativeSeparators(told)));
+        if (QFileInfo::exists(now)) moved << QDir::toNativeSeparators(QDir::cleanPath(now));
+    }
+    tellKeptResults(tr("The project works in another folder now."), moved);
 }
 
 void ProjectViewModel::showReturnedResults() {
@@ -11829,10 +11843,7 @@ void ProjectViewModel::returnResults() {
     const QString kept = ScanSession::keepCleared(*project_, *cleared_for_run_);
     cleared_for_run_.reset();
     if (!retired_) setModified(true, true);
-    if (!retired_)
-        emit message(
-            tr("The scan holds results this fit did not report. The earlier ones are kept in %1")
-                .arg(kept));
+    if (!retired_) tellKeptResults(tr("The scan holds results this fit did not report."), {kept});
 }
 
 bool ProjectViewModel::runChangedFiles(bool certain) {
@@ -16059,6 +16070,10 @@ void ProjectViewModel::takeStaged(const QString& directory, const edi::Project& 
     // The staged save already wrote, adopted and calculated what the project takes: nothing here reads or writes a
     // file, so nothing can refuse after the save was published.
     edi::Project& saved = scan_template_ ? *scan_template_ : *project_;
+    const QDir before(QString::fromStdString(edi::link_folder(*project_)));
+    const auto tell_moved = qScopeGuard([this, before, folder = QDir(directory)] {
+        if (!retired_ && !kept_told_.isEmpty() && before != folder) tellMovedResults(before);
+    });
     std::optional<edi::Project> linkedState;
     if (scan.includedData) linkedState = *project_;
     saved.metadata = staged.metadata;
