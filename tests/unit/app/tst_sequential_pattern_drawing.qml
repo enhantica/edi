@@ -34,7 +34,17 @@ Item {
         property var measuredLine: null
         property var calculatedLine: null
         property int seriesRevision: 0
+        // The frames the window painted, and when it painted the last one. A picture taken here is not counted.
+        property int paintedFrames: 0
+        property double paintedAt: 0
 
+        Connections {
+            target: test.appWindow
+            function onFrameSwapped() {
+                ++test.paintedFrames;
+                test.paintedAt = Date.now();
+            }
+        }
         Connections {
             target: test.measuredLine
             function onPointsReplaced() { ++test.seriesRevision; }
@@ -277,9 +287,46 @@ Item {
             const p = frame.pixels;
             frame.calculation = Drawing.calculatedPixels(p.image, p.box, p.points, p.colour, p.initial, p.background);
             const stage = frame.running ? "running-" : "settled-";
-            p.image.save("sequential-" + captureKind + "-" + stage + (frame.file || "initial") + ".png");
+            p.image.save("sequential-" + captureKind + "-" + stage + (frame.file || frame.picture || "initial") + ".png");
             console.info("SEQUENTIAL_FRAME", JSON.stringify(receipt(frame)));
             return frame;
+        }
+        // The first picture that shows the calculated curve. A view may gather its changes for at most 100 ms before it
+        // draws them (edi ADR-0102, rule 4), so after a first picture the app is left alone for that time. A second
+        // picture is taken only when the app painted a frame by itself meanwhile: nothing here asks for one. Both are
+        // judged at the end, because judging takes longer than the limit, and an empty first picture is saved too.
+        function firstCurve(kind) {
+            const limit = 100, pictures = [];
+            function take(ms) {
+                const series = observeSeries();
+                const frame = snapshot(series);
+                if (frame === null)
+                    return;
+                frame.picture = "initial-" + (pictures.length + 1);
+                frame.ms = ms;
+                pictures.push({series, frame});
+            }
+            take(0);
+            const started = Date.now(), before = paintedFrames;
+            let painted = null;
+            while (Date.now() - started < limit) {
+                wait(1);
+                if (paintedFrames > before && paintedAt - started <= limit)
+                    painted = paintedAt - started;
+            }
+            if (painted !== null)
+                take(painted);
+            const shown = pictures.find(picture => analyze(picture.frame).calculation.pixels >= 40);
+            console.info("SEQUENTIAL_FIRST_CURVE", JSON.stringify({
+                kind,
+                ms: shown ? shown.frame.ms : null,
+                picture: shown ? pictures.indexOf(shown) + 1 : null,
+                pictures: pictures.length,
+                limit
+            }));
+            if (shown)
+                initialPoints = shown.series.points;
+            return shown || pictures[0] || null;
         }
         function captureFills(phase, file, held = null) {
             const project = Session.project;
@@ -493,10 +540,9 @@ Item {
             compare(Preferences.patternYScale, "linear", "The drawing witness uses the ordinary fresh linear axis, with no presentation transform ambiguity");
             appWindow.update();
             verify(waitForRendering(appWindow.contentItem), "The initial series completes its next scene-synchronized frame");
-            const initialSeries = observeSeries();
-            const initial = snapshot(initialSeries);
-            if (initial !== null)
-                analyze(initial);
+            const opened = firstCurve(data.kind);
+            verify(opened !== null, "The opened scan keeps its series while its first picture is taken");
+            const initialSeries = opened.series, initial = opened.frame;
             verify(initial !== null && initial.calculation.pixels >= 40 && initial.calculation.offCurve === 0,
                    "The pixel observer must positively see the initial real calculated curve at its current physical coordinates");
             compare(measuredErrors(initial.measured, inputs[0].measured), 0,

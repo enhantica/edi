@@ -26,7 +26,10 @@ the physical polyline and measures point-to-segment distance. The three-logical-
 pixel corridor covers the two-pixel pen's half width, edge coverage and coordinate
 rounding. Pixels along the calculated ink/background colour segment with at least
 15% ink are classified, so a faded retained curve also fails. A baseline capture
-must positively see the ordinary current curve before the fit. At a running
+must positively see the ordinary current curve before the fit: in the first
+picture, or in one taken after a frame the app paints by itself within 100 ms,
+the time edi ADR-0102 (rule 4) gives a view to gather its changes. The test
+asks for no frame in that time and a pass reports it. At a running
 handover, visible initial/current curve separation must make a stale initial line
 observable rather than allowing coincident paths to supply vacuous evidence.
 

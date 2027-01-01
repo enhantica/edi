@@ -1,6 +1,8 @@
 """Only the current calculated curve and visible fills during a real running scan."""
 
+import json
 import os
+import re
 import signal
 import subprocess
 from contextlib import suppress
@@ -73,7 +75,9 @@ def drawing_receipts(tmp_path_factory):
 
 
 @pytest.mark.parametrize('kind', CASES)
-def test_current_scan_pattern_is_drawn_without_stale_curve_or_missing_fill(drawing_receipts, kind):
+def test_current_scan_pattern_is_drawn_without_stale_curve_or_missing_fill(
+    drawing_receipts, kind, capsys
+):
     result = drawing_receipts[kind]
     output = result.stdout + result.stderr
     assert result.returncode == 0, (
@@ -88,3 +92,15 @@ def test_current_scan_pattern_is_drawn_without_stale_curve_or_missing_fill(drawi
     assert not any(line.startswith('SKIP') for line in output.splitlines()), (
         'Neither current-curve nor structure-fill drawing may be skipped'
     )
+    if kind == 'observer':
+        return
+    first = [json.loads(row) for row in re.findall(r'SEQUENTIAL_FIRST_CURVE (\{.*\})', output)]
+    assert [row['kind'] for row in first] == [kind], (
+        'Each real scan case reports once when its first curve was seen'
+    )
+    # A passing test shows no output of its own, and the time matters there too.
+    with capsys.disabled():
+        print(
+            f'\nFirst curve, {kind}: {first[0]["ms"]:.0f} ms, picture {first[0]["picture"]}'
+            f' of {first[0]["pictures"]}, limit {first[0]["limit"]} ms'
+        )
