@@ -606,6 +606,7 @@ EaElements.StatusBar {
                 shown: AppState.analysisPageEnabled || fitArea.loading
                 fit: bar.fit
                 loading: fitArea.loading
+                saving: bar.project !== null && bar.project.copyingForSave
                 onStopLoad: bar.project.cancelDataLoad()
                 onAutoFitAsked: autoFitDialog.open()
             }

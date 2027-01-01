@@ -3,19 +3,25 @@
 
 #include <type_traits>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <format>
 #include <limits>
 #include <memory>
 #include <map>
+#include <set>
 #include <numeric>
+#include <optional>
 #include <stdexcept>
+#include <string>
 
+#include "crysta/su_format.hpp"
 #include "edi/ascii_text.hpp"
 #include "edi/background_estimate.hpp"
 #include "edi/calculation.hpp"
 #include "edi/display.hpp"
 #include "edi/io.hpp"
+#include "number_token.hpp"
 
 namespace edi {
 
@@ -614,16 +620,9 @@ void replace_excluded_regions(ExperimentBase& experiment, const DataLoadOptions&
     }
 }
 
-std::vector<double> background_values(const BackgroundState& state) {
-    std::vector<double> values;
-    for (const auto& point : state.points) values.insert(values.end(), {point.position.get(), point.intensity.value.get()});
-    for (const auto& term : state.terms) values.insert(values.end(), {static_cast<double>(term.order.get()), term.coef.value.get()});
-    return values;
-}
-
 // One background estimate for the data now held, made on a copy of the project.
 void estimate_loaded_background(const Project& project, std::size_t index, ExperimentBase& experiment,
-                                DataLoadOutcome& outcome) {
+                                bool fitted, DataLoadOutcome& outcome) {
     // The whole state as it was: an estimate that is refused, or that has nothing to estimate from, gives it back,
     // the mode and the record included, so the live project is not left with a stale record that the next edit's
     // refresh would retry on the GUI thread.
@@ -647,6 +646,7 @@ void estimate_loaded_background(const Project& project, std::size_t index, Exper
             outcome.background_estimated = true;
             const std::vector<double> before = background_values(kept);
             outcome.background_replaced = !before.empty() && before != background_values(estimated);
+            outcome.fitted_background_replaced = outcome.background_replaced && fitted;
         } else {
             // Nothing to estimate from (every point excluded): the background stays as it was, retained against
             // the data now held (the unchecked step's rule), and the line says why.
@@ -668,7 +668,96 @@ void estimate_loaded_background(const Project& project, std::size_t index, Exper
 
 }  // namespace
 
+std::vector<double> background_values(const BackgroundState& state) {
+    std::vector<double> values;
+    for (const auto& point : state.points) values.insert(values.end(), {point.position.get(), point.intensity.value.get()});
+    for (const auto& term : state.terms) values.insert(values.end(), {static_cast<double>(term.order.get()), term.coef.value.get()});
+    return values;
+}
+
+namespace {
+bool given_by_fit(const Parameter& value) { return !value.uncertainty.get().is_none(); }
+
+// Whether the value is a fit's number as a file has it once the parameter is fixed: in the digits of its uncertainty by
+// either rounding rule, which can have changed since, or in the six of a value without one. Some versions wrote the
+// list in the digits of the uncertainty and the value in six: a value of six digits is then rounded as the list was.
+bool saved_as(const Parameter& value, const FittedParameter& row) {
+    const double fitted = row.value.get();
+    const double now = value.value.get();
+    if (!std::isfinite(fitted) || !std::isfinite(now)) return false;
+    if (crysta::round_plain(fitted) == now) return true;
+    const std::optional<double> su = row.uncertainty.get().number();
+    if (!value.spec || !su || *su <= 0.0 || !std::isfinite(*su)) return false;
+    const auto rounded_to = [&](double from, double to, const char* rule) {
+        double number = 0.0;
+        const std::string text = fitted_text(uid_of(*value.spec), from, *su, rule).value;
+        return detail::read_number(text, number) == detail::NumberToken::ok && number == to;
+    };
+    const bool six_digits = crysta::round_plain(now) == now;
+    return std::ranges::any_of(std::array{"iucr_19", "iucr_99"}, [&](const char* rule) {
+        return rounded_to(fitted, now, rule) || (six_digits && rounded_to(now, fitted, rule));
+    });
+}
+
+// Whether the fit's list gives a background value of the experiment as it is now: a fixed one is saved without its
+// uncertainty. Only the list's own number for that row counts, in all its digits or as it is saved: an estimate's rows
+// have the same names, and one near a fitted value is no fitted value. Asked at each step of a drag, so by the names'
+// first part, not by a walk over every parameter.
+bool background_listed(const Project& project, const ExperimentBase& experiment) {
+    const auto& members = project.fit_result.members;
+    if (members.empty() || (experiment.background.empty() && experiment.background_terms.empty())) return false;
+    const std::string prefix = datablock_key(experiment.name.value(), "experiment") + ".background.";
+    std::map<std::string, const FittedParameter*> rows;
+    for (const auto& row : members)
+        if (row->unique_name.value().starts_with(prefix)) rows.emplace(row->unique_name.value().substr(prefix.size()), row.get());
+    if (rows.empty()) return false;
+    const auto listed = [&](const std::string& name, const Parameter& value) {
+        const auto row = rows.find(name);
+        return row != rows.end() && (row->second->value.get() == value.value.get() || saved_as(value, *row->second));
+    };
+    return std::ranges::any_of(experiment.background, [&](const auto& point) { return listed(point->id.value() + ".intensity", point->intensity); }) ||
+           std::ranges::any_of(experiment.background_terms, [&](const auto& term) { return listed(term->id.value() + ".coef", term->coef); });
+}
+}  // namespace
+
+std::map<std::string, std::vector<double>> fitted_backgrounds(const Project& project) {
+    std::map<std::string, std::vector<double>> fitted;
+    for (const auto& experiment : project.experiments)
+        if (std::ranges::any_of(experiment->background, [](const auto& point) { return given_by_fit(point->intensity); }) ||
+            std::ranges::any_of(experiment->background_terms, [](const auto& term) { return given_by_fit(term->coef); }) ||
+            background_listed(project, *experiment))
+            fitted.emplace(experiment->name.value(), background_values(capture_background(*experiment)));
+    return fitted;
+}
+
+std::map<std::string, std::vector<double>> due_backgrounds(std::map<std::string, std::vector<double>> fitted,
+                                                           const Project& project) {
+    for (const auto& experiment : project.experiments)
+        if (const auto own = fitted.find(experiment->name.value());
+            own != fitted.end() && !background_estimate_due(*experiment))
+            fitted.erase(own);
+    return fitted;
+}
+
+std::vector<std::string> replaced_backgrounds(const std::map<std::string, std::vector<double>>& fitted,
+                                              const Project& project) {
+    std::vector<std::string> replaced;
+    for (const auto& experiment : project.experiments) {
+        const auto before = fitted.find(experiment->name.value());
+        if (before != fitted.end() && before->second != background_values(capture_background(*experiment)))
+            replaced.push_back(experiment->name.value());
+    }
+    return replaced;
+}
+
 DataLoadOutcome apply_load_options(Project& project, std::size_t index, const DataLoadOptions& options) {
+    const auto fitted = fitted_backgrounds(project);
+    return apply_load_options(project, index, options,
+                              index < project.experiments.size() && fitted.contains(project.experiments[index]->name.value()));
+}
+
+DataLoadOutcome apply_load_options(Project& project, std::size_t index, const DataLoadOptions& options,
+                                   bool fitted) {
     if (index >= project.experiments.size()) throw std::out_of_range("the experiment is not in the project");
     ExperimentBase& experiment = *project.experiments[index];
     DataLoadOutcome outcome;
@@ -698,7 +787,7 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
     // points or terms come back, as plain values. The mode stays as it was: a manual experiment stays manual (the
     // owner, 2026-12-10).
     if (options.background && pattern) {
-        estimate_loaded_background(project, index, experiment, outcome);
+        estimate_loaded_background(project, index, experiment, fitted, outcome);
     } else if (options.background && powder) {
         outcome.background_note = "the background is not estimated for reflections";
     } else if (background_estimate_mode(experiment) == "auto") {

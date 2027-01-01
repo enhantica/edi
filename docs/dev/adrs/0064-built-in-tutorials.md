@@ -54,7 +54,8 @@ the app's emulated actions; the step scripts written now are what that player wi
 - No step lands on a disabled control in the loaded project unless the control is disabled by design there, and then its
   text says when it becomes enabled (Stacked and Map: when the experiment is a scan). A step on a sidebar tab with no
   controls yet says only "<Tab>: not used on this page yet."; a step on a tab with controls names them. Every group the
-  app shows on every tab of every page with the LBCO example loaded has a step.
+  app shows on every page with the LBCO example loaded is in a tour: a group on Main or Extra by name on its tab's card
+  in Getting around, a group on Info, Tools or Settings with a step of its own in Sidebar in depth.
 - The callout and its pointer are one shape, one fill and one 1 px border, drawn by the curve renderer, so no seam shows
   and its edges are smooth. It sits beside the control the step names, found by object name (ADR-0066), at a small fixed
   gap on the first side with room: right, left, below, above, sliding along that side to stay in the window, never
@@ -69,6 +70,9 @@ the app's emulated actions; the step scripts written now are what that player wi
   status bar's Step n of N changes with it. It follows the control when the
   window is resized or the control appears. A control that cannot be shown is pointed at through the nearest group
   holding it (its header), else the step's `via` control; a step whose control is not found shows no callout.
+  The callout stays, without its outline, where the user can bring the control back: another page, tab or side of the
+  page opened, its menu closed or its row filtered out, also when the step begins so. For a button that the app bar of a
+  small window leaves out it says "Make the window larger to see this." A callout that is not shown takes no presses.
 - The callout is fully opaque, with a 1 px border; its amber colours are in ADR-0120, point 3. Step n of N in the strip
   is in the app's accent colour, the one of unfolded group names and selected tabs; the callout's padding is the same on all four sides, measured from what
   shows (the top of the heading's letters, the bottom of the icons' glyphs), so the icon buttons' taller hit area adds

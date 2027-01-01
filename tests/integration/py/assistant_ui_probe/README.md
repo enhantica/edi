@@ -77,7 +77,8 @@ export EDI_E11_USAGE_ACCOUNT_PROBE_SHA256="$(sha256sum "$EDI_ASSISTANT_UI_PROBE"
 .pixi/envs/app/bin/python -m pytest --noconftest -o addopts= tests/system/py/test_e11_t5_usage_account_original_controls.py
 ```
 
-The explicit native mode checks the declared native adapter and Panel source,
+The explicit native mode checks the declared native adapter, and that the Panel
+bundled in the probe is the checkout's,
 retains the selected executable hash, and runs the canonical account/usage/UI
 assertions. It qualifies the current native mount only. The separate paired
 original/native comparison still requires its complete source, caller and binary

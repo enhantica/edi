@@ -180,6 +180,7 @@ EaComponents.ListViewTextInput {
                 font: cell.font
                 color: cell.inkColor
                 text: cell.shown
+                textFormat: Text.PlainText
             }
         }
     }

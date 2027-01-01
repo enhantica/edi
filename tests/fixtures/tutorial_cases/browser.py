@@ -9,7 +9,7 @@ from urllib.request import ProxyHandler, build_opener
 
 import websocket
 
-from tests.system.py.test_tutorial_pattern_toolbar import chromium
+from tests.fixtures.report_evolution.observe_browser import chromium
 
 CAPTURE = """<script>
 window.__drawingRequests = [];

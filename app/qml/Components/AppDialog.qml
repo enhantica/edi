@@ -24,7 +24,14 @@ EaElements.Dialog {
     // a dialog asks next, modal or not, would else open behind it (edi ADR-0017 §14).
     property real openLevel: 0
     z: Math.max(modal ? 2000 : 0, openLevel)
-    onAboutToShow: openLevel = AppState.dialogOpening(dialog)
+    onAboutToShow: {
+        closing = false;
+        openLevel = AppState.dialogOpening(dialog);
+    }
+    // From the moment it closes until it is gone: its controls shrink with it, and nothing should follow them.
+    property bool closing: false
+    onAboutToHide: closing = true
+    onClosed: closing = false
     // Modal without the base's veil: the window behind stays as it is (the owner, 2026-12-08).
     T.Overlay.modal: Item {}
 

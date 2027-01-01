@@ -111,13 +111,40 @@ TestCase {
         return hasSu ? rounded : rounded.replace(/\.?0+$/, "");
     }
 
-    function compareRestingText(control, width, expected, message, differences) {
-        const layout = temporaryBinding.createObject(test, {target: control, property: "width", value: width});
+    function compareRestingText(control, width, expected, message, differences, lower = 0, upper = Infinity) {
+        let table = control.parent;
+        while (table && table.objectName !== "parameters.list")
+            table = table.parent;
+        let columns;
+        let layout;
         try {
-            tryCompare(control, "width", width, 2000, "The witness uses the declared width");
+            if (table) {
+                // Set the Value column allocation for the header and every delegate.
+                const valueColumn = table.columnKinds.indexOf("value", table.columnKinds.indexOf("value") + 1);
+                verify(valueColumn >= 0, "The Analysis table declares a Value column beside Start");
+                tryVerify(() => !table.measureRunning && !table.refitting && !table.columnFitLife.queued
+                          && ApplicationInfo.sameColumnWidths(table.columns, table.wantedColumns),
+                          2000, "The original column allocation has settled");
+                columns = Array.from(table.columns);
+                const resized = columns.slice();
+                const nameColumn = table.columnKinds.indexOf("name");
+                resized[nameColumn] += columns[valueColumn] - width;
+                resized[valueColumn] = width;
+                table.columns = resized;
+                tryVerify(() => Math.abs(table.columnWidths[valueColumn] - width) < 0.6
+                          && Math.abs(control.width - width) < 0.6 && !table.measureRunning && !table.refitting
+                          && !table.columnFitLife.queued, 2000, "The table settles with the declared Value column width");
+            } else {
+                layout = temporaryBinding.createObject(test, {target: control, property: "width", value: width});
+            }
             verify(waitForPolish(app), "The resting control has finished its layout");
             app.update();
             verify(waitForRendering(control), "The resting number reaches a frame at the declared width");
+            verify(Math.abs(control.width - width) < 0.6, "The drawn control retains the requested width");
+            const room = control.width - control.leftPadding - control.rightPadding;
+            if (table)
+                console.info("Drawn Value column:", control.width, "text room:", room, "text:", control.text);
+            verify(lower <= room + 0.01 && room < upper, "The drawn control has the authored text budget");
             tryVerify(() => Render.glyphInk(control, control, numberMetrics, control.text)?.paints,
                       2000, "The resting number paints in the real visible control");
             if (differences !== undefined) {
@@ -127,44 +154,40 @@ TestCase {
                 tryCompare(control, "text", expected, 2000, message);
             }
             compare(control.font.pixelSize, Style.Sizes.fontPixelSize, "The number uses the normal font size");
-            verify(control.contentWidth <= control.width - control.leftPadding - control.rightPadding + 0.01,
-                   "The resting text fits inside the control's drawn text area");
+            verify(control.contentWidth <= room + 0.01, "The resting text fits inside the control's drawn text area");
         } finally {
-            layout.when = false;
-            layout.destroy();
+            if (columns) {
+                table.columns = columns;
+            } else if (layout) {
+                layout.when = false;
+                layout.destroy();
+            }
         }
     }
 
     function checkRoomy(control, stored, hasSu, table, differences) {
         // Declare enough width for all digits with a generous reserve for the unit and field chrome.
-        const width = 240;
+        const width = table ? 115 : 240;
         const expected = restingText(stored, hasSu, table);
         numberMetrics.font = control.font;
-        verify(numberMetrics.advanceWidth(expected) <= width - 72, "The expected number fits the roomy witness");
-        compareRestingText(control, width, expected, "Roomy resting value keeps every prescribed digit", differences);
+        const needed = numberMetrics.advanceWidth(expected);
+        verify(needed <= width - (table ? 24 : 72), "The expected number fits the roomy witness");
+        compareRestingText(control, width, expected, "Roomy resting value keeps every prescribed digit",
+                           differences, needed);
     }
 
     function checkNarrowCell(cell, stored, differences) {
-        // Fix both paddings. Set a text budget between the authored three- and four-place forms.
+        // Put the Value column's usable room between the authored three- and four-place forms.
         const expected = Number(stored).toFixed(3);
         const longer = Number(stored).toFixed(4);
         numberMetrics.font = cell.font;
         const shortWidth = numberMetrics.advanceWidth(expected);
         const longWidth = numberMetrics.advanceWidth(longer);
         verify(shortWidth < longWidth, "The next decimal place needs more room");
-        const left = temporaryBinding.createObject(test, {target: cell, property: "leftPadding", value: 12});
-        const right = temporaryBinding.createObject(test, {target: cell, property: "fullRightPadding", value: 12});
-        try {
-            compare(cell.leftPadding, 12, "The narrow witness reserves its left inset");
-            compare(cell.rightPadding, 12, "The narrow witness reserves its right inset");
-            compareRestingText(cell, 24 + (shortWidth + longWidth) / 2, expected,
-                               "Narrow resting value rounds to the longest number that fits", differences);
-        } finally {
-            left.when = false;
-            right.when = false;
-            left.destroy();
-            right.destroy();
-        }
+        const padding = cell.leftPadding + cell.rightPadding;
+        compareRestingText(cell, padding + (shortWidth + longWidth) / 2, expected,
+                           "Narrow resting value rounds to the longest number that fits", differences,
+                           shortWidth, longWidth);
     }
 
     function checkAfterEdit(control, full, table) {
@@ -180,9 +203,7 @@ TestCase {
         const popup = Ui.parameterPopup(test, control);
         const editor = Ui.parameterValue(test, control, popup);
         Ui.focusParameter(test, editor);
-        if (editor.text !== stored)
-            failures.push(control.objectName + ": reopened popup " + JSON.stringify(editor.text) +
-                          ", expected full stored text " + JSON.stringify(stored));
+        tryCompare(editor, "text", full, 2000, "Clicking the edited control shows every stored digit");
         popup.close();
         tryCompare(popup, "visible", false, 2000, "The precision check leaves the edited control's popup closed");
     }
@@ -314,6 +335,7 @@ TestCase {
                    block.replace(authored, row + data.token) + (end < 0 ? "" : original.slice(end))),
                "Only the named bank receives the authored token in its actual loop category");
         const projectFile = SettingsProof.text(location, "project.edi");
+        compare(projectFile.split("_su_format.rule iucr_99").length, 2, "The example names its uncertainty rule once");
         verify(SettingsProof.write(location, "project.edi", projectFile.replace("_su_format.rule iucr_99", "_su_format.rule iucr_19")),
                "The fixture declares the uncertainty rule used by the expected text");
         verify(Session.openProject(location), "The authored loop opens in the real WISH project: " + Session.lastError);
@@ -345,10 +367,11 @@ TestCase {
     function test_display_and_full_precision_data() {
         const rows = [
             {page: "structure", group: "cell", name: "cell.length_a", file: "structures/structure.edi",
-             old: "_cell.length_a 4.026700", key: "_cell.length_a", full: "3.890790346"},
+             old: "_cell.length_a 4.026700", key: "_cell.length_a", full: "3.890790346",
+             popupWithSu: "3.89079035"},
             {page: "experiment", group: "instrument", name: "instrument.setup_wavelength",
              file: "experiments/experiment.edi", old: "_instrument.setup_wavelength 1.540560",
-             key: "_instrument.setup_wavelength", full: "1.540790346"}
+             key: "_instrument.setup_wavelength", full: "1.540790346", popupWithSu: "1.54079035"}
         ];
         return rows.map(row => [false, true].map(hasSu => Object.assign({}, row, {
             tag: row.page + (hasSu ? "-with-su" : "-without-su"), hasSu
@@ -403,10 +426,12 @@ TestCase {
         const popup = Ui.parameterPopup(test, cell);
         const editor = Ui.parameterValue(test, cell, popup);
         Ui.focusParameter(test, editor);
+        // The owner's 10 December digits table uses the .edi spelling when an s.u. is present.
+        const popupText = data.hasSu ? data.popupWithSu : data.full;
         const openedText = editor.text;
-        if (openedText !== data.full)
-            differences.push("Original Analysis popup: " + openedText + ", expected all digits " + data.full);
-        popup.close();
+        if (openedText !== popupText)
+            differences.push("Original Analysis popup: " + openedText + ", expected " + popupText);
+        keyClick(Qt.Key_Escape);
         tryCompare(popup, "visible", false, 2000, "Closing leaves the popup without editing");
         compare(snapshot(project, item), before, "The popup adds no Undo entry and leaves the exact value stored");
         const editPopup = Ui.parameterPopup(test, cell);
@@ -419,6 +444,6 @@ TestCase {
             editPopup.close();
         tryCompare(editPopup, "visible", false, 2000, "The edit popup closes before checking the idle table cell");
         checkAfterEdit(cell, edited, true);
-        compare(differences, [], "Original values follow the resting-text and full editor precision rules");
+        compare(differences, [], "The fields and popup use the prescribed display precision");
     }
 }

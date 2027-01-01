@@ -136,9 +136,20 @@ def require_estimates(experiment, expected_rows, where):
     assert [point[0] for point in points] == [expected_rows[0][0], expected_rows[-1][0]], (
         'Load data estimates: the background spans the loaded data, first to last point: ' + where
     )
-    assert all(0 < point[1] <= measured[point[0]] and not point[2] for point in points), (
-        'Load data estimates: the background is above zero, below the data and not fitted: '
-        + where
+    # Points at or below zero are data too: where the true background is near zero, about half of
+    # them are. Zero, the least an estimate gives, is then an answer, but only where the weighted
+    # mean of the data is within its uncertainty of zero or below it.
+    weights = [1 / row[2] ** 2 for row in expected_rows]
+    mean = sum(w * row[1] for w, row in zip(weights, expected_rows, strict=True)) / sum(weights)
+    near_zero = mean <= 1 / math.sqrt(sum(weights))
+    assert all(
+        (point[1] > 0 or (point[1] == 0 and near_zero))
+        and point[1] <= measured[point[0]]
+        and not point[2]
+        for point in points
+    ), (
+        'Load data estimates: the background is above zero (zero only if the data are), '
+        'below the data and not fitted: ' + where
     )
     assert math.isfinite(experiment['scale']) and experiment['scale'] > 0, (
         'Load data estimates: the scale stays a positive number: ' + where
@@ -515,6 +526,16 @@ def require_load_lines(record, case):
     assert after['background'] != before['background'] and after['scale'] != before['scale'], (
         'Load data messages: the background and the scale are of the new data'
     )
+    # Measured points at or below zero with an uncertainty of their own are fitted, and a load says
+    # how many there are (the engine's ADR-0081, point 3).
+    below = sum(intensity <= 0 for _, intensity, _ in case['rows'])
+    note = (
+        f'{case["file"]}: {below} of {len(case["rows"])} points are at or below zero '
+        'with an uncertainty of their own: they count in the fit'
+    )
+    assert len(take(re.escape(note))) == bool(below), (
+        'Load data messages: one line counts the points at or below zero that the fit uses'
+    )
     # Said only where the calculated peaks miss the measured ones.
     misses = take(
         rf'Warning: the calculated peaks of {name} do not line up with the measured ones '
@@ -581,6 +602,60 @@ def test_load_line_observer_rejects_missing_repeated_and_false_lines(damage):
         lines[2] = 'Background of pattern estimated automatically'
     else:
         lines.append('Something else happened to pattern')
+    with pytest.raises(AssertionError, match='Load data messages'):
+        require_load_lines(record, case)
+
+
+@pytest.mark.parametrize(
+    'damage', ['missing', 'repeated', 'wrong-number', 'wrong-total', 'unasked']
+)
+def test_load_line_observer_binds_the_points_at_or_below_zero(damage):
+    case = CASES['cwl/nonpositive']
+    first, last = case['rows'][0], case['rows'][-1]
+    before = {
+        'name': 'experiment1',
+        'essentials': {},
+        'excluded': [[60, 61]],
+        'background': [[14, 4.25, False]],
+        'scale': 1,
+    }
+    after = dict(
+        before,
+        name='pattern',
+        excluded=[],
+        background=[[first[0], 0, False], [last[0], 0, False]],
+        scale=3.5,
+    )
+    note = (
+        'pattern.dat: 2 of 4 points are at or below zero with an uncertainty of their own: '
+        'they count in the fit'
+    )
+    lines = [
+        note,
+        'The 1 excluded region(s) of pattern removed: the new data ask for none',
+        'Loading new data replaced the background for pattern.',
+        "pattern.dat loaded into 'pattern': 4 point(s)",
+    ]
+    record = {
+        'before': {'experiments': [before]},
+        'after': {'experiments': [after]},
+        'messages': lines,
+    }
+    require_load_lines(record, case)
+    if damage == 'missing':
+        lines.remove(note)
+    elif damage == 'repeated':
+        lines.insert(0, note)
+    elif damage == 'unasked':
+        rows_above = [[x, abs(y) + 1, sigma] for x, y, sigma in case['rows']]
+        case = dict(case, rows=rows_above)
+        after['background'] = [[first[0], 1, False], [last[0], 1, False]]
+    else:
+        lines[0] = (
+            note.replace('2 of', '1 of')
+            if damage == 'wrong-number'
+            else note.replace('of 4', 'of 3')
+        )
     with pytest.raises(AssertionError, match='Load data messages'):
         require_load_lines(record, case)
 
@@ -1388,25 +1463,21 @@ def test_app_rename_follows_all_saved_references_and_undo(native_probe, tmp_path
     assert record['reopened'] == expected, (
         'Save and reload must retain every app-rewritten reference'
     )
-    removable = expected
+    assert not record['removalRefusal'], 'No alias stands in the way of this removal'
+    structure = 'new_phase' if kind == 'structure' else 'phase'
     if kind in {'structure', 'experiment'}:
-        texture = [name for name in expected['aliases'] if '.preferred_orientation.' in name]
-        assert len(texture) == 2 and "'" + texture[0] + "'" in record['removalRefusal'], (
-            'A structure whose texture row an alias reads is not removed, and the app names it'
+        assert sum('.preferred_orientation.' in name for name in expected['aliases']) == 2, (
+            'Two aliases read the texture row that goes with the structure'
         )
-        assert record['refused'] == expected, 'A refused removal must change no reference'
-        removable = expected | {
-            'aliases': [name for name in expected['aliases'] if name not in texture]
-        }
-        assert record['beforeRemoval'] == removable and not record['secondRefusal'], (
-            'Once those aliases are gone, and only those, the structure can be removed'
-        )
-    else:
-        assert not record['removalRefusal'], 'No alias stands in the way of this removal'
+    assert record['removed']['aliases'] == [
+        name
+        for name in expected['aliases']
+        if not name.startswith(structure + '.') and f'.{structure}.' not in name
+    ], 'The aliases of the structure, its link and its texture row go with it, and no other'
     assert record['structuresLeft'] == 0 and not (
         record['removed']['links'] or record['removed']['textures']
     ), 'The removal must take the structure with its link and texture rows'
-    assert record['undone'] == removable, (
+    assert record['undone'] == expected, (
         'Undo of removal after renaming must retain every rewritten reference'
     )
 
@@ -1499,3 +1570,28 @@ def test_scan_keeps_all_live_matrices_but_persists_only_template_with_reload_exp
         'The reloaded non-template tab must explain the template-only persistence rule'
     )
     assert 'only' in reason, 'The empty-state explanation must identify the persistence limit'
+
+
+@pytest.mark.parametrize(
+    ('rows_', 'level', 'right'),
+    [
+        ([(10, 4, 2), (20, 0, 1), (30, -9, 3), (40, 16, 4)], 0, True),
+        ([(10, 4, 2), (20, 0, 1), (30, -9, 3), (40, 16, 4)], 0.5, True),
+        ([(10, 4, 2), (20, 0, 1), (30, -9, 3), (40, 16, 4)], -0.5, False),
+        ([(10, 4, 2), (40, 16, 4)], 0, False),
+        ([(10, 4, 2), (40, 16, 4)], 5, False),
+        ([(10, 400, 20), (20, 0, 1), (30, 441, 21), (40, 400, 20)], 0, False),
+        ([(10, 2, 3), (20, -4, 3), (30, 1, 3), (40, 0, 3)], 0, True),
+    ],
+)
+def test_zero_is_a_background_only_of_data_around_zero(rows_, level, right):
+    """The four rows weigh to 0.7(8): (4/4 + 0 - 9/9 + 16/16) / (1/4 + 1 + 1/9 + 1/16).
+
+    One empty point among counts of 400 weighs to 3.0(10), and four points around zero to -0.3(15).
+    """
+    experiment = {'background': [[10, level, False], [40, level, False]], 'scale': 1.0}
+    if right:
+        require_estimates(experiment, rows_, 'control')
+    else:
+        with pytest.raises(AssertionError, match='the background is above zero'):
+            require_estimates(experiment, rows_, 'control')

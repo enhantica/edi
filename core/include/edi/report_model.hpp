@@ -151,7 +151,7 @@ struct ReportParameter {
     /// Its value and s.u. apart as the app's Analysis table writes them (file_text), its start likewise, and its
     /// admissible range (`-inf` and `inf` when unbounded).
     std::string value_cell{}, su_cell{}, start_cell{}, min_cell{}, max_cell{};
-    /// Whether the shown fit fitted it: what a scan dataset's stored fit says, and otherwise the free flag.
+    /// Whether the shown fit fitted it: what a scan dataset's stored fit says, else the list the fit wrote (marked_now).
     bool fitted = false;
     /// The marks its s.u. carries after a fit (su_marks).
     bool su_poor = false;

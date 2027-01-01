@@ -4426,6 +4426,76 @@ private slots:
         QCOMPARE(b->isFree(), wantB);
     }
 
+    // The user takes over with a click on another field right after a shown value is set, before
+    // and after the step is counted, or takes the step back with Undo before the next: the answer
+    // names every step that was done.
+    void aTakenOverChainCountsItsSteps_data() {
+        QTest::addColumn<int>("wait");
+        for (const int wait : {0, 30, 300}) QTest::addRow("%d ms after the first value", wait) << wait;
+        QTest::newRow("Undo before the second value") << -1;
+    }
+    void aTakenOverChainCountsItsSteps() {
+        QFETCH(int, wait);
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        const QJsonArray values{QJsonObject{{"path", "structure.cell.length_a"}, {"value", 3.9}},
+                                QJsonObject{{"path", "structure.atom_sites[La].adp_iso"}, {"value", 0.7}}};
+        QPointer<edi_app::ParameterItem> a, b;
+        double a_before = 0, b_before = 0;
+        int done = -1;
+        bool clicked = false;
+        QObject observer;
+        const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
+            auto* model = session.project();
+            a = model->parameterNamed("lbco.cell.length_a");
+            b = model->parameterNamed("lbco.atom_site.La.adp_iso");
+            QVERIFY(a && b);
+            a_before = a->value();
+            b_before = b->value();
+            // The next press of the assistant is for the second value, so the first is done and
+            // counted.
+            connect(session.assistant(), &edi_app::AssistantViewModel::actionPointerPressed,
+                    &observer, [&, view = &window] {
+                        if (wait >= 0 || clicked || !a || a->value() == a_before) return;
+                        clicked = true;
+                        QTimer::singleShot(0, &observer, [view] {
+                            if (auto* undo = namedItem(view->contentItem(), "appBar.button.undo"))
+                                QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier,
+                                                  sceneBox(*undo).center().toPoint());
+                        });
+                    });
+            connect(model, &edi_app::ProjectViewModel::edited, &observer, [&, view = &window] {
+                if (wait < 0 || clicked || !a || a->value() == a_before) return;
+                clicked = true;
+                QTimer::singleShot(wait, &observer, [view] {
+                    if (auto* field = namedItem(view->contentItem(), "cell.length_b"))
+                        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, sceneBox(*field).center().toPoint());
+                });
+            });
+        };
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session&) {
+            QVERIFY(a && b);
+            done = (a->value() != a_before) + (b->value() != b_before);
+        };
+        QList<QJsonObject> answers;
+        toolAnswers(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project"), storage.filePath("receipt"),
+                    {QJsonObject{{"tool", "set_parameters"}, {"arguments", QJsonObject{{"values", values}}}}}, true, answers, watch, settled);
+        if (QTest::currentTestFailed()) return;
+        QVERIFY2(clicked, "The user clicked in time");
+        QCOMPARE(done, wait < 0 ? 0 : 1);  // the click ended the chain
+        QCOMPARE(answers.size(), 1);
+        const auto answer = answers.front().contains("steps_completed") ? answers.front() : answers.front().value("result").toObject();
+        QVERIFY2(answer.value("steps_completed").toInt(-1) == 1,
+                 qPrintable(QString::number(done) + " done, " +
+                            QJsonDocument(answers.front()).toJson(QJsonDocument::Compact)));
+        // First, so that a long reason cannot cut it off.
+        QVERIFY2(answer.value("message").toString().startsWith(
+                     "The user may have taken the last step back: read the present value"),
+                 qPrintable(answer.value("message").toString()));
+    }
+
     // The Free title's menu can take its time to appear on a busy computer: its choice is waited for, then clicked.
     void aSlowFreeMenuIsWaitedFor() {
         QTemporaryDir storage;
@@ -4898,8 +4968,16 @@ private slots:
         const auto answer = answers.constFirst();
         QCOMPARE(answer.value("complete"), QJsonValue(false));
         QCOMPARE(answer.value("status").toString(), QString("partial"));
-        QCOMPARE(answer.value("message").toString(),
-                 QString("The request ended because the row of alias la_adp is in use. The row stays and still points at %1.").arg(before));
+        // Once that an Undo may follow, then why it ended, and the two steps that were done: the
+        // row added and named.
+        QCOMPARE(
+            answer.value("message").toString(),
+            QString(
+                "The user may have taken the last step back: read the present value before saying "
+                "what was kept. The request ended because the row of alias la_adp is in use. The "
+                "row stays and still points at %1.")
+                .arg(before));
+        QCOMPARE(answer.value("steps_completed").toInt(), 2);
     }
     // The measured HRPT pattern lets the shared displacement improve the fit. Replay its relation on the Constraints
     // page with Show actions, or keep it through the ordinary sequence. The loading sample exercises the hand-back.
@@ -5781,7 +5859,7 @@ private slots:
         const QString receipt = folder.filePath("peer");
         const QString saved = folder.filePath("first");
         std::error_code copied;
-        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project",
+        std::filesystem::copy(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project",
                               saved.toStdString(), std::filesystem::copy_options::recursive,
                               copied);
         QVERIFY2(!copied, copied.message().c_str());
@@ -7523,7 +7601,8 @@ private slots:
             const auto* readout = edi_app::test::status_chi_readout(window);
             auto* dialog = window.findChild<QObject*>(QStringLiteral("statusBar.fitResults"));
             const auto* other = window.findChild<QObject*>(QStringLiteral("fit.results"));
-            QVERIFY(outcome && readout && dialog && other);
+            if (!outcome || !readout || !dialog || !other)
+                QFAIL("The status bar's outcome and readout and both result views exist");
             QVERIFY(outcome->isVisible() && readout->isVisible());
             QCOMPARE(outcome->property("valueText").toString(), QStringLiteral("Outdated"));
             QCOMPARE(readout->property("text").toString(), status);
@@ -7535,9 +7614,10 @@ private slots:
             const auto* table = edi_app::test::visible_result_item(*dialog, QStringLiteral("fit.results.list"));
             QVERIFY(table);
             QCOMPARE(table->property("count").toInt(), count);
-            const QQuickItem* chi_cell = nullptr;
-            QTRY_VERIFY2_WITH_TIMEOUT((chi_cell = edi_app::test::result_chi_cell(*dialog, count)),
+            QTRY_VERIFY2_WITH_TIMEOUT(edi_app::test::result_chi_cell(*dialog, count) != nullptr,
                                       "Outdated Fit Results shows the earlier chi-square", 10000);
+            const QQuickItem* chi_cell = edi_app::test::result_chi_cell(*dialog, count);
+            if (!chi_cell) QFAIL("The earlier chi-square stays shown in the outdated Fit Results");
             QCOMPARE(chi_cell->property("text").toString(), chi);
             QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
             QTRY_VERIFY_WITH_TIMEOUT(!dialog->property("visible").toBool(), 10000);

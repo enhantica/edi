@@ -51,8 +51,11 @@ def test_success_removes_maintenance_tool_update_debris(tmp_path, driver, access
         )
     controller_source = controller.read_text(encoding='utf-8')
     if driver == 'current':
-        # The packaged controller receives the shared update preference (ADR-0106).
-        controller_source = package.with_update_channel_settings(controller_source)
+        # The packaged controller receives the shared update preference (ADR-0106) and the
+        # component list (ADR-0071).
+        controller_source = package.with_component_list(
+            package.with_update_channel_settings(controller_source), len(OLD_BYTES)
+        )
     target = tmp_path / 'install with spaces'
     staging = target / 'maintenance-update'
     legacy_staging = target / 'maintenancetool'

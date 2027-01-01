@@ -47,14 +47,22 @@ Rectangle {
         VoiceInput.release(composer);
         ApplicationInfo.composerOwnerChanged();
     }
-    onChoicesEnabledChanged: ApplicationInfo.composerChoicesEnabledChanged()
+    // A choice is sent to the open conversation, which takes none until it has answered: the dialog waits for it.
+    onChoicesEnabledChanged: {
+        if (!assistant.connected)
+            ApplicationInfo.composerChoicesEnabledChanged();
+        else if (choicesEnabled && choicePopup.opened)
+            choicePopup.resume();
+    }
     Connections {
         target: composer.assistant
         function onConversationRetired() {
             composer.closeChoices();
         }
+        // "Connecting…" too while a choice is sent: the account is the same one then.
         function onConnectionLabelChanged() {
-            composer.closeChoices();
+            if (!composer.assistant.connected || composer.assistant.state !== "connecting" && composer.assistant.connectionLabel !== choicePopup.accountLabel)
+                composer.closeChoices();
         }
         function onConnectedChanged() {
             if (!composer.assistant.connected)
@@ -81,6 +89,7 @@ Rectangle {
         // A choice applies at once and the dialog stays open for the next one (owner, 2026-11-29).
         standardButtons: Dialog.Close
         property var intent: null
+        property string accountLabel: ""  // of the account it was opened for
         readonly property real viewportHeight: Math.max(0, parent.height - AppSizes.unit * 2)
         readonly property real radioColumnWidth: AppSizes.iconColumnWidth
         readonly property real desiredLabelWidth: ApplicationInfo.assistantChoiceLabelWidth()
@@ -117,6 +126,16 @@ Rectangle {
         function chooseEffort(token) {
             ApplicationInfo.assistantChooseEffort(token);
         }
+        // The next choice after one is the effort's, if there is any (assistantChooseModel).
+        function resume() {
+            reconcile(modelSelection, intent);
+            reconcile(effortSelection, intent);
+            if (composer.effortChoices.length > 0)
+                focusEffort(Math.max(0, ApplicationInfo.assistantSelectedEffortRow()), intent);
+            else
+                focusModel(Math.max(0, composer.selectedModelRow), 1, intent);
+        }
+        onAboutToShow: accountLabel = composer.assistant.connectionLabel
         onOpened: ApplicationInfo.assistantChoicesOpened()
         onClosed: ApplicationInfo.assistantChoicesClosed()
         ScrollView {

@@ -43,6 +43,10 @@ is fitted.
    lifetime. Chart/report destruction and dynamic series removal have the same hover boundary.
    `edi_chart_hover_tests` repeatedly removes and deletes rendered series and sends hover events before polish,
    and checks the same boundary while replacing entire views.
+   A chart that leaves its window also loses what Qt Graphs had queued for its axes (2027-01-01). A Loader and a
+   Repeater take an item out of the window before they destroy it, and the queued call then logged "window doesn't
+   exist." once per frame and chart, as when a project with fewer experiments replaced one in the report. Put into a
+   window again, the chart gets a new frame and draws as before.
 
 6. **An area holds points for the axes in force, or none (2026-11-25).** Qt Graphs lays a view out inside the call
    that changes its height, with the points its areas hold at that moment, and fills an area by triangulating all of

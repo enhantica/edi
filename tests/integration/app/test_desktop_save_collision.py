@@ -74,6 +74,52 @@ def author_project(path, kind, title):
             item.write_bytes(value)
 
 
+def replaces(route, action, kind, collision):
+    """Whether the system's save dialog may put the project in the place of this one (ADR-0052).
+
+    A project's .zip or .h5, which goes to the trash or stays beside under a second name; and the
+    project's own folder, which is then an ordinary Save.
+    """
+    if route not in {'window', 'guard', 'untitled'}:
+        return False
+    return (kind != 'folder' and collision == 'project') or (action, collision) == ('move', 'own')
+
+
+def earlier_files(target):
+    """The replaced file under its second name, beside the new one or in the system's trash."""
+    mounted = target.parent
+    while not mounted.is_mount():
+        mounted = mounted.parent
+    user = os.getuid()
+    trashes = [
+        target.parents[1] / 'data/Trash',
+        mounted / f'.Trash-{user}',
+        mounted / f'.Trash/{user}',
+    ]
+    second = re.compile(
+        re.escape(target.stem)
+        + r' \(replaced \d{4}-\d\d-\d\d \d\d\.\d\d\)'
+        + re.escape(target.suffix)
+    )
+    return [
+        entry
+        for folder in [target.parent, *(trash / 'files' for trash in trashes)]
+        if folder.is_dir()
+        for entry in folder.iterdir()
+        if second.match(entry.name)
+    ]
+
+
+def require_confirmed_replacement(receipt, target, before):
+    assert receipt['asksToOverwrite'], (
+        'An archive is replaced only after the person confirmed it in the system dialog'
+    )
+    assert receipt['settlements'] == [True], 'The confirmed replacement succeeds once'
+    assert before in [entry.read_bytes() for entry in earlier_files(target)], (
+        'The replaced file keeps every byte, beside the new one or in the trash'
+    )
+
+
 def snapshot(path):
     if path.is_symlink():
         return ('link', pathlib.Path(path).readlink())
@@ -86,6 +132,16 @@ def snapshot(path):
             {entry.name: snapshot(entry) for entry in path.iterdir()},
         )
     return path.read_bytes() if path.exists() else None
+
+
+def mark_as_own(path, kind, case):
+    """Give the archive of one case bytes no other has, where its format takes them."""
+    if kind == 'zip':
+        with zipfile.ZipFile(path, 'a') as archive:
+            archive.comment = case.encode()
+    elif kind == 'h5':
+        with path.open('ab') as file:
+            file.write(case.encode())
 
 
 def prepare(tmp_path, route, kind, collision):
@@ -102,6 +158,8 @@ def prepare(tmp_path, route, kind, collision):
         destination = source
     elif collision == 'project':
         author_project(destination, kind, OLD_TITLE)
+        # All cases share one trash, where this file must be told from another case's.
+        mark_as_own(destination, kind, tmp_path.name)
     elif collision == 'notes' and kind == 'folder':
         destination.mkdir()
         (destination / 'notes.txt').write_text(NOTES, encoding='utf-8')
@@ -179,7 +237,11 @@ def desktop_matrix(request, tmp_path_factory):
         case = root / tag
         case.mkdir()
         source, target, linked = prepare(case, route, kind, collision)
-        refuse = collision != 'new' and route not in {'ordinary', 'create'}
+        refuse = (
+            collision != 'new'
+            and route not in {'ordinary', 'create'}
+            and not replaces(route, action, kind, collision)
+        )
         inputs.append({
             'tag': tag,
             'route': route,
@@ -223,13 +285,15 @@ def test_native_destination_policy(desktop_matrix, route, action, kind, collisio
         )
         declined = not any((
             receipt['replace'],
-            receipt['asksToOverwrite'],
             receipt['continued'],
             *receipt['settlements'],
         ))
         assert declined, (
             'An occupied name must refuse without Replace, continuation, or reported success'
         )
+        assert receipt['asksToOverwrite'] == (
+            kind != 'folder' and route in {'window', 'guard', 'untitled'}
+        ), "Only the system's dialog for a .zip or .h5 asks before it gives a taken name"
         assert re.search(
             r'(choose|pick|supply|try|use).*(another|different|fresh|new) name',
             receipt['error'],
@@ -239,6 +303,8 @@ def test_native_destination_policy(desktop_matrix, route, action, kind, collisio
         assert snapshot(target) != before and not receipt['error'], (
             'Each permitted write must publish bytes that the real Open can read'
         )
+        if kind != 'folder' and replaces(route, action, kind, collision):
+            require_confirmed_replacement(receipt, target, before)
 
         if route == 'report':
             report = target / 'reports/specimen.html'

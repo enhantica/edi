@@ -11,7 +11,8 @@ right, and each tab's groups top to bottom), never from a hand-kept list. The wo
 from app/tutorials/tour-texts.json, keyed `<page>|<objectName>`.
 
 - Getting around (tour.json): the workflow tabs, the main view and its charts, the status
-  bar, the sidebar's Main and Extra tabs on every page, and the report's Save report button.
+  bar, the sidebar's Main and Extra tabs on every page, an empty one included, and the
+  report's Save report button.
 - Sidebar in depth (tour-sidebar.json): the Info, Text, Tools and Settings tabs on every
   page, each group in turn, and each empty tab with where its kind of control is instead.
 - Preferences and the assistant (tour-preferences.json): the Preferences dialog opened on
@@ -203,7 +204,13 @@ def getting_around(layout: dict, words: Words) -> list[dict]:
             steps += [card(words, page, t, f'home|{t}') for t in HOME_BAR[1:]]
         for side in entry['sideTabs']:
             name, label = TAB_NAMES[side['tab']]
-            if name not in {'basic', 'extras'} or not side['groups']:
+            if name not in {'basic', 'extras'}:
+                continue
+            if not side['groups']:
+                # An empty tab says so (ADR-0064).
+                steps.append(
+                    card(words, page, side['tab'], f'{page}|{side["tab"]}#empty', open=True)
+                )
                 continue
             titles = [words.get(*group_key(page, side['tab'], g))['title'] for g in side['groups']]
             # A tab's groups by name, then where to learn more about the choices they hold, when

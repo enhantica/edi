@@ -101,6 +101,7 @@ bool boundaryDownload = false;
 QByteArray downloadedArchive;  // the last archive handed to the browser as a download
 void sealAfterCore(const QString&);
 void sealBeforeCopy(const QString&, const QString&);
+void sealBeforeWrite(const QString&);
 void sealAfterCopy(const QString&);
 bool sealBeforeRename(const QString&, const QString&);
 void sealAfterRename(const QString&, bool);
@@ -1400,22 +1401,28 @@ QJsonObject datasetSave(const QString& source, const QStringList& spec) {
                readFirst = spec[3] == "read-first";
     QTemporaryDir temp;
     const auto input = copy(source, temp.filePath("input"));
-    // This fixed template parameter has no dataset-result override.
+    // No dataset has a fit result, so none puts its own value over this fitted length. A save
+    // writes it with the digits of its uncertainty, 10.312(13).
     QFile structure(input + "/structures/cosio.edi");
     need(structure.open(QIODevice::ReadOnly), "The scan template structure exists");
     auto text = structure.readAll();
     structure.close();
-    text.replace("_cell.length_a 10.31()", "_cell.length_a 10.31234567");
+    text.replace("_cell.length_a 10.31()", "_cell.length_a 10.31234567(1234567)");
     need(structure.open(QIODevice::WriteOnly | QIODevice::Truncate),
          "The authored scan value is writable");
     structure.write(text);
     structure.close();
+    QString opened = input;
+    if (spec[1] == "zip") {
+        opened = temp.filePath("scan.zip");
+        edi::write_project_archive(input.toStdString(), opened.toStdString());
+    }
     Session session(nullptr);
     browser = false;
     if (web)
         openBrowserInput(session, input, "folder");
     else
-        need(session.openProject(QUrl::fromLocalFile(input)), "The actual scan project opens");
+        need(session.openProject(QUrl::fromLocalFile(opened)), "The actual scan project opens");
     auto* project = session.project();
     pumpUntil([&] { return !project->calculating() && !project->view_reading_; },
               "The initial scan selection settles");
@@ -1432,13 +1439,6 @@ QJsonObject datasetSave(const QString& source, const QStringList& spec) {
                         .arg(project->scan_refusal_)
                         .arg(project->lastError())
                         .arg(project->path())));
-    if (spec[1] == "zip") {
-        need(session.saveProjectAs(QUrl::fromLocalFile(temp.filePath("scan.zip")), true, false),
-             "The ZIP Save race starts from an archive created by actual app Save as");
-        pumpUntil([&] { return !project->calculating() && !project->view_reading_; },
-                  "The initial app ZIP Save as and its shown dataset settle");
-        project->currentStructure()->cell()->lengthA()->setValue(10.31234567);
-    }
     project->setName("pending-dataset-save");
     settle(session);
     const auto before = state(session);

@@ -3,6 +3,7 @@
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -21,6 +22,12 @@ from tools.checks.cli_projects import fit_template_only
 # starts, each moved by at most a millionth, the fits ended within 0.32 % of each other. The bound
 # is about one and a half times that, and below the 0.66 % the fit is higher after its first step.
 WIDEST_END = {'pd-neut-cwl_cosio-d20_scan-213f': 0.005}
+
+# The app carries the start of each lesson itself (edi_lesson_start in app/CMakeLists.txt) and
+# opens it before any collection. It is the published start, and the pins belong to the fixed one.
+LESSON_STARTS = re.search(
+    r'set\(_lesson_starts ([^)]*)\)', (ROOT / 'app/CMakeLists.txt').read_text(encoding='utf-8')
+)[1].split()
 
 
 def initial_parameters(project):
@@ -60,7 +67,7 @@ def collection_factory(tmp_path_factory):
     return get
 
 
-def app_result(case, simulation, tmp_path, collection):
+def app_result(case, simulation, tmp_path, collection, project):
     candidates = (
         [Path(os.environ['EDI_APP_TEST_RUNNER'])]
         if 'EDI_APP_TEST_RUNNER' in os.environ
@@ -83,6 +90,7 @@ def app_result(case, simulation, tmp_path, collection):
         'EDI_CASE_PIN_ID': case,
         'EDI_CASE_PIN_OPERATION': 'calc' if simulation else 'fit',
         'EDI_CASE_PIN_RECEIPT': str(receipt),
+        'EDI_CASE_PIN_PROJECT': str(project) if case in LESSON_STARTS else '',
         'OMP_NUM_THREADS': '1',
         'OPENBLAS_NUM_THREADS': '1',
     }
@@ -166,7 +174,7 @@ def test_each_interface_matches_its_committed_regression_pin(
             actual = machine_values(edi.machine_report(project, result, edi.VerbosityEnum.FULL))
     else:
         expected_start = initial_parameters(edi.Project.load(source))
-        document = app_result(case, simulation, tmp_path, collection_factory())
+        document = app_result(case, simulation, tmp_path, collection_factory(), destination)
         assert document['initial_parameters'] == expected_start, (
             'Gate 2: the app bundle starts with the same values and flags as Python and CLI'
         )

@@ -204,7 +204,7 @@ SideBarGroup {
                 nameNatural = naturalTextColumnWidth("name", qsTr("Name"));
                 fileLeast = widestText("file", qsTr("Data file"), true);
                 fileNatural = widestText("file", qsTr("Data file"), false);
-                const rules = JSON.stringify([group.scanColumns, caretMetrics.font.pixelSize, EaStyle.Fonts.fontFamily]);
+                const rules = [...group.scanColumns, caretMetrics.font.pixelSize, EaStyle.Fonts.fontFamily].join("\n");
                 if (valueProject !== group.project || valueRules !== rules) {
                     valueProject = group.project;
                     valueRules = rules;

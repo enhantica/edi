@@ -492,6 +492,11 @@ CORE_SYSTEM_FILES = {
     'tests/system/py/test_crystallite_shape_freedom.py',
     'tests/system/py/test_microstructure_switch.py',
 }
+# Checks beside their fixtures that the core job names one by one.
+CORE_FIXTURE_FILES = {
+    'tests/fixtures/magnetic_parent_settings/check_parent.py',
+    'tests/fixtures/symmetry_mode_fitting/check_phase_profile_roundtrip.py',
+}
 
 
 def _file_selector(paths):
@@ -523,6 +528,10 @@ def _core_file_inventory():
         if path.startswith(('tests/unit/', 'tests/integration/'))
         or (path.count('/') == 1 and path.startswith('tests/test_'))
     } | CORE_SYSTEM_FILES
+    assert all((ROOT / path).is_file() for path in CORE_FIXTURE_FILES), (
+        'Each check the core job names beside its fixtures exists'
+    )
+    declared |= CORE_FIXTURE_FILES
     ordinary = {path for path in declared if not excluded(path)}
     # Fast pull requests leave the declared nightly-only files to the night job.
     nightly = _file_selector(families['nightly-only']['paths'])
@@ -790,7 +799,7 @@ def _assert_core_inventory(observed, expected, cadence):
 
 @pytest.mark.parametrize(
     ('cadence', 'total', 'before', 'core_count'),
-    [('night', 63, 2, 54), ('pr', 6, 0, 5)],
+    [('night', 77, 2, 54), ('pr', 6, 0, 5)],
     ids=['night', 'pr'],
 )
 def test_linux_core_plan_routes_every_test_to_one_outer_part(
@@ -917,6 +926,8 @@ dirname() {
     fi
 }
 """,
+        # Sources of its own keep the selector from making the example collection first.
+        'export EDI_ONLINE_SOURCES=unused',
         f'export EDI_OUTCOMES=unused EDI_APP_TEST_RUNNER={shlex.quote(runner)}',
     ]
     for index, env in enumerate(environments):

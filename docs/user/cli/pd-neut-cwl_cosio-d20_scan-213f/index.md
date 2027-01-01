@@ -11,8 +11,8 @@ A **sequential** fit of Co<sub>2</sub>SiO<sub>4</sub> over the whole cooling sca
 [162-file scan](../pd-neut-cwl_cosio-d20_scan-162f/README.md) and the 51 measured below 50 K, down to 2.3 K. The model is
 the [2.3 K example](../pd-neut-cwl_cosio-d20_2k/index.md)'s, with the magnetic structure in Pnma.1, and the fit runs
 from the lowest temperature up, each file starting from the previous result. The peak widths and the asymmetry are
-held at one set of values, since they describe the instrument. The moments stay free at every temperature and fall towards zero as the temperature approaches the
-Néel temperature, about 50 K.
+held at one set of values, since they describe the instrument. The moments stay free at every temperature, except the Co1 moment along c, which is
+held at 0, and fall towards zero as the temperature approaches the Néel temperature, about 50 K.
 
 The app lists it as **Co₂SiO₄ [Pnma.1] · D20 @ ILL**, with the sequential-fit and magnetic tags.
 

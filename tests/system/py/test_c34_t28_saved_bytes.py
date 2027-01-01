@@ -39,7 +39,7 @@ from tests.fixtures.metadata_transition.task_inputs import saved_analysis
 from tests.fixtures.project_categories.historical_bytes import native_edi_bytes
 from tests.fixtures.project_save.authored_values import restore_frozen_spelling
 from tests.fixtures.project_save.carried_results import CASES as CARRIED_CASES
-from tests.fixtures.project_save.carried_results import carried_hashes
+from tests.fixtures.project_save.carried_results import carried_hashes, check_renewed
 from tests.fixtures.project_save.computed_columns import check as check_computed
 from tests.fixtures.report_units.iucr_reference import saved_record, without_default_rule
 from tests.fixtures.report_units.saved_iucr import rounded_pins
@@ -236,6 +236,8 @@ COMMITTED_SOURCE_PINS = {
         '2e9d5b17d919fece1ef78faac2c16c288523d1672a1ce02f857368984c9082f3',
     'repo:docs/user/cli/pd-xray-cwl_latp_scan-4f/project':
         'a722b2c4c42d05a040b85807bda6c7c8152ea56f1c830364c9544f70ecb1c2c4',
+    'repo:app/examples/pd-xray-cwl_lif/project':
+        '68b529afee29ac23e64b99107a7fa02d1748aae07ffe29f87488756b0bc5a1f8',
     'repo:docs/user/cli/pd-xray-cwl_lif_single/project':
         'cc20a3813aa92779f670f944dcad0501b059ae8a573ee72893c19148f55188fd',
     'repo:docs/user/cli/pd-xray-cwl_pbso4-lab/project':
@@ -774,6 +776,7 @@ def assert_saved_projection(source, tmp_path, previous, case, record_property):
         converted = REFERENCE.saved_hashes(legacy, excluded=True, order_reference=order_reference)
         actual = retained_hashes(ordinary, converted, previous)
     if case in CARRIED_CASES:
+        check_renewed(tmp_path / 'saved', case)
         record_property(
             'carried_computed_columns',
             json.dumps(check_computed(tmp_path / 'saved', __import__('edi')), sort_keys=True),
@@ -975,6 +978,7 @@ def assert_pre_move_regression_pin(live_source, tmp_path, case, record_property)
             historical_copy(tmp_path / 'saved', tmp_path / 'manual-output'),
             BASELINE['cases'][case]['saved_sha256'][estimate_bytes.EXPERIMENT],
             expected['saved_sha256'][estimate_bytes.EXPERIMENT],
+            rounded_pins(expected['saved_sha256'])[estimate_bytes.STRUCTURE],
         )
 
 
@@ -1050,7 +1054,8 @@ def raw_source_hashes(case, source):
             (f'../scan/{member.name}', latp_scan.digest(member.read_bytes()))
             for member in latp_scan.members()
         )
-        hashes['../data/bm01.xye'] = latp_scan.digest((ROOT / latp_scan.TEMPLATE).read_bytes())
+        template = ROOT / fixed_source_path(latp_scan.TEMPLATE)
+        hashes['../data/bm01.xye'] = latp_scan.digest(template.read_bytes())
     return hashes
 
 

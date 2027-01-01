@@ -1,0 +1,21 @@
+# Test files that no CI job starts (tools/checks/tests_have_a_job.py), each with its reason.
+# A name may leave this list and none may join it: a new test gets its job in the change that adds it.
+until = 2027-01-31
+
+[[waiting]]
+reason = "Run by hand, on a machine whose times are on record."
+names = [
+    "tests/characterization/e11_t5_external_context_retirement/tst_external_context_retirement.qml",
+    "tests/fixtures/e05_t1/check_delivery_latency.py",
+]
+
+[[waiting]]
+reason = "Run by hand: six desktop assistant runs over 501 files each."
+names = ["tests/fixtures/scan_app/check_assistant_pattern_confirmation.py"]
+
+[[waiting]]
+reason = "A script with arguments for one recorded command line run, or for a debugger; each needs a caller or goes."
+names = [
+    "tests/fixtures/linked_structure_work/check_calculations.py",
+    "tests/fixtures/scan_pair/check_cli_run.py",
+]

@@ -3,6 +3,7 @@
 import shutil
 
 import edi as engine
+import gemmi
 import pytest
 
 from tests.fixtures.joint_series import cases, ncaf
@@ -13,9 +14,13 @@ def test_two_bank_powder_ties_remove_one_joint_column_each(tmp_path, ties):
     root = tmp_path / 'project'
     shutil.copytree(ncaf.CASE / 'project', root)
     kept = ('wish_5_6', 'wish_4_7')
-    for file in (root / 'experiments').glob('*.edi'):
-        if file.stem not in kept:
-            file.unlink()
+    file = root / 'experiments/wish.edi'
+    banks = gemmi.cif.read_file(str(file))
+    for index in reversed(range(len(banks))):
+        if banks[index].name not in kept:
+            del banks[index]
+    assert sorted(block.name for block in banks) == sorted(kept), 'Two banks of the file are left'
+    file.write_text(banks.as_string())
     analysis = root / 'analysis/analysis.edi'
     analysis.write_text(
         '_edi.schema_version 3\n_fitting_mode.type joint\n_minimizer.max_iterations 1\n'

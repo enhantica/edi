@@ -56,11 +56,11 @@ def prepare(materialize, original, project, kind):
     )
     if kind == 'maxiter':
         analysis = project / 'analysis/analysis.edi'
-        analysis.write_text(
-            analysis.read_text().replace(
-                '_minimizer.max_iterations 1000', '_minimizer.max_iterations 1'
-            )
-        )
+        text = analysis.read_text()
+        minimizer = '_minimizer.type crysta\n'
+        if text.count(minimizer) != 1 or '_minimizer.max_iterations' in text:
+            raise ValueError('The source project must not set max_iterations')
+        analysis.write_text(text.replace(minimizer, minimizer + '_minimizer.max_iterations 1\n'))
 
 
 def main():
@@ -72,7 +72,7 @@ def main():
     manifest = json.loads((HERE / 'stops.json').read_text()) if kept else {}
     cases = {row['id']: row for row in manifest.get('cases', [])}
     materialize = runpy.run_path(str(HERE / 'stop_projects.py'))['materialize']
-    original = ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project'
+    original = ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt_start-2/project'
     for kind, expected in [('maxiter', 'max_iter'), ('nostep', 'no_step')]:
         if args.only and kind != args.only:
             continue

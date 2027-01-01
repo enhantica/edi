@@ -12,6 +12,7 @@ from tests.fixtures.table_display import metadata_bytes
 from tests.integration.py import test_c11_t62_vendored_scan as scan
 from tests.integration.py import test_e04_t2_build_contract as loops
 from tests.system.py import test_e04_t11_wasm_delivery as native
+from tools.testing.project_fixtures import fixed_source_path
 
 pytestmark = pytest.mark.live_examples(
     'The release custody checker is exercised against modified publication trees.'
@@ -33,11 +34,11 @@ def test_catalogue_projection_refuses_every_retained_input_escape(
     }[channel]
     relative = Path('docs/user/cli') / case / 'project'
     project = tmp_path / relative
-    shutil.copytree(ROOT / relative, project)
+    shutil.copytree(ROOT / fixed_source_path(relative), project)
     if channel == 'native':
         catalogue = json.loads((native.FIXTURE / 'catalogue-native.json').read_text())
         for record in catalogue.values():
-            source = ROOT / record['project']
+            source = ROOT / fixed_source_path(record['project'])
             shutil.copytree(source, tmp_path / record['project'])
     monkeypatch.setattr(metadata_bytes, 'ROOT', tmp_path)
     module = {'scan': scan, 'loops': loops, 'native': native}.get(channel)

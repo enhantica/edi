@@ -462,9 +462,11 @@ void Session::addProjectFiles(ProjectViewModel* owner,const std::function<void(c
     add(QString::fromStdString(model.scan_data_root));add(QString::fromStdString(model.archive));
     if(model.sequential_fit.declared()) {
         const auto scan=edi::scan_datasets(model);add(QString::fromStdString(scan.directory));
-        // A series in one HDF5 file names that file as its directory: its datasets are no files of their own.
-        if(!QFileInfo(QString::fromStdString(scan.directory)).isFile())
-            for(const auto& file:scan.files)add(QDir(QString::fromStdString(scan.directory)).filePath(QString::fromStdString(file)));
+        // The folder stands for its files; only a link among them can lead into another. Told from the listing, so no
+        // file is looked at. A series in one HDF5 file names that file as its directory.
+        if(std::filesystem::is_directory(scan.directory))
+            for(const auto& file:std::filesystem::directory_iterator(scan.directory))
+                if(file.is_symlink())add(QString::fromStdString(file.path().string()));
     }
     if(const auto& staged=owner->retired_result_) {
         add(staged->directory);add(staged->recovery_directory);
@@ -1103,6 +1105,11 @@ std::optional<Session::SaveOperation> Session::beginSave(bool wholeTree, bool st
     const bool linked = plan.value(QStringLiteral("linked")).toBool();
     operation.treeReceipt = true;
     operation.inputs = project_->linkedInputsKey(operation.treeReceipt, &operation.frames);
+    // Only a save that may copy a linked scan in looks at its files; none reads them before it copies them.
+    if (linked && answered != QLatin1String("linked") &&
+        (!answered.isEmpty() || plan.value(QStringLiteral("ask")).toBool() ||
+         plan.value(QStringLiteral("mode")).toString() == QLatin1String("all")))
+        project_->noteLinkedFrames(operation.frames);
     if (linked && (answered == QLatin1String("copy") || answered == QLatin1String("linked"))) {
         operation.include = answered == QLatin1String("copy");
         if (operation.include) {
@@ -1783,6 +1790,8 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
     }
     const auto revision=operation.revision;
     Staged staged;
+    // A temporary working folder goes with the save, so the results set aside in it go along (ADR-0137 point 5).
+    staged.leaves_set_aside=copy || (temporary_folder_.isEmpty() && web_copy_.isEmpty() && !target->project().path.empty());
     // A folder is staged beside the destination at its own depth, so a linked folder declared relative to the stage is
     // declared the same for the destination; a .zip is archived from a folder inside its stage.
     if(!stageCopy(operation,copy?"copy":"saved",zip?QStringLiteral("project"):QString(),staged,requested.absolutePath(),true,zip))return false;
@@ -1877,7 +1886,7 @@ bool Session::cancelSaveAs(int request) {
 }
 
 QString Session::answerSaveAs(int request, const QUrl& target, bool zip, const QString& ending) {
-    if (!saveAsCurrent(request)) return {};
+    if (!saveAsCurrent(request) || !save_as_) return {};
     SaveAsRequest& asked = *save_as_;
     QFileInfo place(QDir::cleanPath(target.toLocalFile()));
     const bool added = zip && place.suffix().isEmpty();
@@ -1901,8 +1910,9 @@ QString Session::answerSaveAs(int request, const QUrl& target, bool zip, const Q
 }
 
 bool Session::finishSaveAs(int request) {
-    if (!saveAsCurrent(request)) return false;
-    const auto asked = std::make_shared<const SaveAsRequest>(*std::exchange(save_as_, std::nullopt));
+    if (!saveAsCurrent(request) || !save_as_) return false;
+    const auto asked = std::make_shared<const SaveAsRequest>(std::move(*save_as_));
+    save_as_.reset();
     if (!asked->refusal.isEmpty()) {
         setLastError(asked->refusal);
         return false;
@@ -2061,10 +2071,17 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
             throw edi::IoError("cannot remove the native save's copied empty staging directory");
         // Linked data the save includes goes into the staged copy only (edi ADR-0069).
         if (operation.include) {
-            if (const QString refusal =
-                    project_->includeDataInto(*copy, staged.folder, &included, &includedAny, &operation.frames);
-                !refusal.isEmpty())
-                throw edi::IoError(refusal.toStdString());
+            const QPointer<Session> receiver(this);
+            const QPointer<ProjectViewModel> target(project_);
+            const auto shown = qScopeGuard([&target] { if (target) target->endSaveCopy(); });
+            const QString refusal = project_->includeDataInto(
+                *copy, staged.folder, &included, &includedAny, &operation.frames,
+                [&](qint64 done, qint64 total) { return target->showSaveCopy(done, total) && receiver && owns(operation); });
+            if (!receiver) {
+                edi::remove_archive_directory(staged.root.toStdString());
+                return false;
+            }
+            if (!refusal.isEmpty()) throw edi::IoError(refusal.toStdString());
             // Rows of another folder keep its name: they are not of the copied files.
             const ScanSession* scan = project_->scanSession();
             if (!included.isEmpty() && scan != nullptr && scan->index().error.empty() &&
@@ -2077,6 +2094,7 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
             if (const QString changed = project_->seriesFileChanged(operation.inputs, false); !changed.isEmpty())
                 throw edi::IoError(changed.toStdString());
         }
+        if (staged.leaves_set_aside) ScanSession::leaveSetAsideOut(staged.folder.toStdString());
         edi::EngineWarningReading reading;  // said once the save is published, and never for one that failed
         edi::adopt_saved_project(*copy, staged.folder.toStdString(), &migratedResults);
         for (const std::string& warning : reading.take()) staged.scan.warnings << QString::fromStdString(warning);
@@ -2098,6 +2116,7 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
         return false;
     }
     for (const auto& file : migratedResults) written << QString::fromStdString(file);
+    if (staged.leaves_set_aside) written << ScanSession::setAsidePlace();
     if (!included.isEmpty() && staged.project) written << QString::fromStdString(staged.project->sequential_fit.data_dir);
     // So is a linked HDF5 series' file, from the web or this computer, copied in where the series now reads it.
     if (includedAny && staged.project && operation.snapshot) {
@@ -2115,7 +2134,8 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
         return false;
     }
     // Everything that can refuse happens before the save is published: a scan's results and its listing too.
-    if (const QString refusal = project_->stageScan(*staged.project, staged.scan); !refusal.isEmpty()) {
+    if (const QString refusal = project_->stageScan(*staged.project, staged.scan, migratedResults.empty());
+        !refusal.isEmpty()) {
         edi::remove_archive_directory(staged.root.toStdString());
         setLastError(refusal);
         return false;
@@ -2255,7 +2275,7 @@ bool Session::publishStagedOrThrow(const QString& stage, const QString& destinat
             if (!isApproved(QString::fromStdString(previous))) throw edi::IoError(changed.toStdString());
             // The last look at the project's own folder, which goes with the swap: a file put or changed there while the
             // copy was made would be lost with it.
-            if (!receipt.isEmpty()) added = ProjectViewModel::changedSincePlanned(receipt, QString::fromStdString(previous));
+            if (!receipt.isEmpty()) added = project_->changedSincePlanned(receipt, QString::fromStdString(previous));
             if (!added.isEmpty()) throw edi::IoError(added.toStdString());
         });
     } catch (const std::exception& refusal) {
@@ -3891,6 +3911,8 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
     syncCalculationMessages();  // the new project calculated before it was connected
     syncFitMessages();  // the last project's fit messages leave with it
     syncTextMessages();
+    if(!current() || project_!=target)return false;
+    if (project_ != nullptr) project_->noteOpenedBackgrounds();
     if(!current() || project_!=target)return false;
     setLastError({});
     if(!current() || project_!=target)return false;

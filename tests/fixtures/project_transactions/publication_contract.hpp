@@ -273,6 +273,14 @@ void sealBeforeCopy(const QString& from, const QString& target) {
         }
     }
 }
+// A save writes its own copy of a linked frame, under the frame's name, as it reads the frame.
+void sealBeforeWrite(const QString& target) {
+    const auto* p = sealProbe;
+    if (!p || !p->armed || !p->scanPayload || p->injecting) return;
+    const auto frame = QDir(p->source).filePath(QFileInfo(target).fileName());
+    if (sealPath(frame) != sealPath(target) && QFileInfo(frame).isFile())
+        sealBeforeCopy(frame, target);
+}
 void sealAfterCopy(const QString& target) {
     auto* p = sealProbe;
     if (!p || !p->armed || p->injecting) return;

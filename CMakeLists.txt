@@ -59,6 +59,12 @@ option(EDI_BUILD_APP "Build the Qt/QML app host; needs Qt6" OFF)
 # and release builds keep it (ADR-0147).
 option(EDI_QML_CACHEGEN "Compile the app's QML ahead of time" ON)
 set(EDI_QML_NO_CACHEGEN "")
+# The browser runs the compiled form of the app's own QML, so the web app leaves out those files' text. The base's
+# modules (cmake/EdiGuiBase.cmake) keep theirs: their compiled form is not linked, and Qt compiles them at start.
+set(EDI_QML_DISCARD_TEXT "")
+if(EMSCRIPTEN AND EDI_QML_CACHEGEN)
+    set(EDI_QML_DISCARD_TEXT DISCARD_QML_CONTENTS)
+endif()
 if(NOT EDI_QML_CACHEGEN)
     set(EDI_QML_NO_CACHEGEN NO_CACHEGEN)
 endif()

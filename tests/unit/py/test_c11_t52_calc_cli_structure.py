@@ -11,8 +11,10 @@ import gemmi
 
 def _calc_project(monkeypatch, *, shared_file: bool = False) -> tuple[SimpleNamespace, list[str]]:
     calls: list[str] = []
+    powder = SimpleNamespace(sample_form=edi.SampleFormEnum.POWDER)
     first = SimpleNamespace(
         name='bank',
+        experiment_type=powder,
         background=[],
         background_terms=[],
         data=SimpleNamespace(
@@ -26,6 +28,7 @@ def _calc_project(monkeypatch, *, shared_file: bool = False) -> tuple[SimpleName
     if shared_file:
         blocks['second'] = SimpleNamespace(
             name='second',
+            experiment_type=powder,
             background=[],
             background_terms=[],
             data=SimpleNamespace(

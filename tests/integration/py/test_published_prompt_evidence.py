@@ -2,11 +2,13 @@
 
 import copy
 import json
+import zipfile
 from pathlib import Path
 
 import pytest
 
 from tests.fixtures.tutorial_cases.published_trials import (
+    REFERENCE_ARCHIVE,
     assert_comparisons,
     assert_history,
     assert_published_trial,
@@ -184,16 +186,17 @@ def test_preview_metadata_cannot_bypass_the_same_real_execution_proof(change):
 @pytest.mark.parametrize('damage', ['scientific-value', 'tolerance', 'pin-provenance'])
 def test_published_trial_refuses_changes_to_the_annotated_original_reference(tmp_path, damage):
     document = evidence()
-    relative = Path(document['scientific_reference']['path'])
-    original = (ROOT / relative).read_bytes()
-    reference = json.loads(original)
+    digest = document['scientific_reference']['sha256']
+    with zipfile.ZipFile(ROOT / REFERENCE_ARCHIVE) as archive:
+        reference = json.loads(archive.read(digest))
     if damage == 'pin-provenance':
-        reference['source']['pins']['commit'] = '0' * 40
+        reference['source']['artifact'] = 'another/reference.json'
     else:
         pin = next(iter(reference['quantities'].values()))
         pin['value' if damage == 'scientific-value' else 'tol_abs'] = 12345
-    destination = tmp_path / relative
+    destination = tmp_path / REFERENCE_ARCHIVE
     destination.parent.mkdir(parents=True)
-    destination.write_text(json.dumps(reference))
-    with pytest.raises(AssertionError, match='committed source byte'):
+    with zipfile.ZipFile(destination, 'w') as archive:
+        archive.writestr(digest, json.dumps(reference))
+    with pytest.raises(AssertionError, match='independent scientific reference bytes'):
         assert_comparisons(tmp_path, document, document['records'][0])

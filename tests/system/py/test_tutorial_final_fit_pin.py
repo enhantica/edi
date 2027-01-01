@@ -30,7 +30,8 @@ def test_last_real_notebook_fit_equals_its_committed_regression_pin(
     case, tmp_path, collection_factory
 ):
     quantities = pinned_start(case)
-    own = json.loads(NOTEBOOK_FITS.read_text(encoding='utf-8'))['fits'].get(case)
+    notebooks = json.loads(NOTEBOOK_FITS.read_text(encoding='utf-8'))
+    own = notebooks['fits'].get(case)
     if own is not None:
         # The notebook fits in steps and ends elsewhere than the example fitted once. Its own
         # numbers take the place of the example's regression pins, never of a reference value.
@@ -39,5 +40,8 @@ def test_last_real_notebook_fit_equals_its_committed_regression_pin(
         quantities = {
             name: {**row, 'value': own.get(name, row['value'])} for name, row in quantities.items()
         }
+        for name, bound in notebooks['tolerances'].get(case, {}).items():
+            assert bound['reason'].strip(), 'Gate 2: a bound of its own says why'
+            quantities[name]['tol_rel'] = bound['tol_rel']
     observations = execute(case, tmp_path / 'kernel', collection_factory())
     compare_regression_pin(machine_values(observations[-1]['machine']), quantities)

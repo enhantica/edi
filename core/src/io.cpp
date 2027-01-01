@@ -120,6 +120,29 @@ std::string spelled_tokens(const std::vector<std::string>& tokens) {
 
 // ---- STAR/CIF parsing -----------------------------------------------------------------------------
 
+// What an item or a cell is given as. Only an unquoted `?` or `.` is a mark; a quoted one is text (ADR-0016).
+enum class Mark : std::uint8_t { None, Unknown, NotApplicable };
+
+// The mark a text would be if it stood without quotes.
+Mark mark_in(const std::string& text) {
+    if (text.size() != 1) return Mark::None;
+    return text[0] == '?' ? Mark::Unknown : text[0] == '.' ? Mark::NotApplicable : Mark::None;
+}
+
+// A quoted mark is a text, so it refuses where a number, a named value or an operation belongs.
+void refuse_quoted_mark(const std::string& text, Mark mark, const std::string& tag, const std::string& where) {
+    if (mark != Mark::None || mark_in(text) == Mark::None) return;
+    fail_schema(where, "quoted-mark",
+                tag + " is given as the text '" + text + "' in quotes, which is no value of it; without the quotes it means " +
+                    (mark_in(text) == Mark::Unknown ? "that the value is unknown" : "that there is no value"));
+}
+
+// Whether an item that takes a number, a named value or an operation is given one, and not a mark.
+bool gives_value(const std::string& text, Mark mark, const std::string& tag, const std::string& where) {
+    refuse_quoted_mark(text, mark, tag, where);
+    return mark == Mark::None;
+}
+
 // ADR-0016: the constructor is the one way a loop exists — parsed, translated from CIF or
 // synthesised — and it checks every identity column the loop carries against crysta's one table
 // (identity_bridge.hpp): each cell, decoded ONCE by the tokenizer, must be representable, and no
@@ -169,6 +192,15 @@ struct Loop {
         }
         return -1;
     }
+    // The mark a cell of one of `rows` is given as; none where the loop has no such column. A copy of a row refuses: its
+    // marks are not known.
+    Mark mark(const std::vector<std::string>& row, int column) const {
+        if (column < 0) return Mark::None;
+        const auto at = static_cast<std::size_t>(column);
+        const bool own = !std::less<>{}(&row, rows.data()) && std::less<>{}(&row, rows.data() + rows.size());
+        if (!own) throw std::logic_error("a mark was asked of a row that is not the loop's own");
+        return bare_markers.contains({static_cast<std::size_t>(&row - rows.data()), at}) ? mark_in(row[at]) : Mark::None;
+    }
 };
 
 struct Block {
@@ -187,6 +219,11 @@ struct Block {
             }
         }
         return nullptr;
+    }
+    // The mark an item is given as.
+    Mark mark(const std::string& tag) const {
+        const std::string* value = find(tag);
+        return value != nullptr && bare_markers.contains(tag) ? mark_in(*value) : Mark::None;
     }
     const std::string& require(const std::string& tag, const std::string& where) const {
         const std::string* value = find(tag);
@@ -913,9 +950,10 @@ double scaled_uncertainty(const std::string& digits, int place, const std::strin
 }
 
 // An uncertainty in a cell of its own: a number, `?` for unknown, `.` for none.
-Uncertainty read_uncertainty_cell(const std::string& token, const std::string& where) {
-    if (token == "?") return Uncertainty::unknown();
-    if (token == ".") return Uncertainty::none();
+Uncertainty read_uncertainty_cell(const std::string& token, Mark mark, const std::string& tag, const std::string& where) {
+    refuse_quoted_mark(token, mark, tag, where);
+    if (mark == Mark::Unknown) return Uncertainty::unknown();
+    if (mark == Mark::NotApplicable) return Uncertainty::none();
     return Uncertainty::known(to_double(token, where));
 }
 
@@ -1017,7 +1055,9 @@ void read_spec_into(const Block& block, Parameter& field, const std::string& whe
         throw IoError(where + ": internal: field carries no ParameterSpec to derive its tag from");
     }
     const std::string& token = block.require(field.spec->edi_names[0], where);
-    if (token == "?") {
+    const Mark mark = block.mark(field.spec->edi_names[0]);
+    refuse_quoted_mark(token, mark, field.spec->edi_names[0], where);
+    if (mark == Mark::Unknown) {
         if (const std::optional<double> start = placeholder_start(*field.spec)) {
             // A start value nobody set (edi ADR-0126): read back as the start, still unsupplied.
             Parameter parameter(*start);
@@ -1044,7 +1084,9 @@ std::optional<double> placeholder_start(const ParameterSpec& spec) {
 Parameter require_spec_parameter(const Block& block, const ParameterSpec& spec,
                                  const std::string& where) {
     const std::string& token = block.require(spec.edi_names[0], where);
-    if (token == "?") {
+    const Mark mark = block.mark(spec.edi_names[0]);
+    refuse_quoted_mark(token, mark, spec.edi_names[0], where);
+    if (mark == Mark::Unknown) {
         if (const std::optional<double> start = placeholder_start(spec)) {
             Parameter parameter(*start);
             parameter.spec = &spec;
@@ -1063,6 +1105,7 @@ std::optional<Parameter> find_spec_parameter(const Block& block, const Parameter
     if (token == nullptr) {
         return std::nullopt;
     }
+    refuse_quoted_mark(*token, block.mark(spec.edi_names[0]), spec.edi_names[0], where);
     Parameter parameter = parse_parameter(*token, where);
     parameter.spec = &spec;
     return parameter;
@@ -1380,12 +1423,17 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
         }
         return representable(*value, tag);
     };
+    // The parent's number and symbol, which a CIF being read gives no quoted mark either.
+    const auto parent_value = [&block, &text, &where](const char* tag) {
+        std::string value = text(tag);
+        refuse_quoted_mark(value, block.mark(tag), tag, where);
+        return value;
+    };
     // A magnetic loop cell: empty when its column is absent or the cell is a bare marker, else its text, which its
     // type then checks (a quoted '?' ion or coefficient reaches that check as the literal).
     const auto given = [&where](const Loop& loop, const std::vector<std::string>& row, const char* tag) {
         const int column = loop.column(tag);
-        if (column < 0 || loop.bare_markers.contains({static_cast<std::size_t>(&row - loop.rows.data()),
-                                                      static_cast<std::size_t>(column)})) {
+        if (column < 0 || loop.mark(row, column) != Mark::None) {
             return std::string();
         }
         return loop_cell(loop, row, tag, where);
@@ -1394,8 +1442,7 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
     // refuses naming the tag, as crysta's reader does.
     const auto key = [&where](const Loop& loop, const std::vector<std::string>& row, const char* tag) {
         const int column = loop.column(tag);
-        if (column >= 0 && loop.bare_markers.contains({static_cast<std::size_t>(&row - loop.rows.data()),
-                                                       static_cast<std::size_t>(column)})) {
+        if (loop.mark(row, column) != Mark::None) {
             fail_domain(where, "absent-key",
                         std::string(tag) + " '" + row[static_cast<std::size_t>(column)] + "' gives no key, which every row needs");
         }
@@ -1407,8 +1454,8 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
                       text("_space_group_magn.name_OG"),
                       text("_space_group_magn.point_group_name_UNI"),
                       text("_space_group_magn.point_group_number_Litvin")};
-    magnetic.parent = {text("_parent_space_group.name_H-M_alt"),
-                       text("_parent_space_group.IT_number"),
+    magnetic.parent = {parent_value("_parent_space_group.name_H-M_alt"),
+                       parent_value("_parent_space_group.IT_number"),
                        text("_parent_space_group.transform_Pp_abc"),
                        text("_parent_space_group.child_transform_Pp_abc"),
                        text("_parent_space_group.reference_setting"),
@@ -1607,14 +1654,14 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
             const ParameterSpec* const spherical_specs[3] = {&spec::atom_site_moment_spherical_modulus,
                                                              &spec::atom_site_moment_spherical_polar,
                                                              &spec::atom_site_moment_spherical_azimuthal};
-            const auto marker = [&](const std::string& tag) {
-                const int column = loop->column(tag);
-                return column >= 0 && loop->bare_markers.contains({
-                    static_cast<std::size_t>(&row - loop->rows.data()), static_cast<std::size_t>(column)});
-            };
+            const auto marker = [&](const std::string& tag) { return loop->mark(row, loop->column(tag)) != Mark::None; };
             const auto reports_su = [&](std::size_t k) {
                 return loop->column(reported_su[k]) >= 0 && !marker(reported_su[k]);
             };
+            for (const ParameterSpec* const spec : spherical_specs) {
+                if (const int column = loop->column(spec->edi_names[0]); column >= 0)
+                    refuse_quoted_mark(row[static_cast<std::size_t>(column)], loop->mark(row, column), spec->edi_names[0], where);
+            }
             const bool spherical =
                 std::all_of(std::begin(specs), std::end(specs), [&](const ParameterSpec* s) { return marker(s->edi_names[0]); }) &&
                 std::all_of(std::begin(spherical_specs), std::end(spherical_specs),
@@ -1957,7 +2004,7 @@ void read_mode_families(const Block& block, Structure& structure, const std::str
             std::vector<std::string> listed;
             if (!selection) {
                 listed = detail::infer_mode_families(structure);
-            } else if (!(*selection == "." && block.bare_markers.contains(detail::kModeFamiliesKey))) {
+            } else if (block.mark(detail::kModeFamiliesKey) != Mark::NotApplicable) {
                 std::istringstream input(*selection);
                 for (std::string token; input >> token;) listed.push_back(std::move(token));
             }
@@ -2005,7 +2052,7 @@ void read_mode_families(const Block& block, Structure& structure, const std::str
 }
 
 // One row of the atom site loop as a site, with the type its file declares (ADR-0027).
-AtomSite site_from_row(const Loop* loop, const std::vector<std::string>& row, std::size_t row_index,
+AtomSite site_from_row(const Loop* loop, const std::vector<std::string>& row,
                        const TypeCase& type_case, int wyckoff, int adp_type_column,
                        bool optional_target_uncertainties, const std::string& where) {
     AtomSite site;
@@ -2015,9 +2062,10 @@ AtomSite site_from_row(const Loop* loop, const std::vector<std::string>& row, st
         site.wyckoff_letter = row[static_cast<std::size_t>(wyckoff)];
     }
     // A type IV site's saved symmetry, restored as written.
-    if (const int symmetry = loop->column("_atom_site.signed_site_symmetry"); symmetry >= 0) {
+    constexpr const char* symmetry_tag = "_atom_site.signed_site_symmetry";
+    if (const int symmetry = loop->column(symmetry_tag); symmetry >= 0) {
         const std::string& stated = row[static_cast<std::size_t>(symmetry)];
-        if (stated != "." && stated != "?") site.signed_site_symmetry = stated;
+        if (gives_value(stated, loop->mark(row, symmetry), symmetry_tag, where)) site.signed_site_symmetry = stated;
     }
     read_into(site.fract_x,
               parse_parameter(
@@ -2039,7 +2087,7 @@ AtomSite site_from_row(const Loop* loop, const std::vector<std::string>& row, st
     for (std::size_t k = 0; k < targets.size(); ++k) {
         const char* tag = kSiteTargetUncertainties[k];
         const int column = loop->column(tag);
-        if (column >= 0 && !loop->bare_markers.contains({row_index, static_cast<std::size_t>(column)})) {
+        if (column >= 0 && loop->mark(row, column) == Mark::None) {
             read_fixed_target_uncertainty(*targets[k], row[static_cast<std::size_t>(column)], tag, where);
         } else if (optional_target_uncertainties && !targets[k]->free.get()) {
             targets[k]->uncertainty = Uncertainty::none();
@@ -2049,7 +2097,7 @@ AtomSite site_from_row(const Loop* loop, const std::vector<std::string>& row, st
         loop_cell(*loop, row, spec::atom_site_adp_iso.edi_names[0], where), where);
     if (adp_type_column >= 0) {
         const std::string& adp_type = row[static_cast<std::size_t>(adp_type_column)];
-        if (adp_type != "." && !adp_type.empty()) {
+        if (loop->mark(row, adp_type_column) != Mark::NotApplicable && !adp_type.empty()) {
             if (!is_adp_type(adp_type)) {
                 fail_domain(where, "unreadable-adp-type",
                             "_atom_site.adp_type '" + adp_type +
@@ -2192,7 +2240,7 @@ Structure structure_from_block(const Block& block, const std::string& where,
         if (wyckoff < 0 || loop->bare_markers.contains({index, static_cast<std::size_t>(wyckoff)})) {
             sites_without_letter.push_back(index);
         }
-        AtomSite site = site_from_row(loop.get(), row, row_index, type_case, wyckoff, adp_type_column,
+        AtomSite site = site_from_row(loop.get(), row, type_case, wyckoff, adp_type_column,
                                       optional_target_uncertainties, where);
         structure.atom_sites.push_back(site);
     }
@@ -2819,7 +2867,9 @@ std::optional<PdDataBase> parse_measured_data(const Block& block, BeamModeEnum m
         if (status_column >= 0 && row[static_cast<std::size_t>(status_column)] == "excl") {
             for (const char* tag : {"_data.intensity_calc", "_data.intensity_bkg"}) {
                 const int column = loop->column(tag);
-                if (column >= 0 && row[static_cast<std::size_t>(column)] != ".") {
+                if (column < 0) continue;
+                refuse_quoted_mark(row[static_cast<std::size_t>(column)], loop->mark(row, column), tag, where);
+                if (loop->mark(row, column) != Mark::NotApplicable) {
                     fail_schema(where, "excluded-row-value",
                                 "_data row " + std::to_string(row_number) + " is excluded but has " + tag +
                                     " '" + row[static_cast<std::size_t>(column)] +
@@ -2829,7 +2879,8 @@ std::optional<PdDataBase> parse_measured_data(const Block& block, BeamModeEnum m
             const int d_column = loop->column("_data.d_spacing");
             if (d_column >= 0) {
                 const std::string& d = row[static_cast<std::size_t>(d_column)];
-                if (d != "." && !(to_double(d, where) > 0.0)) {
+                refuse_quoted_mark(d, loop->mark(row, d_column), "_data.d_spacing", where);
+                if (loop->mark(row, d_column) != Mark::NotApplicable && !(to_double(d, where) > 0.0)) {
                     fail_schema(where, "excluded-row-value",
                                 "_data row " + std::to_string(row_number) + " is excluded but has _data.d_spacing '" +
                                     d + "'; an excluded row writes its d-spacing there");
@@ -3097,7 +3148,9 @@ void read_description(const Block& block, ExperimentBase& experiment, const std:
     }
     if (const std::string* polarisation = block.find("_experiment_type.polarisation")) {
         const bool xray = experiment.experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY;
-        if (*polarisation != (xray ? "." : "unpolarised")) {
+        const Mark mark = block.mark("_experiment_type.polarisation");
+        refuse_quoted_mark(*polarisation, mark, "_experiment_type.polarisation", where);
+        if (xray ? mark != Mark::NotApplicable : *polarisation != "unpolarised") {
             fail_schema(where, "unknown-polarisation",
                         "_experiment_type.polarisation '" + *polarisation + "' does not fit " +
                             (xray ? "an X-ray experiment (expected '.')" : "a neutron experiment (expected 'unpolarised')"));
@@ -3128,9 +3181,9 @@ void read_dataset_weight(const Block& block, ExperimentBase& experiment, const s
 }
 
 void read_background_estimate(const Block& block, ExperimentBase& experiment, const std::string& where) {
-    const auto item = [&block](const char* tag) -> std::optional<std::string> {
+    const auto item = [&block, &where](const char* tag) -> std::optional<std::string> {
         const std::string* value = block.find(tag);
-        if (value == nullptr || *value == "." || *value == "?") {
+        if (value == nullptr || !gives_value(*value, block.mark(tag), tag, where)) {
             return std::nullopt;
         }
         return *value;
@@ -3262,7 +3315,8 @@ std::string savable_name(const std::string& name) {
 std::vector<std::shared_ptr<LinkedStructure>> read_linked_structures(const Block& block, const std::string& where) {
     const auto linked = block.rows_with("_linked_structure.structure_id", where);
     std::vector<std::shared_ptr<LinkedStructure>> links;
-    for (const std::vector<std::string>& row : linked != nullptr ? linked->rows : std::vector<std::vector<std::string>>{}) {
+    if (linked == nullptr) return links;
+    for (const std::vector<std::string>& row : linked->rows) {
         auto link = std::make_shared<LinkedStructure>();
         link->structure_id = loop_cell(*linked, row, "_linked_structure.structure_id", where);
         read_into(link->scale,
@@ -3288,36 +3342,35 @@ std::vector<std::shared_ptr<LinkedStructure>> read_linked_structures(const Block
             }
         }
         // The magnetic d limit: automatic unless the row says manual, with its d in Å, or full, with no limit.
+        const auto linked_value = [&](const char* tag) -> std::optional<std::string> {
+            const int column = linked->column(tag);
+            if (column < 0) return std::nullopt;
+            const std::string& value = row[static_cast<std::size_t>(column)];
+            return gives_value(value, linked->mark(row, column), tag, where) ? std::optional(value) : std::nullopt;
+        };
         if (linked->column("_linked_structure.magnetic_d_min_mode") >= 0) {
-            const std::string mode = loop_cell(*linked, row, "_linked_structure.magnetic_d_min_mode", where);
-            if (mode != "auto" && mode != "manual" && mode != "full" && mode != "." && mode != "?") {
+            const std::string mode = linked_value("_linked_structure.magnetic_d_min_mode").value_or("auto");
+            if (mode != "auto" && mode != "manual" && mode != "full") {
                 fail_schema(where, "invalid-magnetic-d-min-mode",
                             "_linked_structure.magnetic_d_min_mode is '" + mode + "', expected auto, manual or full");
             }
-            link->magnetic_d_min_mode = std::string(mode == "." || mode == "?" ? "auto" : mode);
+            link->magnetic_d_min_mode = mode;
         }
-        if (linked->column("_linked_structure.magnetic_d_min") >= 0) {
-            const std::string token = loop_cell(*linked, row, "_linked_structure.magnetic_d_min", where);
-            if (token != "." && token != "?") {
-                const double d = parse_parameter(token, where).value;
-                if (!std::isfinite(d) || d <= 0.0) {
-                    fail_schema(where, "invalid-magnetic-d-min",
-                                "_linked_structure.magnetic_d_min is '" + token + "', expected a positive d in Å");
-                }
-                link->magnetic_d_min = d;
+        if (const auto token = linked_value("_linked_structure.magnetic_d_min")) {
+            const double d = parse_parameter(*token, where).value;
+            if (!std::isfinite(d) || d <= 0.0) {
+                fail_schema(where, "invalid-magnetic-d-min",
+                            "_linked_structure.magnetic_d_min is '" + *token + "', expected a positive d in Å");
             }
+            link->magnetic_d_min = d;
         }
         if (link->magnetic_d_min_mode.value() == "manual" && !link->magnetic_d_min.get()) {
             fail_schema(where, "invalid-magnetic-d-min",
                         "a manual _linked_structure.magnetic_d_min_mode needs _linked_structure.magnetic_d_min");
         }
         // A time-of-flight phase's Sabine extinction; `.` or `?` declares none.
-        if (linked->column(spec::linked_structure_extinction.edi_names[0]) >= 0) {
-            const std::string token =
-                loop_cell(*linked, row, spec::linked_structure_extinction.edi_names[0], where);
-            if (token != "." && token != "?") {
-                read_into(link->extinction, parse_parameter(token, where), where);
-            }
+        if (const auto token = linked_value(spec::linked_structure_extinction.edi_names[0])) {
+            read_into(link->extinction, parse_parameter(*token, where), where);
         }
         links.push_back(std::move(link));
     }
@@ -4028,7 +4081,7 @@ void read_microstructure(const Block& block, BraggPdExperiment& experiment,
         -> std::optional<std::string> {
         if (loop.column(tag) < 0) return std::nullopt;
         const std::string& value = loop_cell(loop, row, tag, where);
-        if (value == "." || value == "?") return std::nullopt;
+        if (!gives_value(value, loop.mark(row, loop.column(tag)), tag, where)) return std::nullopt;
         return value;
     };
     const auto token = [&](const Loop& loop, const std::vector<std::string>& row, const std::string& prefix,
@@ -4696,11 +4749,13 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
         carried.columns = std::move(columns);
         std::vector<std::vector<std::string>> rows = refln->rows;
         const int strain = refln->column("_refln.strain");
-        if (strain >= 0 && detail::holds_older_units(block.require("_edi.schema_version", where))) {
+        if (strain >= 0) {
+            const bool older = detail::holds_older_units(block.require("_edi.schema_version", where));
             const auto change = detail::reflection_strain_unit_change();
-            for (std::vector<std::string>& row : rows) {
-                std::string& cell = row[static_cast<std::size_t>(strain)];
-                if (cell != "." && cell != "?") cell = shortest_text(change(to_double(cell, where)));
+            for (std::size_t row = 0; row < rows.size(); ++row) {
+                std::string& cell = rows[row][static_cast<std::size_t>(strain)];
+                if (gives_value(cell, refln->mark(refln->rows[row], strain), "_refln.strain", where) && older)
+                    cell = shortest_text(change(to_double(cell, where)));
             }
         }
         carried.rows = std::move(rows);
@@ -5342,9 +5397,9 @@ std::vector<RewrittenConstraint> convert_older_constraints(const Block& analysis
                 const auto alias = aliases.find(name);
                 const auto parameter = parameters.find(alias == aliases.end() ? name : alias->second);
                 if (parameter == parameters.end()) {
-                    throw IoError(detail::joined({where, ": the constraint '", text, "' names '", name,
-                                                  "', which is no parameter of the project; correct or remove it, then "
-                                                  "open the project again"}));
+                    const std::string advice = "', which is no parameter of the project; correct or remove it, then "
+                                               "open the project again";
+                    throw IoError(detail::joined({where, ": the constraint '", text, "' names '", name, advice}));
                 }
                 const auto found = older.find(parameter->second);
                 return found == older.end() ? std::nullopt : std::optional(found->second);
@@ -5392,11 +5447,16 @@ std::vector<std::string> read_fitted_parameters(const Block& block, Project& pro
         const std::string id = cell(cells, "_fit_result_parameter.id");
         const std::string value = cell(cells, "_fit_result_parameter.value");
         const std::string su = cell(cells, "_fit_result_parameter.uncertainty");
-        if (loop->rows.size() == 1 && id == "." && value == "." && su == ".") return gone;
+        const auto mark = [&](const char* item) { return loop->mark(cells, loop->column(item)); };
+        if (loop->rows.size() == 1 && mark("_fit_result_parameter.id") == Mark::NotApplicable &&
+            mark("_fit_result_parameter.value") == Mark::NotApplicable &&
+            mark("_fit_result_parameter.uncertainty") == Mark::NotApplicable)
+            return gone;
         FittedParameter& row = rows.emplace_back();
         row.unique_name = detail::current_parameter_reference(legacy, versions, id);
         row.value = to_double(value, where);
-        row.uncertainty = read_uncertainty_cell(su, where);
+        constexpr const char* su_tag = "_fit_result_parameter.uncertainty";
+        row.uncertainty = read_uncertainty_cell(su, mark(su_tag), su_tag, where);
         const std::string& name = row.unique_name.value();
         const auto refuse = [&](const char* what) {
             std::string message = "_fit_result_parameter row '";
@@ -5434,8 +5494,9 @@ std::vector<std::string> read_fitted_parameters(const Block& block, Project& pro
 
 // An uncertainty before a fit, in the rows an older program reads too: `.` is unknown, but in a row `_fit_start_state`
 // names, where the value had none.
-Uncertainty start_state(const std::string& token, bool none, const std::string& where) {
-    if (token != ".") return Uncertainty::known(to_double(token, where));
+Uncertainty start_state(const std::string& token, Mark mark, bool none, const std::string& where) {
+    refuse_quoted_mark(token, mark, "_fit_parameter.start_uncertainty", where);
+    if (mark != Mark::NotApplicable) return Uncertainty::known(to_double(token, where));
     return none ? Uncertainty::none() : Uncertainty::unknown();
 }
 
@@ -5582,7 +5643,11 @@ static void refuse_adp_spellings(const Block& written, const std::string& where)
             names.push_back(name);
             values.push_back(value);
         }
-        if (!names.empty()) loops.emplace_back(names, std::vector<std::vector<std::string>>{values}, where);
+        if (names.empty()) continue;
+        Loop& loop = loops.emplace_back(names, std::vector<std::vector<std::string>>{values}, where);
+        for (std::size_t column = 0; column < names.size(); ++column) {
+            if (written.bare_markers.contains(names[column])) loop.bare_markers.emplace(0, column);
+        }
     }
     const auto column_of = [](const Loop& loop, const std::string& name) {
         for (std::size_t index = 0; index < loop.tags.size(); ++index) {
@@ -5601,11 +5666,12 @@ static void refuse_adp_spellings(const Block& written, const std::string& where)
     for (const Loop& loop : loops) {
         const int id = column_of(loop, "_atom_site.id");
         const int type = column_of(loop, "_atom_site.adp_type");
-        for (const auto& row : id < 0 ? std::vector<std::vector<std::string>>{} : loop.rows) {
+        if (id < 0) continue;
+        for (const auto& row : loop.rows) {
             std::optional<std::string> read = std::string("Biso");
             if (type >= 0) {
                 const std::string& token = row[static_cast<std::size_t>(type)];
-                if (token != "." && !token.empty()) {
+                if (loop.mark(row, type) != Mark::NotApplicable && !token.empty()) {
                     read = is_adp_type(token) ? std::optional<std::string>(token) : std::nullopt;
                 }
             }
@@ -6068,7 +6134,7 @@ static std::string shared_dataset_id(const Block& block, const std::string& wher
     }
     const std::string* id = block.find(kDatasetId);
     if (id == nullptr) return {};
-    if (id->empty() || *id == "." || *id == "?") {
+    if (id->empty() || mark_in(*id) != Mark::None) {  // no name in quotes either, as crysta has it
         throw IoError(where + ": _edi.dataset_id requires a dataset name");
     }
     return *id;
@@ -7624,9 +7690,10 @@ static void read_fit_result(const Block& block, const std::string& where, Projec
         const auto cell = [&where](const Loop& loop, const std::vector<std::string>& row,
                                    const std::string& tag) -> std::optional<double> {
             const int column = loop.column(tag);
-            if (column < 0 || row[static_cast<std::size_t>(column)] == ".") {
+            if (column < 0 || loop.mark(row, column) == Mark::NotApplicable) {
                 return std::nullopt;
             }
+            refuse_quoted_mark(row[static_cast<std::size_t>(column)], loop.mark(row, column), tag, where);
             return to_double(row[static_cast<std::size_t>(column)], where);
         };
         if (const auto banks = block.rows_with("_fit_result_bank.experiment_id", where, true)) {
@@ -7646,7 +7713,9 @@ static void read_fit_result(const Block& block, const std::string& where, Projec
                     throw IoError(std::string("_fit_result_bank has two rows for experiment '").append(id).append("': ").append(where));
                 }
                 const std::string points = loop_cell(*banks, row, "_fit_result_bank.n_data_points", where);
-                if (points != ".") {
+                const Mark no_points = banks->mark(row, banks->column("_fit_result_bank.n_data_points"));
+                refuse_quoted_mark(points, no_points, "_fit_result_bank.n_data_points", where);
+                if (no_points != Mark::NotApplicable) {
                     const double value = to_double(points, where);
                     if (!(value >= 0.0) || value > 2.0e9 || value != std::floor(value)) {
                         throw IoError(std::string("malformed _fit_result_bank.n_data_points '").append(points).append("': ").append(where));
@@ -7662,7 +7731,7 @@ static void read_fit_result(const Block& block, const std::string& where, Projec
                 bank->fit_prof_cwr_factor = cell(*banks, row, "_fit_result_bank.prof_cwr_factor");
                 if (const int ended = banks->column("_fit_result_bank.exit_reason"); ended >= 0) {
                     const std::string& reason = row[static_cast<std::size_t>(ended)];
-                    bank->fit_exit_reason = reason == "." ? std::string() : reason;
+                    bank->fit_exit_reason = banks->mark(row, ended) == Mark::NotApplicable ? std::string() : reason;
                 }
             }
             // Before the item, a fit of one chosen experiment left numbers for that one alone.
@@ -7832,19 +7901,21 @@ static void read_fit_parameter_state(const Block& block, const std::string& wher
             if (slot->start_value.has_value()) {
                 throw IoError(detail::joined({"analysis.edi: _fit_parameter declares '", id, "' more than once: ", where}));
             }
-            slot->start_value = to_double(
+            const double start = to_double(
                 loop_cell(*fit_rows, row, "_fit_parameter.start_value",
                           where),
                 where);
+            slot->start_value = start;
             const std::string su = loop_cell(*fit_rows, row,
                                               "_fit_parameter.start_uncertainty",
                                               where);
             const auto stated = had_none.find(id);
             const bool none = stated != had_none.end();
             if (none) stated->second = true;
-            slot->start_uncertainty = start_state(su, none, where);
+            const Mark no_su = fit_rows->mark(row, fit_rows->column("_fit_parameter.start_uncertainty"));
+            slot->start_uncertainty = start_state(su, no_su, none, where);
             if (const auto change = changes.find(slot); change != changes.end()) {
-                slot->start_value = change->second(slot->start_value.get().value());
+                slot->start_value = change->second(start);
                 slot->start_uncertainty = in_present_unit(slot->start_uncertainty, change->second);
             }
             const std::optional<std::string> tied =
@@ -8730,7 +8801,6 @@ const Parameter* ActiveView::resolve(const std::string& name) const {
 }
 
 // The aliases a constraint names, read by crysta's own grammar: its target and its right-hand references.
-namespace {
 std::vector<std::string> constraint_aliases(const std::string& expression) {
     try {
         return detail::constraint_names(expression);
@@ -8765,7 +8835,6 @@ std::vector<std::string> constraint_aliases(const std::string& expression) {
         return out;
     }
 }
-}  // namespace
 
 namespace {
 
@@ -8885,6 +8954,12 @@ std::vector<const LinkedStructure*> ActiveView::links_of(const BraggPdExperiment
     for (const auto& link : experiment.linked_structures)
         if (link->enabled.get()) out.push_back(link.get());
     return out;
+}
+
+bool ActiveView::links_of(const BraggPdExperiment& experiment, const std::string& id) {
+    return std::ranges::any_of(links_of(experiment), [&](const LinkedStructure* link) {
+        return links_structure(experiment, *link, id);
+    });
 }
 
 bool ActiveView::admits(const std::string& expression) const {

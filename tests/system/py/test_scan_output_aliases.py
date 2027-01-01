@@ -39,7 +39,8 @@ def scan_history(tmp_path_factory):
     root = tmp_path_factory.mktemp('scan-history')
     histories = {}
     for mode in ('sequential', 'independent'):
-        path = phase_scan.materialize(root / mode, mode, negative=True)
+        # A negative point without an uncertainty is left out, so the continuation writes a note.
+        path = phase_scan.materialize(root / mode, mode, negative='')
         hidden = {}
         for data in sorted((path / 'experiments/scan').glob('*.xy'))[1:]:
             hidden[data.name] = data.read_bytes()
@@ -180,7 +181,7 @@ def project(tmp_path, scan_history, mode, history):
         path = tmp_path / 'project'
         shutil.copytree(scan_history[mode], path)
         return path
-    return phase_scan.materialize(tmp_path / 'project', mode, negative=True)
+    return phase_scan.materialize(tmp_path / 'project', mode, negative='')
 
 
 def alias_file(path, external, filename, alias):

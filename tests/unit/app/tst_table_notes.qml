@@ -113,10 +113,17 @@ Item {
             verify(cell !== null, "The actual experiment row exposes its fit status cell");
             compare(cell.toolTip, "Not fitted", "The unfitted experiment names its state in the tooltip");
             const piece = Render.descendants(cell).find(item => item.fitMark === "empty" && Ui.rendered(item));
-            verify(piece && Array.from(piece.children).some(item => item instanceof Rectangle
+            const ring = piece ? Array.from(piece.children).find(item => item instanceof Rectangle
                 && Ui.rendered(item) && item.border.width > 0 && item.radius === item.width / 2
-                && item.color.a === 0),
-                "An unfitted experiment renders the fit-family hollow circle");
+                && item.color.a === 0) : undefined;
+            verify(ring, "An unfitted experiment renders the fit-family hollow circle");
+            verify(ring.border.color.a > 0, "The unfitted circle has a visible outline");
+            tryVerify(() => {
+                const rect = ring.mapToItem(cell, 0, 0, ring.width, ring.height);
+                const drawn = Render.clippedBounds(ring, cell, rect);
+                return drawn.shown && drawn.right - drawn.left >= ring.width - 0.6
+                    && drawn.bottom - drawn.top >= ring.height - 0.6;
+            }, 2000, "The whole hollow circle is drawable inside the unfitted cell");
             verify(!Ui.text(cell).includes("Not fitted"), "The Fit column keeps the status word in the tooltip");
         }
         function test_scrollable_tables_use_the_sidebar_height_to_the_pixel() {
@@ -172,11 +179,23 @@ Item {
                 const ring = radio.indicator;
                 verify(ring && ring.visible && ring.width > 0, "The Start radio draws its indicator");
                 tryVerify(() => {
-                    const x = ring.mapToItem(table, 0, 0).x;
                     const left = heading.mapToItem(table, 0, 0).x;
-                    return x >= left - 0.6 && x + ring.width <= left + heading.width + 0.6;
+                    const rect = ring.mapToItem(table, 0, 0, ring.width, ring.height);
+                    const drawn = Render.clippedBounds(ring, table, rect);
+                    return drawn.shown && drawn.right - drawn.left >= ring.width - 0.6
+                        && drawn.bottom - drawn.top >= ring.height - 0.6
+                        && rect.x >= left - 0.6 && rect.x + ring.width <= left + heading.width + 0.6;
                 }, 2000, "The drawn radio settles under the Start heading");
             }
+        }
+
+        function loadedStartDeclaration() {
+            const model = Session.project.analysis.text;
+            const text = model.text;
+            verify(model.error === "" && text.includes("_sequential_fit.data_dir"),
+                   "The loaded model exposes its serialized scan settings");
+            const field = /^_sequential_fit\.template_file[ \t]+(.+)$/m.exec(text);
+            return field ? field[1].trim().replace(/^["']|["']$/g, "") : null;
         }
 
         function test_scan_start_radio_follows_the_designated_file() {
@@ -190,6 +209,7 @@ Item {
             verify(Session.openProject(root), Session.lastError);
             compare(Session.project.currentExperimentIndex, 1, "The app initially shows the explicitly designated dataset");
             openScanStart(1, file);
+            compare(loadedStartDeclaration(), file, "The loaded model retains the authored Start declaration");
         }
 
         function test_scan_start_radio_defaults_to_its_first_file() {
@@ -198,6 +218,7 @@ Item {
             verify(analysis.length > 0 && !analysis.includes("_sequential_fit.template_file"), "The negative fixture has no explicit Start");
             verify(Session.openProject(root), Session.lastError);
             openScanStart(0, "all594687.dat");
+            compare(loadedStartDeclaration(), null, "The visible first-file fallback leaves Start undeclared in the loaded model");
         }
 
         function checkDatasetStart(file) {

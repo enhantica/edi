@@ -112,6 +112,14 @@ def test_warmed_geometry_follows_current_relation_owner(
             sink._assign([child])
         else:
             sink.add(child)
+        if route == 'insert':
+            assert not len(destination.analysis.aliases), (
+                'The names of the structure removed before went with it'
+            )
+            assert not len(destination.analysis.constraints), 'and so did its constraint'
+            assert target.value == before, 'A removal and an insertion write no parameter'
+            attach(destination, family, 'v = 4.7' if family == 'cell' else 'v = .37')
+            before = target.value
         expected = 4.7 if family == 'cell' else 0.37
         changed_owner = True
     else:

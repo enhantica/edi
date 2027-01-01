@@ -19,6 +19,19 @@ ARTIFACT = ROOT / 'build/edi-app-artifact'
 SDK = ROOT / 'build/crysta-prefix-app/share/crysta-sdk/manifest.json'
 APP_HOST = 'build/app/app/edi_app'
 APP_BUILD_MARKER = re.compile(rb'edi-build-commit:([0-9a-f]{40})([^\n]*)\n')
+# Small test programs of the Linux nightly (tools/ci/app-test-programs.sh), not built on macOS.
+LINUX_TESTS = (
+    (
+        'build/app/app/edi_time_left_tests',
+        'build/app/app/edi_scan_refresh_tests',
+        'build/app/app/edi_chart_hover_tests',
+        'build/app/app/edi_chart_area_tests',
+        'build/app/app/edi_linked_structure_calculation_tests',
+        'build/app/app/edi_desktop_update_tests',
+    )
+    if sys.platform == 'linux'
+    else ()
+)
 PROGRAMS = (
     APP_HOST,
     'build/app/app/edi_app_tests',
@@ -33,6 +46,7 @@ PROGRAMS = (
     'build/app/app/edi_voice_input_tests',
     'build/app/app/edi_audio_capture_tests',
     'build/app/app/edi_assistant_ui_tests',
+    *LINUX_TESTS,
     'build/app/assistant-ui-probe/assistant_collection_probe',
     'build/app/assistant-ui-probe/assistant_independent_lock',
     'build/app/assistant-ui-probe/assistant_misfit_probe',

@@ -28,6 +28,7 @@ from tests.system.py.test_c09_t9_output_contract_and_cli import _crysta_cli  # n
 CAPTURES = json.loads(BASELINE.read_text())['cases']
 MOVED = json.loads(BASELINE.with_name('moved_fits.json').read_text())
 YAP = 'pd-neut-cwl_yap-spodi_3k'
+STRAIN_UNIT = 4e-12
 
 
 # These complete seeded fits exceeded the runtime limit for the system tier when run serially.
@@ -93,6 +94,12 @@ def compare_catalogue_fit(case, surface, tmp_path):
         # March r is 1.000343384 here, with s.u. 3.4557. The nearly isotropic direction
         # is poorly determined, and the faster engine moves its s.u. by about 6e-9 relative.
         quantities['param.march_r.uncertainty']['tol_rel'] = 1e-8
+    for key, row in quantities.items():
+        if '.microstructure_strain_coefficient.' in key:
+            # Recorded as FullProf's S_HKL. The program now gives the variance of 1/d^2, in
+            # 1/angstrom^4. Both bounds are converted with the value, so they are as strict.
+            row['value'] *= STRAIN_UNIT
+            row['tol_abs'] *= STRAIN_UNIT
     values = {key.removesuffix('.value') for key in quantities if key.endswith('.value')}
     errors = {
         key.removesuffix('.uncertainty') for key in quantities if key.endswith('.uncertainty')

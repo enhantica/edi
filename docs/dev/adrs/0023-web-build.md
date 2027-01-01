@@ -4,6 +4,7 @@
 - **Date:** 2026-10-03
 - **Amended:** 2026-11-13 — ship only the multithreaded build; retire the blocking serial fallback.
 - **Amended:** 2026-11-27 (ADR-0108) — the desktop-only message names ChatGPT, Claude and GitHub Copilot.
+- **Amended:** 2027-01-01 — what the web app leaves out to stay under GitHub's file limit.
 - **Implementation:** Toolchain, threaded app, file/settings access and site archive are implemented.
 - **Priority:** High
 - **Forward constraint (binding on new features):** the app builds with Qt's multithreaded wasm kit
@@ -271,6 +272,20 @@ The packer accepts `EDI_WASM_OPTIMIZE_SIZE=1` for qualification builds. It proce
 copies of the linked modules, requires each copy to shrink, checks imports against
 its JavaScript loader, and hashes the final bytes for delivery. The default remains
 the ordinary build pending the full scientific and timing checks.
+
+### What the web app leaves out
+
+The published app is a Git repository, and GitHub refuses a file over 100 MiB (104,857,600 bytes), so the web app's main
+file must stay below that. The web build therefore leaves out what nobody can use in a browser:
+
+- the scripted demo (`--demo`, `--docs-capture`), which makes the UI test's images and the documentation's captures;
+- the UI observation trace (ADR-0102), which release builds leave out as well;
+- the QML debugger's plugins;
+- Qt's control styles Fusion, Imagine, Universal and FluentWinUI3, which no page imports. A page that imports another
+  style than Material or Basic needs that style taken off the list in `app/CMakeLists.txt`;
+- the text of edi's own QML files, whose compiled form the app runs. The base's modules keep their text, because Qt
+  compiles them at start;
+- the C++ type names of the compiled QML, which nothing reads.
 
 
 ## Shared caches for browser build workflows

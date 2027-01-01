@@ -1,9 +1,12 @@
 .pragma library
 
 function descendants(root) {
-    if (!root) return [];
-    let result = [root];
-    for (const child of root.children || []) result = result.concat(descendants(child));
+    const result = [];
+    const visit = item => {
+        result.push(item);
+        for (const child of item.children || []) visit(child);
+    };
+    if (root) visit(root);
     return result;
 }
 function cells(root) {
@@ -71,4 +74,13 @@ function glyphInk(item, viewport, metrics, text, fitElision = false) {
     const paints = visible.shown && item.color.a > 0
         && visible.right > visible.left && visible.bottom > visible.top;
     return {natural, visible, paints};
+}
+
+function wholeInk(ink, tolerance = 0.6) {
+    if (!ink || !ink.paints)
+        return false;
+    const {natural, visible} = ink;
+    return visible.left <= natural.x + tolerance && visible.top <= natural.y + tolerance
+        && visible.right >= natural.x + natural.width - tolerance
+        && visible.bottom >= natural.y + natural.height - tolerance;
 }

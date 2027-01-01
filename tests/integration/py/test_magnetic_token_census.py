@@ -1,5 +1,6 @@
 """Source census and escape controls for the ADR-0108 magnetic token boundary."""
 
+import json
 import os
 import re
 import subprocess
@@ -449,3 +450,21 @@ def test_description_alias_and_numeric_aggregate_consumers_are_discovered():
     } <= fields, (
         'Short description members and native numeric aggregates are decoded-field consumers even without serialized tag names'  # noqa: E501 — complete native alias witness
     )
+
+
+def test_reviewed_readers_do_not_hide_another_place():
+    listed = json.loads(
+        (ROOT / 'tests/fixtures/magnetic_pnma/token-readers.json').read_text(encoding='utf-8')
+    )['readers']
+    row = next(row for row in listed if 'marker' in row['places'])
+    place = f'engine/{row["source"]}:{row["function"]}:f(): local marker/delimiter decision'
+    allowed = [place] * row['places']['marker']
+    key = row['source'], row['function'], 'marker'
+    assert not token_census.unread(allowed), 'A reviewed function keeps the places it has'
+    assert token_census.unread([*allowed, place]) == [(key, 1)], (
+        'One more decision inside a reviewed function is a finding'
+    )
+    moved = place.replace(row['source'], 'src/core/new_reader.cpp')
+    assert token_census.unread([moved]), 'The same function name in another file is a finding'
+    missing = place.replace('local marker/delimiter decision', 'does not reach kept_token_value')
+    assert token_census.unread([missing]), 'A path without the decoder is never admitted'

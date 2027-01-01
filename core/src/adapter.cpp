@@ -7183,14 +7183,23 @@ DatasetBanks dataset_banks(const Project& project, const BraggPdExperiment& expe
         for (const DatasetGroup& dataset : group.datasets) {
             const auto selected = [&](std::size_t block) { return project.experiments[block]->name.value() == experiment.name.value(); };
             if (!dataset.banked || std::none_of(dataset.blocks.begin(), dataset.blocks.end(), selected)) continue;
+            const auto hold = [&](const std::string& bank, std::size_t block) {
+                if (banks.blocks.contains(bank)) return;
+                if (separate) banks.blocks.emplace(bank, std::make_shared<BraggPdExperiment>(experiment_copy(project, *project.experiments[block])));
+                else banks.blocks.emplace(bank, project.experiments[block]);
+            };
+            // A bank of a NeXus file has the name of its group there, and a scan of a diffractometer file its number.
+            const std::string stem = dataset.name + "_";
+            for (const std::size_t block : dataset.blocks) {
+                const std::string& name = project.experiments[block]->name.value();
+                if (name.size() > stem.size() && name.starts_with(stem)) hold(name.substr(stem.size()), block);
+            }
             for (const std::size_t block : dataset.blocks) {
                 // A name already taken got a number after it: <dataset>_bank1_2.
-                static const std::regex suffix("_(bank[0-9]+)(?:_[0-9]+)?$");
+                static const std::regex suffix("_((?:bank|scan)[0-9]+)(?:_[0-9]+)?$");
                 std::smatch found;
                 const std::string& name = project.experiments[block]->name.value();
-                if (!std::regex_search(name, found, suffix)) continue;
-                if (separate) banks.blocks.try_emplace(found[1].str(), std::make_shared<BraggPdExperiment>(experiment_copy(project, *project.experiments[block])));
-                else banks.blocks.try_emplace(found[1].str(), project.experiments[block]);
+                if (std::regex_search(name, found, suffix)) hold(found[1].str(), block);
             }
         }
     }
@@ -7793,8 +7802,9 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
     const bool cw = experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH;
     load.bin_counts = read.gsas && !cw;
     const BraggPdExperiment blank(load.experiment);
-    // The angle and DIFC in a GSAS file can be the plain geometry, so they never replace a calibration: a bank the dataset
-    // already has keeps its own, with its profile, and a new bank takes the file's.
+    // A bank the dataset already has keeps its own block whatever the file's format: its profile, background and phases.
+    // The angle and DIFC in a GSAS file can be the plain geometry, so they never replace a calibration: such a bank keeps
+    // that too, and a new bank takes the file's.
     // Without bank numbers to go by, the experiment's calibration belongs to a bank only when no other has a DIFC that near:
     // the two sides of an instrument can have almost the same one.
     const PlainDataRows* matched = nullptr;
@@ -7806,13 +7816,13 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
     load.settings_left_out = read.gsas && !rows.banks.empty() && !known && banks.blocks.empty() && !banks.made_for_file &&
                              has_detector_settings(experiment);
     const auto keep_calibration = [&](BraggPdExperiment& into, PlainDataRows& pattern) {
-        const auto own = pattern.bank.empty() || !read.gsas ? banks.blocks.end() : banks.blocks.find(pattern.bank);
+        const auto own = pattern.bank.empty() ? banks.blocks.end() : banks.blocks.find(pattern.bank);
         load.continued.push_back(rows.banks.empty() || own != banks.blocks.end() || &pattern == matched);
-        if (!read.gsas) return;
         if (own != banks.blocks.end()) {
             into = BraggPdExperiment(*own->second);
             forget_old_data(into);
         }
+        if (!read.gsas) return;  // what another file says of its bank is that bank's calibration, and presets it
         const bool keeps = own != banks.blocks.end() || pattern.bank.empty() || &pattern == matched || banks.made_for_file;
         if (!keeps) clear_detector(into);
         const bool calibrated = !cw && experiment_calibration(into).d_to_tof_linear.has_value();
@@ -10387,11 +10397,9 @@ std::string linked_template_file(const Project& project) {
     return project.experiments.size() == 1 ? project.sequential_fit.template_file : linked->data_file;
 }
 
-void read_linked_template(Project& project) {
-    const std::string file = linked_template_file(project);
-    if (file.empty()) return;
-    if (project.experiments.size() == 1) return set_scan_template_file(project, file);
-    if (!plain_file_name(file)) throw std::invalid_argument("_data_source.file_name '" + file + "' is not a file name");
+namespace {
+// Makes the experiment linking the scan hold `file`'s data, read from the prepared folder.
+void read_linked_scan_file(Project& project, const std::string& file) {
     const BraggPdExperiment* linked = linked_scan_experiment(project);
     for (const auto& experiment : project.experiments) {
         if (experiment.get() != linked) continue;
@@ -10401,6 +10409,22 @@ void read_linked_template(Project& project) {
         experiment->data = std::move(data);
         experiment->calculation_only = false;
     }
+}
+}  // namespace
+
+void read_linked_template(Project& project) {
+    const std::string file = linked_template_file(project);
+    if (file.empty()) return;
+    if (project.experiments.size() == 1) return set_scan_template_file(project, file);
+    if (!plain_file_name(file)) throw std::invalid_argument("_data_source.file_name '" + file + "' is not a file name");
+    read_linked_scan_file(project, file);
+}
+
+void read_linked_scan_start(Project& project) {
+    const BraggPdExperiment* linked = linked_scan_experiment(project);
+    if (linked == nullptr || project.experiments.size() != 1 || holds_measured_data(*linked)) return;
+    const std::string file = effective_scan_template_file(project);
+    if (!file.empty()) read_linked_scan_file(project, file);
 }
 
 std::string scan_results_column(const std::string& unique_name) {
@@ -11007,7 +11031,7 @@ void with_all_digits(std::optional<double>& field, std::initializer_list<std::op
     if (!field) return;
     for (const std::optional<double>& full : sums_or_before) {
         if (full && std::isfinite(*full) && crysta::round_plain(*full) == *field) {
-            field = *full;
+            field = full;
             return;
         }
     }
@@ -11357,7 +11381,7 @@ bool digits_hold(const Project& project, const WrittenDigits& now) {
            (!known->asked || unchanged_since(project, *known->asked));
 }
 
-SaveSpelling keep_answer(const Project& project, WrittenDigits now, SaveSpelling answer) {
+SaveSpelling keep_answer(const Project& project, WrittenDigits now, const SaveSpelling& answer) {
     now.asked = work_stamps(project);
     now.spelling = answer;
     project.link()->digits = std::make_shared<const WrittenDigits>(std::move(now));
@@ -14086,7 +14110,7 @@ std::string aliases_of_nothing(Project& project) {
         }
         readers += (count++ == 0 ? "'" : ", '") + constraint->id.value() + "'";
     }
-    text += ". On the Analysis page, ";
+    text += ". In analysis/analysis.edi, or on the app's Analysis page, ";
     if (count != 0) text += (count == 1 ? "delete the constraint " : "delete the constraints ") + readers + " and then ";
     return text + (gone.size() == 1 ? "delete this alias, or choose another parameter for it"
                                     : "delete these aliases, or choose other parameters for them");
@@ -14210,14 +14234,17 @@ HeldIntensities held_intensities(const crysta::Project& project) {
 
 // crysta's write of a fit's values. A reflection that wider peaks or a moved cell bring into the
 // range gets a row, a free one in a Pawley structure; among intensities that were all held before
-// the fit (`held`) it is held too.
+// the fit (`held`) it is held too, so it has no uncertainty.
 void write_fitted_values(crysta::Project& project, const crysta::FitResultBase& result,
                          const HeldIntensities& held) {
     crysta::write_fit_result_into(project, result);
     for (std::size_t index = 0; index < held.size(); ++index)
         for (crysta::ExtractedIntensity& row : project.experiments[index].extracted_intensities)
-            if (row.f_squared.free() && held[index].contains(row.structure_id.get()))
+            if (held[index].contains(row.structure_id.get())) {
                 row.f_squared.set_free(false);
+                // Each write of the result, the trial's and the project's, gives the added row crysta's again.
+                row.f_squared.set_uncertainty_state(crysta::Uncertainty::none());
+            }
 }
 }  // namespace
 
@@ -16001,10 +16028,14 @@ void require_unconstrained(Project& project, const ExperimentBase& experiment, c
         if (!std::ranges::any_of(names, is_term)) continue;
         const auto variants = parameter_variants(experiment);
         const auto variant = variants.find(&term);
-        throw std::invalid_argument("Structure '" + structure + "': the constraint '" + constraint->id.value() + "' (" +
-                                    constraint->expression.value() + ") holds its " +
-                                    label(uid_of(*term.spec), variant == variants.end() ? "" : variant->second) +
-                                    ", which " + why + "; change or remove the constraint first");
+        std::string refusal = "Structure '" + structure + "': the constraint '";
+        refusal += constraint->id.value();
+        refusal += "' (";
+        refusal += constraint->expression.value();
+        refusal += ") holds its ";
+        refusal += label(uid_of(*term.spec), variant == variants.end() ? "" : variant->second);
+        refusal += ", which " + why + "; change or remove the constraint first";
+        throw std::invalid_argument(refusal);
     }
 }
 
@@ -19298,7 +19329,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         // The scan's results stay expected through this run, unless it is a new pass that wrote a set of its own: a
         // Continue adds to the set there is, and a run stopped before its first change leaves it.
         struct RunResults {
-            const std::string& root;
+            const std::string root;
             const ScanResultFiles before = scan_result_files(root);
             std::vector<std::string> expected = lost_scan_results(root);
             bool new_pass = false;

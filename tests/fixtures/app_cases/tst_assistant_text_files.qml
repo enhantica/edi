@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import QtCore
 import QtQuick
 import QtTest
 
 import edi.app
+import edi.app.test
 
 // A text file that is not UTF-8 can be attached to the assistant and read, its encoding named; a binary one cannot
 // (edi ADR-0055).
@@ -14,6 +16,11 @@ TestCase {
 
     readonly property AssistantViewModel assistant: Session.assistant
 
+    // The app has its data folder from its first start, where the log goes; nothing is attached without it.
+    function initTestCase() {
+        const data = StandardPaths.writableLocation(StandardPaths.AppLocalDataLocation);
+        verify(TestFiles.writeText(data + "/logs/start.txt", "started\n"), "The app's data folder can be made");
+    }
     function attach(name) {
         const before = assistant.selectedFiles.count;
         const token = assistant.beginFileSelection();

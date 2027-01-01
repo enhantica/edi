@@ -99,7 +99,7 @@
         },
         {
           "title": "Main tab",
-          "text": "Main holds Structures, Space group, Cell, Atom sites and Atomic displacements. **Load structure** in **Structures** adds a structure from a CIF, magnetic CIF (.mcif) or .edi file, or from an online database: the Crystallography Open Database or EasyDiffraction's collection (lessons 2.2 and 5.2).",
+          "text": "Main holds Structures, Space group, Cell, Atom sites and Atomic displacement. **Load structure** in **Structures** adds a structure from a CIF, magnetic CIF (.mcif) or .edi file, or from an online database: the Crystallography Open Database or EasyDiffraction's collection (lessons 2.2 and 5.2).",
           "page": "structure",
           "target": "sideBar.tab.basic",
           "open": true
@@ -151,7 +151,7 @@
         },
         {
           "title": "Extra tab",
-          "text": "Extra holds Peak cutoff, Absorption, Preferred orientation and Scattering source. **Absorption** corrects for the X-rays or neutrons the sample absorbs in a cylindrical holder, with the Hewat or Lobanov model. **Preferred orientations** corrects for crystallites that line up in one direction instead of lying at random, with the March–Dollase model, for each linked structure.",
+          "text": "Extra holds Peak cutoff, Absorption, Preferred orientations and Scattering source. **Absorption** corrects for the X-rays or neutrons the sample absorbs in a cylindrical holder, with the Hewat or Lobanov model. **Preferred orientations** corrects for crystallites that line up in one direction instead of lying at random, with the March–Dollase model, for each linked structure.",
           "page": "experiment",
           "target": "sideBar.tab.extras",
           "open": true
@@ -293,6 +293,13 @@
           "text": "Main holds Contents and Export.",
           "page": "report",
           "target": "sideBar.tab.basic",
+          "open": true
+        },
+        {
+          "title": "Extra tab",
+          "text": "Extra: not used on this page yet.",
+          "page": "report",
+          "target": "sideBar.tab.extras",
           "open": true
         },
         {

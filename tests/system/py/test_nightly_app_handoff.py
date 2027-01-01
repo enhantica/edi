@@ -31,7 +31,15 @@ from tests.system.py.ci_execution_contract import (
 ROOT = Path(__file__).resolve().parents[3]
 APP_CONSUMERS = {'build-linux': 'system', 'build-macos': 'test-macos'}
 APP_SHARDS = {
-    'build-linux': {'app-inputs-linux', 'test-linux', 'system', 'builders', 'cif', 'selector'},
+    'build-linux': {
+        'app-inputs-linux',
+        'test-linux',
+        'system',
+        'builders',
+        'cif',
+        'selector',
+        'performance',
+    },
     'build-macos': {'test-macos', 'system-macos', 'cif-macos'},
 }
 STATIC_SHARDS = {'build-linux': {'static-linux'}, 'build-macos': {'static-macos'}}

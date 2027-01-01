@@ -709,6 +709,7 @@ AppDialog {
                                         // Read, not disabled: the name in the text colour, as the Examples titles.
                                         color: EaStyle.Colors.themeForeground
                                         text: onlineRow.name
+                                        textFormat: Text.PlainText
                                     }
                                 }
                             }
@@ -750,6 +751,7 @@ AppDialog {
                                         elide: Text.ElideMiddle
                                         color: EaStyle.Colors.themeForegroundMinor
                                         text: onlineRow.url
+                                        textFormat: Text.PlainText
                                     }
                                 }
                             }

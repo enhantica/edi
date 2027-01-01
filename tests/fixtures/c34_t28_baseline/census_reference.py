@@ -24,6 +24,7 @@ NAME_PARTS = {'_min', '_max', '_step', '_iso_'}
 OTHER_FORMATS = {
     'core/src/' + name + '.cpp'
     for name in (
+        'cif_data',
         'cryspy_export',
         'cryspy_project',
         'gpx_records',

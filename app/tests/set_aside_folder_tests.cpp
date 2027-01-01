@@ -132,6 +132,84 @@ class SetAsideFolderTests : public QObject {
         QVERIFY2(tree(place.other) == other, "What the link names stays as it was");
         QCOMPARE(answer.foreign, QStringList{native(place.aside / "results-2")});
     }
+    // Of two folders the newest comes back, and the older one never does.
+    void theOlderOfTwoFoldersStaysKept() {
+        const Place place;
+        put(place.aside / "results-1/results.csv", "older\n");
+        put(place.aside / "results-2/results.csv", "newer\n");
+        ScanSession session(nullptr);
+        const auto answer = session.setAside(place.project);
+        if (!answer.results) QFAIL("The newest results are found");
+        QCOMPARE(answer.results->files.front().second, std::string("newer\n"));
+        QCOMPARE(answer.kept, QStringList{native(place.aside / "kept-1")});
+        QCOMPARE(tree(place.project.path).at("analysis/.edi-set-aside/kept-1/results.csv"), std::string("older\n"));
+    }
+    // What 26.20 and earlier set aside for an Undo and never let go: gone once the project holds as many results of its
+    // own, kept and named when they may be the only ones or hold anything else.
+    void whatEarlierVersionsSetAsideGoesOnlyWhenSuperseded_data() {
+        QTest::addColumn<QString>("own");
+        QTest::addColumn<QString>("aside");
+        QTest::addColumn<QString>("beside");
+        QTest::addColumn<bool>("goes");
+        const QString one = QStringLiteral("file_path,x\na,1\n"), two = one + QStringLiteral("b,2\n");
+        QTest::newRow("as many results") << two << two << QString() << true;
+        QTest::newRow("more results") << two << one << QString() << true;
+        QTest::newRow("fewer results") << one << two << QString() << false;
+        QTest::newRow("a header only") << QStringLiteral("file_path,x\n") << one << QString() << false;
+        QTest::newRow("no results") << QString() << one << QString() << false;
+        QTest::newRow("a file of the user's") << two << one << QStringLiteral("notes.txt") << false;
+    }
+    void whatEarlierVersionsSetAsideGoesOnlyWhenSuperseded() {
+        QFETCH(QString, own);
+        QFETCH(QString, aside);
+        QFETCH(QString, beside);
+        QFETCH(bool, goes);
+        const Place place;
+        if (!own.isEmpty()) put(place.analysis / "results.csv", own.toStdString());
+        QStringList names;
+        for (const char* name : {"replaced-1763000000000-1", "taken-1763000000000-2"}) {
+            put(place.aside / name / "results.csv", aside.toStdString());
+            put(place.aside / name / "scan-run.json", "{}\n");
+            if (!beside.isEmpty()) put(place.aside / name / beside.toStdString(), "mine\n");
+            names << native(place.aside / name);
+        }
+        const auto before = tree(place.root.path().toStdString());
+        const auto answer = ScanSession(nullptr).setAside(place.project);
+        QVERIFY2(!answer.results && answer.why.isEmpty(), qPrintable(answer.why));
+        QCOMPARE(answer.earlier, goes ? QStringList() : names);
+        if (goes) {
+            QVERIFY(!fs::exists(place.aside));
+            QCOMPARE(tree(place.project.path).at("analysis/results.csv"), own.toStdString());
+        } else {
+            QVERIFY(tree(place.root.path().toStdString()) == before);
+        }
+    }
+    void aLinkNamedAsEarlierResultsStays() {
+        const Place place;
+        put(place.analysis / "results.csv", "file_path,x\na,1\n");
+        fs::create_directories(place.aside);
+        if (!link(place.other / "results-2025", place.aside / "taken-1-1")) QSKIP("this system makes no links for this user");
+        const auto before = tree(place.root.path().toStdString());
+        const auto answer = ScanSession(nullptr).setAside(place.project);
+        QCOMPARE(answer.earlier, QStringList{native(place.aside / "taken-1-1")});
+        QVERIFY(tree(place.root.path().toStdString()) == before);
+    }
+    void aCopyLeavesOutWhatIsSetAside() {
+        const Place place;
+        put(place.aside / "taken-1-1/results.csv", "file_path,x\na,1\n");
+        put(place.analysis / "results.csv", "file_path,x\na,1\n");
+        ScanSession::leaveSetAsideOut(place.project.path);
+        QVERIFY(!fs::exists(place.aside));
+        QVERIFY(fs::exists(place.analysis / "results.csv"));
+        if (!link(place.other, place.aside)) QSKIP("this system makes no links for this user");
+        const auto other = tree(place.other);
+        ScanSession::leaveSetAsideOut(place.project.path);
+        QVERIFY2(!fs::exists(fs::symlink_status(place.aside)), "A link in its place goes too");
+        QVERIFY2(tree(place.other) == other, "What the link names stays as it was");
+        put(place.aside, "a file\n");
+        ScanSession::leaveSetAsideOut(place.project.path);
+        QVERIFY2(!fs::exists(place.aside), "A file in its place goes too");
+    }
     void aRunSetsResultsAsideInsideTheProject() {
         const Place place;
         put(place.analysis / "results.csv", "the project's results\n");

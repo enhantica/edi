@@ -24,6 +24,10 @@ Per project, every unit in its ``expected.json`` runs ``python -m edi`` on a dis
 - an ``edi`` block — the default invocation (the corpus's per-entry-point overlay);
 - a ``calc`` block — ``python -m edi calc`` instead, for a simulation, which has no data to fit.
 
+A ``references`` block keeps the values another program fitted with a model the example no longer
+has. They are compared with a fit of the fixed copy of that former example, which the block names,
+beside the example's own pins.
+
 A record with ``"template": true`` belongs to a scan and fits its template file alone, as a single
 fit, in every unit: the scan's experiment already holds that file's points. A variant block may
 name the status its fit ends with (``"status": "max_iter"``): a fit the engine stops after its
@@ -678,10 +682,45 @@ def archived(case: Path) -> bool:
     return (case / 'project.h5').is_file() and not (case / 'project').exists()
 
 
+def _former_references(root: Path, pid: str, expected: dict) -> tuple[Path, dict]:
+    """The fixed copy of the former model and the values of another program to compare it with.
+
+    ``references`` in an expected.json keeps the values another program fitted with a model the
+    example no longer has. Each must stand in the fixed copy's own record with the same limits.
+    """
+    block = expected['references']
+    for name in ('engine', 'artifact', 'difference'):
+        if not str(block.get(name, '')).strip():
+            raise ValueError(f'references: {name} is missing')
+    source = fixture_case(pid, root)
+    if block.get('project') != source.relative_to(root).as_posix():
+        raise ValueError(f'references: the project must be the fixed copy {source.name}')
+    fixed = json.loads((source / 'expected.json').read_text(encoding='utf-8'))
+    kept = {name: block[name] for name in ('quantities', 'variants') if name in block}
+    if 'template' in fixed:
+        kept['template'] = fixed['template']
+    groups = [(kept.get('quantities', {}), fixed.get('quantities', {}))]
+    for name, variant in kept.get('variants', {}).items():
+        groups.append((variant['quantities'], fixed['variants'][name]['quantities']))
+    for values, recorded in groups:
+        for name, spec in values.items():
+            if spec.get('kind') != 'reference' or spec != recorded.get(name):
+                raise ValueError(f'references: {name} differs from the record of the fixed copy')
+    return source, kept
+
+
 def run_project(root: Path, pid: str, *, fixed: bool = False) -> list[str]:
     """Run every unit of one project; return its deviations (empty ⇒ it agrees)."""
     source = fixture_case(pid, root) if fixed else root / CLI_DIR / pid
     expected = json.loads((source / 'expected.json').read_text(encoding='utf-8'))
+    deviations = _run_units(source, pid, expected)
+    if 'references' in expected:
+        former, kept = _former_references(root, pid, expected)
+        deviations += [f'references: {line}' for line in _run_units(former, pid, kept)]
+    return deviations
+
+
+def _run_units(source: Path, pid: str, expected: dict) -> list[str]:
     deviations: list[str] = []
     for label, conditions, quantities, change, status in _units(expected):
         with tempfile.TemporaryDirectory(

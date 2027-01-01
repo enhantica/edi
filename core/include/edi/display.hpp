@@ -11,6 +11,8 @@
 #include <utility>
 #include <vector>
 
+#include "crysta/uncertainty.hpp"
+
 // What a surface shows for a `.edi` item: its label, units, description and `.edi` name, a selector's
 // option names, a category's title and icon, and a number rounded for display. Everything comes from
 // crysta's dictionary; no surface keeps a label table or a rounding of its own. Engine-free like the
@@ -135,6 +137,9 @@ std::string with_text_value(const std::string& text, std::string_view id, std::s
 /// `exact`, when a save writes the value with every digit (shown_spelling): the value and s.u. as the file spells them.
 std::string display_text(const Parameter& parameter, const std::string& su_rule,
                          std::string_view variant = {}, bool exact = false);
+/// The same with the s.u. `su` in place of the parameter's own, as for a value fixed after its fit (table_uncertainty).
+std::string display_text(const Parameter& parameter, const crysta::Uncertainty& su, const std::string& su_rule,
+                         std::string_view variant = {}, bool exact = false);
 /// A value of a numeric item without an s.u., by the item's dictionary format.
 std::string display_text(std::string_view uid, double value, std::string_view variant = {});
 /// The same value as a display shows it, by the app's one rule for numbers: a decimal when 0.001 <= |x| < 1000, else
@@ -185,6 +190,11 @@ std::string file_text(std::string_view uid, double value, bool exact = false);
 /// A fitted value and its s.u. as a table shows them apart: the value rounded by its s.u. under `su_rule`, the s.u.
 /// as a decimal (`3.89087` and `0.00013`), as file_text spells a free parameter.
 FileText fitted_text(std::string_view uid, double value, double su, const std::string& su_rule);
+
+/// What the report and the app's table spell for a parameter shown with the s.u. `su`, 0 for none: the file's text, but
+/// for an independent value fixed after its fit, which the file writes without an s.u., the value and the s.u. of that
+/// fit. A value symmetry ties to another keeps an empty s.u.
+FileText table_spelling(const Parameter& parameter, double su, const std::string& su_rule);
 
 /// The variant each parameter of `project` reads by: an atom site's ADP type for its isotropic ADP and for its
 /// tensor's components, and `doublet` for the first wavelength while an X-ray doublet's second line has a positive

@@ -113,7 +113,7 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the fit result
-    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.15.
+    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.98.
     page: analysis
     target: fit.results.list
   - title: Close the fit results
@@ -121,7 +121,7 @@ steps:
     page: analysis
     target: fit.results.ok
     check: results-closed
-  explain: The fit ends at a reduced χ² of about 2.15. Both background estimates below then work on this one fitted pattern,
+  explain: The fit ends at a reduced χ² of about 1.98. Both background estimates below then work on this one fitted pattern,
     so their difference comes from the estimate alone.
 - id: step-02
   action: Set five anchor points for the estimate.
@@ -180,15 +180,13 @@ steps:
     # Keep the first estimate's points (position in degrees 2θ, intensity in counts) for the comparison.\nignore_points =\
     \ [(point.position, point.intensity.value) for point in experiment.background]\nfor position, intensity in ignore_points:\n\
     \    print(position, f'{intensity:.3f}')"
-  cli: '# In auto mode each calculation places the background points afresh from these settings
-
-    echo ''_background_estimate.mode auto'' >> hs/experiments/hrpt.edi
-
+  cli: |-
+    # In auto mode each calculation places the background points afresh from these settings
+    echo '_background_estimate.mode auto' >> hs/experiments/hrpt.edi
     python -m edi calc hs --report human
-
-    # The estimated points: id, position in 2θ, intensity
-
-    sed -n ''/^_background.id/,/^$/p'' hs/experiments/hrpt.edi'
+    # calc leaves the file's own background points alone; the pattern it writes holds the new estimate.
+    # No calculated peak reaches the first fitted point, 10.05°, so the calculated intensity there is the background.
+    awk '/^_data_calc.intensity_calc/ {c = 1; next} c && $2 == 10.05 {print $2, $3}' hs/experiments/hrpt.edi
   callouts:
   - title: Open the Main tab
     text: Open the **Main** tab of the sidebar.
@@ -202,18 +200,18 @@ steps:
     check: background-estimated:points=5,model=ignore
     tab: basic
   - title: Note the first point
-    text: The first estimated point, at 3.95°, has intensity 662.673. Note it.
+    text: The first estimated point, at 10.05°, has intensity 462.229. Note it.
     page: experiment
     tab: basic
     target: background.intensity.0
   - title: Note the last point
-    text: The last point, at 164.9°, has intensity 538.173. Note it too.
+    text: The last point, at 159.95°, has intensity 514.497. Note it too.
     page: experiment
     tab: basic
     target: background.intensity.4
   explain: In auto mode the points are placed afresh from these settings at every calculation, not only now. Each point has
-    a position in degrees 2θ and an intensity in counts. Note the first point, 3.95° at 662.673 counts, and the last, 164.9°
-    at 538.173 counts.
+    a position in degrees 2θ and an intensity in counts. Note the first point, 10.05° at 462.229 counts, and the last, 159.95° at 514.497 counts. On the command line `calc` uses the estimate but leaves the points in the file alone, so the intensity it calculates at the first
+    point is read instead. No peak reaches 10.05°, so this is the background.
 - id: step-05
   action: Keep the fitted pattern for the second estimate.
   interfaces:
@@ -230,8 +228,8 @@ steps:
     diff -r -q hs hs_subtract && echo "hs_subtract is an exact copy of hs"'
   callouts:
   - title: Check what the fit describes
-    text: The status bar still shows reduced χ² falling from 122.19 to 2.15. That is the fit made at the start, with the background
-      it had then; this estimate did not run a new fit. Above about 135° the new background now lies too high under the peaks.
+    text: The status bar still shows reduced χ² falling from 130.58 to 1.98. That is the fit made at the start, with the background
+      it had then; this estimate did not run a new fit. Near 150° the new background now lies too high under the peaks. Its point at 149.95° has 766.537 counts.
       The second estimate uses the fitted peaks and avoids that.
     page: experiment
     target: statusBar.fit.values
@@ -287,11 +285,10 @@ steps:
   - python
   - cli
   python: "project.calculate()\nfor point in experiment.background:\n    print(point.position, f'{point.intensity.value:.3f}')"
-  cli: 'python -m edi calc hs_subtract --report human
-
-    # The estimated points: id, position in 2θ, intensity
-
-    sed -n ''/^_background.id/,/^$/p'' hs_subtract/experiments/hrpt.edi'
+  cli: |-
+    python -m edi calc hs_subtract --report human
+    # The background at the first fitted point, as in step 4: position in 2θ, intensity
+    awk '/^_data_calc.intensity_calc/ {c = 1; next} c && $2 == 10.05 {print $2, $3}' hs_subtract/experiments/hrpt.edi
   callouts:
   - title: Open the Main tab
     text: Open the **Main** tab of the sidebar.
@@ -314,25 +311,27 @@ steps:
   python: "subtract_points = [(point.position, point.intensity.value) for point in experiment.background]\nfor name, points\
     \ in (('ignore', ignore_points), ('subtract', subtract_points)):\n    (first_x, first_y), (last_x, last_y) = points[0],\
     \ points[-1]\n    print(f'{name}: first {first_x}° {first_y:.3f} counts, last {last_x}° {last_y:.3f} counts')"
-  cli: "# The first and last background points of each estimate: id, position in 2θ, intensity in counts\nfor p in hs hs_subtract;\
-    \ do\n  case $p in hs) echo \"ignore ($p):\" ;; *) echo \"subtract ($p):\" ;; esac\n  sed -n '/^_background.intensity/,/^$/p'\
-    \ $p/experiments/hrpt.edi | sed -n '2p;6p'\ndone"
+  cli: |-
+    # The background of each estimate at the first fitted point: position in 2θ, intensity in counts
+    for p in hs hs_subtract; do
+      case $p in hs) echo "ignore ($p):" ;; *) echo "subtract ($p):" ;; esac
+      awk '/^_data_calc.intensity_calc/ {c = 1; next} c && $2 == 10.05 {print $2, $3}' $p/experiments/hrpt.edi
+    done
   callouts:
   - title: Compare the first point
-    text: 'The first point, at 3.95°, now reads 652.75, below the 662.673 you noted: subtracting the fitted peaks first lowers
+    text: 'The first point, at 10.05°, now reads 451.25, below the 462.229 you noted: subtracting the fitted peaks first lowers
       the estimate.'
     page: experiment
     tab: basic
     target: background.intensity.0
   - title: Compare the last point
-    text: The last point, at 164.9°, reads 520.103, below the 538.173 you noted. The points between moved too because the
+    text: The last point, at 159.95°, reads 496.872, below the 514.497 you noted. The points between moved too because the
       estimate places them afresh.
     page: experiment
     tab: basic
     target: background.intensity.4
-  explain: 'Both endpoints are lower with **Subtract**: 662.673 → 652.75 counts at 3.95° and 538.173 → 520.103 counts at 164.9°.
-    The command line shows 520.175 for the last point, because it reads the fit back from the saved file, where the fitted
-    values are rounded.'
+  explain: 'Both endpoints are lower with **Subtract**: 462.229 → 451.25 counts at 10.05° and
+    514.497 → 496.872 counts at 159.95°. The command line shows the first one.'
 - id: step-10
   action: Open the CeCoAl₄ example measured on POLARIS.
   interfaces:
@@ -365,7 +364,7 @@ steps:
     target: examples.open.pd-neut-tof_cecoal-polaris
     check: example:pd-neut-tof_cecoal-polaris
     tab: basic
-  explain: The POLARIS example starts with a flat background in a Chebyshev model. Keep its supplied starting parameters.
+  explain: The POLARIS example starts with a Chebyshev background near its fitted shape. Keep its supplied starting parameters.
     In the App, on **Project → Main**, search **Examples** for `pd-neut-tof_cecoal-polaris`.
 - id: step-11
   action: Find the background type and its time-of-flight domain.
@@ -389,14 +388,14 @@ steps:
     target: background.type
     tab: basic
   - title: Read the domain minimum
-    text: '**x min** is 3001.5891 µs. The Chebyshev polynomials are evaluated over the interval from here to **x max**.'
+    text: '**x min** is 3001.59 µs. The Chebyshev polynomials are evaluated over the interval from here to **x max**.'
     page: experiment
     target: background.xMin
     tab: basic
     reads:
     - background.xMax
   - title: Read the domain maximum
-    text: '**x max** is 19004.6582 µs. The two limits scale time of flight to the interval from −1 to 1.'
+    text: '**x max** is 19004.7 µs. The two limits scale time of flight to the interval from −1 to 1.'
     page: experiment
     target: background.xMax
     tab: basic
@@ -417,12 +416,12 @@ steps:
     sed -n ''/^_background.coef$/,/^$/p'' polaris/experiments/polaris.edi'
   callouts:
   - title: Read the constant coefficient
-    text: In the **Background** table, **Order** 0 has **Coefficient** 25000 counts. It sets the constant starting background.
+    text: In the **Background** table, **Order** 0 has **Coefficient** 27000 counts. It sets the constant part of the starting background.
     page: experiment
     target: background.coef.0
     tab: basic
   - title: Read the first varying term
-    text: '**Order** 1 reads 0 counts before fitting. The example frees orders 0 to 11 and fixes orders 12 to 23 at zero.'
+    text: '**Order** 1 reads 4600 counts before fitting. The example frees orders 0 to 11 and fixes orders 12 to 23 at zero.'
     page: experiment
     target: background.coef.1
     tab: basic
@@ -456,13 +455,13 @@ steps:
     target: appBar.tab.analysis
     check: page:analysis
   - title: Fit with the Chebyshev background
-    text: Press **Fit** in the status bar. The fit varies the 12 coefficients along with 20 other parameters.
+    text: Press **Fit** in the status bar. The fit varies the 12 coefficients along with 19 other parameters.
     page: analysis
     target: statusBar.fit.button
     check: fit-done
   - title: Read the Chebyshev fit result
-    text: '**Overall status** reads **Success**. Reduced χ² falls from about 85.17 to 2.85, and Rwp is now 2.08 %.
-      The message in the status bar says the occupancy of Al3 went a little above 1, its highest allowed value.'
+    text: '**Overall status** reads **Success**. Reduced χ² falls from about 44.62
+      to 2.86, and Rwp is now 2.08 %.'
     page: analysis
     target: fit.results.list
   - title: Close the fit results
@@ -470,8 +469,8 @@ steps:
     page: analysis
     target: fit.results.ok
     check: results-closed
-  explain: The fit varies 32 parameters, including 12 coefficients, and ends at reduced χ² 2.85 and Rwp 2.08 %. The FullProf
-    8.40 least-squares reference, using the same domain and free set, also gives 2.85 and 2.08 % at this precision.
+  explain: The fit varies 31 parameters, including 12 coefficients, and ends at reduced χ² 2.86 and Rwp 2.08 %.
+    FullProf 8.40, on the same domain with the occupancy of Al3 free as well, gives 2.87 and 2.09 %.
 - id: step-14
   action: Read the residual near a strong peak.
   interfaces:
@@ -502,8 +501,8 @@ steps:
     sed -n '/^_background.coef$/{n;p;}' polaris/experiments/polaris.edi"
   callouts:
   - title: Read the difference trace
-    text: Read the lower trace on **Pattern**. The strong peak near 15,900 µs still has a positive residual, of more than
-      14,000 counts at its top. The calculated intensity remains below the measured intensity there.
+    text: Read the lower trace on **Pattern**. The strong peak near 15,900 µs still has a positive residual, of about
+      13,000 counts at its top. The calculated intensity remains below the measured intensity there.
     page: analysis
     target: chart.view.residual
     reads:
@@ -514,26 +513,24 @@ steps:
     target: appBar.tab.experiment
     check: page:experiment
   - title: Check the fitted constant
-    text: The new **Coefficient** for order 0 is about 26,760 counts. The fit adjusted several coefficients, so the background
+    text: The new **Coefficient** for order 0 is about 26,770 counts. The fit adjusted several coefficients, so the background
       varies with time of flight. Next, open **3.8. Time-of-flight data** in **Home › Tutorials**.
     page: experiment
     target: background.coef.0
     tab: basic
-  explain: At 15,930.377 µs, the residual (measured minus calculated) changes from about −91,000 to +14,600 counts. The fitted
+  explain: At 15,930.377 µs, the residual (measured minus calculated) changes from about +77,400 to +13,000 counts. The fitted
     background is about 28,420 counts there. The fit also changes structural and peak parameters, so use the difference trace
-    to find remaining errors without assigning them all to the background. A reload may warn that the fitted Al3 occupancy
-    exceeds 1. This fit frees Al3 occupancy and reaches about 1.02, above a full site.
+    to find remaining errors without assigning them all to the background.
 results:
 - Five anchor points in each estimate, from one fitted pattern. Position is in degrees 2θ, intensity in counts.
-- '**Ignore**: first point 3.95° at 662.673, last point 164.9° at 538.173. On the command line these are rows `1` and `5`
-  of `_background` in `hs/experiments/hrpt.edi`.'
-- '**Subtract**: first point 3.95° at 652.75, last point 164.9° at 520.103 in the App and Python. The command line saves 520.175
-  for the last point in `hs_subtract/experiments/hrpt.edi`, because it reads the rounded fitted values back from the saved
-  project.'
+- '**Ignore**: first point 10.05° at 462.229, last point 159.95° at 514.497. On the command line the first
+  is the intensity calculated at 10.05° in `hs/experiments/hrpt.edi`.'
+- '**Subtract**: first point 10.05° at 451.25, last point 159.95° at 496.872. On
+  the command line the first is the intensity calculated at 10.05° in `hs_subtract/experiments/hrpt.edi`.'
 - A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters, points and rows match exactly.
-- For CeCoAl₄, the 24 orders span 3001.5891–19004.6582 µs and orders 0–11 vary. The fit ends at reduced χ² 2.85 and Rwp 2.08
+- For CeCoAl₄, the 24 orders span 3001.5891–19004.6582 µs and orders 0–11 vary. The fit ends at reduced χ² 2.86 and Rwp 2.08
   %, within ±0.02 and ±0.02 percentage points.
-- At 15,930.377 µs, the fitted residual is about +14,600 counts (within ±200) and the fitted background is about 28,420 counts
+- At 15,930.377 µs, the fitted residual is about +13,000 counts (within ±200) and the fitted background is about 28,420 counts
   (within ±50). The CLI recalculates from saved values, which are rounded to the reported precision.
 data:
 - Catalogue project `pd-neut-cwl_hs-hrpt` → `projects/pd-neut-cwl_hs-hrpt.zip`, 20 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).

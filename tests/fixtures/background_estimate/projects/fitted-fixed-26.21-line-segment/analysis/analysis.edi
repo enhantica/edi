@@ -1,0 +1,136 @@
+_minimizer.type crysta
+_minimizer.max_iterations 3
+
+_fitting_mode.type single
+
+_edi.schema_version 3
+
+loop_
+_fit_parameter.id
+_fit_parameter.start_value
+_fit_parameter.start_uncertainty
+_fit_parameter.start_tied
+d20.background.1 603.8059999999999 . .
+d20.background.2 513.9725001565479 . .
+d20.background.3 426.46709439601807 . .
+d20.background.4 475.3408790434834 . .
+d20.background.5 428.2794285714286 . .
+d20.background.6 370.9062427106831 . .
+d20.background.7 316.88671428571433 . .
+d20.background.8 278.5289432371348 . .
+d20.background.9 329.6855 . .
+
+_fit_result.result_kind deterministic
+_fit_result.success true
+_fit_result.message done
+_fit_result.iterations 1
+_fit_result.fitting_time 0.0168641
+_fit_result.reduced_chi_square 182.427
+_fit_result.objective_name chi_square
+_fit_result.objective_value 257040
+_fit_result.n_data_points 1418
+_fit_result.n_parameters 55
+_fit_result.n_free_parameters 9
+_fit_result.degrees_of_freedom 1409
+_fit_result.covariance_available true
+_fit_result.exit_reason done
+_fit_result.prof_r_factor 0.136958
+_fit_result.prof_wr_factor 0.256999
+_fit_result.prof_wr_expected 0.0190277
+_fit_result.prof_cr_factor 0.52091
+_fit_result.prof_cwr_factor 0.718702
+_fit_result.profile_function cwl_tch_pseudo_voigt
+_fit_result.background_function line-segment
+_fit_result.descent fast_descent
+_fit_result.stopping_rule stationary
+_fit_result.stopping_value 0.0000000000000000000000000000000289655
+_fit_result.last_shift_su 0
+_fit_result.scope single
+
+loop_
+_fit_result_bank.experiment_id
+_fit_result_bank.n_data_points
+_fit_result_bank.prof_wr_factor
+_fit_result_bank.chi_square
+_fit_result_bank.prof_r_factor
+_fit_result_bank.prof_wr_expected
+_fit_result_bank.prof_cr_factor
+_fit_result_bank.prof_cwr_factor
+d20 1418 0.256999 257040 0.136958 0.0190277 0.52091 0.718702
+
+loop_
+_fit_result_phase.experiment_id
+_fit_result_phase.structure_id
+_fit_result_phase.bragg_r_factor
+_fit_result_phase.f_r_factor
+d20 cosio 0.291292 0.16363
+
+loop_
+_fit_result_parameter.id
+_fit_result_parameter.value
+_fit_result_parameter.uncertainty
+d20.background.1.intensity 597 36
+d20.background.2.intensity 511 17
+d20.background.3.intensity 424 15
+d20.background.4.intensity 417 16
+d20.background.5.intensity 431.4 9.4
+d20.background.6.intensity 322.1 9.6
+d20.background.7.intensity 307 12
+d20.background.8.intensity 190 13
+d20.background.9.intensity 248 36
+
+loop_
+_fit_start_state.id
+_fit_start_state.uncertainty
+d20.background.1 none
+d20.background.2 none
+d20.background.3 none
+d20.background.4 none
+d20.background.5 none
+d20.background.6 none
+d20.background.7 none
+d20.background.8 none
+d20.background.9 none
+
+loop_
+_fit_parameter_correlation.id
+_fit_parameter_correlation.source_kind
+_fit_parameter_correlation.parameter_unique_name_i
+_fit_parameter_correlation.parameter_unique_name_j
+_fit_parameter_correlation.correlation
+1 deterministic d20.background.1.intensity d20.background.2.intensity -0.23
+2 deterministic d20.background.1.intensity d20.background.3.intensity 0.088
+3 deterministic d20.background.1.intensity d20.background.4.intensity -0.017
+4 deterministic d20.background.1.intensity d20.background.5.intensity 0.0035
+5 deterministic d20.background.1.intensity d20.background.6.intensity -0.0014
+6 deterministic d20.background.1.intensity d20.background.7.intensity 0.00016
+7 deterministic d20.background.1.intensity d20.background.8.intensity -0.000070
+8 deterministic d20.background.1.intensity d20.background.9.intensity 0.000012
+9 deterministic d20.background.2.intensity d20.background.3.intensity -0.38
+10 deterministic d20.background.2.intensity d20.background.4.intensity 0.074
+11 deterministic d20.background.2.intensity d20.background.5.intensity -0.015
+12 deterministic d20.background.2.intensity d20.background.6.intensity 0.0062
+13 deterministic d20.background.2.intensity d20.background.7.intensity -0.00072
+14 deterministic d20.background.2.intensity d20.background.8.intensity 0.00030
+15 deterministic d20.background.2.intensity d20.background.9.intensity -0.000053
+16 deterministic d20.background.3.intensity d20.background.4.intensity -0.19
+17 deterministic d20.background.3.intensity d20.background.5.intensity 0.040
+18 deterministic d20.background.3.intensity d20.background.6.intensity -0.016
+19 deterministic d20.background.3.intensity d20.background.7.intensity 0.0019
+20 deterministic d20.background.3.intensity d20.background.8.intensity -0.00079
+21 deterministic d20.background.3.intensity d20.background.9.intensity 0.00014
+22 deterministic d20.background.4.intensity d20.background.5.intensity -0.21
+23 deterministic d20.background.4.intensity d20.background.6.intensity 0.083
+24 deterministic d20.background.4.intensity d20.background.7.intensity -0.0097
+25 deterministic d20.background.4.intensity d20.background.8.intensity 0.0041
+26 deterministic d20.background.4.intensity d20.background.9.intensity -0.00071
+27 deterministic d20.background.5.intensity d20.background.6.intensity -0.40
+28 deterministic d20.background.5.intensity d20.background.7.intensity 0.047
+29 deterministic d20.background.5.intensity d20.background.8.intensity -0.020
+30 deterministic d20.background.5.intensity d20.background.9.intensity 0.0034
+31 deterministic d20.background.6.intensity d20.background.7.intensity -0.12
+32 deterministic d20.background.6.intensity d20.background.8.intensity 0.049
+33 deterministic d20.background.6.intensity d20.background.9.intensity -0.0085
+34 deterministic d20.background.7.intensity d20.background.8.intensity -0.42
+35 deterministic d20.background.7.intensity d20.background.9.intensity 0.073
+36 deterministic d20.background.8.intensity d20.background.9.intensity -0.17

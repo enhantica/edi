@@ -73,12 +73,19 @@ another start or result, the project's files and this section hold. One fit from
 
 A second fit from the result changes χ² by less than 0.03 %.
 
-These values of the other program stay the reference, and the fit from the new start misses their limits:
+### Values of FullProf for the former model
 
-| | Reference | edi now | Limit |
-| --- | --- | --- | --- |
-| R<sub>wp</sub> | 0.017 | 0.01453118 | 0.00085 |
-| La, B iso | 0.60779 | 0.8328388 | 0.02 |
-| Ti, B iso | 0.3901316 | 0.5742618 | 0.027 |
-| O1, B iso | 0.3079638 | 0.6641076 | 0.13 |
-| cell c | 5.490181 | 5.490441 | 0.00022 |
+`expected.json` keeps these values of FullProf under `references`, with their limits. They are compared with a fit of
+the former example, kept unchanged in `tests/fixtures/projects/pd-xray-cwl_lam7o3-p021`. They belong to the former
+model, with the Lorentzian width X free and Y at 0; the project now frees Y and holds X at 0.
+
+| | FullProf | Limit | edi, former model | edi, present model |
+| --- | --- | --- | --- | --- |
+| R<sub>wp</sub> | 0.017 | 0.00085 | 0.01643576 | 0.01453118 |
+| La, B iso | 0.60779 | 0.02 | 0.6057607 | 0.8328388 |
+| Ti, B iso | 0.3901316 | 0.027 | 0.3885192 | 0.5742618 |
+| O1, B iso | 0.3079638 | 0.13 | 0.3116447 | 0.6641076 |
+| cell c | 5.490181 | 0.00022 | 5.490221 | 5.490441 |
+
+From the former start the present model ends at the same reduced χ² (0.146), so the model makes the difference, not
+the start.

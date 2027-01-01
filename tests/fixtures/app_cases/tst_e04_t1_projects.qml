@@ -15,7 +15,7 @@ TestCase {
     name: "E04T1ExistingProjects"
     when: windowShown
     property var appWindow
-    readonly property var experimentCorpus: Oracle.frozen.corpus
+    readonly property var experimentCorpus: Oracle.frozen.corpus.concat(Selection.live.corpus)
     readonly property string typeIvExample: "pd-neut-cwl_nio-d20_synthetic"
     Component {
         id: application
@@ -32,7 +32,8 @@ TestCase {
     function appProjects() {
         const ids = expectedAppIds();
         return ids.map(id => {
-            const project = Oracle.frozen.projects.find(candidate => candidate.id === id);
+            // The app opens each example as it is now, so the expected values are read from the same files.
+            const project = Selection.live.projects.find(candidate => candidate.id === id);
             verify(project !== undefined, "Every declared catalogue row has a project population witness: " + id);
             return project;
         });
@@ -351,11 +352,6 @@ TestCase {
     }
     function test_every_example_opens_through_its_page_row(data) {
         const diagnostics = data.expected.loaderWarning ? data.expected.loaderWarning.split("\n").map(line => line.replace(/^Warning: /, "")) : [];
-        if (data.expected.id === "pd-neut-tof_ferrite-austenite-beer") {
-            // The saved south-bank scales are free and the north-bank copies are fixed.
-            for (const phase of ["ferrite", "austenite"])
-                diagnostics.push("crysta.domain.shared_ignored: shared parameter 'expt_s2.linked_structure." + phase + ".scale': every experiment takes its value and free flag");
-        }
         compare(Probe.libraryLoadWarning(Probe.repoUrl(data.expected.path)), diagnostics.map(message => "Warning: " + message).join("\n"), "The library emits exactly the diagnostics implied by the saved project");
         openPublished(data.expected.id);
         if (data.expected.datasets?.length || data.expected.series) {
@@ -386,6 +382,18 @@ TestCase {
             tryCompare(dialog, "opened", false, 2000, " idea 24: central dialog finishes closing before workflow input");
         }
         populated(data.expected);
+    }
+    // In the fixed copy the south-bank scales are free and the north-bank ones, which share them, are not.
+    function test_shared_scales_that_differ_are_told() {
+        const path = "tests/fixtures/projects/pd-neut-tof_ferrite-austenite-beer/project";
+        const told = ["ferrite", "austenite"].map(phase => "crysta.domain.shared_ignored: shared parameter 'expt_s2.linked_structure." + phase + ".scale': every experiment takes its value and free flag");
+        compare(Probe.libraryLoadWarning(Probe.repoUrl(path)), told.map(message => "Warning: " + message).join("\n"), "The library tells of both shared scales");
+        Session.openProject(Probe.repoUrl(path));
+        verify(Session.hasProject, "The project opens all the same");
+        same(Probe.rows(Session.loadWarnings).map(row => [row.severity, row.message]), told.map(message => ["warning", message]), "The app lists both warnings");
+        const dialog = showMessages();
+        told.forEach((message, index) => tryVerify(() => visibleControl("warnings.message." + index)?.text === message, 2000, "Each warning is in the list"));
+        dialog.close();
     }
     function test_verification_directories_keep_their_independent_project_population_data() {
         return Oracle.frozen.projects.filter(p => p.verification).map(p => ({
@@ -443,7 +451,7 @@ TestCase {
         dialog.close();
     }
     function test_bundled_xray_example_opens_by_real_input() {
-        const expected = Oracle.frozen.projects.find(p => p.id === "pd-xray-cwl_lam7o3-p021");
+        const expected = Selection.live.projects.find(p => p.id === "pd-xray-cwl_lam7o3-p021");
         openPublished(expected.id);
         verify(Session.hasProject, "owner X-ray record: selecting the bundled X-ray example opens it");
         const s = Session.project.currentStructure, e = Session.project.currentExperiment;

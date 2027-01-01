@@ -155,6 +155,7 @@ READER_PLANS = {
     ('build-linux', 'app_archive', 'builders'): {},
     ('build-linux', 'app_archive', 'cif'): {'needs.changes.outputs.cif': 'true'},
     ('build-linux', 'app_archive', 'selector'): {},
+    ('build-linux', 'app_archive', 'performance'): {},
     ('build-linux', 'moc_archive', 'static-linux'): {},
     ('build-macos', 'app_archive', 'test-macos'): {},
     ('build-macos', 'app_archive', 'system-macos'): {'needs.changes.outputs.macos_only': 'true'},

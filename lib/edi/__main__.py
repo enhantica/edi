@@ -1321,6 +1321,14 @@ def _print_magnetic_groups(graph: edi.MagneticCandidateGraph, args: argparse.Nam
     return 0
 
 
+def _has_pattern(experiment) -> bool:
+    """Whether calc writes a series for the experiment: all but a single crystal.
+
+    Asked of its type, not its data: linked measured data arrive with the calculation (ADR-0130).
+    """
+    return experiment.experiment_type.sample_form != edi.SampleFormEnum.SINGLE_CRYSTAL
+
+
 def _calc_target(directory: str, project, experiment) -> Path:
     """The experiment document a calc writes back into; the banks of an experiment share one.
 
@@ -1702,7 +1710,7 @@ def _run_calc_held(args: argparse.Namespace, started: float, held) -> int:
                 if output
                 else _calc_target(_project_folder(args.project), project, experiment)
             )
-            if experiment.data is not None
+            if _has_pattern(experiment)
             else None
             for experiment in blocks
         ]
@@ -1713,7 +1721,7 @@ def _run_calc_held(args: argparse.Namespace, started: float, held) -> int:
     staged = None
     made: list[Path] = []
     published = False
-    copying = bool(output) and any(experiment.data is not None for experiment in blocks)
+    copying = bool(output) and any(_has_pattern(experiment) for experiment in blocks)
     try:
         if copying:
             # The copy holds the project as loaded, saved from a second read of the source: a save
@@ -1768,7 +1776,7 @@ def _write_series(
     if staged is not None:
         root = staged
         targets = [
-            _calc_target(str(staged), project, experiment) if experiment.data is not None else None
+            _calc_target(str(staged), project, experiment) if _has_pattern(experiment) else None
             for experiment in blocks
         ]
         read = {path: path.read_bytes().decode('utf-8') for path in targets if path is not None}
@@ -1856,14 +1864,14 @@ def _calc(
     earlier = {
         index: _background_rows(experiment)
         for index, experiment in enumerate(blocks)
-        if experiment.data is not None
+        if _has_pattern(experiment)
     }
     project.analysis.calculate()
     total_points = 0
     checksum = 0.0
     pending: list[tuple[int, str, tuple]] = []
     for index, experiment in enumerate(blocks):
-        if experiment.data is None:
+        if not _has_pattern(experiment):
             calculated = experiment.refln.intensity_calc
             total_points += len(calculated)
             for value in calculated:

@@ -45,6 +45,10 @@ def test_every_save_validates_linked_raw_bytes_before_any_user_publication(
     assert row['injected'], (
         'The linked-input accident reaches a real late copy or publication frontier'
     )
+    if phase == 'copy':
+        assert row['boundaries'] == ['actual planned payload transfer'], (
+            'The accident lands while the save copies the frame, not at its publication'
+        )
     assert row['sourceConserved'], (
         'The save never changes the linked input beyond the independent external accident'
     )

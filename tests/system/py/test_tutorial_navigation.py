@@ -20,6 +20,9 @@ from tests.system.py.test_required_tutorial_replays import (
     walk_name,
 )
 
+pytestmark = pytest.mark.live_examples(
+    'The lessons are walked on the example files they are written for.'
+)
 ROOT = Path(__file__).resolve().parents[3]
 TUTORIALS = ROOT / 'app/tutorials'
 replay_host = replay_support.replay_host
@@ -341,6 +344,38 @@ def check_replayed_view(receipt, row):
             )
 
 
+# The controls with an input of their own. The pointer to each of them must be measured.
+INPUTS = re.compile(
+    r'^('
+    r'(atomSite(?!\.(typeSymbol|wyckoffText))|atomSite(Adp|Moment)|absorption|background'
+    r'|cell|excludedRegion|extinction|instrument|instrument_profile|linkedStructure|magneticSpaceGroup'
+    r'|microstructure|peak_profile|propagationVector|scatteringSource'
+    r'|spaceGroup(?!\.magneticAnalysis))\.'
+    r'|(alias\.(id|parameter)|constraint\.(id|expression)|experiments\.name'
+    r'|structures\.name|report\.path)\.'
+    r'|parameters\.value@'
+    r'|(background_estimate\.n_points|dataLoad\.(background|excludedRegions)'
+    r'|examples\.search|fittingMode\.type|project\.title'
+    r'|parameters\.(category|datablock|nameFilter|variability))$'
+    r')'
+)
+
+
+def check_pointer_row(case, output):
+    """A pointer row says what it measured: one that found no input cannot pass for a field."""
+    if not case.startswith('field_pointer_aims_at_the_input_center:'):
+        return
+    label = 'TUTORIAL_FIELD_POINTER '
+    rows = [json.loads(line.partition(label)[2]) for line in output.splitlines() if label in line]
+    assert len(rows) == 1, f'The pointer row says once what it measured: {case}'
+    assert rows[0]['measured'] or rows[0]['nothing'], (
+        f'A pointer row without a measurement names the reason: {case}'
+    )
+    assert rows[0]['measured'] or not INPUTS.search(rows[0]['target']), (
+        f'The pointer to an input field is measured: {case}: {rows[0]["nothing"]}'
+    )
+
+
 def selected_rows(request):
     return [
         item.callspec.params['case']
@@ -386,7 +421,7 @@ def actor_for_cases(request, tmp_path_factory, cases, selected_cases=None, share
     ):
         collection = shared_collection if shared_collection is not None else folder / 'collection'
         if not collection.exists():
-            local_collection(collection)
+            local_collection(collection, fixed=False)
         env['EDI_ONLINE_SOURCES'] = 'easydiffraction=' + collection.as_uri()
     with environment(env):
         actor = NativeActor(folder, 'tst_tutorial_navigation.qml', selected, **step_windows.TIME)
@@ -421,7 +456,7 @@ def navigation_actor(request, tmp_path_factory):
                     )
                 )
             try:
-                actor.run('TutorialNavigation::test_' + case)
+                check_pointer_row(case, actor.run('TutorialNavigation::test_' + case))
             finally:
                 if case == batch[-1]:
                     active.close()

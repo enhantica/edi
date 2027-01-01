@@ -138,7 +138,7 @@ TestCase {
     }
     function test_stored_magnetic_setting_transforms_are_on_info() {
         Session.closeProject();
-        scratch = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project"));
+        scratch = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/projects/pd-neut-cwl_nio-d20_synthetic/project"));
         verify(Session.openProject(scratch), "The NiO example supplies real BNS and OG setting transforms");
         tryCompare(Session.project, "calculating", false, 15000, "The magnetic setting witness finishes calculation");
         const recorded = ["parent_space_group", "space_group_magn_transforms"];
@@ -1071,12 +1071,14 @@ TestCase {
         const toolbar = Review.find(Ui.page(appWindow), "structure.toolbar");
         function pressToolbar(control) {
             const name = "structure.toolbar." + control;
+            // The toolbar lays its controls out again after a change of the view.
+            tryVerify(() => Ui.control(Probe, appWindow, name) ||
+                            toolbar?.overflow.some(item => item.objectName === name), 2000,
+                      "The applicable structure control is either on the toolbar or in More: " + control);
             if (Ui.control(Probe, appWindow, name)) {
                 click(name);
                 return;
             }
-            verify(toolbar && toolbar.overflow.some(item => item.objectName === name),
-                   "The applicable structure control is either on the toolbar or in More: " + control);
             click("structure.toolbar.more");
             const menu = findChild(toolbar, "structure.toolbar.more.popup");
             tryCompare(menu, "opened", true, 2000, "The toolbar's More menu opens");

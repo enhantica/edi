@@ -39,7 +39,7 @@
     "new_start": {
       "kind": "fit-rerun",
       "engine": "edi (regression pins)",
-      "reason": "The project now starts away from the result in every kind of parameter; edi's own pins are from one fit of that start. A value of another program stays the reference, also where the fit no longer meets it."
+      "reason": "The project now starts away from the result in every kind of parameter; edi's own pins are from one fit of that start. A value of another program stays the reference; one of the former model stands under references."
     }
   },
   "quantities": {
@@ -94,6 +94,24 @@
           "kind": "reference",
           "tol_abs": 0.15,
           "tol_rel": null
+        }
+      }
+    }
+  },
+  "references": {
+    "engine": "FullProf 8.40",
+    "artifact": "../../../../knowledge/fitting/fullprof/pd-neut-cwl_cosio-d20_2k/cosio.sum",
+    "project": "tests/fixtures/projects/pd-neut-cwl_cosio-d20_2k",
+    "difference": "The value belongs to the model with a background estimated by the program; the project now has 17 background points of its own, all free.",
+    "variants": {
+      "form-factor-j0": {
+        "quantities": {
+          "rwp": {
+            "value": 0.0491,
+            "kind": "reference",
+            "tol_abs": null,
+            "tol_rel": 0.05
+          }
         }
       }
     }

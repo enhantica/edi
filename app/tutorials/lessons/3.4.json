@@ -71,7 +71,7 @@
         },
         {
           "title": "Read reduced χ²",
-          "text": "The status bar repeats the fit's **reduced χ²**, 1.30. **Rwp**, the weighted profile R factor, 7.23 % here, is in the fit results and in the report. Both are lower the closer the calculated pattern follows the measured one.",
+          "text": "The status bar repeats the fit's **reduced χ²**, 1.30. **Rwp**, the weighted profile R factor, 7.22 % here, is in the fit results and in the report. Both are lower the closer the calculated pattern follows the measured one.",
           "page": "analysis",
           "target": "statusBar.fit.values"
         },
@@ -155,19 +155,19 @@
         },
         {
           "title": "Find the agreement statistics",
-          "text": "At the top of the report, under its title, section **2. Analysis** follows the project summary. Its **Fit result** table, below **Software** and **Minimizer**, lists the same reduced χ², 1.30, and Rwp, 7.23 %.",
+          "text": "At the top of the report, under its title, section **2. Analysis** follows the project summary. Its **Fit result** table, below **Software** and **Minimizer**, lists the same reduced χ², 1.30, and Rwp, 7.22 %.",
           "page": "report",
           "target": "report.preview.title"
         },
         {
           "title": "Find the fitted pattern",
-          "text": "Further down, under **Experiments**, the report shows the measured and calculated patterns with the residual below. The line above the chart reads Rwp 7.23 % and reduced χ² 1.30, as in the app.",
+          "text": "Further down, under **Experiments**, the report shows the measured and calculated patterns with the residual below. The line above the chart reads Rwp 7.22 % and reduced χ² 1.30, as in the app.",
           "page": "report",
           "target": "report.pattern.0"
         },
         {
           "title": "Open the saved CIF",
-          "text": "Open the file named beside **CIF**, in the project's `reports` folder, in a text editor. `_edi_fit_result.reduced_chi_square` reads 1.29685 and `_edi_fit_result.prof_wr_factor` 0.0722913: the report's reduced χ², 1.30, and Rwp, 7.23 %.",
+          "text": "Open the file named beside **CIF**, in the project's `reports` folder, in a text editor. `_edi_fit_result.reduced_chi_square` reads 1.29993 and `_edi_fit_result.prof_wr_factor` 0.072172: the report's reduced χ², 1.30, and Rwp, 7.22 %.",
           "page": "report",
           "target": "report.path.cif",
           "tab": "basic"

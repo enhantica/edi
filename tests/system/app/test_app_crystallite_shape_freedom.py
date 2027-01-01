@@ -16,6 +16,7 @@ from tests.fixtures.shape_freedom.generate import (
     SHAPES,
     TERMS,
     WRITE_CASES,
+    WRITTEN_MODELS,
     fields,
     materialize,
 )
@@ -239,7 +240,7 @@ def test_app_shape_edit_uses_only_independent_fixed_fields(shape_app_run, settin
 def test_app_microstructure_writes_only_chosen_models(shape_app_run, case_id):
     case_root = _case_result(shape_app_run, SPARSE_SAVE, case_id)
     for saved in ('saved-project', 'reopened-project'):
-        assert_written_model(case_root / saved, WRITE_CASES[case_id])
+        assert_written_model(case_root / saved, WRITTEN_MODELS[case_id])
 
 
 @pytest.mark.parametrize('case_id', model_switch.CASES + model_switch.SEEDED)

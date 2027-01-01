@@ -1,3 +1,4 @@
+// live_examples: The read-only case opens an example that the app itself ships.
 import "TooltipSettings.js" as TooltipSettings
 import QtQuick
 import QtQuick.Controls
@@ -212,10 +213,10 @@ Item {
         function test_program_records_stay_read_only_across_Text_apply_data() {
             return [
                 {tag: "le-bail", example: "pd-xray-cwl_ceo2-round-robin", block: "experiments/standard.edi", records: ["extracted_intensity"]},
-                {tag: "pawley", example: "pd-xray-cwl_pbso4-lab_pawley", block: "experiments/lab.edi", records: ["extracted_intensity"]},
+                {tag: "pawley", example: "pd-xray-cwl_pbso4-lab_pawley", fixture: true, block: "experiments/lab.edi", records: ["extracted_intensity"]},
                 {tag: "project-members", example: "pd-xray-cwl_ceo2-round-robin", block: "project.edi", records: ["project_experiment"]},
                 {tag: "setting-transforms", example: "pd-neut-cwl_nio-d20_synthetic", block: "structures/nio.edi", records: ["space_group_magn_transforms"]},
-                {tag: "instrument-records", example: "pd-xray-cwl_ceo2-round-robin_sample", block: "experiments/sample.edi", records: ["calculator", "instrument_file", "instrument_file_item"]},
+                {tag: "instrument-records", example: "pd-xray-cwl_ceo2-round-robin_sample", fixture: true, block: "experiments/sample.edi", records: ["calculator", "instrument_file", "instrument_file_item"]},
                 {tag: "calculated-widths", example: "pd-neut-cwl_lbco-hrpt", block: "experiments/hrpt.edi", records: ["instrument_profile_table"], extra: "\n_instrument_profile.kind table\n\nloop_\n_instrument_profile_table.two_theta\n_instrument_profile_table.broad_gauss_fwhm\n_instrument_profile_table.broad_lorentz_fwhm\n5 0.3 0.1\n90 0.25 0.1\n170 0.6 0.2\n"},
                 {tag: "crystal-identity", example: "pd-neut-cwl_lbco-hrpt", block: "structures/lbco.edi", records: ["edi_crystal_identity"], extra: "\n_edi_crystal_identity.preserve yes\n"},
                 {tag: "parent-identity", example: "pd-neut-tof_y2cugamn4o12-wish_scan-32p", block: "structures/y2cugamn4o12_137_513.edi", records: ["edi_parent_identity"]},
@@ -234,7 +235,7 @@ Item {
         }
         function test_program_records_stay_read_only_across_Text_apply(data) {
             Session.closeProject();
-            const root = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/" + data.example + "/project"));
+            const root = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/projects/" + data.example + "/project"));
             if (data.extra || data.cif2) {
                 const held = SettingsProof.text(root, data.block).replace(/^#\\#CIF_2.0[^\n]*\n/, "");
                 const heading = data.cif2 ? "#\\#CIF_2.0\n" : "";
@@ -356,13 +357,15 @@ Item {
                 verify(Math.abs(point.residual - (point.intensityMeas - point.intensityCalc)) <= 1e-12 * Math.max(1, Math.abs(point.intensityCalc)), "The measured-data residual is the observed intensity less the calculated intensity");
             const everythingCategories = new Set((editor.text.match(/^_[A-Za-z0-9_]+\./gm) ?? []).map(tag => tag.slice(1, -1)));
             verify(everythingCategories.has("experiment_type"), "Everything retains the experiment type even when measured data makes it read-only");
+            // Inputs of the dictionary that only a fit, the program or an import records (edi ADR-0118).
+            const recorded = ["extracted_intensity", "calculator", "crystal_identity", "edi_crystal_identity", "edi_parent_identity", "project_experiment", "parent_space_group", "space_group_magn_transforms", "instrument_file", "instrument_file_item", "instrument_profile_table"];
             for (const row of reference.categories) {
                 if (!everythingCategories.has(row.id))
                     continue;
                 const marks = Object.keys(row).filter(key => ["input", "output"].includes(row[key]));
                 compare(marks.length, 1, "Every carried category has exactly one SDK input-or-output mark");
-                const expectedEditable = row[marks[0]] === "input" && !(measured && row.id === "experiment_type");
-                compare(editableCategories.has(row.id), expectedEditable, "Editable contains exactly the input categories of Everything except experiment type after measured data is loaded: " + row.id);
+                const expectedEditable = row[marks[0]] === "input" && !recorded.includes(row.id) && !(measured && row.id === "experiment_type");
+                compare(editableCategories.has(row.id), expectedEditable, "Editable contains exactly the input categories of Everything except what only the program records, and experiment type after measured data is loaded: " + row.id);
             }
             compare(apply.enabled, false, "Everything disables the apply action");
             let root = tab.Window.window.contentItem;
@@ -641,7 +644,8 @@ Item {
                 verify(Session.openProject(archive), "A read-only ZIP still opens for viewing");
             } else {
                 const example = "pd-neut-cwl_lbco-hrpt";
-                verify(Examples.fixture(Session, example), "The report witness opens a real bundled example");
+                verify(Examples.openPublished(this, Session, example), "The report witness opens a real bundled example");
+                Examples.waitForOpen(this, Session, example);
 
             }
             verify(Session.needsSaveAs, "The opened project has no writable destination under ADR-0052");

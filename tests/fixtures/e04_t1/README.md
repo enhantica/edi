@@ -2,15 +2,17 @@
 
 ## The tables of the example projects
 
-`python -m tests.fixtures.e04_t1.example_table` makes three files from the project files under
-`docs/user/cli`, in one run of a few seconds. Run it after an example changes; never edit the files
+`python -m tests.fixtures.e04_t1.example_table` makes three files from project files, in
+one run of a few seconds: the first two from the fixed copies under `tests/fixtures/projects`, the last
+from the examples as they are now, under `docs/user/cli`. Run it after an example changes; never edit the files
 by hand. `test_e04_t1_app_contract.py` makes them again and compares.
 
 - `oracle.js`: for every registered project with text files, its title, analysis fields, structures,
   experiments, scan files and the warnings its opening gives (`projects`); every field of every
   experiment (`corpus`); and three projects with every field and row (`examples`).
 - `display_oracle.js`: the texts of the read-only fields of each page.
-- `app_selection.js`: the examples the app lists, in order.
+- `app_selection.js`: the examples the app lists, in order, and the rows of `projects` and `corpus` for
+  each of them. The cases that open an example through its row in the app read this table.
 
 gemmi reads the files. No value comes from the app or the engine:
 
@@ -20,7 +22,7 @@ gemmi reads the files. No value comes from the app or the engine:
 - The fields of each peak shape are those of diffraction-lib `0ffba46f` (`generate.py`). A size,
   strain or second-wavelength field a file leaves out is a fixed zero.
 - Measured data files follow the written rule for their uncertainties:
-  a scan drops negative intensities, a point without a usable uncertainty stays with 0, and a file
+  a scan drops negative intensities that have no uncertainty of their own, a point without a usable uncertainty stays with 0, and a file
   without an uncertainty column takes the square root of the intensity.
 - `eta-project`, `gaussian-project` and `lorentzian-project` hold the peak shapes no example uses.
 
