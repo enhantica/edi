@@ -74,35 +74,37 @@
       - '^3001 reference points, 3001 imported points, largest intensity difference 0\.(?:00[0-9]{2}|0100)$'
 
 '2.3':
+  # The example is the pattern at 300 K with the occupancies held at 1, so the lesson frees them.
   app:
     manual: Inspect the fitted structure values in the App.
   python:
     result:
       step-08:
-        - '^O1 occupancy .* -> <occ = 0\.91[5-7]\(\d+\) \(free=True\)>, y 0\.2500$'
-        - '^O2 occupancy .* -> <occ = 0\.9(?:5[89]|60)\(\d+\) \(free=True\)>, y 0\.2500$'
+        - '^O1 occupancy .* -> <occ = 0\.91[6-8]\(\d+\) \(free=True\)>, y 0\.2500$'
+        - '^O2 occupancy .* -> <occ = 0\.9(?:59|6[01])\(\d+\) \(free=True\)>, y 0\.2500$'
   cli:
     commands: [step-01, step-02, step-03, step-04, step-05, step-06, step-07, step-08]
     result:
       step-08:
-        - '^O1 O \S+ 0\.25\s+\S+ c 4 0\.91[5-7]\('
-        - '^O2 O \S+ 0\.25\s+\S+ c 4 0\.9(?:5[89]|60)\('
-        - '^O3 O .* d 8 0\.95[3-5]\('
+        - '^O1 O \S+ 0\.25\s+\S+ c 4 0\.91[6-8]\('
+        - '^O2 O \S+ 0\.25\s+\S+ c 4 0\.9(?:59|6[01])\('
+        - '^O3 O .* d 8 0\.96[0-2]\('
 
 '2.4':
+  # The example gives the tensors as U in Å², and the free Lorentzian Y takes part of the width.
   app:
     manual: Inspect the fitted structure values in the App.
   python:
     result:
       step-07:
-        - '^adp_11 .*0\.000(?:69|7[01])\d+ fitted$'
-        - '^adp_12 .*-0\.0000[89]\d+ fitted$'
+        - '^adp_11 .*0\.0029\d+ fitted$'
+        - '^adp_12 .*-0\.0009\d+ fitted$'
         - '^adp_23 .*held by symmetry$'
   cli:
     commands: [step-01, step-02, step-03, step-04, step-05, step-06, step-07]
     result:
       step-07:
-        - '^Y2\s+0\.000(?:69|7[01])\('
+        - '^Y2\s+0\.0029\d\('
 
 '2.5':
   app:
@@ -174,7 +176,7 @@
     commands: [step-01, step-02, step-03, step-04, step-05, step-06, step-08, step-09,
       step-10, step-11, step-12, step-13]
     saved_result:
-      - '^CIF: 15 free, reduced chi-square 1\.2968[456], Rwp 7\.2291%, a 3\.890(?:78|79|80)\([345]\), La B iso 0\.5[123]\([234]\)$'
+      - '^CIF: 15 free, reduced chi-square 1\.2999[234], Rwp 7\.2172%, a 3\.890(?:78|79|80)\([345]\), La B iso 0\.5[123]\([234]\)$'
 
 '3.5':
   app:
@@ -187,21 +189,22 @@
   cli:
     commands: [step-01, step-02, step-03, step-04, step-05, step-06, step-07, step-08]
     saved_result:
-      - '^Tied fit: 15 free, reduced chi-square 1\.2968[456] \(1\.(?:2[89]\d{3}|3[01]\d{3}|32000) untied\)$'
+      - '^Tied fit: 15 free, reduced chi-square 1\.2999[234] \(1\.(?:2[89]\d{3}|3[01]\d{3}|32000) untied\)$'
       - '^La B iso (0\.51[456]\(2[789]\)) and Ba B iso \1$'
 
 '3.6':
+  # The example leaves out the ends of the pattern and frees η₁, which changes the peak's flank.
   app:
     manual: Inspect the saved parameters or fit and report values in the App.
   python:
     result:
       step-07:
-        - '^Mean residual from 38\.5 to 39\.5°: (?:28|29|30) counts$'
+        - '^Mean residual from 38\.5 to 39\.5°: (?:43|44|45) counts$'
   cli:
     commands: [step-01, step-02, step-03, step-04, step-05, step-06, step-07]
     result:
       step-07:
-        - '^mean residual from 38\.5 to 39\.5°: (?:28|29|30)$'
+        - '^mean residual from 38\.5 to 39\.5°: (?:43|44|45)$'
 
 '3.7':
   app:
@@ -215,21 +218,22 @@
       step-09, step-10, step-11, step-12, step-13, step-14]
     result:
       step-14:
-        - '^After: measured \d+, residual 14[4-8]\d{2}, background 28[34]\d{2} counts$'
+        - '^After: measured \d+, residual 1(?:29|30|31)\d{2}, background 28[34]\d{2} counts$'
 
 '3.8':
+  # The example holds the rise term α₁ at 0.5, which moves the offset by 0.002 µs.
   app:
     manual: Inspect the saved parameters or fit and report values in the App.
   python:
     result:
       step-07:
-        - '^<TOF offset = -8\.41[5-7]\('
+        - '^<TOF offset = -8\.41[7-9]\('
         - '^<TOF linear = 7476\.91 .* \(free=False\)>$'
   cli:
     commands: [step-01, step-02, step-03, step-04, step-05, step-06, step-07]
     result:
       step-07:
-        - '^_instrument\.calib_d_to_tof_offset -8\.41[5-7]\('
+        - '^_instrument\.calib_d_to_tof_offset -8\.41[7-9]\('
         - '^_instrument\.calib_d_to_tof_linear 7476\.91$'
 
 '3.9':
@@ -335,7 +339,7 @@
     commands: [step-01, step-02, step-04]
     result:
       step-02:
-        - '^\s*done · converged in ''standard'' · \d+ iters · reduced χ² 4\.6[56] · Rwp 9\.2[23] %'
+        - '^\s*done · converged in ''standard'' · \d+ iters · reduced χ² 4\.7[345] · Rwp 9\.3[123] %'
 
 '3.16':
   app:
@@ -375,7 +379,7 @@
     commands: [step-01, step-02, step-03, step-04]
     result:
       step-03:
-        - '^\s*done · converged · \d+ iters · reduced χ² 8\.(?:48|49) · Rwp 12\.3\d %'
+        - '^\s*done · converged · \d+ iters · reduced χ² 8\.5[123] · Rwp 12\.3\d %'
       step-04:
         - '^broadened isotropic none 0\.041[45]\d*\(\d+\) 0\.15[01]\d*\(\d+\)'
 
@@ -428,36 +432,38 @@
         - '^_extinction\.coefficient_11 0\.058[345]\('
 
 '5.1':
+  # The example frees 17 background points that were estimated and held before, which changes the moments.
   app:
     manual: Inspect the magnetic model, its moments or its fit values in the App.
   python:
     result:
       step-07:
-        - '^1 0 0\s+10\.7[89]\s+0\.0\s+7\.[01]\s*$'
+        - '^1 0 0\s+10\.79\s+0\.0\s+7\.[345]\s*$'
   cli:
     commands: [step-01, step-02, step-03, step-04, step-05, step-06, step-07]
     result:
       step-06:
         # Fast descent regression pin for the fitted Co2 moment.
-        - '^Co2\s+0\s+2\.54[123]\('
-        - '^_fit_result\.reduced_chi_square 6\.(?:68|69)\d*$'
+        - '^Co2\s+0\s+2\.6(?:2[89]|30)\('
+        - '^_fit_result\.reduced_chi_square 5\.6(?:7[89]|8)\d*$'
 
 '5.2':
+  # The example's 2θ offset starts at 0.2°, not at its fitted 0.294°, so the marks and their d differ.
   app:
     manual: Inspect the magnetic model, its moments or its fit values in the App.
   python:
     result:
       step-05:
-        - '^0,0,0\s+6\s+1\s'
+        - '^0,0,0\s+5\s+1\s'
       step-06:
-        - '^1 0 0: d = 10\.3[01] Å, 2θ = 10\.7[012]°$'
+        - '^1 0 0: d = 10\.3[01] Å, 2θ = 10\.6[123]°$'
   cli:
     commands: [step-01, step-02, step-03, step-04, step-05, step-06]
     result:
       step-05:
-        - '^\d+\t0,0,0\t[^\t]+\t6\t1\t'
+        - '^\d+\t0,0,0\t[^\t]+\t5\t1\t'
       step-06:
-        - '^1 0 0: d = 10\.3[01] Å, 2θ = 10\.7[012]°$'
+        - '^1 0 0: d = 10\.3[01] Å, 2θ = 10\.6[123]°$'
 
 '5.3':
   app:
@@ -476,7 +482,7 @@
       step-07:
         - '^cosio \S+ false \.$'
         - '^cosio_62_441 \S+ true 1\.0$'
-        - '^10\.6953\s+(?:\d+(?:\.\d+)?\s+)?12\d{2}\.\d+$'
+        - '^10\.6953\s+(?:\d+(?:\.\d+)?\s+)?11\d{2}\.\d+$'
 
 '5.4':
   app:
@@ -490,9 +496,9 @@
       step-09]
     result:
       step-09:
-        - '^cosio_candidate_a/analysis/analysis\.edi:_fit_result\.reduced_chi_square 6\.(?:68|69)\d*$'
+        - '^cosio_candidate_a/analysis/analysis\.edi:_fit_result\.reduced_chi_square 5\.(?:67|68)\d*$'
         # Fast descent regression pin for candidate B's reduced chi-square.
-        - '^cosio_candidate_b/analysis/analysis\.edi:_fit_result\.reduced_chi_square 62\.8[456]\d*$'
+        - '^cosio_candidate_b/analysis/analysis\.edi:_fit_result\.reduced_chi_square 53\.0[123]\d*$'
 
 '5.5':
   app:
@@ -513,22 +519,25 @@
         - '^32 centring vectors, 16 with time reversal$'
 
 '5.6':
+  # The example fixes the extinction terms 12, 13 and 23 at 0 (one tensor was not physical with them free)
+  # and starts from moments, so the fit has nine parameters fewer; the moments agree within 0.1 s.u.
   app:
     checkpoints: [step-05]
   python:
     result:
       step-09:
-        - '^Co1\s+(?:<Mx = )?1\.19\d'
+        - '^Co1\s+(?:<Mx = )?1\.(?:19[89]|200)'
         - '^Co2\s+(?:0(?:\.0+)?\s+|<Mx = 0 [^>]+> <My = )3\.31\d'
   cli:
     commands: [step-01, step-02, step-03, step-04, step-05, step-06, step-07, step-08,
       step-09]
     result:
       step-09:
-        - '^Co1\s+(?:<Mx = )?1\.19\d'
+        - '^Co1\s+(?:<Mx = )?1\.(?:19[89]|200)'
         - '^Co2\s+(?:0(?:\.0+)?\s+|<Mx = 0 [^>]+> <My = )3\.31\d'
 
 '5.9':
+  # The example holds modes 1, 2 and 4 at 0, so the lesson fits one arm first and then adds the other.
   app:
     checkpoints: [step-03, step-05]
   python:
@@ -536,57 +545,65 @@
       step-02:
         - '^6 magnetic amplitudes$'
       step-03:
-        - '^Two arms: Rwp 5\.49%$'
-        - '^Ho mode 3: 25\.4[45] μB$'
+        - '^One arm: Rwp 5\.52%$'
+        - '^Ho mode 3: 25\.4[012] μB$'
       step-04:
-        - '^Ho My: 0 μB$'
-        - '^Ni My: 0 μB$'
+        - '^Ho My: 1\.06 μB$'
+        - '^Ni My: 0\.75 μB$'
       step-05:
-        - '^One arm: Rwp 5\.49%$'
+        - '^Two arms: Rwp 5\.52%$'
+        - '^Ho mode 1: <amplitude = -?(?:0\.9|1\.0)\((?:29|30)\) μB '
+        - '^Ni mode 4: <amplitude = -?0\.5\((?:33|34)\) μB '
   cli:
     commands: [step-01, step-02, step-03, step-04, step-05]
     result:
       step-03:
         - '^status=done$'
-        - '^n_free=16$'
-        - '^param\.iso_magneticmode\.3\.value\.value=25\.4[45]'
+        - '^n_free=13$'
+        - '^param\.iso_magneticmode\.3\.value\.value=25\.4[012]'
       step-05:
-        - '^ho2-two\.txt:rwp=0\.0549'
-        - '^ho2-one\.txt:n_free=14$'
-        - '^ho2-one\.txt:rwp=0\.0549'
+        - '^ho2-one\.txt:rwp=0\.0552'
+        - '^ho2-two\.txt:n_free=15$'
+        - '^ho2-two\.txt:rwp=0\.0552'
+        - '^param\.iso_magneticmode\.1\.value\.value=-?(?:0\.9[5-9]|1\.0[0-4])'
+        - '^param\.iso_magneticmode\.4\.value\.value=-?0\.5[0-4]'
 
 '6.1':
+  # The example fixes the B iso of Al2O3 at 0.1, excludes a region and has other background points,
+  # so the scales and the share of Al2O3 differ.
   app:
     checkpoints: [step-07, step-11]
   python:
     result:
       step-12:
-        - '^YAlO3\s+27\.91[89]\s+26\.88[123]\s+99\.22\s+99\.2[23]$'
+        - '^YAlO3\s+27\.9(?:29|3[01])\s+26\.89[345]\s+99\.34\s+99\.3[34]$'
   cli:
     commands: [step-01, step-02, step-03, step-04, step-05, step-06, step-07, step-08,
       step-09, step-10, step-11, step-12]
     result:
       step-12:
-        - '^YAlO3 27\.91[89]\('
+        - '^YAlO3 27\.9(?:29|3[01])\('
         # Fast descent regression pin for the run without absorption.
-        - '^YAlO3 26\.88[123]\('
+        - '^YAlO3 26\.89[345]\('
 
 '6.2':
+  # The example has a Thompson-Cox-Hastings peak with axial divergence and fixed laboratory U and V,
+  # which fits both patterns better than the peak it had.
   app:
     manual: Inspect the joint or sequential results and their dataset coverage in the App.
   python:
     result:
       step-06:
-        - '^d1a 2910 points, Rwp 3\.[56]\d* %, χ² '
+        - '^d1a 2910 points, Rwp 3\.(?:3[789]|4)\d* %, χ² '
       step-07:
-        - '^lab 5799 points, Rwp 8\.[56]\d* %, χ² '
+        - '^lab 5799 points, Rwp 8\.0\d* %, χ² '
   cli:
     commands: [step-01, step-02, step-03, step-04, step-05, step-06, step-07]
     result:
       step-06:
-        - '^d1a 2910 0\.03[56]\d*\s'
+        - '^d1a 2910 0\.03(?:3[789]|4)\d*\s'
       step-07:
-        - '^lab 5799 0\.08[56]\d*\s'
+        - '^lab 5799 0\.080\d*\s'
 
 '6.3':
   app:
@@ -661,6 +678,8 @@
         - '^shared-parameter rows: 0$'
 
 '6.7':
+  # The example holds the peak width and asymmetry at other values, which takes Co1 from 3.18 to 3.10,
+  # and has more background points, which lowers the reduced χ².
   app:
     manual: Inspect the joint or sequential results and their dataset coverage in the App.
   python:
@@ -668,16 +687,16 @@
       step-05:
         - '^213 rows, 213 converged$'
       step-07:
-        - '^2\.344 K, Co1 3\.[12]\d ± '
-        - '^51\.848 K, Co1 0\.[78]\d ± '
+        - '^2\.344 K, Co1 3\.(?:09|1[01]) ± '
+        - '^51\.848 K, Co1 0\.(?:5[6-9]|6[0-6]) ± '
   cli:
     commands: [step-01, step-02, step-03, step-04, step-05, step-06, step-07]
     result:
       step-05:
         - '^213 rows, 213 converged$'
       step-07:
-        - '^2\.344 K, Co1 3\.[12]\d ± '
-        - '^51\.848 K, Co1 0\.[78]\d ± '
+        - '^2\.344 K, Co1 3\.(?:09|1[01]) ± '
+        - '^51\.848 K, Co1 0\.(?:5[6-9]|6[0-6]) ± '
 
 '6.8':
   app:
@@ -699,6 +718,8 @@
     manual: Use a recorded assistant exchange and inspect the resulting fit and Undo state.
 
 '7.3':
+  # The example excludes measured ends, 39 points, whose fitted values are '.' in the saved file;
+  # the lesson excludes the same regions and reads those points so.
   app:
     checkpoints: [step-07]
     result:

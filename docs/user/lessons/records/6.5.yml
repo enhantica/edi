@@ -380,8 +380,8 @@ steps:
   - title: Read the scan results
     text: 'The scan results open. **Files fitted** reads 73/73, **Converged** 73 and **Failed** 0: every file''s fit ended
       normally. Converged does not mean the model fits. Read **Rwp range**, about 2.8 % to 4.7 %, and **Rp range**, about
-      2.5 % to 4.0 %, for the fit quality. **Points skipped** counts the points a fit leaves out because their intensity is
-      negative. The reduced χ² range is huge because the uncertainties are tiny, as for the template.'
+      2.5 % to 4.0 %, for the fit quality. **Points skipped** counts the points a fit leaves out because they have no usable uncertainty and their intensity is negative; a point with intensity 0 counts too when
+      its file gives no uncertainty. The reduced χ² range is huge because the uncertainties are tiny, as for the template.'
     page: analysis
     target: fit.results.list
   - title: Close the fit results

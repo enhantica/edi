@@ -123,8 +123,8 @@ steps:
     check: fitting-mode:single
     tab: extras
   - title: Read the free parameters
-    text: The **Parameters** table shows the free instrument terms of **standard**, its 2θ offset, sample displacement, U,
-      V, W, X, Y and the asymmetry S/L and D/L, with its scale and background. The cell of **annealed** is fixed.
+    text: The **Parameters** table shows the free instrument terms of **standard**, its 2θ offset, sample displacement, W, X, Y and the
+      asymmetry S/L, with its scale and background. U and V are fixed at 0, and a constraint keeps D/L equal to S/L. The cell of **annealed** is fixed.
     page: analysis
     target: parameters.list
     tab: basic
@@ -134,11 +134,9 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the calibration result
-    expectChi2: 4.65
-    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.65. The app
-      shows a note that the Gaussian peak width is near 0. This holds only for the last peaks, near 140°, where the
-      Lorentzian width is about 15 times larger. At lower angles both widths are fitted well, so the calibration can be
-      used over the measured range.
+    expectChi2: 4.74
+    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about
+      4.74. The Gaussian width comes from W alone and is the same at every angle; the Lorentzian X and Y carry the change with angle.
     page: analysis
     target: fit.results.list
   - title: Close the fit results
@@ -146,7 +144,7 @@ steps:
     page: analysis
     target: fit.results.ok
     check: results-closed
-  explain: The fit varies 14 parameters of the standard.
+  explain: The fit varies 12 parameters of the standard.
 - id: step-03
   action: Check that the standard is fitted well.
   interfaces:
@@ -191,10 +189,10 @@ steps:
     target: experiments.instrument.export
     check: menu-closed:experiments.instrument.export;instrument-exported:lemans.irf
     tab: basic
-  explain: The file holds the fitted U, V, W, X, Y and asymmetry, the two wavelengths with their ratio and the monochromator.
+  explain: The file holds the fitted W, X, Y and asymmetry, U and V at 0, the two wavelengths with their ratio and the monochromator.
     The zero shift and the displacement stay out of it, as FullProf keeps them with each sample.
 results:
-- 'Part 1, the standard: **Success**, 14 free parameters, reduced χ² 4.65, Rwp 9.2 %.'
+- 'Part 1, the standard: **Success**, 12 free parameters, reduced χ² 4.74, Rwp 9.3 %.'
 - A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters and points match exactly.
 data:
 - Catalogue project `pd-xray-cwl_ceo2-round-robin` → `projects/pd-xray-cwl_ceo2-round-robin.zip`. [Published collection

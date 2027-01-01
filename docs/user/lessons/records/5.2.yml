@@ -214,7 +214,7 @@ steps:
     target: chart.view.main
   explain: 'The chart shows the measured pattern, the calculated pattern and their difference below them. The calculated curve
     has only the nuclear peaks, from the atoms'' nuclei. The first measured peak, at 2θ about 10.7°, has no calculated peak
-    under it: about 1640 counts measured against about 460 calculated. A missing calculated peak alone does not make it magnetic.
+    under it: about 1640 counts measured against about 470 calculated. A missing calculated peak alone does not make it magnetic.
     Here the pattern is measured at 2.3 K, and lesson 5.1 fits it with a known magnetic model, so this peak is a candidate
     magnetic peak.'
 - id: step-03
@@ -239,12 +239,12 @@ steps:
     reads:
     - kSearch.list
   - title: Read the list of marked peaks
-    text: 'The marked peaks are listed in the **k-vector search** table, each with its 2θ and d: 7 peaks, the first at 2θ
-      about 10.70°, d about 10.32 Å.'
+    text: 'The marked peaks are listed in the **k-vector search** table, each with its 2θ and d: 6 peaks, the first at
+      2θ about 10.70°, d about 10.22 Å.'
     page: experiment
     target: kSearch.list
     tab: tools
-  explain: Keep the suggested marks for this example. There are 7, starting at 2θ about 10.70° and d about 10.32 Å.
+  explain: Keep the suggested marks for this example. There are 6, starting at 2θ about 10.70° and d about 10.22 Å. The 2θ offset still has its start value, 0.2°, so each d can be off by a little, here by 0.1 Å.
   python: "peaks = edi.magnetic_mark_candidates(project, 'd20', 'cosio')\nmarks = [peak for peak in peaks if peak['suggested']]\n\
     for peak in marks:\n    print(f\"{peak['index']:3}  2θ {peak['x']:.2f}°  d {peak['d']:.2f} Å\")\n"
   cli: 'python -m edi magnetic peaks cosio --experiment d20 --parent cosio
@@ -265,7 +265,7 @@ steps:
     check: shown:chart.kVector.0
     tab: tools
   explain: A propagation vector k says how the magnetic order repeats from one crystal cell to the next. Search using the
-    7 marks from the previous step. The full results include vectors that need cells too large for the App to build.
+    6 marks from the previous step. The full results include vectors that need cells too large for the App to build.
   python: 'ranked = edi.magnetic_k_search(project, ''d20'', ''cosio'', [peak[''index''] for peak in marks])
 
     print(f''{len(ranked)} ranked vectors'')
@@ -291,9 +291,8 @@ steps:
       gives the size of the magnetic cell each vector needs, counted in parent cells: cells of the crystal.'
     page: experiment
     target: chart.kVector.0
-  explain: Γ, k = (0,0,0), indexes 6 of the 7 marks in a single parent cell. The first 3 buildable vectors that index all
-    7 require 36 to 40 parent cells. Try Γ first for its smaller cell. Keep the unmatched mark near 115.90° for the magnetic
-    pattern check.
+  explain: Γ, k = (0,0,0), indexes 5 of the 6 marks in a single parent cell. The first 3 buildable vectors that
+    index all 6 require 26 to 30 parent cells. Try Γ first for its smaller cell. The unmatched mark near 51.40° is no sign of another vector. It is the side of the peak of 1 1 2 and 2 0 2 that the calculation leaves over, because the 2θ offset is not fitted yet.
   python: |
     gamma = next(row for row in ranked if row['k'] == '0,0,0')
     full_matches = [
@@ -307,11 +306,11 @@ steps:
     for number, (mark, role) in enumerate(zip(marks, gamma['roles'], strict=True), start=1):
         print(number, mark['x'], role)
   cli: |
-    # Show Γ first, then the first three buildable vectors that index all seven marks.
+    # Show Γ first, then the first three buildable vectors that index all six marks.
     awk -F '\t' '
       NR == 1 {print; next}
       $2 == "0,0,0" {gamma = $0}
-      $4 == 7 && $7 == "buildable" && count < 3 {matches[++count] = $0}
+      $4 == 6 && $7 == "buildable" && count < 3 {matches[++count] = $0}
       END {print gamma; for (i = 1; i <= count; i++) print matches[i]}
     ' vectors.tsv
 - id: step-06
@@ -365,8 +364,8 @@ steps:
     '
   callouts:
   - title: Take Γ to symmetry analysis
-    text: Γ indexes 6 of the 7 peaks with the same cell as the crystal. The first 3 rows indexing every peak need 36 to 40
-      parent cells. Try Γ first. Click **Analyse** to take k (0,0,0) to the magnetic symmetry analysis.
+    text: Γ indexes 5 of the 6 peaks with the same cell as the crystal. The first 3 rows indexing every peak need 26
+      to 30 parent cells. Try Γ first. Click **Analyse** to take k (0,0,0) to the magnetic symmetry analysis.
     page: experiment
     target: chart.kVectorPopup.analyse
     check: shown:magnetic.toolbar
@@ -381,23 +380,23 @@ steps:
     target: magnetic.cancel
     check: menu-closed:magnetic.cancel
   - title: Check the first peak against k
-    text: 'Row 1 is the first unexplained peak: 2θ 10.70°, d 10.32 Å, with the role **forbidden reflection**. With k (0,0,0)
+    text: 'Row 1 is the first unexplained peak: 2θ 10.70°, d 10.22 Å, with the role **forbidden reflection**. With k (0,0,0)
       a magnetic peak sits at an h k l of the crystal cell. Reflection 1 0 0 has d = a = 10.3 Å, the cell length a on **Structure**,
-      and Pnma forbids it for nuclear scattering. So 1 0 0 falls at 2θ 10.71°, under this peak. Next: lesson 5.3, Choose a
+      and Pnma forbids it for nuclear scattering. So 1 0 0 falls at 2θ 10.62°, under this peak. Next: lesson 5.3, Choose a
       magnetic group.'
     page: experiment
     tab: tools
     target: kSearch.x.0
   explain: 'In Python and on the command line, enter the Γ vector inspected in step 5. With k = 0,0,0 a magnetic
     peak sits at an h k l of the crystal cell. 1 0 0, which Pnma forbids for nuclear scattering, has d = a = 10.3 Å and falls
-    at 2θ 10.71° with the 2θ offset: under the unexplained peak. The calculated pattern does not change yet; the next lesson
+    at 2θ 10.62° with the 2θ offset: under the unexplained peak. The calculated pattern does not change yet; the next lesson
     adds the magnetic group. In the App you read the same pair in the **k-vector search** table, and nothing is applied in
     this step.'
 results:
 - The model without magnetic moments leaves the first measured peak, at 2θ about 10.7°, unexplained.
-- Seven marked peaks, the first at 2θ about 10.70° and d about 10.32 Å; Γ, k = (0,0,0), indexes 6 of them with the crystal
+- Six marked peaks, the first at 2θ about 10.70° and d about 10.22 Å; Γ, k = (0,0,0), indexes 5 of them with the crystal
   cell.
-- With k = 0,0,0, reflection 1 0 0 (d = 10.3 Å) falls at 2θ 10.71°, under the unexplained peak.
+- With k = 0,0,0, reflection 1 0 0 (d = 10.3 Å) falls at 2θ 10.62°, under the unexplained peak.
 - Whole numbers, such as numbers of parameters, points and rows, match exactly. Fitted values and fit statistics match within
   1 in the last digit shown.
 data:

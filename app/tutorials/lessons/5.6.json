@@ -54,7 +54,7 @@
         },
         {
           "title": "Find a purely magnetic reflection",
-          "text": "In **Reflections**, the first row is 1 0 0 with measured F² about 131. The atomic arrangement forbids this reflection. Its intensity comes from magnetic order, so the zero-moment starting model gives zero.",
+          "text": "In **Reflections**, the first row is 1 0 0 with measured F² about 131. The atomic arrangement forbids this reflection. Its intensity comes from magnetic order, so a model without moments gives zero; the starting moments give about 115.",
           "page": "experiment",
           "target": "singleCrystal.reflections.sort.intensityMeas",
           "tab": "extras"
@@ -68,7 +68,7 @@
         },
         {
           "title": "Read the permitted directions",
-          "text": "In **Magnetic moments**, Co1 shows **Mx,My,Mz** under **Symmetry**. Co2 shows **0,My,0**, so only its b-axis component can vary. Both moments start at zero.",
+          "text": "In **Magnetic moments**, Co1 shows **Mx,My,Mz** under **Symmetry**. Co2 shows **0,My,0**, so only its b-axis component can vary. Co1 starts at (1, 3, 0.6) μB and Co2 at 3 μB along b.",
           "page": "structure",
           "target": "atomSiteMoment.symmform.0",
           "reads": [
@@ -114,14 +114,14 @@
         },
         {
           "title": "Check the overall result",
-          "expectChi2": 0.62,
-          "text": "Check **Overall status** for **Success**. The pooled reduced χ² is about 0.62 across the three fits.",
+          "expectChi2": 0.63,
+          "text": "Check **Overall status** for **Success**. The pooled reduced χ² is about 0.63 across the three fits.",
           "page": "analysis",
           "target": "fit.results.list"
         },
         {
           "title": "Compare the dataset results",
-          "text": "In the **Dataset** table, compare **wR(F²)** for `heidi_2k5`, `heidi_300k` and `heidi_55k`. Expect about 3.77%, 6.15% and 3.79%, respectively.",
+          "text": "In the **Dataset** table, compare **wR(F²)** for `heidi_2k5`, `heidi_300k` and `heidi_55k`. Expect about 3.77%, 6.17% and 3.86%, respectively.",
           "page": "analysis",
           "target": "fit.results.agreement"
         },
@@ -134,7 +134,7 @@
         },
         {
           "title": "Read the fitted Pattern",
-          "text": "In **Pattern**, find the 2.5 K reflection 1 0 0 near 0.611 Å⁻¹ with **x: Q**, or 0.0486 Å⁻¹ with **x: sin θ/λ**. The calculated value has risen from 0 to about 11.6 with **y: F**, or about 134 with **y: F²**.",
+          "text": "In **Pattern**, find the 2.5 K reflection 1 0 0 near 0.611 Å⁻¹ with **x: Q**, or 0.0486 Å⁻¹ with **x: sin θ/λ**. The calculated value has risen from about 10.7 to 11.6 with **y: F**, or from about 115 to 134 with **y: F²**.",
           "page": "analysis",
           "target": "chart.view.main"
         },
@@ -160,7 +160,7 @@
         },
         {
           "title": "Compare the Co1 moment",
-          "text": "Read **Mx**, **My** and **Mz** for Co1. The fit gives about (1.20, 3.55, 0.75) μB. The published values from the same crystal at 2.5 K are (1.20, 3.64, 0.57) μB.",
+          "text": "Read **Mx**, **My** and **Mz** for Co1. The fit gives about (1.20, 3.56, 0.75) μB. The published values from the same crystal at 2.5 K are (1.20, 3.64, 0.57) μB.",
           "page": "structure",
           "target": "atomSiteMoment.mx.0",
           "reads": [

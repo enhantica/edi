@@ -54,14 +54,14 @@
         },
         {
           "title": "Read the symmetry modes",
-          "text": "**Magnetic modes** shows amplitudes in μB, each for a whole mode over the supercell, not the moment of one atom. Modes 1 and 4 carry the b components of Ho and Ni. The other four carry components in the ac plane.",
+          "text": "**Magnetic modes** shows amplitudes in μB, each for a whole mode over the supercell, not the moment of one atom. Modes 1 and 4 carry the b components of Ho and Ni. The other four carry components in the ac plane. Modes 1, 2 and 4 start at 0 and are fixed.",
           "page": "structure",
           "target": "symmetryModes.list",
           "tab": "basic"
         },
         {
           "title": "Open Analysis",
-          "text": "Click **Analysis** to fit the six mode amplitudes already marked free.",
+          "text": "Click **Analysis** to fit the three mode amplitudes already marked free.",
           "page": "structure",
           "target": "appBar.tab.analysis",
           "check": "page:analysis"
@@ -73,19 +73,19 @@
           "target": "mainArea.tab.pattern"
         },
         {
-          "title": "Fit the two arms",
+          "title": "Fit one arm",
           "text": "Press **Fit** in the status bar.",
           "page": "analysis",
           "target": "statusBar.fit.button",
           "check": "fit-done"
         },
         {
-          "title": "Read the two-arm result",
-          "text": "**Overall status** shows **Success** and Rwp is about 5.49%. FullProf gives 5.52%. Close the results with **OK**.",
+          "title": "Read the one-arm result",
+          "text": "**Overall status** shows **Success** and Rwp is about 5.52%, as in FullProf. Close the results with **OK**.",
           "page": "analysis",
           "target": "fit.results.list",
           "check": "results-closed",
-          "expectChi2": 45.6
+          "expectChi2": 45.78
         },
         {
           "title": "Show the mode parameters",
@@ -96,35 +96,35 @@
           "tab": "basic"
         },
         {
-          "title": "Fix Ho mode 1",
-          "text": "Clear **Free** on Ho's mR1+ amplitude (mode 1).",
+          "title": "Free Ho mode 1",
+          "text": "Tick **Free** on Ho's mR1+ amplitude (mode 1).",
           "page": "analysis",
           "target": "parameters.free@iso_magneticmode.1.value",
-          "check": "untick:iso_magneticmode.1.value",
+          "check": "tick:iso_magneticmode.1.value",
           "tab": "basic"
         },
         {
-          "title": "Zero Ho mode 1",
-          "text": "Set the value of the Ho mR1+ amplitude to 0 μB.",
+          "title": "Start Ho mode 1 away from zero",
+          "text": "Set the value of the Ho mR1+ amplitude to −3 μB. At zero, a small change would not change the pattern.",
           "page": "analysis",
           "target": "parameters.value@iso_magneticmode.1.value",
-          "check": "value:iso_magneticmode.1.value=0",
+          "check": "value:iso_magneticmode.1.value=-3",
           "tab": "basic"
         },
         {
-          "title": "Fix Ni mode 4",
-          "text": "Clear **Free** on Ni's mR1+ amplitude (mode 4).",
+          "title": "Free Ni mode 4",
+          "text": "Tick **Free** on Ni's mR1+ amplitude (mode 4).",
           "page": "analysis",
           "target": "parameters.free@iso_magneticmode.4.value",
-          "check": "untick:iso_magneticmode.4.value",
+          "check": "tick:iso_magneticmode.4.value",
           "tab": "basic"
         },
         {
-          "title": "Zero Ni mode 4",
-          "text": "Set the value of the Ni mR1+ amplitude to 0 μB.",
+          "title": "Start Ni mode 4 away from zero",
+          "text": "Set the value of the Ni mR1+ amplitude to −1.5 μB.",
           "page": "analysis",
           "target": "parameters.value@iso_magneticmode.4.value",
-          "check": "value:iso_magneticmode.4.value=0",
+          "check": "value:iso_magneticmode.4.value=-1.5",
           "tab": "basic"
         },
         {
@@ -134,19 +134,19 @@
           "target": "mainArea.tab.pattern"
         },
         {
-          "title": "Refit with one arm",
-          "text": "Modes 1 and 4, the b components you set to zero, are what the second arm adds. Press **Fit** without them.",
+          "title": "Refit with both arms",
+          "text": "Modes 1 and 4, the b components you freed, are what the second arm adds. Press **Fit** with them.",
           "page": "analysis",
           "target": "statusBar.fit.button",
           "check": "fit-done"
         },
         {
           "title": "Compare the fits",
-          "text": "Rwp is again about 5.49%, so these data do not need the second arm. Close the results with **OK**. Next: lesson **6.1. Two phases in one pattern**, in **Home › Tutorials**.",
+          "text": "Rwp is again about 5.52%, so these data do not need the second arm. Close the results with **OK**. Next: lesson **6.1. Two phases in one pattern**, in **Home › Tutorials**.",
           "page": "analysis",
           "target": "fit.results.list",
           "check": "results-closed",
-          "expectChi2": 45.37
+          "expectChi2": 46.01
         }
       ]
     }

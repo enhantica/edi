@@ -104,8 +104,8 @@
         },
         {
           "title": "Read the first-stage result",
-          "expectChi2": 3.87,
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.87. It was 71.20 before: the scale, 2θ offset and cell length a, free in this stage, place the peaks.",
+          "expectChi2": 6.92,
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 6.92. It was 447.13 before: the scale, 2θ offset and cell length a, free in this stage, place the peaks.",
           "page": "analysis",
           "target": "fit.results.list"
         },
@@ -149,8 +149,8 @@
         },
         {
           "title": "Read the background-stage result",
-          "expectChi2": 2.95,
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.95. It started at 3.88, slightly above the last fit's 3.87, as more free parameters leave fewer degrees of freedom. The five background intensities, added to the free set, lower the base line.",
+          "expectChi2": 4.85,
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.85. It started at 6.94, slightly above the last fit's 6.92, as more free parameters leave fewer degrees of freedom. The five background intensities, added to the free set, lower the base line.",
           "page": "analysis",
           "target": "fit.results.list"
         },
@@ -226,8 +226,8 @@
         },
         {
           "title": "Read the peak-width result",
-          "expectChi2": 2.86,
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.86. It was 2.95: the peak widths U, V, W and Y improve the peak shapes, a smaller gain.",
+          "expectChi2": 2.88,
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.88. It was 4.85: the peak widths U, V, W and Y improve the peak shapes. Y starts well below its fitted value, so this stage has much to correct.",
           "page": "analysis",
           "target": "fit.results.list"
         },
@@ -272,7 +272,7 @@
         {
           "title": "Read the displacement-stage result",
           "expectChi2": 1.3,
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.30. It was 2.86: the isotropic displacements fix the intensities at high angle, a far larger drop than the peak widths gave. Stop adding parameters when a new stage no longer lowers reduced χ² clearly, the residual shows no more structure, or the new values come out with an s.u. (standard uncertainty: how precisely the data fix the value) as large as the value (lesson 3.5).",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.30. It was 2.88: the isotropic displacements fix the intensities at high angle. Stop adding parameters when a new stage no longer lowers reduced χ² clearly, the residual shows no more structure, or the new values come out with an s.u. (standard uncertainty: how precisely the data fix the value) as large as the value (lesson 3.5).",
           "page": "analysis",
           "target": "fit.results.list"
         },

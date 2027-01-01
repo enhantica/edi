@@ -236,9 +236,8 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the fit results
-    expectChi2: 9.73
-    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 9.73 (it was 204.85 before
-      this fit). A message in the status bar says that the B iso of Al1 fell below 0; a later card returns to it. Then close the results with **OK** in the dialog.
+    expectChi2: 10.11
+    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 10.11 (it was 210.94 before this fit). Then close the results with **OK** in the dialog.
     page: analysis
     target: fit.results.list
     check: results-closed
@@ -246,12 +245,12 @@ steps:
   action: Inspect the phase fractions.
   explain: A scale multiplies a phase's calculated pattern. The weight fraction is the share of the sample's mass, worked
     out from the scales and the cells.
-  python: "# Scale, then weight fraction: about 0.992 for YAlO3 and 0.0078 (0.78 %) for Al2O3\nprint('structure, scale, weight\
+  python: "# Scale, then weight fraction: about 0.993 for YAlO3 and 0.0066 (0.66 %) for Al2O3\nprint('structure, scale, weight\
     \ fraction')\nfor link in experiment.linked_structures:\n    print(link.structure_id, round(link.scale.value, 3), round(link.weight_fraction.value,\
     \ 4))"
   cli: '# columns: structure, scale, weight fraction (saved by the fit)
 
-    # weight fraction: about 0.992 for YAlO3 and 0.0078 (0.78 %) for Al2O3
+    # weight fraction: about 0.993 for YAlO3 and 0.0066 (0.66 %) for Al2O3
 
     sed -n ''/^_linked_structure.structure_id/,/^$/p'' yap/experiments/spodi.edi'
   interfaces:
@@ -265,18 +264,16 @@ steps:
     target: appBar.tab.experiment
     check: page:experiment
   - title: Read the weight fractions
-    text: '**Weight fraction**, worked out from the scales and the cells: about 0.992 for **YAlO3** and 0.0078 for **Al2O3**,
+    text: '**Weight fraction**, worked out from the scales and the cells: about 0.993 for **YAlO3** and 0.0066 for **Al2O3**,
       under 1 %. A scale is not a share of the sample; the weight fraction is. The main phase dominates the sample.'
     page: experiment
     target: linkedStructure.list
     tab: basic
 - id: step-09
   action: Inspect each phase's curve.
-  explain: 'At 25.70°, under the first **Al2O3** tick, the **Al2O3** curve is about 247 to 248 counts and the **YAlO3** curve
+  explain: 'At 25.70°, under the first **Al2O3** tick, the **Al2O3** curve is about 255 counts and the **YAlO3** curve
     about 7, from the tail of a nearby **YAlO3** peak: the reflection is **Al2O3**''s, but the other phase''s curve is not
-    zero there. The fit converges, but it leaves the B iso of Al in **Al2O3** at −0.39(25) Å², below 0 and about 1.6 s.u.
-    from 0. A negative B iso has no physical meaning. Here **Al2O3** is 0.78 % of the sample and has few, weak peaks, so this
-    pattern does not settle its displacements. Read its curve, not its B iso.'
+    zero there. **Al2O3** is 0.66 % of the sample and has few, weak peaks, so this pattern does not settle its displacements. The example therefore keeps each B iso of **Al2O3** fixed at 0.1 Å².'
   python: "# Bragg ticks: reflections of each phase\nphases = experiment.refln.structure_id\nfor name in ('YAlO3', 'Al2O3'):\n\
     \    print(name, phases.count(name), 'reflections')\n# The first Al2O3 reflection, at about 25.7°\nfirst = phases.index('Al2O3')\n\
     print('First Al2O3 reflection at 2θ', round(experiment.refln.two_theta[first], 2))\n# Near 25.7°: 2θ in degrees, then\
@@ -284,8 +281,8 @@ steps:
     \ first\ndata = experiment.data\nprint('own curves in the order', data.component_presentation_order)\nprint('2θ (°), measured,\
     \ total calculated, background, [own curves] (all intensities in counts)')\nfor i, x in enumerate(data.two_theta):\n    if 25.55 <= x <= 25.85:\n\
     \        own = [round(float(v), 1) for v in data.component_intensities_net[i]]\n        print(x, data.intensity_meas[i],\
-    \ round(data.intensity_calc[i], 1), round(data.intensity_bkg[i], 1), own)\n# The fit leaves B iso of Al in Al2O3 below\
-    \ 0\nprint(project.structures['Al2O3'].atom_sites['Al1'].adp_iso)\n# The chart shades each phase's curve. It is HTML:\
+    \ round(data.intensity_calc[i], 1), round(data.intensity_bkg[i], 1), own)\n# B iso of Al in Al2O3 is fixed: this pattern\
+    \ does not settle it\nprint(project.structures['Al2O3'].atom_sites['Al1'].adp_iso)\n# The chart shades each phase's curve. It is HTML:\
     \ it shows in JupyterLab or VS Code\nproject.display.pattern('spodi')"
   cli: '# Bragg ticks: reflections of each phase
 
@@ -301,11 +298,7 @@ steps:
 
     awk ''$1 >= 25.55 && $1 <= 25.85 && $NF ~ /\]$/'' yap/experiments/spodi.edi
 
-    # the chart with each phase''s shaded curve is in the HTML report; loading the project warns
-
-    # that B iso of Al in Al2O3 is -0.39, below 0: in this pattern Al2O3 has few, weak peaks,
-
-    # so the fit does not settle its displacements
+    # the chart with each phase''s shaded curve is in the HTML report
 
     python -m edi report yap'
   interfaces:
@@ -321,13 +314,11 @@ steps:
   - title: Read each phase's curve
     text: 'Under the total calculated curve, each phase''s own curve is shaded in the colour of its tick row. The large area
       under almost every peak is **YAlO3**. At about 25.7°, under the first **Al2O3** tick, a small peak has no **YAlO3**
-      tick below it: the reflection is **Al2O3**''s, and almost all of the shaded area there is **Al2O3**: about 247 to 248
-      counts at 25.70°. **YAlO3** still adds about 7 counts there, from the tail of a nearby **YAlO3** peak.'
+      tick below it: the reflection is **Al2O3**''s, and almost all of the shaded area there is **Al2O3**: about 255 counts at 25.70°. **YAlO3** still adds about 7 counts there, from the tail of a nearby **YAlO3** peak.'
     page: experiment
     target: chart.view.main
   - title: Interpret the minor phase
-    text: The negative B iso of Al in Al₂O₃, −0.39(25) Å², has no physical meaning. This pattern has too few strong Al₂O₃
-      peaks to determine that displacement.
+    text: This pattern has too few strong Al₂O₃ peaks to determine how far its atoms move, so the example keeps each B iso of Al₂O₃ fixed at 0.1 Å².
     page: experiment
     target: chart.view.main
   - title: Find the curve setting
@@ -400,8 +391,8 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Compare the fit
-    expectChi2: 9.73
-    text: The reduced χ² starts at about 13.93 without the correction and ends at about 9.73, as with it. The correction changes
+    expectChi2: 10.11
+    text: The reduced χ² starts at about 14.48 without the correction and ends at about 10.11, as with it. The correction changes
       the intensity by almost the same factor at every angle.
     page: analysis
     target: fit.results.list
@@ -413,8 +404,7 @@ steps:
 - id: step-12
   action: Compare the fitted scales and weight fractions.
   explain: With μR at 0.0221, the Hewat model transmits about 96.3 % of the intensity across this pattern. With the correction
-    off, the fit absorbs that nearly uniform change into both scales. Their ratio hardly changes, so the Al₂O₃ fraction remains
-    about 0.78 %.
+    off, the fit absorbs that nearly uniform change into both scales. Their ratio hardly changes, so the Al₂O₃ fraction remains about 0.66 %.
   python: |-
     print('Phase       Hewat scale   No correction   Hewat weight %   No correction %')
     for link in experiment.linked_structures:
@@ -443,27 +433,24 @@ steps:
     target: sideBar.tab.basic
     check: open:sideBar.tab.basic
   - title: Compare the phase scales
-    text: Both **Scale** values fall by nearly 4 %. For YAlO3 the scale goes from about 27.92 to 26.88. For Al2O3 it goes
-      from 0.187 to 0.179.
+    text: Both **Scale** values fall by nearly 4 %. For YAlO3 the scale goes from about 27.93 to 26.89. For Al2O3 it goes from 0.160 to 0.154.
     page: experiment
     target: linkedStructure.list
     tab: basic
   - title: Compare the weight fractions
-    text: '**Weight fraction** stays about 0.9922 for YAlO3 and 0.0078 for Al2O3. The similar change in both scales leaves
+    text: '**Weight fraction** stays about 0.9934 for YAlO3 and 0.0066 for Al2O3. The similar change in both scales leaves
       the phase fractions nearly the same. Next: lesson 6.2, Joint fit of neutron and X-ray data.'
     page: experiment
     target: linkedStructure.list
     tab: basic
 results:
 - 'Check the saved structure link rows: the structure, its scale, then its weight fraction.'
-- '`YAlO3 27.919(77) 0.9922244185235997(0.00049528990293157835)` from saved `yap/experiments/spodi.edi`: scale about 27.92,
-  weight fraction about 0.992.'
-- '`Al2O3 0.187(12) 0.007775581476400308(0.00049528990293157835)` from saved `yap/experiments/spodi.edi`: scale about 0.187,
-  weight fraction about 0.0078, or 0.78 %.'
-- 'Python prints the weight fractions straight after the fit, from the unrounded scales: 0.9922 and 0.0078, the same to 4
+- '`YAlO3 27.930(78) 0.99336(28)` from saved `yap/experiments/spodi.edi`: scale about 27.93, weight fraction about 0.993.'
+- '`Al2O3 0.1595(66) 0.00664(28)` from saved `yap/experiments/spodi.edi`: scale about 0.160, weight fraction about 0.0066,
+  or 0.66 %.'
+- 'Python prints the weight fractions straight after the fit, from the unrounded scales: 0.9934 and 0.0066, the same to 4
   decimals.'
-- Without the correction, reduced χ² stays near 9.73 (within 0.01). Both scales fall by nearly 4 % (about 27.92 to 26.88
-  and 0.187 to 0.179). The phase fractions agree to four decimal places. On the command line, `yap` holds the Hewat fit and
+- Without the correction, reduced χ² stays near 10.11 (within 0.01). Both scales fall by nearly 4 % (about 27.93 to 26.89 and 0.160 to 0.154). The phase fractions agree to four decimal places. On the command line, `yap` holds the Hewat fit and
   `yap-no-absorption` holds the fit without the correction.
 data:
 - Catalogue project `pd-neut-cwl_yalo3-al2o3-spodi` → `projects/pd-neut-cwl_yalo3-al2o3-spodi.zip`. [Published collection

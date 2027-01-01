@@ -1,7 +1,7 @@
 id: '2.3'
 section: 2
 title: Atom positions and occupancies
-summary: Read atom positions and occupancies, and fit the ones that are free
+summary: Read atom positions and occupancies, free the oxygen occupancies and fit them
 level: Intermediate
 purpose:
 - fitting
@@ -158,7 +158,7 @@ steps:
   - cli
   python: "start = {}\nfor site_id in ('O1', 'O2', 'O3'):\n    start[site_id] = structure.atom_sites[site_id].occupancy.value\n\
     \    print(site_id, structure.atom_sites[site_id].occupancy)"
-  cli: '# The occupancy column of O1, O2 and O3 reads 1(): full sites, free for the fit.
+  cli: '# The occupancy column of O1, O2 and O3 reads 1, without brackets: full sites, fixed.
 
     grep -E ''^O[123] '' cosio/structures/cosio.edi'
   callouts:
@@ -173,8 +173,8 @@ steps:
     - atomSite.label.4
     - atomSite.label.5
     tab: basic
-  explain: An occupancy is the fraction of the site that the atom fills. O1, O2 and O3 start at 1, full sites, and are free
-    for the fit.
+  explain: An occupancy is the fraction of the site that the atom fills. O1, O2 and O3 start at 1, full sites, and are fixed.
+    Step 6 frees them for the fit.
 - id: step-05
   action: 'Compare with a shared site: La and Ba in LBCO.'
   interfaces:
@@ -202,33 +202,52 @@ steps:
   explain: 'In the LBCO example of lessons 1.2 and 2.1, La and Ba have two rows on one position: Wyckoff a at 0, 0, 0. Each
     has occupancy 0.5, and together they fill the site. Co₂SiO₄ has no shared site.'
 - id: step-06
-  action: Back on Co₂SiO₄, check what the fit may change.
+  action: Back on Co₂SiO₄, free the oxygen occupancies.
   interfaces:
   - app
   - python
   - cli
-  python: '# project is still Co₂SiO₄, with O1 as in step 2.
-
-    print(project.structures.names, o1.fract_x, o1.occupancy)'
+  python: |-
+    # project is still Co₂SiO₄, with O1 as in step 2.
+    for site_id in ('O1', 'O2', 'O3'):
+        structure.atom_sites[site_id].occupancy.free = True
+    print(project.structures.names, o1.fract_x, o1.occupancy)
   cli: '# The cosio folder is still as downloaded; the scratch copy can go.
 
     rm -r try
 
-    grep ''^O1 '' cosio/structures/cosio.edi'
-  explain: Co₂SiO₄ stayed open and unchanged while you read the LBCO example, so the fit starts from it. The fit may change
-    the x, z and occupancy of O1, never its y, which the symmetry holds. The Co and Si occupancies stay fixed at 1, so the
-    scale has a reference and the oxygen occupancies can be fitted.
+    # Brackets after the occupancy free it, as they do for a coordinate.
+
+    perl -pi -e ''s/^(O[123] O .* [cd]) 1 /$1 1() /'' cosio/structures/cosio.edi
+
+    grep -E ''^O[123] '' cosio/structures/cosio.edi'
+  explain: Co₂SiO₄ stayed open and unchanged while you read the LBCO example, so the fit starts from it. With its occupancy
+    freed, the fit may change the x, z and occupancy of O1, never its y, which the symmetry holds. The Co and Si occupancies
+    stay fixed at 1, so the scale has a reference and the oxygen occupancies can be fitted.
   callouts:
   - title: Open the Analysis page
-    text: Open the **Analysis** page. Before the fit, check what it may change.
+    text: Open the **Analysis** page. Before the fit, choose what it may change.
     page: structure
     target: appBar.tab.analysis
     check: page:analysis
-  - title: Find the free O1 parameters
-    text: 'The list shows each parameter once, with **Free** ticked when the fit may change it. The **x**, **z** and **Occ**
-      of O1 are free. O1 has no **y** row: the mirror plane holds y at 0.25, so the fit cannot change it.'
+  - title: Free the O1 occupancy
+    text: 'The list shows each parameter once, with **Free** ticked when the fit may change it. The **x** and **z** of O1 are
+      free. O1 has no **y** row: the mirror plane holds y at 0.25. Tick **Free** for the **Occ** of **O1**.'
     page: analysis
     target: parameters.free@structure.atom_sites.O1.occupancy
+    check: tick:structure.atom_sites.O1.occupancy
+    tab: basic
+  - title: Free the O2 occupancy
+    text: Tick **Free** for the **Occ** of **O2**.
+    page: analysis
+    target: parameters.free@structure.atom_sites.O2.occupancy
+    check: tick:structure.atom_sites.O2.occupancy
+    tab: basic
+  - title: Free the O3 occupancy
+    text: Tick **Free** for the **Occ** of **O3**.
+    page: analysis
+    target: parameters.free@structure.atom_sites.O3.occupancy
+    check: tick:structure.atom_sites.O3.occupancy
     tab: basic
   - title: Find the fixed occupancies
     text: '**Occ** of Co1, Co2 and Si is not free: it stays at 1. If every occupancy were free, the occupancies and the scale
@@ -254,9 +273,9 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the fit result
-    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** reads **4.45**, down from
-      464.20 before the fit. Reduced χ² compares the misfit with the measurement uncertainties; a value near 1 means they
-      agree. Here 4.45 means the model still misses features larger than the noise; the residual under the pattern shows where.
+    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** reads **4.05**, down from
+      259.70 before the fit. Reduced χ² compares the misfit with the measurement uncertainties; a value near 1 means they
+      agree. Here 4.05 means the model still misses features larger than the noise; the residual under the pattern shows where.
     page: analysis
     target: fit.results.list
   - title: Close the fit results
@@ -264,7 +283,7 @@ steps:
     page: analysis
     target: fit.results.ok
     check: results-closed
-  explain: The fit ends with reduced χ² 4.45, down from 464.20. Reduced χ² is the sum of the squared residuals, each divided
+  explain: The fit ends with reduced χ² 4.05, down from 259.70. Reduced χ² is the sum of the squared residuals, each divided
     by the squared uncertainty of its observation, divided by the degrees of freedom (observations minus free parameters).
     A value near 1 means the misfit is as large as the uncertainties predict. A value above 1, as here, means the model still
     misses features larger than the noise. A value below 1 can mean the uncertainties are overestimated, so reduced χ² alone
@@ -293,19 +312,19 @@ steps:
     target: appBar.tab.structure
     check: page:structure
   - title: Compare the oxygen occupancies
-    text: 'The **Occ** of O1, O2 and O3 now reads 0.916, 0.959 and 0.954, each a little below the starting 1. The **y** of
+    text: 'The **Occ** of O1, O2 and O3 now reads 0.917, 0.960 and 0.961, each a little below the starting 1. The **y** of
       O1 and O2 still reads 0.25: the symmetry holds it during the fit. Next: lesson **2.4. Displacement parameters** in **Home
       › Tutorials**.'
     page: structure
     target: atomSite.occupancy.3
     tab: basic
-  explain: 'The occupancies of O1, O2 and O3 are now 0.916, 0.959 and 0.954, each a little below the starting 1. The y of
+  explain: 'The occupancies of O1, O2 and O3 are now 0.917, 0.960 and 0.961, each a little below the starting 1. The y of
     O1 and O2 still reads 0.25: the symmetry holds it during the fit.'
 results:
-- The fit ends at reduced χ² 4.45. The fitted oxygen occupancies are O1 0.916(14), O2 0.959(14) and O3 0.954(12); the y of
+- The fit ends at reduced χ² 4.05. The fitted oxygen occupancies are O1 0.917(14), O2 0.960(14) and O3 0.961(12); the y of
   O1 and O2 stays at 0.25.
-- 'The saved oxygen rows: `O1 O 0.09106(30) 0.25 0.77149(65) c 4 0.916(14) 0.461(79) Biso`, `O2 O 0.44815(26) 0.25 0.21688(68)
-  c 4 0.959(14) 0.663(81) Biso`, `O3 O 0.16357(23) 0.03154(33) 0.28012(49) d 8 0.954(12) 0.846(62) Biso`.'
+- 'The saved oxygen rows: `O1 O 0.09144(31) 0.25 0.76923(65) c 4 0.917(14) 0.648(80) Biso`, `O2 O 0.44871(26) 0.25 0.21556(68)
+  c 4 0.960(14) 0.779(82) Biso`, `O3 O 0.16400(23) 0.03179(33) 0.27897(50) d 8 0.961(12) 1.028(63) Biso`.'
 - Accept reduced χ² within ±0.01 and each occupancy within ±0.001 of the values above; Wyckoff letters, multiplicities and
   the fixed y of O1 and O2 match exactly.
 data:

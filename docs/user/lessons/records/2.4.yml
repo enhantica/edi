@@ -102,19 +102,19 @@ steps:
   - python
   - cli
   python: structure.atom_sites['Y2'].adp_type
-  cli: '# The last column of the atom site row, adp_type, reads beta: Y2 is anisotropic.
+  cli: '# The last column of the atom site row, adp_type, reads Uani: Y2 is anisotropic.
 
     grep ''^Y2 Y '' y2o3/structures/y2o3.edi'
   callouts:
   - title: Read a site's displacement type
-    text: 'In **Atomic displacement**, the **Type** of **Y2** reads **β**. The displacement describes how far an atom vibrates
+    text: 'In **Atomic displacement**, the **Type** of **Y2** reads **Uani**. The displacement describes how far an atom vibrates
       about its site. Y2 is anisotropic: it vibrates by different amounts along different directions, so its displacement
-      is a tensor of β components, not one isotropic value.'
+      is a tensor of U components, not one isotropic value.'
     page: structure
     target: atomSiteAdp.type.1
     tab: basic
-  explain: 'The ADP type of Y2 is beta: its displacement is anisotropic, given by the six components of a tensor β instead
-    of one B iso value.'
+  explain: 'The ADP type of Y2 is Uani: its displacement is anisotropic, given by the six components of a tensor U instead
+    of one U iso value.'
 - id: step-03
   action: Inspect its tensor.
   interfaces:
@@ -135,7 +135,7 @@ steps:
   callouts:
   - title: Read the Y2 tensor
     text: The six components of the Y2 tensor follow in its row, in the column order **11**, **22**, **33**, **12**, **13**,
-      **23**. Its **11** starts at 0.0011 and its **12** at 0. β components have no unit.
+      **23**. Its **11** starts at 0.002 and its **12** at 0. U components are in Å².
     page: structure
     target: atomSiteAdp.ani11.1
     tab: basic
@@ -167,7 +167,7 @@ steps:
 
     cp -r y2o3 try
 
-    perl -pi -e ''s/^Y2 0\.00111\(\) 0\.00111 0\.00111 0\(\) 0 0/Y2 0.00111() 0.00111() 0.00111 0() 0() 0/'' try/structures/y2o3.edi
+    perl -pi -e ''s/^Y2 0\.002\(\) 0\.002 0\.002 0\(\) 0 0/Y2 0.002() 0.002() 0.002 0() 0() 0/'' try/structures/y2o3.edi
 
     python -m edi calc try --dry 2>&1 | grep -o "parameter .*"'
   callouts:
@@ -195,13 +195,13 @@ steps:
     y2 = trial.structures['y2o3'].atom_sites['Y2']
     y2.adp_type = 'Biso'
     print(f'Y2: {y2.adp_type}, {y2.adp_iso.value:.4f} Å²')
-    y2.adp_type = 'beta'
+    y2.adp_type = 'Uani'
   cli: |
     python -m edi download-data pd-neut-cwl_lbco_simulation -d downloads
     mv downloads/*/pd-neut-cwl_lbco_simulation sim
     grep '^La ' sim/structures/lbco.edi
 
-    # Use edi's conversion on a project loaded in memory. The fit will use the saved beta project.
+    # Use edi's conversion on a project loaded in memory. The fit will use the saved Uani project.
     python - <<'PY'
     import edi
 
@@ -209,36 +209,36 @@ steps:
     y2 = trial.structures['y2o3'].atom_sites['Y2']
     y2.adp_type = 'Biso'
     print(f'Y2: {y2.adp_type}, {y2.adp_iso.value:.4f} Å²')
-    y2.adp_type = 'beta'
+    y2.adp_type = 'Uani'
     PY
   callouts:
   - title: Compare with an isotropic site
-    text: Y2 is **β**, so **Iso/eq** is empty. Set Y2's **Type** to **Biso** to compare it with La in LBCO (0.5 Å²).
+    text: Y2 is **Uani**, so **Iso/eq** is empty. Set Y2's **Type** to **Biso** to compare it with La in LBCO (0.5 Å²).
     page: structure
     target: atomSiteAdp.type.1
     tab: basic
     check: pick:atomSiteAdp.type.1=Biso
   - title: Read the converted B
-    text: 'With **Biso** selected, Y2''s **Iso/eq** shows about 0.4998 Å². An isotropic type uses one value for all directions.'
+    text: 'With **Biso** selected, Y2''s **Iso/eq** shows about 0.1579 Å², 8π² times 0.002. An isotropic type uses one value for all directions.'
     page: structure
     target: atomSiteAdp.iso.1
     tab: basic
-  - title: Restore the β tensor
-    text: Click **Undo** in the app bar to restore Y2's **β** type, tensor and free parameters before fitting.
+  - title: Restore the U tensor
+    text: Click **Undo** in the app bar to restore Y2's **Uani** type, tensor and free parameters before fitting.
     page: structure
     target: appBar.button.undo
     tab: basic
     reads:
     - atomSiteAdp.type.1
-    check: undo:atomSiteAdp.type.1=beta
+    check: undo:atomSiteAdp.type.1=Uani
   - title: Compare B and U
-    text: '**Type** also offers **Uiso** and **Uani**. U is the mean-square displacement in Å², with B = 8π²U.
+    text: '**Type** also offers **Uiso** and **β**. U is the mean-square displacement in Å², with B = 8π²U.
       La''s B iso of 0.5 Å² is a U iso of 0.0063 Å².'
     page: structure
     target: atomSiteAdp.type.1
     tab: basic
-  explain: 'La is isotropic: its **Biso** value is 0.5 Å². Y2 in **β** has a tensor and no **Iso/eq** value in the app.
-    Changing Y2 to **Biso** converts the tensor to one scalar, about 0.4998 Å². Restore the original β tensor before fitting.
+  explain: 'La is isotropic: its **Biso** value is 0.5 Å². Y2 in **Uani** has a tensor and no **Iso/eq** value in the app.
+    Changing Y2 to **Biso** converts the tensor to one scalar, about 0.1579 Å². Restore the original U tensor before fitting.
     Python and the terminal use a separate in-memory project for this comparison.'
 - id: step-06
   action: Run the prepared Y₂O₃ fit.
@@ -264,8 +264,8 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the fit result
-    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** reads **1.20**, down from
-      127.71 before the fit. Reduced χ² compares the misfit with the measurement uncertainties; a value near 1 means they
+    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** reads **1.17**, down from
+      125.25 before the fit. Reduced χ² compares the misfit with the measurement uncertainties; a value near 1 means they
       agree.
     page: analysis
     target: fit.results.list
@@ -302,8 +302,8 @@ steps:
     target: appBar.tab.structure
     check: page:structure
   - title: Read a fitted tensor entry
-    text: In **Atomic displacement**, find Y2. Its **11** fell from 0.0011 to about 0.00070. Its **12** moved from 0
-      to about −9×10⁻⁵.
+    text: In **Atomic displacement**, find Y2. Its **11** rose from 0.002 to about 0.0029. Its **12** moved from 0
+      to about −0.0010.
     page: structure
     target: atomSiteAdp.ani11.1
     tab: basic
@@ -321,13 +321,13 @@ steps:
     - atomSiteAdp.ani12.1
     - atomSiteAdp.ani13.1
     - atomSiteAdp.ani23.1
-  explain: 'β11 = 0.00070(14) and β12 = -0.00009(18) are fitted. β22 and β33 equal β11, and β13 and β23 equal β12, to every
+  explain: 'U11 = 0.00294(75) Å² and U12 = -0.00095(99) Å² are fitted. U22 and U33 equal U11, and U13 and U23 equal U12, to every
     digit before rounding. A tied component has no separately fitted uncertainty. In the saved tensor row, compare
     the groups of numbers within the precision shown.'
 results:
-- Y2 has fitted values β11 = 0.00070(14) and β12 = −0.00009(18). The 22 and 33 components follow 11, and the 13 and 23
+- Y2 has fitted values U11 = 0.00294(75) Å² and U12 = −0.00095(99) Å². The 22 and 33 components follow 11, and the 13 and 23
   components follow 12.
-- Accept reduced χ² within ±0.01 and β11 and β12 within ±0.00001 of the values above; the tied components equal the ones they
+- Accept reduced χ² within ±0.01 and U11 and U12 within ±0.00005 Å² of the values above; the tied components equal the ones they
   follow exactly.
 data:
 - Catalogue project `pd-neut-cwl_y2o3-spodi` → `projects/pd-neut-cwl_y2o3-spodi.zip`, 18 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).

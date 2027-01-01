@@ -192,7 +192,7 @@ steps:
   - cli
   callouts:
   - title: Compare its calibration
-    text: '**TOF d** of **wish_2_9** is 10400 μs/Å, about twice that of **wish_1_10**. Each pair of banks sits at its
+    text: '**TOF d** of **wish_2_9** is 10395 μs/Å, about twice that of **wish_1_10**. Each pair of banks sits at its
       own angle, so each keeps its own calibration.'
     page: analysis
     target: parameters.value@experiments.wish_2_9.instrument.calib_d_to_tof_linear
@@ -234,8 +234,8 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the fit results
-    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 9.50 (it was 141.54 before
-      this fit).
+    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 9.50 (it was 107.57
+      before this fit).
     page: analysis
     target: fit.results.list
   - title: Read the R value of each bank
@@ -276,7 +276,7 @@ steps:
   - cli
   callouts:
   - title: Read the fitted calibration
-    text: The fitted **TOF d** of **wish_2_9**, about 10389.8 μs/Å, with its value before the fit, 10400, on its left.
+    text: The fitted **TOF d** of **wish_2_9**, about 10389.8 μs/Å, with its value before the fit, 10395, on its left.
     page: analysis
     target: parameters.value@experiments.wish_2_9.instrument.calib_d_to_tof_linear
     tab: basic

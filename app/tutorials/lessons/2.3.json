@@ -67,16 +67,33 @@
         },
         {
           "title": "Open the Analysis page",
-          "text": "Open the **Analysis** page. Before the fit, check what it may change.",
+          "text": "Open the **Analysis** page. Before the fit, choose what it may change.",
           "page": "structure",
           "target": "appBar.tab.analysis",
           "check": "page:analysis"
         },
         {
-          "title": "Find the free O1 parameters",
-          "text": "The list shows each parameter once, with **Free** ticked when the fit may change it. The **x**, **z** and **Occ** of O1 are free. O1 has no **y** row: the mirror plane holds y at 0.25, so the fit cannot change it.",
+          "title": "Free the O1 occupancy",
+          "text": "The list shows each parameter once, with **Free** ticked when the fit may change it. The **x** and **z** of O1 are free. O1 has no **y** row: the mirror plane holds y at 0.25. Tick **Free** for the **Occ** of **O1**.",
           "page": "analysis",
           "target": "parameters.free@structure.atom_sites.O1.occupancy",
+          "check": "tick:structure.atom_sites.O1.occupancy",
+          "tab": "basic"
+        },
+        {
+          "title": "Free the O2 occupancy",
+          "text": "Tick **Free** for the **Occ** of **O2**.",
+          "page": "analysis",
+          "target": "parameters.free@structure.atom_sites.O2.occupancy",
+          "check": "tick:structure.atom_sites.O2.occupancy",
+          "tab": "basic"
+        },
+        {
+          "title": "Free the O3 occupancy",
+          "text": "Tick **Free** for the **Occ** of **O3**.",
+          "page": "analysis",
+          "target": "parameters.free@structure.atom_sites.O3.occupancy",
+          "check": "tick:structure.atom_sites.O3.occupancy",
           "tab": "basic"
         },
         {
@@ -95,7 +112,7 @@
         },
         {
           "title": "Read the fit result",
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** reads **4.45**, down from 464.20 before the fit. Reduced χ² compares the misfit with the measurement uncertainties; a value near 1 means they agree. Here 4.45 means the model still misses features larger than the noise; the residual under the pattern shows where.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** reads **4.05**, down from 259.70 before the fit. Reduced χ² compares the misfit with the measurement uncertainties; a value near 1 means they agree. Here 4.05 means the model still misses features larger than the noise; the residual under the pattern shows where.",
           "page": "analysis",
           "target": "fit.results.list"
         },
@@ -115,7 +132,7 @@
         },
         {
           "title": "Compare the oxygen occupancies",
-          "text": "The **Occ** of O1, O2 and O3 now reads 0.916, 0.959 and 0.954, each a little below the starting 1. The **y** of O1 and O2 still reads 0.25: the symmetry holds it during the fit. Next: lesson **2.4. Displacement parameters** in **Home › Tutorials**.",
+          "text": "The **Occ** of O1, O2 and O3 now reads 0.917, 0.960 and 0.961, each a little below the starting 1. The **y** of O1 and O2 still reads 0.25: the symmetry holds it during the fit. Next: lesson **2.4. Displacement parameters** in **Home › Tutorials**.",
           "page": "structure",
           "target": "atomSite.occupancy.3",
           "tab": "basic"
