@@ -10270,6 +10270,11 @@ private slots:
         }
         QVERIFY2(session.openProject(QUrl::fromLocalFile(start)), qPrintable(session.lastError()));
         auto* open = session.project();
+        // Still linked: a copy made by the first save would hide the fault this test is for.
+        QCOMPARE(QFileInfo(QString::fromStdString(edi::linked_data_file(
+                               start.toStdString(), open->project().experiments.front()->data_path)))
+                     .canonicalFilePath(),
+                 QFileInfo(source).canonicalFilePath());
         const auto settled = [&open] { return !open->fit()->running() && !open->calculating() && open->readyForEdit(); };
         const auto showEvery = [&] {
             for (const int at : {1, 2, 0}) {
