@@ -194,6 +194,16 @@ def test_an_older_file_saves_as_it_was_and_is_not_called_outdated(tmp_path: Path
     assert all(set(COLUMNS) <= set(row) for row in _loop(root, '_fit_result_bank'))
 
 
+def _every_second_point(root: Path) -> None:
+    """Leave out every other measured point: a joint fit of all of them takes over five seconds."""
+    for path in (root / 'experiments').glob('*.edi'):
+        before, tag, loop = path.read_text(encoding='utf-8').rpartition('\n_data.')
+        name, *rows = loop.splitlines()
+        assert len(rows) > 2000
+        assert all(len(row.split()) == 3 for row in rows)
+        path.write_text('\n'.join([before + tag + name, *rows[::2]]) + '\n', encoding='utf-8')
+
+
 @pytest.mark.parametrize(
     'example',
     [
@@ -205,6 +215,8 @@ def test_an_older_file_saves_as_it_was_and_is_not_called_outdated(tmp_path: Path
 )
 def test_a_real_fit_stays_current_through_saves(example, tmp_path: Path) -> None:
     root = Path(shutil.copytree(fixture_project(example), tmp_path / 'project'))
+    if example == 'pd-neut-xray-cwl_pbso4-d1a-lab':
+        _every_second_point(root)
     project = edi.Project.load(root)
     project.analysis.fit()
     project.save()
