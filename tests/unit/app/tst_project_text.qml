@@ -212,10 +212,10 @@ Item {
         function test_program_records_stay_read_only_across_Text_apply_data() {
             return [
                 {tag: "le-bail", example: "pd-xray-cwl_ceo2-round-robin", block: "experiments/standard.edi", records: ["extracted_intensity"]},
-                {tag: "pawley", example: "pd-xray-cwl_pbso4-lab_pawley", block: "experiments/lab.edi", records: ["extracted_intensity"]},
+                {tag: "pawley", example: "pd-xray-cwl_pbso4-lab_pawley", fixture: true, block: "experiments/lab.edi", records: ["extracted_intensity"]},
                 {tag: "project-members", example: "pd-xray-cwl_ceo2-round-robin", block: "project.edi", records: ["project_experiment"]},
                 {tag: "setting-transforms", example: "pd-neut-cwl_nio-d20_synthetic", block: "structures/nio.edi", records: ["space_group_magn_transforms"]},
-                {tag: "instrument-records", example: "pd-xray-cwl_ceo2-round-robin_sample", block: "experiments/sample.edi", records: ["calculator", "instrument_file", "instrument_file_item"]},
+                {tag: "instrument-records", example: "pd-xray-cwl_ceo2-round-robin_sample", fixture: true, block: "experiments/sample.edi", records: ["calculator", "instrument_file", "instrument_file_item"]},
                 {tag: "calculated-widths", example: "pd-neut-cwl_lbco-hrpt", block: "experiments/hrpt.edi", records: ["instrument_profile_table"], extra: "\n_instrument_profile.kind table\n\nloop_\n_instrument_profile_table.two_theta\n_instrument_profile_table.broad_gauss_fwhm\n_instrument_profile_table.broad_lorentz_fwhm\n5 0.3 0.1\n90 0.25 0.1\n170 0.6 0.2\n"},
                 {tag: "crystal-identity", example: "pd-neut-cwl_lbco-hrpt", block: "structures/lbco.edi", records: ["edi_crystal_identity"], extra: "\n_edi_crystal_identity.preserve yes\n"},
                 {tag: "parent-identity", example: "pd-neut-tof_y2cugamn4o12-wish_scan-32p", block: "structures/y2cugamn4o12_137_513.edi", records: ["edi_parent_identity"]},

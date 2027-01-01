@@ -93,7 +93,9 @@ TestCase {
         ];
     }
     function test_values_go_with_their_result(data) {
-        verify(Session.openProject(Qt.resolvedUrl(`../../../tests/fixtures/projects/${data.example}/project`)), Session.lastError);
+        // The fit writes its results beside the project, so it works on a copy.
+        const copy = TestFiles.copyFolder(Qt.resolvedUrl(`../projects/${data.example}/project`));
+        verify(Session.openProject(TestFiles.url(copy)), Session.lastError);
         AppState.open(AppState.Page.Analysis);
         tryVerify(() => find(window.contentItem, "mainArea.blocks.line") !== null, 30000);
         settled();
