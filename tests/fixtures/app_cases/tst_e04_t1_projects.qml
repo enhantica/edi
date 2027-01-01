@@ -451,7 +451,7 @@ TestCase {
         dialog.close();
     }
     function test_bundled_xray_example_opens_by_real_input() {
-        const expected = Oracle.frozen.projects.find(p => p.id === "pd-xray-cwl_lam7o3-p021");
+        const expected = Selection.live.projects.find(p => p.id === "pd-xray-cwl_lam7o3-p021");
         openPublished(expected.id);
         verify(Session.hasProject, "owner X-ray record: selecting the bundled X-ray example opens it");
         const s = Session.project.currentStructure, e = Session.project.currentExperiment;
