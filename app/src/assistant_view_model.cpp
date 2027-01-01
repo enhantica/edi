@@ -3182,6 +3182,7 @@ struct AssistantViewModel::State {
         QString kind,target,cursor,currentThread,email,name;
         quint64 binding=0,account=0,transport=0,epoch=0,operation=0;
         QPointer<ProjectViewModel> project;
+        QPointer<AssistantProvider> provider; // Whose request it is: another account's provider numbers its own from the start.
         Object account_reply,account_params;QString account_method;
         bool account_unwritten=false,account_issuing=false,current_thread_archived=false;
         bool operator==(const SessionRequest&) const = default;
@@ -3240,7 +3241,7 @@ struct AssistantViewModel::State {
     bool session_request_current(const SessionRequest& request) const {
         return publishing && generic_authenticated && !generic_retiring && (request.kind=="history" || request.epoch==sessions_epoch) &&
             request.binding==generation && request.account==usage_epoch && request.project==project &&
-            (request.kind=="name" || request.kind=="history" || request.operation==session_operation) && (request.currentThread==generic_thread || (request.kind=="archive" && request.current_thread_archived && generic_thread.isEmpty())) && agent && request.transport==agent->outputGeneration() &&
+            (request.kind=="name" || request.kind=="history" || request.operation==session_operation) && (request.currentThread==generic_thread || (request.current_thread_archived && generic_thread.isEmpty())) && agent && request.transport==agent->outputGeneration() &&
             request.email==generic_native.value("account").toObject().value("email").toString();
     }
     static QString session_caption(QString text) {
@@ -3403,7 +3404,7 @@ struct AssistantViewModel::State {
         SessionRequest request{.kind=kind,.target=target,.cursor=params.value("cursor").toString(),.currentThread=generic_thread,
             .email=generic_native.value("account").toObject().value("email").toString(),.name=params.value("name").toString(),
             .binding=generation,.account=usage_epoch,.transport=transport?transport->outputGeneration():0,.epoch=sessions_epoch,
-            .operation=session_operation,.project=project,.account_reply={},.account_params={},.account_method={},
+            .operation=session_operation,.project=project,.provider=transport,.account_reply={},.account_params={},.account_method={},
             .account_unwritten=false,.account_issuing=false,.current_thread_archived=false};
         const auto current=[&] {return receiver && receiver->state_.get()==this && transport && agent.get()==transport && session_request_current(request);};
         if(!current())return {};
@@ -3484,15 +3485,27 @@ struct AssistantViewModel::State {
         retire_session_history(id);
         if(session_history_explicit_target==id)session_history_explicit_target.clear();
         if(resume_checkpoint && resume_checkpoint->thread==id){resume_checkpoint.reset();generic_resuming=false;}
-        if(session_restore_target==id || session_selection_target==id) {
+        // Nothing waits any longer for the read of a conversation that was chosen and is now archived. Only a read that is
+        // still current ends the wait it began: one from before a reconnect is just removed.
+        bool read=false;
+        for(auto it=session_requests.begin();it!=session_requests.end();) {
+            if(it->kind!="select-read" || it->target!=id) {++it;continue;}
+            read=read || session_request_current(*it);
+            if(auto* codex=qobject_cast<CodexAgent*>(it->provider.data()))codex->letAnswerCome(it.key());
+            it=session_requests.erase(it);
+        }
+        // A conversation chosen while the account is confirmed stays chosen when the open one is archived.
+        const bool chosen=generic_thread==id && account_selection_wait && account_selection_wait->thread==id &&
+            account_selection_wait->target!=id && account_selection_wait->proof.input_current();
+        if(read || session_restore_target==id || session_selection_target==id) {
             fail_session_operation(session_operation,id,QObject::tr("This conversation was archived. Its project and history are kept."));
             if(!current())return false;
         }
         if(generic_thread!=id){release_reset_files();return current();}
         // Actual subtree notifications may retire the current child before the
-        // clicked parent's ACK. Preserve that original Archive correlation only.
+        // clicked parent's ACK. Preserve that original Archive correlation, and the choice of another conversation.
         for(auto it=session_requests.begin();it!=session_requests.end();++it)
-            if(it->kind=="archive" && it->currentThread==id && session_request_current(*it))it->current_thread_archived=true;
+            if((it->kind=="archive" || it->kind=="select-read") && it->currentThread==id && session_request_current(*it))it->current_thread_archived=true;
         const bool wasRetiring=generic_retiring;generic_retiring=true;
         const auto restoreRetirement=qScopeGuard([&]{if(current() && !generic_revoke_pending)generic_retiring=wasRetiring;});
         if(native_call && native_call->record->thread==id) {
@@ -3515,6 +3528,7 @@ struct AssistantViewModel::State {
         generic_items.clear();generic_item_rows.clear();generic_final_items.clear();generic_summary_parts.clear();
         release_reset_files();
         if(!current())return false;
+        if(chosen && account_selection_wait) {account_selection_wait->thread.clear();account_selection_wait->proof=file_projection();}
         generic_retiring=wasRetiring;transport->settleOperation();
         return current();
     }
@@ -4795,7 +4809,6 @@ struct AssistantViewModel::State {
         bool stays = false;    // the Undo of a trial could not be clicked: the trial stays on the project
         quint64 told_hold = 0;  // the last hold the chat spoke of, and its dialogs: it says once for each what the fit waits for
         QList<QPointer<QObject>> told_dialogs;
-        Object last_values;     // of the failed step that set several values: how many, and the fields it opened for them
         quint64 breaks = 0;     // shown_clock.changes() when the step under way, or its pointer, last set off
         QPointer<ProjectViewModel> project;  // holds Save until the sequence's last cleanup; notes its writes
         quint64 conversation = 0;  // the chat it was started in: a later one is told nothing of it
@@ -4831,7 +4844,6 @@ struct AssistantViewModel::State {
         bool parameter_applied = false, parameter_uncertain = false;
         // The values a shown Auto fit's next fit holds: the first field sets them all, the others then show theirs.
         bool together = false, together_set = false, next_fit = false;
-        QJsonArray opened_fields;
         bool parameter_group = false, fit_undo_visible = false;
         bool parameter_filter_pending = false;
         NativeCall call;
@@ -4871,6 +4883,7 @@ struct AssistantViewModel::State {
         // is left on the selector's default target.
         const void* partial_alias = nullptr;
         bool partial_alias_removed = false, partial_alias_deferred = false;
+        bool taken_over = false;  // the user works in this step's row or its list: nothing more is changed, and the row stays
         Object partial_alias_left;  // the unfinished alias it could not remove: id, parameter, reason
         const void* relation_key = nullptr;
         ProjectEditor::RelationAction relation_action;
@@ -4970,7 +4983,7 @@ struct AssistantViewModel::State {
         QMetaObject::Connection calculation_wait;
         qsizetype step = 0;
         bool manual_takeover = false;
-        bool dialog_opened=false, dialog_delivery=false;
+        bool dialog_opened = false, dialog_delivery = false, dialog_dismissed = false;
         bool confirmation_accepted=false, confirmation_consumed=false;
     };
     std::shared_ptr<NativeCreateWidget> native_create_widget;
@@ -5052,6 +5065,7 @@ struct AssistantViewModel::State {
         call.record->control_diagnostic.latch(cause,field);
     }
     void control_failure(const std::shared_ptr<NativeWidget>& run,ControlCause cause) noexcept {
+        if(run && cause==ControlCause::ManualInput && in_alias_row(run,action_window?action_window->activeFocusItem():nullptr))run->taken_over=true;
         if(widget_owned(run))control_latch(run->call,cause,control_target(run));
     }
     void control_failure(const std::shared_ptr<NativeCreateWidget>& run,ControlCause cause) noexcept {
@@ -5462,12 +5476,13 @@ struct AssistantViewModel::State {
         return false; // In particular the assistant composer is outside this tree.
     }
     bool shown_fit_plays() const noexcept { return visible_sequence && project && project->staged_fit_hold_; }
-    // Whether the user has a dialog or an unfinished text open, or holds a slider, during a shown fit. The clock stands
-    // still meanwhile, and while the user is in another application. After such a break every limit of the step begins
-    // anew.
+    // Whether the user has a dialog or an unfinished text open, works in the list the assistant opened, or holds a slider,
+    // during a shown fit. The clock stands still meanwhile, and while the user is in another application. After such a
+    // break every limit of the step begins anew.
     bool shown_fit_hold() {
         const bool plays = shown_fit_plays() && widget_input;
-        const bool held = plays && (widget_input->dialogToClose() || widget_input->manualDraftPresent() || project->adjusting());
+        const bool held = plays && (widget_input->dialogToClose() || widget_input->manualDraftPresent() || project->adjusting() ||
+            widget_input->choiceTakenByUser());
         if (shown_clock.stand(held || (plays && shown_fit_away()))) shown_tries_anew();
         return held;
     }
@@ -5496,7 +5511,7 @@ struct AssistantViewModel::State {
             shown_fit_tell_hold();
             return ShownGate::Wait;
         }
-        if (held && starts) return ShownGate::Wait;
+        if (held && (starts || widget_input->choiceTakenByUser())) return ShownGate::Wait;
         return project->takesShownAct() ? ShownGate::Go : ShownGate::Wait;
     }
     // Some dialogs stay open for long: the chat says once for each what the fit waits for.
@@ -5524,8 +5539,8 @@ struct AssistantViewModel::State {
             else next();
         });
     }
-    // `history_key`: the control got an Undo or Redo key, which ends a shown fit too.
-    bool retire_manual_input(QQuickItem* control, bool history_key = false) {
+    // `history_key`: the control got an Undo or Redo key, which ends a shown fit too. `leaves`: it got Escape.
+    bool retire_manual_input(QQuickItem* control, bool history_key = false, bool leaves = false) {
         // The project decides what ends a shown fit, when an edit reaches it: a press alone does not.
         if (shown_fit_plays() && !history_key) return true;
         if (!manual_control(control) || !manual_request_current()) return true;
@@ -5554,6 +5569,7 @@ struct AssistantViewModel::State {
         // sidebar/focus operation is added before this real user action.
         if (original_widget && original_widget->tool == "save_project") original_widget->save_manual_takeover = true;
         if (original_creation) original_creation->manual_takeover = true;
+        if (original_widget && !leaves && in_alias_row(original_widget, control)) original_widget->taken_over = true;
         // The user's own input cancels the operation: nothing refused from here on runs it without its cue.
         ++native_superseding;
         const auto takeover = qScopeGuard([this, receiver] {
@@ -5561,7 +5577,15 @@ struct AssistantViewModel::State {
         });
         if (showing_actions) try { emit owner.actionManualTakeover(); } catch (...) {}
         if (!original_request()) return false; // A never cancels/acts through new B.
-        if (manual_request_current()) native_supersede_operation(widget_outcome_error);
+        if (manual_request_current())
+            native_supersede_operation(
+                original_creation && original_creation->normal_project_only &&
+                        !original_creation->confirmation_accepted
+                    ? QObject::tr("The user took over or closed the Create project window, so no "
+                                  "project was created")
+                : original_widget && original_widget->taken_over
+                    ? QObject::tr("Finish the current manual input first")
+                    : widget_outcome_error);
         // A handler must not run its old action against a replacement project,
         // window/helper or reentrant successor admitted during cancellation.
         return original_owner() && !native_widget && !native_create_widget && native_records.size() == entries && widget_input.get() == helper &&
@@ -6218,7 +6242,7 @@ struct AssistantViewModel::State {
     bool widget_step_failed(const std::shared_ptr<NativeWidget>& run,QString& message) noexcept {
         try {
             if(!run->window || !run->create_parent.expired() || !run->project || project!=run->project || !widget_current(run) || !step_admitted(run->call))return false;
-            if(widget_input && widget_input->manualDraftPresent())return false;
+            if(run->taken_over || (widget_input && widget_input->manualDraftPresent()))return false;
             // The control took the edit and the project refused it: that is the reason, and it was shown.
             const auto refused=[&message](const auto& input) {
                 if(!input || !input->consumed || input->outcome.applied || input->outcome.message.isEmpty())return false;
@@ -6273,6 +6297,17 @@ struct AssistantViewModel::State {
             return false;
         }
     }
+    // Whether `item` is in the alias row this step fills or in its parameter list.
+    bool in_alias_row(const std::shared_ptr<NativeWidget>& run, const QQuickItem* item) const {
+        if (widget_input && widget_input->conflictsWith(item)) return true;
+        const auto row = QString::number(run->relation_base + run->relation_row);
+        const auto* combo = widget_relation_named(run, "alias.parameter." + row);
+        const auto* popup = combo ? combo->property("popup").value<QObject*>() : nullptr;
+        const auto* list = popup ? popup->property("contentItem").value<QQuickItem*>() : nullptr;
+        for (; item; item = item->parentItem())
+            if (item == combo || item == list || item->objectName() == "alias.id." + row) return true;
+        return false;
+    }
     // The alias add_relations appended and left on its default target, removed when the run ends (refused, stopped,
     // signed out, disconnected) before its parameter was chosen; only that exact row, still in the current project.
     // An Append that applied before its step was recorded (Stop during its publication) owns the last row.
@@ -6300,6 +6335,13 @@ struct AssistantViewModel::State {
             if (!run->relation_constraint && run->relation_row >= 0 && run->relation_row < rows.size() &&
                 rows.at(run->relation_row).toObject().value("parameter").toString().toStdString() == parameter)
                 return;
+            // Removing the row would take away what the user does in it.
+            if (run->taken_over) {
+                const auto reason = QObject::tr("you are working in its row");
+                run->partial_alias_left = {{"id", QString::fromStdString(id)}, {"parameter", QString::fromStdString(parameter)}, {"reason", reason}};
+                report_alias_left(id, parameter, reason);
+                return;
+            }
             // Remove is its own ordinary relation action: release this run's prepared one first.
             if (input) target->finishWidgetRelations(input);
             const QPointer<AssistantViewModel> receiver(&owner);
@@ -6687,7 +6729,6 @@ struct AssistantViewModel::State {
                         entry->parameter->isFree()==entry->free && entry->member->free.get()==entry->free);
                 const bool settled=actual && (run->together_set ? delivered : (input && input->consumed && input->outcome.applied && input->outcome.published));
                 run->together_set=run->together && (run->together_set || settled);
-                if(run->together && settled)run->opened_fields.append(entry->path);
                 run->parameter_uncertain = run->parameter_uncertain || (input && input->outcome.applied);
                 if(input && input->consumed && !input->outcome.applied && delivered)run->parameter_uncertain=false;
                 if(delivered && !settled)control_failure(run,ControlCause::Commit);
@@ -9268,7 +9309,6 @@ struct AssistantViewModel::State {
             const bool uncertain=run->parameter_uncertain || (run->input && run->input->outcome.applied);
             if(run->together)
                 return {{"status",applied?"edited":"refused"}, {"steps_completed",applied?1:0}, {"complete",complete}, {"atomic",true},
-                    {"values_set",applied?static_cast<qint64>(run->parameter_entries.size()):0}, {"fields_opened",run->opened_fields},
                     {"calculation_pending",run->project && run->project->calculating()}, {"message",bounded_error(message)}};
             return {{"status",uncertain?(applied?"applied_unconfirmed":"unconfirmed"):complete?(applied?"edited":"unchanged"):applied?"partial":"refused"},
                 {"steps_completed",static_cast<qint64>(run->completed_steps)}, {"complete",complete}, {"atomic",false},
@@ -9281,7 +9321,12 @@ struct AssistantViewModel::State {
             {"complete", complete}, {"atomic", false}, {"calculation_pending", run->project && run->project->calculating()},
             {"message", bounded_error(message)}};
         if(run->partial_alias_removed)result["incomplete_alias_removed"]=true;
-        else if(!run->partial_alias_left.isEmpty())result["incomplete_alias_left"]=run->partial_alias_left;
+        else if(!run->partial_alias_left.isEmpty()) {
+            result["incomplete_alias_left"]=run->partial_alias_left;
+            if(run->taken_over)
+                result["message"]=bounded_error(QObject::tr("The request ended because the row of alias %1 is in use. The row stays and still points at %2.")
+                    .arg(run->partial_alias_left.value("id").toString(),run->partial_alias_left.value("parameter").toString()));
+        }
         else if(run->partial_alias_deferred)result["incomplete_alias_removal"]=QStringLiteral("pending");
         if(run->estimate_then_names) {
             result["applied"]=true;
@@ -9293,6 +9338,8 @@ struct AssistantViewModel::State {
     }
     void widget_sequence_retain(const std::shared_ptr<NativeWidget>& run) {
         if (const auto parent = run->create_parent.lock()) { create_widget_retain(parent); return; }
+        // A step of a shown fit settles into that fit: the call it plays keeps the answer prepared for it.
+        if (visible_sequence && visible_sequence->record == run->call.record && visible_sequence->phase != VisibleSequence::Phase::Final) return;
         // This original frame owns factual completion even when Stop arrived during publication.
         if (run->call.record->discarded || run->call.record->answered) return;
         auto result = widget_sequence_progress(run, QObject::tr("Visible edits are separate Undo steps; the sequence may be incomplete"));
@@ -12609,7 +12656,6 @@ struct AssistantViewModel::State {
             visible_sequence_restore_then(run, [this, run, record, reason, rejected](bool restored) {
                 try {
                     Object outcome{{"status", "refused"}, {"stages", run->stages}, {"restored", restored}};
-                    if (!run->last_values.isEmpty()) outcome["last_step"] = run->last_values;
                     visible_sequence_report_left(run, outcome);
                     if (!native_call || native_call->record != record) return;
                     auto said = reason.isEmpty() ? QStringLiteral("A visible step of Auto fit did not complete") : reason;
@@ -12692,8 +12738,12 @@ struct AssistantViewModel::State {
             // is told, so the result describes the project as it is left.
             if (!native_call) throw std::runtime_error("Auto fit is no longer current");
             const NativeCall& call = *native_call;
-            auto told = native_fit_callback(run->fit, call);
             const QPointer<AssistantViewModel> receiver(&owner);
+            auto told = [this, receiver, run, answer = native_fit_callback(run->fit, call)](const edi::FitReport& report, bool presented) {
+                answer(report, presented);
+                // The playback has ended: a fit that runs later is not its own.
+                if (receiver && receiver->state_.get() == this && visible_sequence == run) visible_sequence.reset();
+            };
             auto completion = [this, receiver, run, told = std::move(told)](const edi::FitReport& report, bool presented) noexcept {
                 // A stopped sequence ends cancelled, which counts as adopted for a single fit; its own report says
                 // whether it wrote anything.
@@ -12830,8 +12880,6 @@ struct AssistantViewModel::State {
                 } catch (...) {}
             }
             const auto said = outcome.value("message").toString();
-            if (outcome.contains("fields_opened"))
-                run->last_values = {{"values_set", outcome.value("values_set")}, {"fields_opened", outcome.value("fields_opened")}};
             visible_sequence_fail(run, said);
             return;
         }
@@ -15781,12 +15829,22 @@ struct AssistantViewModel::State {
     bool project_create_current(const std::shared_ptr<NativeCreateWidget>& run) const noexcept {
         try{return normal_project_create_current(run->owner_handoff);}catch(...){return false;}
     }
+    // Whether the user closed the Create dialog, however they did it: it had opened, and it goes
+    // without its OK.
+    static bool create_dialog_dismissed(const NativeCreateWidget& run) {
+        return run.normal_project_only && !run.confirmation_accepted &&
+               (run.dialog_dismissed ||
+                (run.dialog_opened && (!run.form || !run.form->property("opened").toBool())));
+    }
     // Create not shown: its dialog is closed, the project is created as with Show actions off.
     bool create_project_step_failed(const std::shared_ptr<NativeCreateWidget>& run,const QString& message,bool uncertain) noexcept {
         try {
             const auto creation=run->owner_handoff;
-            if(!run->normal_project_only || !creation || uncertain || run->manual_takeover || run->confirmation_accepted || run->confirmation_consumed ||
-                creation->adopted || !step_admitted(run->call) || !project_create_current(run))return false;
+            if (!run->normal_project_only || !creation || uncertain || run->manual_takeover ||
+                create_dialog_dismissed(*run) || run->confirmation_accepted ||
+                run->confirmation_consumed || creation->adopted || !step_admitted(run->call) ||
+                !project_create_current(run))
+                return false;
             const auto step=step_begin();
             if(!step || step->failed)return false;
             const auto held=step_owner(step);
@@ -15963,7 +16021,16 @@ struct AssistantViewModel::State {
         if (!create_widget_owned(run) || step_cancelling(run->call)) return;
         const auto receiver = run->receiver;
         const auto wanted=run->step>=0 && run->step<run->inputs.size()?run->inputs.at(run->step).target:QString{};
-        QString message=[&]{try{return control_message(reason);}catch(...){return reason;}}();
+        QString message = [&] {
+            try {
+                return create_dialog_dismissed(*run) ? QObject::tr(
+                                                           "The user closed the Create project "
+                                                           "window, so no project was created")
+                                                     : control_message(reason);
+            } catch (...) {
+                return reason;
+            }
+        }();
         work_latch_control(run->call,{},"control_refusal",branch,{},wanted);
         // Which guard refused the cue, in the run log: the control, the branch and the reason.
         try { qInfo().noquote() << "assistant: Show actions cue refused at" << wanted << "branch" << branch << "reason" << message; } catch (...) {}
@@ -17414,7 +17481,10 @@ struct AssistantViewModel::State {
             if (!current()) return false;
             work_end("retired","workspace_revoked");
             if(!current())return false;
-            work_cancel_failure();work_reports.retireScope();work_scope_bound=work_reports.available() && !work_reports.scope().isEmpty();
+            work_cancel_failure();
+            // What stopped a connection before any work began is told with the work that follows it.
+            if(!work_reports.attempt().isEmpty() || !work_has_diagnostic())work_reports.retireScope();
+            work_scope_bound=work_reports.available() && !work_reports.scope().isEmpty();
             work_registration={};work_terminal.clear();work_first_cause.clear();work_automatic_terminal=false;
             forget_open_conversation(); invalidate_policy(); release_reset_files(); generic_turn.clear(); generic_login.clear(); generic_login_info = {}; generic_terminal_turn.clear();
             generic_items.clear(); generic_item_rows.clear(); generic_final_items.clear(); generic_rpc_rows.clear(); generic_rpc_turns.clear();
@@ -21252,7 +21322,7 @@ struct AssistantViewModel::State {
         }
 #ifndef __EMSCRIPTEN__
         keep_waiting_text_on_exit();
-        remember_current_session();remember_session_draft();
+        remember_session_draft();
 #endif
         work_cancel_failure();work_reports.closeOwner();
         publishing = false;
@@ -22508,6 +22578,7 @@ bool AssistantViewModel::observeCreateDialog(QObject* form,const QString& intent
         }
         if(outcome=="rejected") {
             if(form->property("result").toInt()!=0)return false;
+            run->dialog_dismissed = true;
             s->create_widget_refuse(run,QStringLiteral("The original Create dialog was cancelled before this request committed"));
             return true;
         }
@@ -22769,6 +22840,10 @@ AssistantViewModel::~AssistantViewModel() {
     QObject::disconnect(state_->action_window_activity);QObject::disconnect(state_->action_window_destroyed);
     // Stop observation before State/helper destruction can publish Qt events.
     if (auto* application = QCoreApplication::instance()) application->removeEventFilter(this);
+    // The state saves the open conversation as it goes, and first asks whether this pointer still holds it. The C++
+    // library on macOS clears the pointer before it deletes, so the state is deleted in place.
+    delete state_.get();
+    (void)state_.release();  // NOLINT(bugprone-unused-return-value): the state is deleted in the line above
 }
 QVariantMap AssistantViewModel::workReportReceipt() const { return state_->work_reports.receipt(); }
 QVariantMap AssistantViewModel::captureWorkReport() {
@@ -22927,6 +23002,9 @@ bool AssistantViewModel::eventFilter(QObject* watched, QEvent* event) {
             if (state_->shown_fit_plays() && !history_key) {
                 if (!target || target->window() != state_->action_window) return false;
                 state_->visible_sequence->touched = true;
+                if (state_->widget_input && event->type() != QEvent::MouseMove && event->type() != QEvent::Wheel &&
+                    (event->type() != QEvent::KeyPress || static_cast<QKeyEvent*>(event)->key() != Qt::Key_Escape))
+                    state_->widget_input->noteUserInput(target);
                 // The button the pointer is about to click is on for that click only.
                 return (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonDblClick ||
                         event->type() == QEvent::TouchBegin) &&
@@ -22934,7 +23012,8 @@ bool AssistantViewModel::eventFilter(QObject* watched, QEvent* event) {
             }
             if (state_->manual_control(target)) {
                 const QPointer<QObject> original_target(watched);
-                state_->retire_manual_input(target, history_key);
+                const bool leaves = event->type() == QEvent::KeyPress && static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape;
+                state_->retire_manual_input(target, history_key, leaves);
                 return !original_target; // Same original genuine event, never synthesized again.
             }
         }

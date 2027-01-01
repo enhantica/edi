@@ -49,6 +49,7 @@ def test_windows_shell_selects_git_bash_and_never_the_wsl_launcher(tmp_path, mon
         native_process.environment_bash.cache_clear()
 
 
+@pytest.mark.live_examples('The shipped record keeps its reviewed bytes.')
 @pytest.mark.parametrize('shape', ['path', 'string'])
 def test_windows_manifest_keys_retain_the_entire_reviewed_pin_and_reject_byte_changes(
     shape, monkeypatch

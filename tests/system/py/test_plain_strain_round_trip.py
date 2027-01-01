@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 TESTS = Path(__file__).parents[2]
-PROJECT = TESTS.parent / 'docs/user/cli/pd-neut-cwl_lamn-3t2/project'
+PROJECT = TESTS / 'fixtures/projects/pd-neut-cwl_lamn-3t2/project'
 STRAIN = (2 / 1_000_000) ** 2
 
 
@@ -29,7 +29,11 @@ def test_python_shows_the_full_fitted_strain_the_project_had_to_save(tmp_path: P
     # The constraint's radicand is positive at 1629.5 * STRAIN and negative at 6.52e-9.
     value, uncertainty = 1629.5 * STRAIN, 209.25 * STRAIN
     bank.write_text(
-        bank.read_text('utf-8').replace('S040 6.624712e-9()', 'S040 6.518e-9(837)'), 'utf-8'
+        bank
+        .read_text('utf-8')
+        .replace('_edi.schema_version 6', '_edi.schema_version 8')
+        .replace('LaMnO3 S040 1656.178()', 'LaMnO3 S040 6.518e-9(837)'),
+        'utf-8',
     )
     shutil.copyfile(
         TESTS / 'fixtures/plain_strain/exact_save_analysis.edi', root / 'analysis/analysis.edi'
@@ -73,17 +77,20 @@ def _write_constraint_pair(
     shutil.copytree(PROJECT, plain)
     file = Path('experiments/pattern.edi')
     template = (root / file).read_text('utf-8')
+    # The size changed its unit too; only the strain differs between the two projects here.
+    template = template.replace('isotropic stephens 0 0 0.033741()', 'isotropic stephens 0 0 0()')
     (root / file).write_text(
         template
-        .replace('_edi.schema_version 8', '_edi.schema_version 7')
-        .replace('LaMnO3 S040 6.624712e-9()', 'LaMnO3 S040 1630()')
+        .replace('_edi.schema_version 6', '_edi.schema_version 7')
+        .replace('LaMnO3 S040 1656.178()', 'LaMnO3 S040 1630()')
         .replace('LaMnO3 S004 0\n', 'LaMnO3 S004 500\n'),
         'utf-8',
     )
     (plain / file).write_text(
-        template.replace('LaMnO3 S040 6.624712e-9()', 'LaMnO3 S040 6.52e-9()').replace(
-            'LaMnO3 S004 0\n', f'LaMnO3 S004 {target:.16g}\n'
-        ),
+        template
+        .replace('_edi.schema_version 6', '_edi.schema_version 8')
+        .replace('LaMnO3 S040 1656.178()', 'LaMnO3 S040 6.52e-9()')
+        .replace('LaMnO3 S004 0\n', f'LaMnO3 S004 {target:.16g}\n'),
         'utf-8',
     )
     with (root / 'analysis/analysis.edi').open('a', encoding='utf-8') as analysis:

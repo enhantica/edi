@@ -24,6 +24,7 @@
 
 - Archives with linked data open again, and saved fits keep their patterns and uncertainties. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Opening a project while another loads no longer closes the app. `desktop` `web` <!-- interfaces: desktop,web -->
+- Independent fits, and measured beside simulated data, keep every size and strain coefficient. Check fixed values and fit such 26.20 projects again. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Pawley, time-of-flight and scan fits are faster. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Stop keeps your earlier values, and Save protects changes made outside the app. `desktop` `web` <!-- interfaces: desktop,web -->
 - Saving a large scan is fast when its data stay linked, and copying the data can be stopped. `desktop` <!-- interfaces: desktop -->

@@ -45,6 +45,7 @@ The notes in the app name the main changes. This page has all of them.
 - Saved fits keep their patterns and the uncertainties of tied values.
 - Pawley fits and time-of-flight calculations are faster.
 - Stop keeps the earlier values and results when you fit one of several experiments.
+- Fitted Stephens and harmonics coefficients return to the project after independent fits and beside a simulated experiment; 26.20 left them at their start values and could change a fixed coefficient, so check the fixed ones and fit such projects again.
 - Projects open after edits that remove fitted parameters.
 - Narrow tables show fewer digits, so values and uncertainties fit.
 - Tables of atoms keep their first columns in view when you scroll sideways.

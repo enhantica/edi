@@ -43,6 +43,19 @@ QtObject {
         return /^[-−+]?[0-9]*\.?[0-9]+(×10⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+|[eE][-+]?[0-9]+)?( ?[%°])?$/.test(withoutUncertainty(text));
     }
 
+    // The one split of a cell's text into its number and the unit after it, the space before the unit with it: a degree or
+    // percent sign, and any other unit (` K`, ` GPa`) only where the cell says that its numbers have one, `named`. Another
+    // text has no unit.
+    function split(text, named = false) {
+        const unit = (named ? / ?[%°]$| [^\s\d()].*$/ : / ?[%°]$/).exec(text);
+        const number = unit === null ? text : text.slice(0, unit.index);
+        const found = unit !== null && /^[-−+]?[0-9]*\.?[0-9]+(×10⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+|[eE][-+]?[0-9]+)?$/.test(withoutUncertainty(number));
+        return {
+            number: found ? number : text,
+            unit: found ? unit[0] : ""
+        };
+    }
+
     // Whether `value` is written in scientific notation.
     function scientific(value) {
         return ApplicationInfo.numberPresentation(ApplicationInfo.NumberScientific, value, undefined, undefined, undefined);
@@ -77,8 +90,13 @@ QtObject {
 
     // A number as a field or cell shows it while it is not edited: from its value and its s.u. (edi::resting_number), never
     // as it was written. `value` is the number, or a text that holds one ("1e-4", "0.0000037(0.00000000809)"), whose s.u. then
-    // follows in brackets; another text stays. The text as written is for editing, copying, hovering and the file.
-    function resting(value, error) {
+    // follows in brackets; another text stays. The text as written is for editing, copying, hovering and the file. With
+    // `named` the text may have a unit after its number, which stays.
+    function resting(value, error, named = false) {
+        if (named) {
+            const parts = split(value, true);
+            return resting(parts.number, error) + parts.unit;
+        }
         return ApplicationInfo.numberPresentation(ApplicationInfo.NumberResting, value, error, undefined, undefined);
     }
 
@@ -108,22 +126,23 @@ QtObject {
     // dropped (563 stays 563); a power of ten only where the plain form does not fit, and never for a number from 0.0001 to
     // 1, which would then read otherwise than its neighbours. The font never shrinks: the rows wrap before
     // that (AppSizes.fieldColumns), and the hover text keeps every digit.
-    // `item` is the parameter the text stands for, or the number itself; a unit sign after the digits (°, %) stays. A
-    // number written with a power of ten (1.2345×10⁻⁶) loses digits in that form, at last down to one. A value with its
+    // `item` is the parameter the text stands for, or the number itself; a unit after the digits stays: °, %, and with
+    // `named` any other (K, GPa). A number written with a power of ten (1.2345×10⁻⁶) loses digits in that form, at last down to one. A value with its
     // uncertainty in brackets first loses the brackets, its own digits being those the uncertainty leaves it.
     // The zeros a shorter form ends with go, unless its number has an uncertainty (`certain`, when `item` cannot say).
-    function rowValue(item, popup, room, metrics, certain) {
+    function rowValue(item, popup, room, metrics, certain = false, named = false) {
         const value = item === null ? NaN : typeof item === "number" ? item : Number(item.value);
         // Zeros the text itself ends with were given by an uncertainty, or by a fixed number of decimals.
-        const keepsZeros = certain === true || item !== null && typeof item === "object" && item.hasUncertainty === true && item.uncertainty > 0 || /\.[0-9]*0(×|$)/.test(popup);
+        const keepsZeros = certain || item !== null && typeof item === "object" && item.hasUncertainty === true && item.uncertainty > 0 || /\.[0-9]*0(×|$)/.test(popup);
         const shortened = text => keepsZeros ? text : withoutEndingZeros(text);
-        const sign = /( ?[%°])$/.exec(popup);
-        if (sign !== null) {
-            const digits = popup.slice(0, -sign[1].length);
+        const parts = split(popup, named);
+        const sign = parts.unit;
+        if (sign !== "") {
+            const digits = parts.number;
             const withUnit = unit => rowValue(value, digits, room <= 0 ? 0 : Math.max(0.01, room - metrics.advanceWidth(unit)), metrics, keepsZeros) + unit;
-            const spaced = withUnit(sign[1]);
-            // The space before the unit goes before a digit is cut.
-            return room <= 0 || metrics.advanceWidth(spaced) <= room + 0.01 ? spaced : withUnit(sign[1].trim());
+            const spaced = withUnit(sign);
+            // The space before a degree or percent sign goes before a digit is cut; that before a named unit stays.
+            return !/[%°]$/.test(sign) || room <= 0 || metrics.advanceWidth(spaced) <= room + 0.01 ? spaced : withUnit(sign.trim());
         }
         // A sign written before the digits stays and takes its room: a fit's change is +3.4% or −78.6%, with a true minus.
         const lead = /^[+−]/.exec(popup);
@@ -305,9 +324,9 @@ QtObject {
     }
 
     // The number a shown text stands for: without its s.u. and its unit sign, its power of ten read.
-    function numberOf(text) {
+    function numberOf(text, named = false) {
         const digits = "⁰¹²³⁴⁵⁶⁷⁸⁹";
-        return Number(withoutUncertainty(String(text).trim()).replace(/ ?[%°]$/, "").replace(/−/g, "-").replace(/×10(⁻?)([⁰¹²³⁴⁵⁶⁷⁸⁹]+)$/, (all, sign, power) => "e" + (sign !== "" ? "-" : "") + Array.from(power, digit => digits.indexOf(digit)).join("")));
+        return Number(withoutUncertainty(split(String(text).trim(), named).number).replace(/−/g, "-").replace(/×10(⁻?)([⁰¹²³⁴⁵⁶⁷⁸⁹]+)$/, (all, sign, power) => "e" + (sign !== "" ? "-" : "") + Array.from(power, digit => digits.indexOf(digit)).join("")));
     }
 
     // A parameter's value as a table cell shows it while it is not edited (the owner, 2026-11-22 and

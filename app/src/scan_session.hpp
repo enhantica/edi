@@ -125,17 +125,17 @@ class ScanSession : public QObject {
         Run run;
         std::string aside;
         std::shared_ptr<QLockFile> held;  // while this app has them set aside
-        bool found = false;               // left by an app that ended: result files there by now are newer
+        bool found = false;               // left by an app that ended: there may be new results by now
     };
-    // What an app that ended left set aside for a run that wrote nothing, to be put back; what such a run replaced
-    // is let go. `why` when results are set aside and cannot be taken: another app still has them, or they or their
-    // folder cannot be read. `foreign`: what stands where set-aside results are kept but is no folder of the project's
-    // own (a link, a file); it is neither read nor changed.
-    // `earlier`: results an earlier version set aside and never let go, kept because the project may hold no others.
+    // What an app that ended left set aside for a run that wrote nothing, to be put back. `kept`: where such results
+    // stay, as there are others now and whose is not known. `earlier`: results an earlier version set aside and never
+    // let go, kept because the project may hold no others. `why` when results are set aside and cannot be taken:
+    // another app still has them, or they or their folder cannot be read. `foreign`: what stands where set-aside
+    // results are kept but is no folder of the project's own (a link, a file); it is neither read nor changed.
     struct SetAside {
         std::optional<Cleared> results;
         QString why;
-        QStringList foreign, earlier;
+        QStringList foreign, earlier, kept;
     };
     SetAside setAside(const edi::Project& project) const;
     // Where results are set aside, from the project's folder; and that place, when it is a real folder, removed from a
@@ -151,10 +151,15 @@ class ScanSession : public QObject {
         cleared = refusal.isEmpty() && !taken.files.empty();
         return refusal;
     }
+    // Whether the results table holds a row, also of a point that misses a file now, or cannot be read. A note alone is
+    // no result.
+    static bool holdsNewResults(const edi::Project& project);
     // The refusal, if any: `taken` is then still whole, to be put back again.
     QString putBack(const edi::Project& project, const Cleared& taken);
-    // The run started: what it replaces is let go.
+    // The run has a dataset: what it replaces is let go.
     static void dropCleared(const Cleared& taken);
+    // What was taken away stays in its folder, and the next opening tells.
+    static void keepCleared(const Cleared& taken);
     // Whether the project's folder holds fit results of the scan, even those of a run that finished no dataset.
     bool holdsResults(const edi::Project& project) const;
     // The provenance file's bytes (absent: none) in `bytes`; false when it is there but cannot be read.

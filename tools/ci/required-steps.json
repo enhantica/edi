@@ -568,6 +568,11 @@
        "candidate",
        "nightly"
       ]
+     },
+     "Check the project-load cases of this Linux night part": {
+      "if": [
+       "env.APP_PLATFORM == 'Linux' && steps.shard.outputs.assistant_load_night == 'true' && !cancelled() && steps.apphost.outcome == 'success'"
+      ]
      }
     }
    },
@@ -638,6 +643,11 @@
      "Every job's and step's result on this platform": {
       "if": [
        "!cancelled()"
+      ]
+     },
+     "Check the project-load cases of this Linux night part": {
+      "if": [
+       "!cancelled() && needs.changes.outputs.mode == 'full' && env.APP_PLATFORM == 'Linux' && needs.changes.outputs.test_cadence == 'night'"
       ]
      }
     }
@@ -794,6 +804,26 @@
       ],
       "skipped_on": [
        "candidate"
+      ]
+     },
+     "Check the first project-load cases": {
+      "if": [
+       "runner.os == 'macOS' && steps.shard.outputs.assistant_load == 'true' && !cancelled() && steps.apphost.outcome == 'success'"
+      ]
+     },
+     "Check the middle project-load cases": {
+      "if": [
+       "runner.os == 'macOS' && steps.shard.outputs.assistant_load == 'true' && !cancelled() && steps.apphost.outcome == 'success'"
+      ]
+     },
+     "Check the remaining project-load cases": {
+      "if": [
+       "runner.os == 'macOS' && steps.shard.outputs.assistant_load == 'true' && !cancelled() && steps.apphost.outcome == 'success'"
+      ]
+     },
+     "Check the shown and sequence assistant interface cases on macOS": {
+      "if": [
+       "runner.os == 'macOS' && steps.shard.outputs.assistant_ui_long == 'true' && !cancelled() && steps.apphost.outcome == 'success'"
       ]
      }
     }
@@ -2530,6 +2560,7 @@
   "branch-artifacts.yml": "cleans up the artifacts of deleted branches",
   "coverage.yml": "a measurement, not a gate",
   "dev-nightly.yml": "starts the nightly route of ci.yml and checks the download host daily",
+  "dev-webapp.yml": "publishes a trial web app, started by hand",
   "focused-replay.yml": "a diagnostic started by hand",
   "installer-accessibility.yml": "a check started by hand",
   "labels.yml": "keeps the issue labels"

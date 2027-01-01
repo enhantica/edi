@@ -38,7 +38,7 @@ runpy.run_path(runner, run_name='__main__')
 
 def run_registry(tmp_path, *, corrupt=False, count=1):
     assert RUNNER.is_file(), ' requires an executable CLI-project expected-result checker'
-    source = ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2'
+    source = ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt_start-2'
     assert source.is_dir(), (
         ' real execution probe needs the independently copied executable LBCO seed'
     )
@@ -87,7 +87,7 @@ def scan_registry(tmp_path, *, reporting_corruption=False, raw_corruption=False)
     rows = []
     for name in ('pd-neut-cwl_cosio-d20_scan-3f', 'pd-xray-cwl_latp_scan-4f'):
         target = tmp_path / 'docs/user/cli' / name
-        shutil.copytree(ROOT / 'docs/user/cli' / name, target)
+        shutil.copytree(ROOT / 'tests/fixtures/projects' / name, target)
         rows.append({'id': name, 'executing': True})
         if raw_corruption:
             expected = target / 'expected.json'
@@ -139,9 +139,9 @@ def reporting_controls(tmp_path):
     spec = importlib.util.spec_from_file_location('cli_reporting_checker', RUNNER)
     checker = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(checker)
-    lif = json.loads((ROOT / 'docs/user/cli/pd-xray-cwl_lif_single/expected.json').read_text())[
-        'variants'
-    ]['fast-descent']['quantities']
+    lif = json.loads(
+        (ROOT / 'tests/fixtures/projects/pd-xray-cwl_lif_single/expected.json').read_text()
+    )['variants']['fast-descent']['quantities']
     assert lif['iterations'] == {
         'value': 4.5,
         'kind': 'regression-pin',

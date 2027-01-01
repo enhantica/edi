@@ -290,9 +290,9 @@ def test_the_d_limit_is_written_back_to_fullprof(tmp_path):
 
 _WISH = (
     Path(__file__).resolve().parents[3]
-    / 'docs'
-    / 'user'
-    / 'cli'
+    / 'tests'
+    / 'fixtures'
+    / 'projects'
     / 'pd-neut-tof_ho2bacuo5-wish'
     / 'fullprof'
 )
@@ -328,7 +328,7 @@ def test_a_phase_without_dlim_stays_auto(tmp_path):
             assert link.magnetic_d_min_mode == 'auto', 'a link with no DLIM stays Auto'
 
 
-_CLI = Path(__file__).resolve().parents[3] / 'docs' / 'user' / 'cli'
+_CLI = Path(__file__).resolve().parents[3] / 'tests' / 'fixtures' / 'projects'
 
 
 def _example(folder, name):
