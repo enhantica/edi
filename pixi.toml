@@ -25,7 +25,7 @@ PYTHONUTF8 = "1"
 # The crysta commit edi builds (edi ADR-0083): its CI packs that commit's SDK once per platform
 # (.github/workflows/crysta-sdk.yml) and every job and product uses it. `pixi run crysta-sdk-pin <sha>`
 # moves it.
-CRYSTA_COMMIT = "9a2170ad93a4515e9ddf53520436e636d15add45"
+CRYSTA_COMMIT = "277edaf3a96303e2412372863b0c471b8a6ae4b9"
 # ONE ruff cache, outside every source and test tree. Same class as crysta's: ruff writes
 # `.ruff_cache` into the directory it is invoked from, and a stray cache can keep a RETIRED
 # directory alive after its tracked files are gone, tripping a layout gate on a folder that
@@ -257,6 +257,8 @@ CMAKE_C_COMPILER_LAUNCHER = "ccache"
 app-test-scan-lines = { cmd = "cmake -S tests/fixtures/scan_line_updates -B build/scan-line-updates -G Ninja && cmake --build build/scan-line-updates -j 4 && QT_QPA_PLATFORM=offscreen build/scan-line-updates/scan_line_updates" }
 app-test-scan-refresh = { cmd = "cmake --build build/app --target edi_scan_refresh_tests -j 4 && QT_QPA_PLATFORM=offscreen build/app/app/edi_scan_refresh_tests", depends-on = [{ task = "app-build", environment = "app" }] }
 app-test-scan-save = { cmd = "bash tools/ci/app-test-target.sh edi_scan_save_tests app/edi_scan_save_tests && QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software python tools/ci/scan_save_outcomes.py build/app/app/edi_scan_save_tests", depends-on = [{ task = "app-build", environment = "app" }] }
+# The small native test programs, which the nightly runs (ADR-0147).
+app-test-programs = { cmd = ["bash", "tools/ci/app-test-programs.sh"], depends-on = ["app-build"] }
 app-test-updates = { cmd = "cmake --build build/app --target edi_desktop_update_tests -j 4 && QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software build/app/app/edi_desktop_update_tests", depends-on = ["app-build"] }
 release-check = "python -m pytest tests/fixtures/releases/check_*.py tests/unit/py/test_release_promotion.py --noconftest -o addopts= -q"
 installer-check = "pixi run --manifest-path tools/installer/pixi.toml python -m pytest tests/fixtures/installer/check_*.py --noconftest -o addopts= -q"
@@ -462,12 +464,14 @@ nightly-only-tests = { cmd = [
     "tests/system/py/test_tutorial_recipe_native_states.py",
     "tests/system/py/test_tutorial_assistant_create.py",
     "tests/system/slow/test_auto_fit_after_a_fit.py",
+    "tests/system/slow/test_live_example_quality.py",
     "tests/system/slow/test_auto_fit_against_release.py",
     "tests/system/slow/test_auto_fit_cell_examples.py",
     "tests/system/slow/test_auto_fit_negative_b_examples.py",
     "tests/system/slow/test_fit_sequence_one_fit.py",
     "tests/system/slow/test_fit_sequence_tensor_and_moments.py",
     "tests/system/slow/test_fullprof_magnetic_phase.py",
+    "tests/system/slow/test_catalogue_every_fixed_value.py",
     "tests/system/slow/seeded_series.py",
     "tests/system/slow/wish_mode_fullprof.py",
     "tests/system/slow/ho2banio5_cli_variants.py",

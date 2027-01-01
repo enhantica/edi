@@ -5723,20 +5723,20 @@
       "reason": "The old input precision recovers all 27 frozen fit-result fields exactly; reversing 13 changed cells recovers the historical byte pin."
     },
     {
-      "case": "docs/user/cli/pd-neut-tof_ncaf-wish/project",
+      "case": "tests/fixtures/table_display",
       "rule": "iucr_19",
-      "path": "analysis/analysis.edi",
-      "before": "1e5bf4f36a252cf78a4bdd5e54d47fd8bc4671e3b453e1b04d5e2be4361fcd9e",
-      "after": "1068201a446e7d4609f7102071f28816afcbc5ea5fee7eacdd319f78f6046e88",
-      "reason": "Joint weights follow the banks in the committed experiment file; reversing only those rows recovers the historical byte pin."
+      "path": "notices.json",
+      "before": "0d31ee2aff4174d807e3fc4b5128f74de5967125049c11e19dd83f25766a7a98",
+      "after": "c9fa926f720a28aeec773d4edc73b44f0f591076be307e70c9355e4418383304",
+      "evidence": "The copied licence list adds pugixml, HDF5, HighFive, zlib and GSAS-II and the new icon designs."
     },
     {
-      "case": "docs/user/cli/pd-neut-tof_ncaf-wish/project",
+      "case": "tests/fixtures/table_display",
       "rule": "iucr_99",
-      "path": "analysis/analysis.edi",
-      "before": "1e5bf4f36a252cf78a4bdd5e54d47fd8bc4671e3b453e1b04d5e2be4361fcd9e",
-      "after": "1068201a446e7d4609f7102071f28816afcbc5ea5fee7eacdd319f78f6046e88",
-      "reason": "Joint weights follow the banks in the committed experiment file; reversing only those rows recovers the historical byte pin."
+      "path": "notices.json",
+      "before": "0d31ee2aff4174d807e3fc4b5128f74de5967125049c11e19dd83f25766a7a98",
+      "after": "c9fa926f720a28aeec773d4edc73b44f0f591076be307e70c9355e4418383304",
+      "evidence": "The copied licence list adds pugixml, HDF5, HighFive, zlib and GSAS-II and the new icon designs."
     },
     {
       "case": "tests/fixtures/fit_tables/one",

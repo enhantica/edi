@@ -33,6 +33,9 @@ SideBarGroup {
             objectName: "structures.list"
             defaultInfoText: qsTr("No structures yet")
             sourceModel: group.project ? group.project.structures : null
+            // Columns that do not fit scroll, the structure's name kept in view (ADR-0103).
+            scrollsInSidebar: true
+            pinnedColumns: 3
             marksCurrentRow: true
             currentRow: group.project ? group.project.currentStructureIndex : -1
             onRowActivated: index => ApplicationInfo.activateFormBlock(index, true)

@@ -137,7 +137,7 @@
     {
       "id": "lesson-2.3",
       "title": "2.3. Atom positions and occupancies",
-      "description": "Read atom positions and occupancies, and fit the ones that are free",
+      "description": "Read atom positions and occupancies, free the oxygen occupancies and fit them",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -751,7 +751,7 @@
     {
       "id": "lesson-5.9",
       "title": "5.9. Fit two arms of the Ho₂BaNiO₅ star",
-      "description": "Fit magnetic modes and compare the same pattern with one arm held at zero",
+      "description": "Fit magnetic modes with one arm held at zero, then free it and compare",
       "project": "temporary",
       "start": "aside",
       "completion": [

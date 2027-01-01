@@ -68,6 +68,16 @@ A lesson record ([ADR-0119](0119-lesson-records.md)) references the case records
 never copies them: the record names the case id and the files it uses, and a result check names the case value it
 expects.
 
+### Values of another program for a former model (amendment, 2027-01-01)
+
+A value another program fitted is never replaced by a pin of edi's own fit. When an example gets another model or
+another pattern, `quantities` holds edi's pins for the present project, and the values that belong to the former one move
+to a `references` block of the same `expected.json`, unchanged in value, kind and limit. The block names the program
+(`engine`), its output (`artifact`), the fixed copy of the former example (`project`) and what changed (`difference`).
+`tools/checks/cli_projects.py` fits that copy and compares it with these values, beside the fit of the present project. It
+refuses a block that lacks one of these fields, or whose values differ from the record of the fixed copy. A value the
+present model still has to meet stays in `quantities`. The case's `PROVENANCE.md` names the difference and its reason.
+
 ### Fixed projects for development tests
 
 Development tests use the project and expected result in the fixture manifest under

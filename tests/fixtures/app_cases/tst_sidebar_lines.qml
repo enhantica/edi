@@ -693,6 +693,75 @@ Item {
             }
         }
 
+        function test_a_drawn_overflow_count_folds_during_the_slide() {
+            const win = root.Window.window, view = win.contentItem, width = win.width;
+            const authored = Array.from({length: 16}, (_, index) => ({
+                name: `wide${index}`, title: `A very wide ordinary title for group ${index}`
+            }));
+            authored[15].rows = 30;
+            root.narrowSidebar = true;
+            win.width = 360;
+            tryCompare(win, "width", 360, 3000, "The window takes the overflowing sidebar width");
+            show(authored);
+            const more = findChild(column, "sideBar.lineAbove.more");
+            verify(more, "The strip owns its overflow label");
+            // A distinct test palette lets the visible count be identified in an ordinary composited frame.
+            const ink = Qt.createQmlObject('import QtQuick; Binding { property: "color"; value: "#ff00ff" }', more);
+            ink.target = more;
+            column.animated = true;
+            let queued = false, delivered = false, armed = true;
+            const hit = () => more.mapToItem(view, more.width / 2, more.height / 2);
+            const during = () => column.underway && column.share > .5 && more.visible && /^\+\d+$/.test(more.text);
+            const sample = () => {
+                if (!armed || queued || delivered || !during())
+                    return;
+                queued = true;
+                Qt.callLater(() => {
+                    queued = false;
+                    if (!armed || !during())
+                        return;
+                    const frame = grabImage(view);
+                    const point = hit();
+                    if (!during())
+                        return;
+                    const covered = column.groups.slice(0, -1).some(each => {
+                        const local = each.titleArea.mapFromItem(view, point.x, point.y);
+                        return each.opacity > 0 && local.x >= 0 && local.x < each.titleArea.width &&
+                            local.y >= 0 && local.y < each.titleArea.height;
+                    });
+                    const rect = more.mapToItem(view, 0, 0, more.width, more.height);
+                    const sx = frame.width / view.width, sy = frame.height / view.height;
+                    for (let x = Math.max(0, Math.ceil(rect.x * sx)); x < Math.min(frame.width, Math.floor((rect.x + rect.width) * sx)); ++x) {
+                        for (let y = Math.max(0, Math.ceil(rect.y * sy)); y < Math.min(frame.height, Math.floor((rect.y + rect.height) * sy)); ++y) {
+                            const colour = frame.pixel(x, y);
+                            if (colour.r > .72 && colour.b > .72 && colour.g < .62) {
+                                delivered = true;
+                                console.log("Overflow count press", more.text, "at rendered point", point.x, point.y,
+                                            "during slide", column.share, "title overlap", covered);
+                                mouseClick(view, point.x, point.y, Qt.LeftButton, Qt.NoModifier, 0);
+                                return;
+                            }
+                        }
+                    }
+                });
+            };
+            win.frameSwapped.connect(sample);
+            try {
+                mouseClick(group("wide15").titleArea);
+                tryVerify(() => delivered, 3000, "A real press reaches painted +N ink during the slide");
+                tryVerify(() => !column.underway, 3000, "The sidebar settles after the visible count is pressed");
+                compare(names(column.groups.filter(each => !each.collapsed)), "",
+                        "Pressing the drawn overflow count folds the strip and opens no other group");
+            } finally {
+                armed = false;
+                win.frameSwapped.disconnect(sample);
+                ink.when = false;
+                ink.destroy();
+                root.narrowSidebar = false;
+                win.width = width;
+            }
+        }
+
         // ── The movement ──────────────────────────────────────────────
 
         // Every title's place, height and text, every open table's height, the lines and the scroll.

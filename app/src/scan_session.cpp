@@ -103,7 +103,22 @@ ScanSession::ScanSession(QObject* parent) : QObject(parent) {}
 
 ScanSession::~ScanSession() { stopMetadata(); }
 
-QString ScanSession::load(const edi::Project& project) {
+// Whether the extract rules read the same values from the same files in both.
+static bool same_extraction(const edi::ScanDatasets& a, const edi::Project* source_a, const edi::ScanDatasets& b,
+                            const edi::Project* source_b) {
+    if (source_a == nullptr || source_b == nullptr || a.files != b.files || a.point_files != b.point_files ||
+        fs::path(a.directory).lexically_normal() != fs::path(b.directory).lexically_normal()) {
+        return false;
+    }
+    return std::equal(source_a->sequential_fit.extract.begin(), source_a->sequential_fit.extract.end(),
+                      source_b->sequential_fit.extract.begin(), source_b->sequential_fit.extract.end(),
+                      [](const auto& x, const auto& y) {
+                          return x->id == y->id && x->target == y->target && x->pattern == y->pattern &&
+                                 x->required == y->required;
+                      });
+}
+
+QString ScanSession::load(const edi::Project& project, const ScanSession* same_results) {
     stopMetadata();
     bank_rule_ = {};
     // Every listing, a refused one included, ends the previous one's demand: its queues, the rows in flight and the
@@ -134,6 +149,17 @@ QString ScanSession::load(const edi::Project& project) {
     in_flight_.assign(datasets_.files.size(), false);
     source_ = std::make_shared<const edi::Project>(project);
     try {
+        if (same_results != nullptr && same_results->whole_index_ && same_results->index().error.empty() &&
+            same_results->index().other_folder.empty() && same_results->source_ != nullptr &&
+            same_results->source_->sequential_fit.data_dir == project.sequential_fit.data_dir &&
+            same_extraction(datasets_, source_.get(), same_results->datasets_, same_results->source_.get())) {
+            const crysta::PublicationReadLock reading(analysis_dir(project));
+            index_ = same_results->index_;  // copied when a row is written (writableIndex)
+            whole_index_ = true;
+            readRun(project);
+            noteIndexedStamp(project);
+            return {};
+        }
         readRun(project);
         return reindex(project);
     } catch (const std::exception& refusal) {
@@ -157,20 +183,26 @@ void ScanSession::relocate(std::shared_ptr<const edi::Project> snapshot,const QS
 
 void ScanSession::take(ScanSession& listing) {
     stopMetadata();
+    // A save changes no data file: the values read from them stay, and no file is opened again for them.
+    const bool kept = same_extraction(datasets_, source_.get(), listing.datasets_, listing.source_.get());
     datasets_ = std::move(listing.datasets_);
     ++datasets_revision_;
     places_ = std::move(listing.places_);
     index_ = std::exchange(listing.index_, std::make_shared<edi::ScanResultIndex>());
+    whole_index_ = std::exchange(listing.whole_index_, false);
     bank_rule_ = std::move(listing.bank_rule_);
     run_ = std::move(listing.run_);
     source_ = std::move(listing.source_);
-    metadata_.assign(datasets_.files.size(), std::nullopt);
+    if (!kept) {
+        metadata_.assign(datasets_.files.size(), std::nullopt);
+        loaded_.clear();
+    }
     asked_.assign(datasets_.files.size(), false);
+    for (const int dataset : loaded_) asked_[static_cast<std::size_t>(dataset)] = true;
     in_flight_.assign(datasets_.files.size(), false);
     wanted_.clear();
     template_wanted_.clear();
     metadata_errors_.clear();
-    loaded_.clear();
     // A new generation, as a listing is: a read still in flight from before delivers nothing.
     ++metadata_generation_;
     reading_ = false;
@@ -282,6 +314,7 @@ QString ScanSession::decodeRun(const std::optional<std::string>& bytes, Run& run
 QString ScanSession::reindex(const edi::Project& project, bool writing) {
     // The old index goes first: a scan's two indexes at once would double what it holds at the end of a run.
     index_ = std::make_shared<edi::ScanResultIndex>();
+    whole_index_ = false;
     bank_rule_ = {};  // made again from the project as it is now, when first asked
     {
         // The index and its generation stamp under one hold of the publication lock: both describe one set.
@@ -290,6 +323,7 @@ QString ScanSession::reindex(const edi::Project& project, bool writing) {
         // The run record with them, read again: a stamp is taken only of what the session now holds.
         readRun(project);
         noteIndexedStamp(project);
+        whole_index_ = !writing;
     }
     return QString::fromStdString(index().error);
 }
@@ -339,6 +373,7 @@ void ScanSession::refuseIndex(const std::string& why) {
     edi::ScanResultIndex refused;
     refused.error = why;
     refused.rows.resize(datasets_.files.size());
+    whole_index_ = false;
     index_ = std::make_shared<edi::ScanResultIndex>(std::move(refused));
 }
 
@@ -570,8 +605,9 @@ namespace {
 
 // The run record waits here while the Undo of a single fit replaces it, so a failure can put it back; a failure that
 // cannot leaves it here, and the refusal says so. One directory per replacement, never reused.
-fs::path set_aside_dir(const edi::Project& project, const std::string& name) {
-    return analysis_dir(project) / ".edi-set-aside" / name;
+fs::path set_aside_dir(const edi::Project& project, const std::string& name = {}) {
+    const fs::path place = working_root(project) / ScanSession::setAsidePlace().toStdString();
+    return name.empty() ? place : place / name;
 }
 
 std::string fresh_name(const char* kind) {
@@ -611,6 +647,31 @@ void drop_set_aside(const fs::path& aside) {
     (void)crysta::output::remove(place, error);  // once nothing is set aside
 }
 
+// The rows of a results file under its header; none when it is no regular file.
+std::ptrdiff_t result_rows(const fs::path& results) {
+    std::error_code error;
+    if (fs::symlink_status(results, error).type() != fs::file_type::regular) return 0;
+    std::ifstream in(results, std::ios::binary);
+    std::ptrdiff_t lines = 0;
+    for (std::string line; std::getline(in, line);) lines += line.find(',') != std::string::npos ? 1 : 0;
+    return std::max<std::ptrdiff_t>(lines - 1, 0);
+}
+
+// What the versions up to 26.20 set aside for an Undo, and left behind when they ended: the results a Reset or a new run
+// took away ("taken-"), and those an Undo put others in place of ("replaced-").
+bool earlier_set_aside(const std::string& name) { return name.starts_with("taken-") || name.starts_with("replaced-"); }
+
+// Whether `aside` holds result files and nothing else: no link, no folder, no file edi did not put there.
+bool only_result_files(const fs::path& aside) {
+    for (const auto& each : fs::directory_iterator(aside)) {
+        const std::string name = each.path().filename().string();
+        if (fs::symlink_status(each.path()).type() != fs::file_type::regular ||
+            std::ranges::none_of(kResultFiles, [&name](const char* known) { return name == known; }))
+            return false;
+    }
+    return true;
+}
+
 // A parametric fit publishes the result files as one set: one it interrupted is settled first, and reading the files
 // holds its publication lock shared, so no fit swaps the set meanwhile. Clearing them (a fresh run, Reset fits)
 // changes the set, so it holds the lock alone: no reader or second Reset meets it.
@@ -644,22 +705,24 @@ QString ScanSession::noteFiles(const edi::Project& project, QByteArray& note) co
     return {};
 }
 
-bool ScanSession::holdsNewResults(const edi::Project& project) {
+std::optional<bool> ScanSession::readNewResults(const edi::Project& project) {
     if (!fs::exists(analysis_dir(project) / "results.csv")) return false;
     try {
         const edi::ScanResultIndex index = edi::index_scan_results(project, edi::scan_datasets(project));
-        return index.fitted + index.unlisted > 0 || !index.error.empty() || !index.other_folder.empty();
+        if (!index.error.empty()) return std::nullopt;
+        return index.fitted + index.unlisted > 0 || !index.other_folder.empty();
     } catch (const std::exception&) {
-        return true;
+        return std::nullopt;
     }
 }
 
-QString ScanSession::putBack(const edi::Project& project, const Cleared& taken) {
+QString ScanSession::putBack(const edi::Project& project, const Cleared& taken, QString* kept) {
     try {
         const crysta::output::ProjectLock locked(working_root(project));
         crysta::output::recover_project_writes(working_root(project));
         if (taken.found && holdsNewResults(project)) {
-            keepCleared(taken);
+            const QString place = keepCleared(project, taken);
+            if (kept != nullptr) *kept = place;
             return {};
         }
         // What the run wrote before its first dataset goes.
@@ -681,8 +744,19 @@ QString ScanSession::putBack(const edi::Project& project, const Cleared& taken) 
     return {};
 }
 
-void ScanSession::keepCleared(const Cleared& taken) {
+QString ScanSession::keepCleared(const edi::Project& project, const Cleared& taken, bool replaced) {
     if (taken.held) taken.held->unlock();
+    fs::path place = taken.aside;
+    const std::string name = place.filename().string();
+    // Under its old name the next opening would put it back, also after Reset fits. Beside a damaged table it may
+    // (ADR-0017 section 19).
+    if (name.starts_with("results-") && (replaced || readNewResults(project).value_or(false))) {
+        const fs::path named = place.parent_path() / ("kept-" + name.substr(8));
+        std::error_code error;
+        crysta::output::rename(place, named, error);
+        if (!error) place = named;
+    }
+    return QDir::toNativeSeparators(QString::fromStdString(place.string()));
 }
 
 void ScanSession::dropCleared(const Cleared& taken) {
@@ -690,11 +764,21 @@ void ScanSession::dropCleared(const Cleared& taken) {
     if (!taken.aside.empty()) drop_set_aside(fs::path(taken.aside));
 }
 
+void ScanSession::leaveSetAsideOut(const std::string& folder) {
+    const fs::path place = fs::path(folder) / setAsidePlace().toStdString();
+    if (!foreign_step({place.parent_path()}).empty()) return;
+    std::error_code error;
+    // A link or a file in its place goes alone, and what the link names stays.
+    if (foreign_step({place}).empty()) (void)crysta::output::remove_all(place, error);
+    else (void)crysta::output::remove(place, error);
+    if (error) throw fs::filesystem_error("cannot leave out the results set aside", place, error);
+}
+
 ScanSession::SetAside ScanSession::setAside(const edi::Project& project) const {
     SetAside answer;
     if (project.path.empty() && project.scan_data_root.empty()) return answer;
     const fs::path directory = analysis_dir(project);
-    const fs::path place = directory / ".edi-set-aside";
+    const fs::path place = set_aside_dir(project);
     // Only folders of the project's own are taken up. A link, or a file in their place, stays as it is.
     const auto foreign = [&answer](const fs::path& step) {
         answer.foreign.append(QDir::toNativeSeparators(QString::fromStdString(step.string())));
@@ -705,12 +789,31 @@ ScanSession::SetAside ScanSession::setAside(const edi::Project& project) const {
             foreign(step);
             return answer;
         }
-        std::vector<fs::path> left;
+        std::vector<fs::path> left, earlier;
         for (const auto& each : fs::directory_iterator(place)) {
-            if (!each.path().filename().string().starts_with("results-")) continue;
-            if (foreign_step({each.path()}).empty()) left.push_back(each.path());
-            else foreign(each.path());
+            const std::string name = each.path().filename().string();
+            if (earlier_set_aside(name)) {
+                earlier.push_back(each.path());
+                continue;
+            }
+            const bool kept = name.starts_with("kept-");
+            if (!kept && !name.starts_with("results-")) continue;
+            if (!foreign_step({each.path()}).empty()) foreign(each.path());
+            else if (!kept) left.push_back(each.path());
+            else answer.kept.append(QDir::toNativeSeparators(QString::fromStdString(each.path().string())));
         }
+        // No Undo reaches these any more. They go when the project's own results have as many rows, or when they hold
+        // nothing; what else is there may be the only result of a file, so it stays and the app says where.
+        std::ranges::sort(earlier);
+        const std::ptrdiff_t rows = earlier.empty() ? 0 : result_rows(directory / "results.csv");
+        for (const fs::path& aside : earlier) {
+            if (foreign_step({aside}).empty() && (fs::is_empty(aside) || (rows > 0 && only_result_files(aside) &&
+                                                                    result_rows(aside / "results.csv") <= rows)))
+                drop_set_aside(aside);
+            else
+                answer.earlier.append(QDir::toNativeSeparators(QString::fromStdString(aside.string())));
+        }
+        if (!fs::exists(fs::symlink_status(place))) return answer;
         std::ranges::sort(left);  // the newest last
         const bool replaced = !left.empty() && holdsNewResults(project);
         for (auto aside = left.rbegin(); aside != left.rend(); ++aside) {
@@ -741,8 +844,7 @@ ScanSession::SetAside ScanSession::setAside(const edi::Project& project) const {
             }
             // Whose the results there now are is not known.
             if (holds) {
-                answer.kept.append(QDir::toNativeSeparators(QString::fromStdString(taken.aside)));
-                keepCleared(taken);
+                answer.kept.append(keepCleared(project, taken, answer.results.has_value()));
                 continue;
             }
             dropCleared(taken);
@@ -1139,6 +1241,7 @@ edi::ScanResultIndex& ScanSession::writableIndex() {
     // most once per copy handed out: the writes after it change that copy in place. A replacement of the whole index
     // (load, reindex, a refusal) takes a new one and copies nothing.
     if (index_.use_count() > 1) index_ = std::make_shared<edi::ScanResultIndex>(*index_);
+    whole_index_ = false;
     return *index_;
 }
 

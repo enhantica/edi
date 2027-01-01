@@ -3,11 +3,16 @@
 import subprocess
 from pathlib import Path
 
+import pytest
+
 from tests.integration.py.test_excluded_serialization import data_loop
 
 ROOT = Path(__file__).resolve().parents[3]
 
 
+@pytest.mark.live_examples(
+    'The rule holds for every committed project, the shipped ones included.'
+)
 def test_committed_examples_do_not_claim_excluded_zero_calculations():
     result = subprocess.run(
         ['git', 'ls-files', '-z', '*.edi'], cwd=ROOT, capture_output=True, check=True

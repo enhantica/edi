@@ -138,7 +138,7 @@ TestCase {
     }
     function test_stored_magnetic_setting_transforms_are_on_info() {
         Session.closeProject();
-        scratch = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project"));
+        scratch = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/projects/pd-neut-cwl_nio-d20_synthetic/project"));
         verify(Session.openProject(scratch), "The NiO example supplies real BNS and OG setting transforms");
         tryCompare(Session.project, "calculating", false, 15000, "The magnetic setting witness finishes calculation");
         const recorded = ["parent_space_group", "space_group_magn_transforms"];

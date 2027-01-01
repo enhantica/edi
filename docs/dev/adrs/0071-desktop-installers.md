@@ -328,11 +328,34 @@ links the real marker in a release build and reads it from the resulting binary.
 
 **Amended 2026-11-28:** every component row on the install page and the Change components page is built the same way,
 so a new optional component (the voice model next) is one more row of the same kind. A row is a box named after its
-component, with the component's own name and description (from `package.py`, shown as the box's tooltip) and its size
-on the right. EasyDiffraction and the Maintenance Tool are ticked and fixed; the others are choices. `Installer.qs`
-lists the rows in their order (`componentRows`), and spacing, sizes and descriptions follow that list;
-`assistantscript.qs` lists the choices with whether each starts ticked. A new component adds its row to
-`AssistantForm.ui` and its entry to both lists.
+component, with the component's own name and description (from `package.py`, shown as the box's tooltip) and its sizes
+on the right. EasyDiffraction and the Maintenance Tool are ticked and fixed; the others are choices.
+`component_list.qs` lists the rows in their order with whether each choice starts ticked (`componentRows`), and spacing,
+sizes and descriptions follow that list. A new component adds its row to `AssistantForm.ui` and its entry to that list.
+
+**Amended 2027-01-01:** one size beside a name did not say whether it was downloaded or needed on the disk, and the
+rows stood closer on Ready to apply your changes than on Change components. Every component list (Install, Change
+components, Ready to apply your changes, Ready to update) now has two columns, **Download** and **On disk**, headed in
+the minor grey and right aligned, and the same rows: 32 px from row to row, a 16 px box, the name on the box's middle.
+
+- The style sheet sets the text at 14 px on every page, whatever the system's own size is.
+- Sizes have one decimal ("87.9 MB", "1.1 GB", "42.6 GB"), in steps of 1000.
+- Download is the packed size in the repository (the Framework's `CompressedSize`). A part that is there already says
+  "installed" in grey instead, also when it is about to be removed; an update downloads its new version.
+- On disk is the unpacked size: from the installation's own record (`components.xml`) for what is installed, as the
+  repository may hold a newer version, else the Framework's `UncompressedSize`. On Linux the Maintenance Tool's row
+  adds the tool's own program, which no component holds (ADR-0109).
+- The line under the heading adds up what changes: "516.6 MB to download, 1.1 GB on disk (42.6 GB available)", and ",
+  377.3 MB freed" for what is removed. It follows the boxes at once. On Change components the line is empty until
+  something changes and keeps its place, so the list never moves. The space available is left out on Ready to apply
+  your changes, as Change components before it says it.
+- A size that is not known is a dash, and the sum it belongs to is left out.
+- The offline installer downloads nothing, so its list has the On disk column alone.
+- A name too long for the page is shortened (Change components, Install) or broken (the summaries); a size never is.
+
+The list is written once, in `component_list.qs`, which `package.py` puts into the control script and into the assistant
+component's script: a tool of an older release keeps its control script and runs the newer component's script and form.
+`tools/installer/button_frames.py` prints where the buttons and the rows stand, with the Framework's Qt alone.
 
 The required EasyDiffraction component contains the application, Qt, crysta and the small process
 lifetime guard. The separate AI assistant component contains the complete verified Codex runtime
@@ -342,15 +365,14 @@ installation or add and remove it with Maintenance Tool.
 
 The choice is one checkbox, "AI assistant", on the installation folder page: under the folder and
 the space line, after EasyDiffraction's and the Maintenance Tool's boxes (both ticked and fixed, each box's tooltip its component's
-description), each with its size on the right, as the
+description), each with its sizes on the right, as the
 update summary lists them; then the licence and, on Windows and Linux, the desktop shortcut boxes.
 Every page and list orders the components EasyDiffraction, Maintenance Tool, AI assistant (their
 sorting priorities 200, 150, 100). The optional voice input component (ADR-0107) follows as the last row,
 "Voice input for AI assistants", on the same page and in the same Change components page, unticked, with sorting
 priority 70. Every row is built the same way: a box named after its component (`<Row>Box`, `<Row>CheckBox`, its size
-label), whose name and tooltip are the component's own `DisplayName` and `Description` from `package.py`;
-`Installer.qs` lists the rows in their order (`componentRows`), and `assistantscript.qs` lists the optional ones with
-whether each starts ticked. On Linux the tool's component carries only the installer runtime (ADR-0109), and the Framework
+labels), whose name and tooltip are the component's own `DisplayName` and `Description` from `package.py`;
+`component_list.qs` lists the rows in their order and whether each optional one starts ticked (`componentRows`). On Linux the tool's component carries only the installer runtime (ADR-0109), and the Framework
 writes the tool from its own binary. In Maintenance Tool's Change components flow
 it is a page of its own whose box shows whether the assistant is installed; Update has no such page and goes straight
 to Ready to update, updating everything installed (owner, 2026-11-26). Ready to update lists the tool only when the update

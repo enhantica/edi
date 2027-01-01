@@ -24,6 +24,7 @@ from tests.fixtures.example_catalogue.current_selection import (
 )
 from tests.fixtures.example_catalogue.fit_methods import example_methods
 from tests.fixtures.metadata_transition.source_bytes import previous_bytes
+from tools.testing.project_fixtures import fixed_source_path
 
 BASE = Path(__file__).resolve().parents[2] / 'fixtures/cif_import_baseline'
 PINS = json.loads((BASE / 'metadata-before.json').read_text())
@@ -37,18 +38,21 @@ RETIRED = re.compile(
 )
 
 
-@pytest.mark.live_examples('The shipped records and catalogue keep their converted descriptions.')
+def fixed_source(name):
+    return case.ROOT / fixed_source_path(source_path(name).relative_to(case.ROOT))
+
+
 @pytest.mark.parametrize('row', PINS['records'], ids=itemgetter('path'))
 def test_each_tracked_record_migrates_all_experiments_and_preserves_scientific_bytes(
     tmp_path, row
 ):
-    record = source_path(row['path'])
+    record = fixed_source(row['path'])
     assert not RETIRED.search(record.read_text()), (
         'Every tracked project record drops the retired project-level description tags'
     )
     for experiment in row['experiments']:
         path = source_path(experiment['path'])
-        data = wish_banks.read_source(path)
+        data = wish_banks.read_source(fixed_source(experiment['path']))
         assert (
             hashlib.sha256(
                 FIELDS.sub(

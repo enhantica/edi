@@ -103,7 +103,8 @@ Rectangle {
                 const a = points[index], b = points[index + 1];
                 return [x, a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0])];
             });
-            const rows = dense.map(point => point.join(" ") + " 1").join("\n") + "\n";
+            // The same uncertainty in every row counts as none given, and then the rows at zero, the foot, are left out.
+            const rows = dense.map((point, i) => point.join(" ") + (i % 2 ? " 2" : " 1")).join("\n") + "\n";
             verify(SettingsProof.write(location, "experiments/d20_scan/row_000.dat", "XYDATA independent line quality\nTEMP 100\n" + rows), "The Stacked fixture receives the independent sharp-peak columns");
             const file = "experiments/d20.edi", old = SettingsProof.text(location, file), start = old.indexOf("loop_\n_data.two_theta");
             verify(start >= 0, "The Pattern reference fixture declares its original measured-data loop");
@@ -123,6 +124,8 @@ Rectangle {
             tryVerify(() => ChartOracle.points(measured).some(point => point.y === 255), 4000, "The Pattern reference contains the supplied independent points before raster comparison");
             measured.width = 1.5;
             const supplied = ChartOracle.points(measured);
+            compare([supplied[0].x, supplied[0].y, supplied[supplied.length - 1].x, supplied[supplied.length - 1].y], [10, 0, 80, 0], "The Pattern chart loads its file from the first row at zero to the last");
+            compare([scan.scan.xMin, scan.scan.xMax], [10, 80], "The scan loads its file from the first row at zero to the last");
             const peak = points[data.shape === "peak" ? 1 : 2];
             verify(supplied.some(actual => Math.abs(actual.x - peak[0]) < 1e-8 && actual.y === 255), "The actual Pattern reduction retains the independently supplied narrow peak at its physical x position");
             verify(dense.length > 8 * viewport.width, "The independent line input exceeds both DPR reduction budgets rather than bypassing reduction with a sparse polyline");

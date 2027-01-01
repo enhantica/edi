@@ -1,5 +1,5 @@
 {
-  "about": "Each CI job's longest successful duration in GitHub's own run records, with the run and job it was read from (runs from 14 to 21 December 2026; pages, installer, release and nightly runs from October on). tools/ci/ci_shape.py refuses a timeout-minutes over 1.5 times it, rounded up to a whole minute and never below 5 minutes: starting a runner and restoring a cache take minutes whatever the job. A job that waits for another run, or that has never passed, has its limit and the reason here and in its workflow instead. A new job needs an entry.",
+  "about": "Each CI job's longest successful duration in GitHub's own run records, with the run and job it was read from (runs from 14 to 21 December 2026; pages, installer, release and nightly runs from October on). tools/ci/ci_shape.py refuses a timeout-minutes over 1.5 times it, rounded up to a whole minute and never below 5 minutes: starting a runner and restoring a cache take minutes whatever the job. A job that waits for another run or for a package source outside GitHub, or that has never passed, has its limit and the reason here and in its workflow instead. A new job needs an entry.",
   "measured": {
     "branch-artifacts.yml/delete": {"minutes": 3.6, "run": 50755022724, "job": 156620472519},
     "ci.yml/app-inputs-linux": {"minutes": 22.95, "run": 50530084522, "job": 155928992455},
@@ -11,7 +11,6 @@
     "ci.yml/cli-native": {"minutes": 0.08, "run": 50508277201, "job": 155847065637},
     "ci.yml/docs": {"minutes": 36.3, "run": 49688618895, "job": 153066467617},
     "ci.yml/fast-gate": {"minutes": 0.08, "run": 50755022312, "job": 156651106496},
-    "ci.yml/lint": {"minutes": 2.85, "run": 49593390409, "job": 152717667865},
     "ci.yml/motif-check": {"minutes": 0.82, "run": 49733827433, "job": 153206726452},
     "ci.yml/native-macos": {"minutes": 54.82, "run": 52215689324, "job": 161471825851},
     "ci.yml/notebooks": {"minutes": 7.23, "run": 49655160939, "job": 152993720271},
@@ -62,6 +61,7 @@
   },
   "waits": {
     "ci.yml/build-windows": {"limit": 230, "why": "waits for the native build, up to 170 minutes; its own longest work took 107.5 minutes with that build in it"},
+    "ci.yml/lint": {"limit": 8, "why": "one step fetches Qt and its libraries, up to 3 minutes; without it the job took 3.3 minutes in run 53062651398"},
     "crysta-archives.yml/resolve": {"limit": 250, "why": "waits up to four hours for the run that builds the archives"},
     "crysta-pin.yml/prune-caches": {"limit": 5, "why": "not measured yet; the same script takes 0.3 minutes in ci.yml"},
     "crysta-pin.yml/pin": {"limit": 250, "why": "waits up to four hours while another run tests the same crysta commit"},
@@ -71,6 +71,7 @@
     "installers.yml/wait-for-test-feed": {"limit": 30, "why": "waits for the published feed, up to 22 minutes"}
   },
   "unmeasured": {
+    "ci.yml/performance": {"limit": 30, "why": "new; no green run yet"},
     "ci.yml/test-linux · night": {"limit": 80, "why": "no green full run yet; at 30 the part with the assistant's interface tests was cut in every one. By the times of their cases its three parts need about 60 each, set-up included"},
     "ci.yml/builders": {"limit": 120, "why": "for now; 30 is the rule. A browser app takes over an hour with two compilers, and with four the machine was shut down. The first full run whose parts all end gives the times, and the limit goes back to 30"},
     "ci.yml/cif": {"limit": 90, "why": "runs in a release candidate only; none has passed with these parts yet"},

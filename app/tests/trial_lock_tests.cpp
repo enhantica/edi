@@ -946,7 +946,7 @@ private slots:
         std::vector<edi::PdDataBase> patterns;
         std::vector<double> surviving;
         for (const auto& bank : project.experiments) {
-            QVERIFY2(bank->data, "Both banks have measured data for the joint fit");
+            if (!bank->data) QFAIL("Both banks have measured data for the joint fit");
             auto pattern = *bank->data;
             auto intensity = pattern.intensity_calc.values();
             const auto& measured = pattern.intensity_meas.get();
@@ -1194,12 +1194,24 @@ private slots:
         QVERIFY2(project.sequential_fit.shared.size() == 1 && edi::phase_ties(project).empty(),
                  "The group's last user holds the declaration while two phases without models stay linked");
 
-        const auto remove = removeStructure ? edi::Edit::remove_structure(project, 0) : edi::Edit::remove_phase(project, bank, 0);
+        const edi::Edit remove = [&] {
+            if (removeStructure) return edi::Edit::remove_structure(project, 0);
+            return edi::Edit::remove_phase(project, bank, 0);
+        }();
         if (withAlias) {
             edi::ParameterAlias alias;
             alias.id = "last_width";
             alias.parameter_unique_name = target;
             project.aliases.push_back(alias);
+            if (removeStructure) {
+                remove();
+                QVERIFY2(project.aliases.empty(), "The alias of the structure's width goes with the structure");
+                QVERIFY2(bank.linked_structures.size() == 2 && project.structures.size() == 2,
+                         "The structure goes with its link, and the two others stay");
+                QVERIFY2(project.sequential_fit.shared.empty() && edi::phase_ties(project).empty(),
+                         "Its shared group ends with it");
+                return;
+            }
             const auto footprint = edi::Footprint::document();
             const auto before = edi::capture(project, footprint);
             QString said;

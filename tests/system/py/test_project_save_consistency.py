@@ -45,17 +45,14 @@ def test_saved_values_follow_the_decimal_rule_and_sigma_bound(tmp_path, rule, va
 
 @pytest.mark.parametrize('value', [1.23456789, -1.23456789, 12345678.9, 0.00000123456789])
 @pytest.mark.parametrize('free', [False, True], ids=['fixed', 'free-without-su'])
-def test_save_without_uncertainty_preserves_fixed_input_and_the_free_rule(tmp_path, value, free):
+def test_save_without_uncertainty_keeps_the_given_digits(tmp_path, value, free):
     loaded = engine.Project.load(numeric_project(tmp_path, '4()', None))
     parameter = loaded.experiments['bank'].background[0].intensity
     parameter.value, parameter.uncertainty, parameter.free = value, None, free
     loaded.save_as(tmp_path / 'saved')
     actual = engine.Project.load(tmp_path / 'saved').experiments['bank'].background[0].intensity
-    # The never-fitted free starting value keeps the existing expectation pending a decision.
-    expected = six_digits(value) if free else value
-    assert actual.value == expected, (
-        'An authored fixed value retains its given precision; a never-fitted free value follows '
-        'the existing six-digit rule'
+    assert actual.value == value, (
+        'A value without an uncertainty keeps its digits, free or fixed (ADR-0152, point 7)'
     )
     assert parameter.value == actual.value, 'Save adopts the value that reopens from disk'
     assert actual.uncertainty is None, (

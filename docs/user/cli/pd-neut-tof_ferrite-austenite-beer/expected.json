@@ -25,7 +25,7 @@
   "quantities": {
     "n_free": {
       "value": 73.0,
-      "kind": "regression-pin",
+      "kind": "reference",
       "tol_abs": 0.0,
       "tol_rel": null
     },

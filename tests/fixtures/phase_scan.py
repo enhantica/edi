@@ -13,6 +13,7 @@ COEFFICIENTS = [(2.75, 0.375), (1.625, 0.8125), (3.125, 0.21875)]
 
 
 def materialize(root, mode='sequential', *, negative=False, zero=False, coefficients=COEFFICIENTS):
+    """Write a scan; `negative` is True or the text of the negative row's uncertainty ('' none)."""
     root = support.write_project(root, scales={'alpha': '1.125()', 'beta': '0.875()'})
     basis = json.loads(
         (Path(__file__).parent / 'multiphase/scale-basis-regression-pin.json').read_text()
@@ -22,8 +23,8 @@ def materialize(root, mode='sequential', *, negative=False, zero=False, coeffici
     for index, (alpha, beta) in enumerate(coefficients):
         values = alpha * np.asarray(basis['alpha']) + beta * np.asarray(basis['beta'])
         rows = [f'{x:.17g} {y:.17g} 1' for x, y in zip(support.grid(), values, strict=True)]
-        if negative and index == 1:
-            rows.insert(1, '25.1234 -7.25 1')
+        if negative is not False and index == 1:
+            rows.insert(1, f'25.1234 -7.25 {1 if negative is True else negative}'.rstrip())
         (scan / f'{index + 1:02d}.xy').write_text('\n'.join(rows) + '\n')
     if zero:
         (scan / '02a.xy').write_text('\n'.join(f'{x:.17g} 0 1' for x in support.grid()) + '\n')

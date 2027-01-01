@@ -225,7 +225,7 @@ ACTOR_STARTUP = {
     'tst_magnetic_structure_type.qml': (
         'direct',
         'selector',
-        '7de4edaf4bbca298f9965012c5f5993df18729c158cc89cf1754b0505ff1648d',
+        '52b8ea8a17fb17ddde4e123d10302b5882cf978aa75f1a86f0fb78ad8f2ae16b',
     ),
     'tst_parametric_sharing.qml': (
         'default',

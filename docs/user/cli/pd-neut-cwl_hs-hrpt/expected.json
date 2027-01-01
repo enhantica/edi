@@ -18,7 +18,7 @@
     "new_start": {
       "kind": "fit-rerun",
       "engine": "edi (regression pins)",
-      "reason": "The project now starts away from the result in every kind of parameter; edi's own pins are from one fit of that start. A value of another program stays the reference, also where the fit no longer meets it."
+      "reason": "The project now starts away from the result in every kind of parameter; edi's own pins are from one fit of that start. A value of another program stays the reference; one of the former model stands under references."
     }
   },
   "quantities": {
@@ -29,10 +29,10 @@
       "tol_rel": null
     },
     "rwp": {
-      "value": 0.053,
-      "kind": "reference",
+      "value": 0.05022374782,
+      "kind": "regression-pin",
       "tol_abs": null,
-      "tol_rel": 0.05
+      "tol_rel": 1e-06
     },
     "iterations": {
       "value": 8.0,
@@ -139,6 +139,68 @@
           "kind": "regression-pin",
           "tol_abs": 1e-06,
           "tol_rel": null
+        }
+      }
+    }
+  },
+  "references": {
+    "engine": "FullProf 8.40",
+    "artifact": "../../../../knowledge/fitting/fullprof/pd-neut-cwl_hs-hrpt/reference.json",
+    "project": "tests/fixtures/projects/pd-neut-cwl_hs-hrpt",
+    "difference": "The values belong to the model with the mixing slope fixed at 0, the asymmetry coefficient a1 free and ten background points from 4 to 165 degrees; the project now frees the slope, fixes a1 at 0 and fits 10 to 160 degrees.",
+    "quantities": {
+      "n_free": {
+        "value": 32.0,
+        "kind": "reference",
+        "tol_abs": 0.0,
+        "tol_rel": null
+      },
+      "rwp": {
+        "value": 0.053,
+        "kind": "reference",
+        "tol_abs": null,
+        "tol_rel": 0.05
+      }
+    },
+    "variants": {
+      "asymmetry-off": {
+        "quantities": {
+          "n_free": {
+            "value": 28.0,
+            "kind": "reference",
+            "tol_abs": 0.0,
+            "tol_rel": null
+          },
+          "param.Zn.adp_iso.value": {
+            "value": 0.32759193,
+            "kind": "reference",
+            "tol_abs": 0.12716252924,
+            "tol_rel": null
+          },
+          "param.Cu.adp_iso.value": {
+            "value": 1.5562768,
+            "kind": "reference",
+            "tol_abs": 0.08342322018,
+            "tol_rel": null
+          },
+          "param.O.adp_iso.value": {
+            "value": 1.1324029,
+            "kind": "reference",
+            "tol_abs": 0.08003207502,
+            "tol_rel": null
+          },
+          "param.Cl.adp_iso.value": {
+            "value": 1.460644,
+            "kind": "reference",
+            "tol_abs": 0.08085672892,
+            "tol_rel": null
+          },
+          "param.H.adp_iso.value": {
+            "value": 2.560813,
+            "kind": "reference",
+            "tol_abs": 0.08704979336,
+            "tol_rel": null
+          }
         }
       }
     }

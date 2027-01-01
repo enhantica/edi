@@ -455,7 +455,9 @@ class ScanRefreshTests : public QObject {
         for (const std::string& cut : {row.substr(0, row.size() - 3), key + ",", row.substr(0, 1)}) {
             for (const std::string& note : {std::string(), last.substr(0, 9)}) {
                 write("results.csv", fewer + cut);
-                write("scan-notes.csv", head + both + note);
+                std::string notes = head;
+                notes.append(both).append(note);
+                write("scan-notes.csv", notes);
                 QVERIFY2(index().error.empty(), index().error.c_str());
                 QCOMPARE(index().fitted, all - 2);
                 QCOMPARE(index().skipped, std::size_t{1});
@@ -877,8 +879,9 @@ class ScanRefreshTests : public QObject {
         QCOMPARE(data_of(*saved.experiments.front()).intensity_meas_su.get(), data_of(first.experiment).intensity_meas_su.get());
     }
 
-    // Of a coordinate a file repeats, the first row with counts is held, measured or not. So the two areas are of the
-    // same counts and the scale stays, also when the project was saved with its data and opened again.
+    // Of a coordinate a file repeats, the first row is held, but one without a usable uncertainty gives way to the
+    // first that has one. So the two areas are of the same counts and the scale stays, also when the project was saved
+    // with its data and opened again.
     void repeatedPointsKeepTheFirstCount() {
         QTemporaryDir folder;
         QVERIFY(folder.isValid());
@@ -895,10 +898,12 @@ class ScanRefreshTests : public QObject {
         const auto loaded = [&](const std::string& path) {
             return edi::experiment_with_plain_data(*project.experiments.front(), path, false).experiment;
         };
-        const std::string once = file("once.xye", "12010 1 1\n");
+        const std::string once = file("once.xye", "12010 19981 1\n");
         const auto check = [&](const edi::BraggPdExperiment& held) {
-            QCOMPARE(data_of(held).intensity_meas.get().at(10), 1.0);
-            QCOMPARE(data_of(held).intensity_meas_su.get().at(10), 0.0);
+            QCOMPARE(data_of(held).intensity_meas.get().at(10), 19981.0);
+            // All rows with an uncertainty state the same one, so nobody measured it: each takes the square root of its
+            // counts (ADR-0126).
+            QCOMPARE(data_of(held).intensity_meas_su.get().at(10), std::sqrt(19981.0));
             auto next = loaded(once);
             const double scale = next.linked_structures.front()->scale.value.get();
             QVERIFY(!edi::follow_intensity_unit(next, data_of(held)));
@@ -914,7 +919,11 @@ class ScanRefreshTests : public QObject {
         front.data_file = "repeated.xye";
         edi::save_project_as(project, root + "/linked");
         check(*edi::load_project(root + "/linked", edi::ProjectLoadMode::Construction).experiments.front());
-        // One without counts gives way to the first with counts, and the one behind it does not count.
+        // Of two with an uncertainty the first is held.
+        const auto both = loaded(file("both.xye", "12010 3 2\n12010 19981 1\n"));
+        QCOMPARE(data_of(both).intensity_meas.get().at(10), 3.0);
+        QCOMPARE(data_of(both).intensity_meas_su.get().at(10), 2.0);
+        // One without counts gives way as well, and the third row does not count.
         const auto padded = loaded(file("padded.xye", "12010 0 0\n12010 5 2\n12010 9 1\n"));
         QCOMPARE(data_of(padded).intensity_meas.get().at(10), 5.0);
         QCOMPARE(data_of(padded).intensity_meas_su.get().at(10), 2.0);

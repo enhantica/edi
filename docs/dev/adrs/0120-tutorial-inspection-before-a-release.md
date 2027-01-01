@@ -80,6 +80,13 @@ same class kept coming back in lessons not yet looked at.
    Empty space inside a modeless tool can hold the card if the tool's title, controls, labels and populated results
    stay clear. Keep automatic parameter controls clear where they remain visible beside the assistant pane.
    A card dragged away loses its arrow. The outline pulses once on release, and Next places the card by the new target.
+   Wherever its place comes from (the search, a drag, a new window size), a card stays inside the window, between the app
+   bar and the status bar, and off its target and all the step reads; one check decides (`TutorialPanel.keepsClear`). A
+   dragged card and a card beside a whole view keep off the tabs too. Where no place passes, as beside a view that fills a
+   small window, the card stands over a bar, leaves the data in sight and says "Make the window larger to see this." The
+   introduction and the last card are never wider or higher than the window, and a longer text scrolls in them.
+   Pages have views and Text tabs of the same names: the frame goes only around the one on the step's own page and tab.
+   On another page the card says which page to open.
    The walk also fails a card that points at a group in place of the control its step names, and
    `tools/docs/card_targets.py --check` refuses a card whose target is a group while its step asks for an action.
    A tutorial starts with the workflow sidebar visible. A connected assistant stays signed in and opens when the

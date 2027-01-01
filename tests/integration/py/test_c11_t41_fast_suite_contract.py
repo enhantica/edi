@@ -625,7 +625,10 @@ def _assert_platform_nightly_partition(groups, tasks, jobs, active):
             ), 'The CIF check never repeats the slow seeded series'
     weekly_paths = groups['weekly-only']['paths']
     shards = json.loads((ROOT / 'tools/ci/ci-shards.json').read_text())
-    selector_ignores = [f'--ignore={path}' for path in shards['selector']]
+    # The selector job and the performance job each run their own files.
+    selector_ignores = [
+        f'--ignore={path}' for path in (*shards['selector'], *shards['performance'])
+    ]
     builder_files = shards['builders']
     for omitted in (False, True):
         result = _partition_transport(groups, omitted)

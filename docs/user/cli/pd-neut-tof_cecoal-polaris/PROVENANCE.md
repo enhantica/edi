@@ -59,3 +59,16 @@ another start or result, the project's files and this section hold. One fit from
 A second fit from the result changes χ² by less than 0.03 %.
 
 The occupancy of Al3 is fixed at 1; free, it ended at 1.020(8). The name is CeCoAl₄, the composition of the cell (Moze et al., 1997); it was CeCoAl₃ until this date.
+
+### A value of FullProf for the former model
+
+`expected.json` keeps this value of FullProf under `references`, with its limit. It is compared with a fit of the
+former example, kept unchanged in `tests/fixtures/projects/pd-neut-tof_cecoal-polaris`. It belongs to the former
+model, with the occupancy of Al3 free.
+
+| | FullProf | Limit | edi, former model | edi, present model |
+| --- | --- | --- | --- | --- |
+| Al3, occupancy | 1.019771 | 0.0074 | 1.019908 | fixed |
+
+From the former start the present model ends at the same reduced χ² (2.858), so the model makes the difference, not
+the start.

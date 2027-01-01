@@ -51,10 +51,13 @@ The notes in the app name the main changes. This page has all of them.
 - Tables of atoms keep their first columns in view when you scroll sideways.
 - Scan fits start faster and skip unreadable files.
 - Save protects changes made outside the app.
+- Saving a scan whose data stay linked is quick for any number of files; copying them shows progress and can be stopped.
+- Save project as leaves out fit results that earlier versions set aside; opening a project clears those it no longer needs.
 - Fit results flag undetermined and unphysical values.
 - The frame of a tutorial step surrounds the whole view it is about and no longer covers what it points at.
 - The window opens at its last size, maximized if you closed it so, and its content fills it at once on a Mac.
 - On Windows, the app closes cleanly and keeps unsent assistant text; a last message about the earlier session can appear.
+- edi calc works for a scan whose data are linked from a collection, and --output leaves the project as it was.
 - Atoms given at another equivalent point of their position are calculated correctly, so their pattern can change.
 
 ## Known limits

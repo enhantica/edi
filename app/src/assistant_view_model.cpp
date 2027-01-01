@@ -6543,9 +6543,7 @@ struct AssistantViewModel::State {
     void widget_refuse_undo(const std::shared_ptr<NativeWidget>& run, const QString& message) {
         native_retain_fit_undo(run->call);
         try {
-            auto result = fit_undo_result(run, false);
-            if (!message.isEmpty() && !result.contains("message")) result["message"] = bounded_error(message);
-            native_finish(false, result);
+            native_finish(false, fit_undo_result(run, false, message));
         }
         catch (...) {
             if (run->receiver && run->receiver->state_.get() == this && widget_owned(run)) {
@@ -6659,7 +6657,7 @@ struct AssistantViewModel::State {
                 native_finish(false, widget_sequence_progress(run, message)); return;
             }
             native_finish(false, {{"status", widget_input_applied(run) ? "applied_unconfirmed" : "refused"},
-                {"message", bounded_error(message)}});
+                {"message", unfinished_note(message, widget_input_applied(run))}});
         } catch (...) {
             if (!receiver || !widget_owned(run)) return;
             // Already admitted uncertainty/row/response roles survive failure
@@ -9300,6 +9298,16 @@ struct AssistantViewModel::State {
         }
         return found;
     }
+    // The answer of edits that ended before their end, as when the user takes over: Undo may have
+    // followed. That comes before the reason, which can be long and is cut at the end.
+    static QString unfinished_note(const QString& message, bool unfinished) {
+        const QString note = QObject::tr(
+            "The user may have taken the last step back: read the present value before saying "
+            "what was kept.");
+        return bounded_error(!unfinished         ? message
+                             : message.isEmpty() ? note
+                                                 : note + u' ' + message);
+    }
     Object widget_sequence_progress(const std::shared_ptr<NativeWidget>& run, const QString& message, bool complete = false) const {
         if(run->tool=="edit_relation")return widget_relation_edit_result(run,complete);
         if (!run->parameter_entries.empty()) {
@@ -9307,25 +9315,32 @@ struct AssistantViewModel::State {
             // A factual applied current receipt must survive that delivery gap.
             const bool applied=run->parameter_applied || (run->input && run->input->outcome.applied);
             const bool uncertain=run->parameter_uncertain || (run->input && run->input->outcome.applied);
+            // A step's input goes once the step is counted, so one that applied and is still here is one more.
+            const qint64 uncounted=!run->input || !run->input->outcome.applied ? 0 :
+                run->parameter_group ? static_cast<qint64>(run->input->members.size()) : 1;
             if(run->together)
                 return {{"status",applied?"edited":"refused"}, {"steps_completed",applied?1:0}, {"complete",complete}, {"atomic",true},
-                    {"calculation_pending",run->project && run->project->calculating()}, {"message",bounded_error(message)}};
+                    {"calculation_pending",run->project && run->project->calculating()}, {"message",unfinished_note(message,applied && !complete)}};
             return {{"status",uncertain?(applied?"applied_unconfirmed":"unconfirmed"):complete?(applied?"edited":"unchanged"):applied?"partial":"refused"},
-                {"steps_completed",static_cast<qint64>(run->completed_steps)}, {"complete",complete}, {"atomic",false},
-                {"calculation_pending",run->project && run->project->calculating()}, {"message",bounded_error(message)}};
+                {"steps_completed",static_cast<qint64>(run->completed_steps)+uncounted}, {"complete",complete}, {"atomic",false},
+                {"calculation_pending",run->project && run->project->calculating()}, {"message",unfinished_note(message,applied && !complete)}};
         }
         const bool applied = (run->relation_input && run->relation_input->outcome.applied) ||
             (run->background_input && run->background_input->outcome.applied) || (run->input && run->input->outcome.applied);
         const auto count = run->completed_steps + (!run->step_counted && applied ? 1 : 0);
         Object result{{"status", complete ? "edited" : count ? "partial" : "refused"}, {"steps_completed", static_cast<qint64>(count)},
             {"complete", complete}, {"atomic", false}, {"calculation_pending", run->project && run->project->calculating()},
-            {"message", bounded_error(message)}};
+            {"message", unfinished_note(message, count > 0 && !complete)}};
         if(run->partial_alias_removed)result["incomplete_alias_removed"]=true;
         else if(!run->partial_alias_left.isEmpty()) {
             result["incomplete_alias_left"]=run->partial_alias_left;
             if(run->taken_over)
-                result["message"]=bounded_error(QObject::tr("The request ended because the row of alias %1 is in use. The row stays and still points at %2.")
-                    .arg(run->partial_alias_left.value("id").toString(),run->partial_alias_left.value("parameter").toString()));
+                result["message"] = unfinished_note(
+                    QObject::tr("The request ended because the row of alias %1 is in use. The row "
+                                "stays and still points at %2.")
+                        .arg(run->partial_alias_left.value("id").toString(),
+                             run->partial_alias_left.value("parameter").toString()),
+                    count > 0 && !complete);
         }
         else if(run->partial_alias_deferred)result["incomplete_alias_removal"]=QStringLiteral("pending");
         if(run->estimate_then_names) {
@@ -9594,8 +9609,9 @@ struct AssistantViewModel::State {
         const bool applied=input && input->outcome.applied,published=input && input->outcome.published;
         Object result{{"status",complete?(applied?"edited":"unchanged"):applied?"applied_unconfirmed":"refused"},
             {"applied",applied},{"published",published},{"complete",complete},{"atomic",!run->relation_visible},
-            {"steps_completed",complete?1:0},{"uncertain",applied && !complete},
+            {"steps_completed",complete || applied?1:0},{"uncertain",applied && !complete},
             {"calculation_pending",run->project && run->project->calculating()}};
+        if(applied && !complete)result["message"]=unfinished_note({},true);
         if(complete) {
             using K=ProjectEditor::RelationAction::Kind;
             const auto kind=run->relation_action.kind;
@@ -9805,15 +9821,19 @@ struct AssistantViewModel::State {
         if(run->tool=="add_relations")run->relation_input.reset(); // No prior step receipt during this new cue.
         control_start(run->call,control_target(run),std::move(request));
     }
-    Object fit_undo_result(const std::shared_ptr<NativeWidget>& run, bool complete) const {
+    Object fit_undo_result(const std::shared_ptr<NativeWidget>& run, bool complete,
+                           const QString& message = {}) const {
         const auto undo = run->call.record->fit_undo;
         const auto input = undo ? undo->input : nullptr;
         const bool applied = input && input->outcome.applied;
         const bool published = input && input->outcome.published;
-        return {{"status", complete ? "edited" : applied ? "applied_unconfirmed" : "refused"},
+        Object result{{"status", complete ? "edited" : applied ? "applied_unconfirmed" : "refused"},
             {"applied", applied}, {"published", published}, {"complete", complete}, {"uncertain", applied && !complete},
             {"steps_completed", applied ? 1 : 0}, {"calculation_pending", run->project && run->project->calculating()},
             {"fit_result_current", run->project && fit_is_current(*run->project)}};
+        if (const auto said = unfinished_note(message, applied && !complete); !said.isEmpty())
+            result["message"] = said;
+        return result;
     }
     void apply_fit_undo(const std::shared_ptr<NativeWidget>& run) {
         if (!widget_current(run) || !run->project->fitUndoAvailable()) {
@@ -9871,7 +9891,8 @@ struct AssistantViewModel::State {
         // response has only the closed fixed result (no canonical request).
         for (unsigned variant = 0; variant != 2; ++variant) {
             undo->outcomes[variant] = {{"status", "applied_unconfirmed"}, {"applied", true}, {"published", variant != 0},
-                {"complete", false}, {"uncertain", true}, {"steps_completed", 1}};
+                {"complete", false}, {"uncertain", true}, {"steps_completed", 1},
+                {"message", unfinished_note({}, true)}};
             undo->responses[variant] = native_response(false, undo->outcomes[variant]);
             if (!receiver || receiver->state_.get() != this || !widget_current(run)) return false;
             undo->rows[variant] = native_row(*run->call.record, undo->outcomes[variant], false);

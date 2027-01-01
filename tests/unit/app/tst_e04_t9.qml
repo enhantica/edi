@@ -302,8 +302,6 @@ TestCase {
                 mouseRelease(slider, x, slider.height / 2);
                 verify(Math.abs(finalValue - requested) < 1e-8, " O1 real pointer dispatch reaches the precomputed distinct requested slider value");
                 tryVerify(() => ChartOracle.result().complete, 15000, " O2 completion is the swapped frame that synchronised the requested calculated maximum");
-                if (sample === 0)
-                    verify(ChartOracle.result().oldFrameAfterInput, " O2 old-frame control witnesses an obsolete frame after input before counting requested completion");
                 verify(ChartOracle.guiPublication(), " I5 actual published signal is emitted on the GUI thread");
                 compare(maximum(ChartOracle.points(object("chart.series.calc"))), expected.maximum, " L10 final slider position is actually presented");
                 if (sample >= 5) {

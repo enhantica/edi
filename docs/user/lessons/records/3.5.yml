@@ -191,7 +191,7 @@ steps:
     target: fit.results.ok
     check: results-closed
   explain: Correlations come from a fit, so this fit with Ba B iso free gives the table the next steps read. It uses 16 free
-    parameters and ends at reduced χ² 1.30 and Rwp 7.23 %.
+    parameters and ends at reduced χ² 1.30 and Rwp 7.22 %.
 - id: step-02
   action: Find the La/Ba correlation.
   interfaces:
@@ -493,7 +493,7 @@ results:
 - 'Before the tie: 16 free parameters, reduced χ² 1.30, La/Ba correlation rounding to −1.00 and both B iso uncertainties
   above 10 Å². Read the unrounded values in the fit before inspecting the rounded project file.'
 - 'After the tie: 15 free parameters, reduced χ² 1.30, no La/Ba correlation, La B iso 0.515 ± 0.028 Å². The saved files give
-  `La La 0 0 0 a 1 0.5 0.515(28) Biso`, `Ba Ba 0 0 0 a 1 0.5 0.515(28) Biso`, `_fit_result.reduced_chi_square 1.29685`
+  `La La 0 0 0 a 1 0.5 0.515(28) Biso`, `Ba Ba 0 0 0 a 1 0.5 0.515(28) Biso`, `_fit_result.reduced_chi_square 1.29993`
   and `_fit_result.n_free_parameters 15`. Ba follows La, so it has the same value and s.u.'
 - A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters, points and rows match exactly.
 cli_verify: |
@@ -506,7 +506,7 @@ cli_verify: |
     END {
       printf "Tied fit: %d free, reduced chi-square %.5f (%.5f untied)\n", free, chi2, before
       if (!success || free != 15 || before < 1.28 || before > 1.32 ||
-          chi2 < 1.29684 || chi2 > 1.29686 || chi2 - before > 0.02 || before - chi2 > 0.02) exit 1
+          chi2 < 1.29992 || chi2 > 1.29994 || chi2 - before > 0.02 || before - chi2 > 0.02) exit 1
     }
   ' lbco/analysis/analysis.edi
   awk '

@@ -21,6 +21,11 @@ class CasePinProof final : public QObject {
     using QObject::QObject;
     bool completed() const { return completed_; }
     Q_INVOKABLE QString identity() const { return qEnvironmentVariable("EDI_CASE_PIN_ID"); }
+    // The fixed project of a case whose start the app carries itself; empty for the others.
+    Q_INVOKABLE QUrl project() const {
+        const auto path = qEnvironmentVariable("EDI_CASE_PIN_PROJECT");
+        return path.isEmpty() ? QUrl() : QUrl::fromLocalFile(path);
+    }
     Q_INVOKABLE QString operation() const {
         return qEnvironmentVariable("EDI_CASE_PIN_OPERATION");
     }

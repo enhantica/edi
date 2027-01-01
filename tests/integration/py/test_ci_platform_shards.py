@@ -790,7 +790,7 @@ def _assert_core_inventory(observed, expected, cadence):
 
 @pytest.mark.parametrize(
     ('cadence', 'total', 'before', 'core_count'),
-    [('night', 63, 2, 54), ('pr', 6, 0, 5)],
+    [('night', 77, 2, 54), ('pr', 6, 0, 5)],
     ids=['night', 'pr'],
 )
 def test_linux_core_plan_routes_every_test_to_one_outer_part(
@@ -917,6 +917,8 @@ dirname() {
     fi
 }
 """,
+        # Sources of its own keep the selector from making the example collection first.
+        'export EDI_ONLINE_SOURCES=unused',
         f'export EDI_OUTCOMES=unused EDI_APP_TEST_RUNNER={shlex.quote(runner)}',
     ]
     for index, env in enumerate(environments):

@@ -10387,11 +10387,9 @@ std::string linked_template_file(const Project& project) {
     return project.experiments.size() == 1 ? project.sequential_fit.template_file : linked->data_file;
 }
 
-void read_linked_template(Project& project) {
-    const std::string file = linked_template_file(project);
-    if (file.empty()) return;
-    if (project.experiments.size() == 1) return set_scan_template_file(project, file);
-    if (!plain_file_name(file)) throw std::invalid_argument("_data_source.file_name '" + file + "' is not a file name");
+namespace {
+// Makes the experiment linking the scan hold `file`'s data, read from the prepared folder.
+void read_linked_scan_file(Project& project, const std::string& file) {
     const BraggPdExperiment* linked = linked_scan_experiment(project);
     for (const auto& experiment : project.experiments) {
         if (experiment.get() != linked) continue;
@@ -10401,6 +10399,22 @@ void read_linked_template(Project& project) {
         experiment->data = std::move(data);
         experiment->calculation_only = false;
     }
+}
+}  // namespace
+
+void read_linked_template(Project& project) {
+    const std::string file = linked_template_file(project);
+    if (file.empty()) return;
+    if (project.experiments.size() == 1) return set_scan_template_file(project, file);
+    if (!plain_file_name(file)) throw std::invalid_argument("_data_source.file_name '" + file + "' is not a file name");
+    read_linked_scan_file(project, file);
+}
+
+void read_linked_scan_start(Project& project) {
+    const BraggPdExperiment* linked = linked_scan_experiment(project);
+    if (linked == nullptr || project.experiments.size() != 1 || holds_measured_data(*linked)) return;
+    const std::string file = effective_scan_template_file(project);
+    if (!file.empty()) read_linked_scan_file(project, file);
 }
 
 std::string scan_results_column(const std::string& unique_name) {
@@ -11009,7 +11023,7 @@ void with_all_digits(std::optional<double>& field, std::initializer_list<std::op
     if (!field) return;
     for (const std::optional<double>& full : sums_or_before) {
         if (full && std::isfinite(*full) && crysta::round_plain(*full) == *field) {
-            field = *full;
+            field = full;
             return;
         }
     }
@@ -11359,7 +11373,7 @@ bool digits_hold(const Project& project, const WrittenDigits& now) {
            (!known->asked || unchanged_since(project, *known->asked));
 }
 
-SaveSpelling keep_answer(const Project& project, WrittenDigits now, SaveSpelling answer) {
+SaveSpelling keep_answer(const Project& project, WrittenDigits now, const SaveSpelling& answer) {
     now.asked = work_stamps(project);
     now.spelling = answer;
     project.link()->digits = std::make_shared<const WrittenDigits>(std::move(now));
@@ -14088,7 +14102,7 @@ std::string aliases_of_nothing(Project& project) {
         }
         readers += (count++ == 0 ? "'" : ", '") + constraint->id.value() + "'";
     }
-    text += ". On the Analysis page, ";
+    text += ". In analysis/analysis.edi, or on the app's Analysis page, ";
     if (count != 0) text += (count == 1 ? "delete the constraint " : "delete the constraints ") + readers + " and then ";
     return text + (gone.size() == 1 ? "delete this alias, or choose another parameter for it"
                                     : "delete these aliases, or choose other parameters for them");
@@ -14212,14 +14226,17 @@ HeldIntensities held_intensities(const crysta::Project& project) {
 
 // crysta's write of a fit's values. A reflection that wider peaks or a moved cell bring into the
 // range gets a row, a free one in a Pawley structure; among intensities that were all held before
-// the fit (`held`) it is held too.
+// the fit (`held`) it is held too, so it has no uncertainty.
 void write_fitted_values(crysta::Project& project, const crysta::FitResultBase& result,
                          const HeldIntensities& held) {
     crysta::write_fit_result_into(project, result);
     for (std::size_t index = 0; index < held.size(); ++index)
         for (crysta::ExtractedIntensity& row : project.experiments[index].extracted_intensities)
-            if (row.f_squared.free() && held[index].contains(row.structure_id.get()))
+            if (held[index].contains(row.structure_id.get())) {
                 row.f_squared.set_free(false);
+                // Each write of the result, the trial's and the project's, gives the added row crysta's again.
+                row.f_squared.set_uncertainty_state(crysta::Uncertainty::none());
+            }
 }
 }  // namespace
 
@@ -16118,10 +16135,14 @@ void require_unconstrained(Project& project, const ExperimentBase& experiment, c
         if (!std::ranges::any_of(names, is_term)) continue;
         const auto variants = parameter_variants(experiment);
         const auto variant = variants.find(&term);
-        throw std::invalid_argument("Structure '" + structure + "': the constraint '" + constraint->id.value() + "' (" +
-                                    constraint->expression.value() + ") holds its " +
-                                    label(uid_of(*term.spec), variant == variants.end() ? "" : variant->second) +
-                                    ", which " + why + "; change or remove the constraint first");
+        std::string refusal = "Structure '" + structure + "': the constraint '";
+        refusal += constraint->id.value();
+        refusal += "' (";
+        refusal += constraint->expression.value();
+        refusal += ") holds its ";
+        refusal += label(uid_of(*term.spec), variant == variants.end() ? "" : variant->second);
+        refusal += ", which " + why + "; change or remove the constraint first";
+        throw std::invalid_argument(refusal);
     }
 }
 
@@ -19416,7 +19437,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         // The scan's results stay expected through this run, unless it is a new pass that wrote a set of its own: a
         // Continue adds to the set there is, and a run stopped before its first change leaves it.
         struct RunResults {
-            const std::string& root;
+            const std::string root;
             const ScanResultFiles before = scan_result_files(root);
             std::vector<std::string> expected = lost_scan_results(root);
             bool new_pass = false;

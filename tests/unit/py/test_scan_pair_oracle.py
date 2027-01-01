@@ -1,10 +1,10 @@
-"""Logical timing controls exercise identity, completeness, reset and the unchanged bound."""
+"""The comparison of scan times accepts complete matching pairs only, up to its limit."""
 
 import copy
 
 import pytest
 
-from tests.fixtures.scan_pair.oracle import paired
+from tests.fixtures.scan_pair.oracle import RELEASE, SCENARIO, paired
 
 CONTEXT = {'head': 'c' * 40, 'run_id': '123', 'attempt': '1'}
 
@@ -12,11 +12,10 @@ CONTEXT = {'head': 'c' * 40, 'run_id': '123', 'attempt': '1'}
 def sample_run(name, start, seconds):
     files = [f'{index}.dat' for index in range(162)]
     receipt = {
-        'kind': 'normal-app',
+        'release': RELEASE if name == 'baseline' else '',
         'binary_sha256': ('a' if name == 'baseline' else 'b') * 64,
-        'observer_sha256': 'd' * 64,
-        'edi_commit': '2e04556f' + '0' * 32 if name == 'baseline' else CONTEXT['head'],
-        'crysta_commit': 'fb153aeb' + '0' * 32,
+        'timing_sha256': 'd' * 64,
+        'edi_commit': 'f' * 40 if name == 'baseline' else CONTEXT['head'],
     }
     return {
         'receipt': receipt,
@@ -26,16 +25,15 @@ def sample_run(name, start, seconds):
         'input_sha256': 'e' * 64,
         'process_started_ns': start,
         'process_finished_ns': start + int((seconds + 0.1) * 1e9),
-        'scenario': 'perf-162f',
-        'command': ['--demo', '--demo-only', 'perf-162f'],
+        'command': ['--demo', '--demo-only', SCENARIO],
         'returncode': 0,
-        'timings_tsv': f'perf-162f\tfit\t{seconds * 1000 - 10}\nperf-162f\treset\t10\n',
+        'timings_tsv': f'{SCENARIO}\tfit\t{seconds * 1000}\n',
     }
 
 
 def document(ratio=1.04):
     pairs = []
-    for index in range(5):
+    for index in range(3):
         order = ['baseline', 'candidate'] if index % 2 == 0 else ['candidate', 'baseline']
         pair = {'order': order}
         start = (index + 1) * 10000000000
@@ -44,7 +42,7 @@ def document(ratio=1.04):
             start = pair[name]['process_finished_ns'] + 1
         pairs.append(pair)
     return {
-        'schema': 1,
+        'schema': 2,
         'context': CONTEXT,
         'host': {'node': 'same-host'},
         'environment': {'OMP_NUM_THREADS': '1'},
@@ -72,7 +70,7 @@ def test_paired_scan_bound_accepts_only_complete_matching_evidence_at_the_bounda
         'wrong-input',
         'missing-pair',
         'missing-file',
-        'no-reset',
+        'second-interval',
         'refused-work',
         'empty-evidence',
         'nonfinite',
@@ -90,7 +88,7 @@ def test_paired_scan_oracle_refuses_each_ordinary_measurement_escape(escape):
     if escape == 'slower':
         value = document(1.050001)
     elif escape == 'wrong-baseline':
-        pair['baseline']['receipt']['edi_commit'] = 'b' * 40
+        pair['baseline']['receipt']['release'] = '26.20'
     elif escape == 'wrong-head':
         candidate['receipt']['edi_commit'] = 'a' * 40
     elif escape == 'wrong-run':
@@ -110,21 +108,21 @@ def mutate_candidate(candidate, baseline, escape):
         candidate['input_sha256'] = 'f' * 64
     elif escape == 'missing-file':
         candidate['files'] = candidate['files'][:-1]
-    elif escape == 'no-reset':
-        candidate['timings_tsv'] = candidate['timings_tsv'].splitlines()[0] + '\n'
+    elif escape == 'second-interval':
+        candidate['timings_tsv'] += f'{SCENARIO}\treset\t10\n'
     elif escape == 'refused-work':
         candidate['returncode'] = 1
     elif escape == 'empty-evidence':
         candidate['timings_tsv'] = ''
     elif escape == 'nonfinite':
-        candidate['timings_tsv'] = 'perf-162f\tfit\tnan\nperf-162f\treset\t10\n'
+        candidate['timings_tsv'] = f'{SCENARIO}\tfit\tnan\n'
     elif escape == 'concurrent':
         candidate['process_started_ns'] = baseline['process_started_ns']
     elif escape == 'unbound-clock':
         candidate['process_finished_ns'] = candidate['process_started_ns'] + 1
     elif escape == 'different-observer':
-        candidate['receipt']['observer_sha256'] = 'f' * 64
+        candidate['receipt']['timing_sha256'] = 'f' * 64
     elif escape == 'noisy':
-        candidate['timings_tsv'] = 'perf-162f\tfit\t1070\nperf-162f\treset\t10\n'
+        candidate['timings_tsv'] = f'{SCENARIO}\tfit\t1080\n'
     else:
         candidate['command'] = ['--demo', '--demo-only', 'perf-control-partial']

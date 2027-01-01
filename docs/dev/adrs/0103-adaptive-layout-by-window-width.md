@@ -215,7 +215,8 @@ built from it was accepted on 2026-11-21.
    keep their whole text with its unit, equal in every column as wide as the widest of the rows read, up to 1000, and of
    those shown since: their titles, the data files and the names give way first, down to ten characters, and only then
    does it scroll, its row number kept and each value shown that is whole in view. Banks and a Datasets table without
-   such values follow it: their titles, controls and numbers stay whole and a name keeps ten characters. Experiments
+   such values follow it: their titles, controls and numbers stay whole and a name keeps ten characters. So do Structures,
+  its row number, colour and name kept in view, and Bond settings, its row number and elements. Experiments
    narrows instead and never scrolls ([ADR-0134](0134-experiments-hold-datasets.md)). A wider value that comes later moves the columns only at rest, as in the tables above, and the end or
    the first column shown stays in its place. The left and right keys bring the next column of a table that scrolls
    whole into view. Both Reflections

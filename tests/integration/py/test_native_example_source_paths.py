@@ -8,6 +8,7 @@ import pytest
 from tools.dev import example_metadata
 
 
+@pytest.mark.live_examples('The presentation metadata describes the examples that ship.')
 @pytest.mark.parametrize('path_type', [PurePosixPath, PureWindowsPath])
 @pytest.mark.parametrize(
     'case',

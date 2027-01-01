@@ -6,6 +6,13 @@
 set(QT_QML_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/qml)
 include(${PROJECT_SOURCE_DIR}/cmake/EdiGuiBase.cmake)
 
+# The scripted demo makes the UI test's images and the documentation's captures. It runs on the desktop only.
+if(EMSCRIPTEN)
+    set(EDI_APP_DEMO_SOURCES)
+else()
+    set(EDI_APP_DEMO_SOURCES src/demo_driver.hpp src/demo_driver.cpp src/demo_documentation.cpp src/demo_replay.cpp)
+endif()
+
 # The AI assistant is built into the desktop app and left out of the web kits (ADR-0023 §6): its C++, QML and
 # resources are not compiled at all when the option is off, and nothing stands in for them.
 if(EMSCRIPTEN)
@@ -120,6 +127,7 @@ qt_add_qml_module(edi_app_module
     URI edi.app
     VERSION 1.0
     ${EDI_QML_NO_CACHEGEN}
+    ${EDI_QML_DISCARD_TEXT}
     # The chart controller's series properties are Qt Graphs types, and the structure view's instance
     # tables and mesh are Qt Quick 3D types: the module names both dependencies so that its type record
     # resolves them.
@@ -141,7 +149,7 @@ qt_add_qml_module(edi_app_module
         src/example_list_model.hpp src/example_list_model.cpp
         src/engine_setup.hpp src/engine_setup.cpp
         src/neutral_formats.hpp
-        src/demo_driver.hpp src/demo_driver.cpp src/demo_documentation.cpp src/demo_replay.cpp
+        ${EDI_APP_DEMO_SOURCES}
         src/run_log.hpp src/run_log.cpp
         src/graphics_adapter.hpp src/graphics_adapter.cpp
         src/stall_probe.hpp src/stall_probe.cpp
@@ -212,6 +220,7 @@ qt_add_qml_module(edi_app_module
         src/data_file_types.hpp
         src/file_families_list.hpp src/file_families_list.cpp
         src/file_places.hpp src/file_places.cpp
+        src/file_state.hpp src/file_state.cpp
         src/scan_files.hpp
         src/online_search.hpp src/online_search.cpp
         src/online_values.hpp
@@ -483,9 +492,9 @@ qt_add_shaders(edi_app_module "edi_scan_shaders" PREFIX "/edi" FILES shaders/sca
 target_include_directories(edi_app_module PUBLIC src ${CMAKE_CURRENT_BINARY_DIR})
 target_compile_definitions(edi_app_module PUBLIC QT_MESSAGELOGCONTEXT)  # file and line in the run log (ADR-0062)
 # The UI observation trace (ADR-0102, app/src/ui_probe.hpp): built into development, test, CI and demo builds, and
-# compiled out of release builds and installed apps, so users carry none of it.
+# compiled out of release builds, installed apps and the web app, so users carry none of it.
 option(EDI_UI_INSTRUMENTATION "Build the UI observation trace the GUI watchdog reads" ON)
-if(EDI_RELEASE_VERSION OR EDI_DEPLOY_APP)
+if(EDI_RELEASE_VERSION OR EDI_DEPLOY_APP OR EMSCRIPTEN)
     set(EDI_UI_INSTRUMENTATION OFF CACHE BOOL "Build the UI observation trace the GUI watchdog reads" FORCE)
 endif()
 target_compile_definitions(edi_app_module PUBLIC EDI_UI_INSTRUMENTATION=$<IF:$<BOOL:${EDI_UI_INSTRUMENTATION}>,1,0>)
@@ -733,6 +742,22 @@ if(EMSCRIPTEN)
     # writeFile); the stubs stand in for the socket library a WasmFS link leaves out.
     target_sources(edi_app PRIVATE src/wasmfs_socket_stubs.cpp)
     target_link_options(edi_app PRIVATE -sWASMFS -sFORCE_FILESYSTEM)
+    # The web app leaves out the parts of Qt it never uses. The QML debugger's plugins:
+    qt_import_plugins(edi_app EXCLUDE_BY_TYPE qmltooling)
+    # And the control styles that no page imports. The app uses Material and Basic.
+    qt_import_qml_plugins(edi_app)
+    get_target_property(_libraries edi_app LINK_LIBRARIES)
+    list(FILTER _libraries EXCLUDE REGEX "quickcontrols2(fusion|imagine|universal|fluentwinui3)style")
+    set_target_properties(edi_app PROPERTIES LINK_LIBRARIES "${_libraries}")
+    # The compiled QML never asks for a type's name, and those names are a quarter of its data.
+    if(EDI_QML_CACHEGEN)
+        get_target_property(_sources edi_app_module SOURCES)
+        list(FILTER _sources INCLUDE REGEX "/\\.rcc/qmlcache/.*\\.cpp$")
+        if(NOT _sources)
+            message(FATAL_ERROR "edi_app_module has no compiled QML")
+        endif()
+        set_source_files_properties(${_sources} PROPERTIES COMPILE_OPTIONS -fno-rtti)
+    endif()
     # The start page passes the release version as environment variables, and qtloader needs ENV for that.
     set_target_properties(edi_app PROPERTIES QT_WASM_EXTRA_EXPORTED_METHODS "ENV")
 endif()

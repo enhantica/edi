@@ -11,6 +11,7 @@ from tests.fixtures.cwl_family import profiles
 ROOT = Path(__file__).resolve().parents[3]
 
 
+@pytest.mark.live_examples('The scan covers every tracked file, the shipped examples included.')
 def test_no_tracked_file_keeps_a_retired_cw_token():
     result = subprocess.run(
         [shutil.which('git'), 'ls-files', '-z'], cwd=ROOT, capture_output=True, check=True

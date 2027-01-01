@@ -35,9 +35,22 @@ exactly as the engine's save does; a report file the engine refuses is reported 
 module, `edi._project_output`, keeps the same rules for `Report.save_html` and the calc write-back. A path the caller
 names outside the project (an explicit `save_html` path) is written the same way, with its own folder as the root.
 
-Not project output, and written as before: the app's own settings and configuration, the temporary copies it opens
-an example or a read-only project from, the browser's virtual files, the demo's captures, and the scratch folder a
-save prepares its texts in before the engine writes the project.
+Not project output, and written as before:
+
+- the app's own settings, configuration and run log;
+- the temporary copies it opens an example, a download or a read-only project from;
+- the browser's virtual files;
+- the demo's captures, and the installer's report on itself;
+- the scratch folder a save prepares its texts in before the engine writes the project;
+- the project archive: the project as one file, its lock and the folder it is unpacked in (ADR-0052);
+- recovery copies, in the app's own folder or beside the project;
+- the data cache: what edi downloads, and the linked data it keeps;
+- an export for another program or as text, in a folder the user names;
+- the assistant's folders: its instructions, skills, history, keys and staged files.
+
+The source scan reads `tests/fixtures/project_output/file_writers.json`, where each of these writers has an entry with
+its file, its function, its class from this list and its calls. A class admits nothing by itself: a new writer, or one
+more call in a listed function, is refused until it has an entry. A writer into the open project gets none.
 
 ## Consequences
 

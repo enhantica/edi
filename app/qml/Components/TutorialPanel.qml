@@ -143,6 +143,9 @@ Popup {
         function onContextChanged() {
             if (AppState.stepOpensPage)
                 return;
+            // The tutorial has ended and the user's own project is open again: no step begins over it.
+            if (panel.temporary && !Session.hasProjectSetAside)
+                return;
             if (panel.leaving) {
                 panel.arriveNow();
                 Qt.callLater(panel.change);
@@ -286,6 +289,8 @@ Popup {
         panel.savedProjects = ({});
         panel.savedInstruments = ({});
         panel.clearWait();
+        // An earlier tutorial still fading out has not dropped the reason of its last card yet.
+        panel.leavingWait = "";
         panel.savingRequest = 0;
         panel.temporary = temporary;
         panel.tutorial = chosen;
@@ -295,6 +300,7 @@ Popup {
         panel.anchored = false;
         panel.fade = 0;
         panel.arrivedForward = false;
+        panel.foundUpTo = -1;
         panel.step = panel.firstStep;
         panel.shownStep = panel.firstStep;
         panel.asked = [];
@@ -1010,8 +1016,7 @@ Popup {
         case "web-dialog":
             {
                 // "structure", "experiment" or "data": the menu's From online database… entry chosen, or "address": the
-                // data menu's From web address…. The status bar's Next is a
-                // press outside the menu, which closes it, so the menu is opened again first when it has closed.
+                // data menu's From web address….
                 // Over measured data the app asks first (edi ADR-0149): "web-asked" is done once that question is up,
                 // and "web-dialog" then agrees to it with its OK, as the user does.
                 const asked = panel.replaceQuestion();
@@ -1020,21 +1025,24 @@ Popup {
                         asked.click();
                     return;
                 }
-                const name = panel.webEntries[argument];
-                const entry = panel.locate(name) as T.AbstractButton;
-                if (entry !== null && entry.visible) {
+                const entry = panel.locate(panel.webEntries[argument]) as T.AbstractButton;
+                if (entry !== null && entry.visible && entry.enabled) {
                     entry.click();
                     return;
                 }
-                const button = panel.menuButton(name);
-                if (button !== null && button.enabled) {
-                    panel.press(button);
-                    Qt.callLater(() => {
-                        const opened = panel.locate(name) as T.AbstractButton;
-                        if (opened !== null && opened.visible)
-                            opened.click();
-                    });
-                }
+                // The status bar's Next is a press outside the menu, which closes it, and a closing menu takes no click:
+                // the menu is opened again and its entry chosen, as the download step does.
+                panel.download = {
+                    kind: argument,
+                    entry: "",
+                    run: panel.run,
+                    step: panel.step,
+                    stage: 0,
+                    until: 2,
+                    since: 0
+                };
+                downloading.tries = 0;
+                downloading.start();
                 return;
             }
         case "menu-closed":
@@ -1965,7 +1973,15 @@ Popup {
     function back() {
         panel.arriveNow();
         if (panel.step > panel.firstStep) {
+            // The dialog of the step left stays open, often over the control of the one before, which opened it: asked
+            // for there too, else that card would not show until the dialog is closed (ADR-0064).
+            const dialogs = panel.asked.filter(one => one.step === panel.step).map(one => one.dialog);
+            dialogs.push(panel.dialogOwner(panel.popupOf(panel.placedTarget)));
             --panel.step;
+            panel.asked = panel.asked.concat(dialogs.filter(dialog => dialog?.visible).map(dialog => ({
+                        dialog,
+                        step: panel.step
+                    })));
             panel.show();
         }
     }
@@ -2070,8 +2086,11 @@ Popup {
         }
         cell.entryRow.leave();
     }
-    // Open the step's page and reveal its control when the layout is ready.
+    // Open the step's page and reveal its control when the layout is ready. Asked for later, it can come after Stop, which
+    // opens nothing, or after Back, whose own change comes once its card has gone.
     function change() {
+        if (!panel.opened || panel.leaving)
+            return;
         AppState.stepOpensPage = true;
         if (panel.current && panel.current.page in panel.pages)
             AppState.open(panel.pages[panel.current.page]);
@@ -2524,6 +2543,8 @@ Popup {
                 return qsTr("Choose %1 in the category filter above Parameters.").arg(value);
             if (subject === "parameters.datablock")
                 return qsTr("Choose %1 in the experiment filter above Parameters.").arg(value);
+            if (subject === "parameters.variability")
+                return qsTr("Choose %1 in the free/fixed filter above Parameters.").arg(value);
             if (subject === "chart.toolbar.xaxis") {
                 const box = panel.locate(subject, false) as T.ComboBox;
                 const index = box ? panel.optionIndex(box, value) : -1;
@@ -3073,9 +3094,22 @@ Popup {
             chain.unshift(ancestor);
         return chain;
     }
+    // The page `item` belongs to, "" for one of no page, as in a bar or a dialog. The pages share the names of their views
+    // and of their Text tab.
+    function pageOf(item) {
+        const part = panel.ancestors(item).find(ancestor => /^workflow\..+\.(sidebarHost|mainContent)$/.test(ancestor.objectName));
+        return part?.objectName.split(".")[1] ?? "";
+    }
+    // Whether `item` is not the one the step is about: on another page, or a chart several tabs share, on another of them.
+    function elsewhere(item) {
+        if (!["", panel.current.page].includes(panel.pageOf(item)))
+            return true;
+        const view = item.standsForView !== undefined ? panel.mainViewOf(item) : null;
+        return view !== null && view.bar?.currentItem !== view.tabs.find((tab, i) => panel.current.mainTab ? tab.objectName === panel.current.mainTab : i === view.ownTab);
+    }
     function anchorItem(window) {
         const area = item => panel.framesView(item) ? panel.mainViewOf(item)?.pane ?? null : null;
-        const shown = item => item && (ItemLocator.shown(item) || ItemLocator.shown(area(item))) && panel.onCurrentTabs(item);
+        const shown = item => item && !panel.elsewhere(item) && (ItemLocator.shown(item) || ItemLocator.shown(area(item))) && panel.onCurrentTabs(item);
         if (shown(panel.revealed) && !panel.current.target.includes("@"))
             return panel.revealed;
         const again = panel.locate(panel.current.target, false);
@@ -3092,11 +3126,37 @@ Popup {
             panel.revealedInPopup = false;
             return held;
         }
+        // Folded away by the user: the header of the nearest group holding it, which unfolds it again (ADR-0064).
+        const folded = panel.ancestors(again ?? panel.revealed).reverse().find(ancestor => ancestor instanceof SideBarGroup && ancestor.collapsed && shown(ancestor));
+        if (folded)
+            return folded;
         // An entry of the Free menu once the menu has closed (chosen by hand, or closed): the menu's header, which
         // opens it again, so the step keeps its callout. The same for a toolbar's More chart options.
         const via = panel.current.via || (panel.current.target.startsWith("parameters.freeHeader.") ? "parameters.freeHeader" : panel.moreOf(panel.current.target));
         const opener = via ? ItemLocator.find(window, via) : null;
         return shown(opener) ? opener : null;
+    }
+
+    // Whether `item` is in the side of its page that is not drawn: a small window shows one at a time, and the sidebar can
+    // be closed in any.
+    function behindOtherSide(item) {
+        const chain = panel.ancestors(item);
+        if (chain.some(ancestor => /^workflow\..+\.sidebarHost$/.test(ancestor.objectName)))
+            return !AppState.sideDrawn;
+        return !AppState.mainDrawn && (chain.includes(AppState.mainView) || chain.some(ancestor => /^workflow\..+\.mainContent$/.test(ancestor.objectName)));
+    }
+    // A button that the app bar of a small window leaves out (ADR-0103 decision 2).
+    function leftOutOfAppBar(window, target) {
+        return AppSizes.compact && target.startsWith("appBar.") && ItemLocator.findAnywhere(window, target)?.visible === false;
+    }
+    // The step names a control its page does not have, or keeps hidden: no card until it appears (ADR-0064). The card
+    // stays for what the user can bring back (another page, tab or side, a closed menu, a filtered row, a folded group)
+    // and while it says why Next waits.
+    function isAbsent(window, target) {
+        const control = panel.locate(target, false) ?? ItemLocator.findAnywhere(window, target);
+        if (control === null)
+            return panel.step > panel.foundUpTo && !(target.startsWith("parameters.") && panel.parameterNamed(target.split("@")[1] ?? "") !== null);
+        return !control.visible && panel.onCurrentTabs(control) && !panel.behindOtherSide(control) && !panel.ancestors(control).some(ancestor => ancestor instanceof SideBarGroup && ancestor.collapsed);
     }
 
     function pageLabel(window, page) {
@@ -3174,7 +3234,21 @@ Popup {
         return control?.backgroundAtRest !== false && panel.hasBox(box) ? box : null;
     }
 
-    // The part of a control without a box that its texts and icons take across: a table cell is wider than its number.
+    function widened(a, b) {
+        return a === null ? b : {
+            left: Math.min(a.left, b.left),
+            right: Math.max(a.right, b.right)
+        };
+    }
+    // `span` with the part of `item` from `start` to `end`.
+    function spanOf(item, start, end, span) {
+        return panel.widened(span, {
+            left: item.mapToItem(Overlay.overlay, start, 0).x,
+            right: item.mapToItem(Overlay.overlay, end, 0).x
+        });
+    }
+    // The part of a control without a box that what it draws takes across: a table cell is wider than its number. A box
+    // round a text, as a chip's, counts with its edges; one that holds no text is a hover colour or a cursor.
     function drawnSpan(item, span) {
         if (!item.visible || item.opacity === 0)
             return span;
@@ -3182,19 +3256,15 @@ Popup {
             const free = item.width - item.leftPadding - item.rightPadding - item.contentWidth;
             const alignment = item.effectiveHorizontalAlignment;
             const start = item.leftPadding + (free <= 0 || alignment === Text.AlignLeft || alignment === Text.AlignJustify ? 0 : alignment === Text.AlignRight ? free : free / 2);
-            const left = item.mapToItem(Overlay.overlay, start, 0).x;
-            const right = item.mapToItem(Overlay.overlay, start + item.contentWidth, 0).x;
-            span = span ? {
-                left: Math.min(span.left, left),
-                right: Math.max(span.right, right)
-            } : {
-                left,
-                right
-            };
+            span = panel.spanOf(item, start, start + item.contentWidth, span);
         }
+        let inside = null;
         for (const child of item.children)
-            span = panel.drawnSpan(child, span);
-        return span;
+            inside = panel.drawnSpan(child, inside);
+        const box = inside === null ? null : panel.hasBox(item) ? item : panel.ownBox(item);
+        if (box !== null)
+            inside = panel.spanOf(box, 0, box.width, inside);
+        return inside === null ? span : panel.widened(span, inside);
     }
 
     // Where the text that names a control is drawn, which its frame holds too: the text beside a tick, the label above a
@@ -3568,12 +3638,17 @@ Popup {
         controls.push(...found.controls);
     }
 
-    // Measured the same way for the width the card has and for any other, so two places are compared alike.
-    function heightAtWidth(width) {
+    // Closer in a small window whose card has a line more, so that a long last step still fits below its view.
+    function bodySpacing(close) {
+        return EaStyle.Sizes.fontPixelSize * (close ? 0.5 : 0.75);
+    }
+    // Measured the same way for the width the card has and for any other, so two places are compared alike. `help` and
+    // `close` are its targetHelp and needsRoom, which place() gives it only at the end.
+    function heightAtWidth(width, help = panel.targetHelp, close = panel.needsRoom) {
         let height = panel.topPadding + panel.bottomPadding;
         let visibleCount = 0;
         for (const child of cardBody.children) {
-            if (!child.visible)
+            if (child === helpLabel ? help === "" : !child.visible)
                 continue;
             const label = child === headingInk ? title : child === waitRow ? waitLabel : child;
             if ([title, instruction, helpLabel, waitLabel, endLabel].includes(label)) {
@@ -3581,7 +3656,7 @@ Popup {
                 wrapMeasure.font = label.font;
                 wrapMeasure.textFormat = label.textFormat;
                 wrapMeasure.wrapMode = label.wrapMode;
-                wrapMeasure.text = label.text;
+                wrapMeasure.text = label === helpLabel ? help : label.text;
                 wrapMeasure.width = Math.max(1, width - panel.leftPadding - panel.rightPadding - label.x - counter);
                 const measuredHeight = Math.ceil(wrapMeasure.implicitHeight);
                 height += label === title ? Math.max(measuredHeight, progress.implicitHeight) : measuredHeight;
@@ -3590,7 +3665,7 @@ Popup {
             }
             ++visibleCount;
         }
-        return height + Math.max(0, visibleCount - 1) * cardBody.spacing;
+        return height + Math.max(0, visibleCount - 1) * panel.bodySpacing(close);
     }
 
     // Where the arrow meets the frame's edge: at its middle, or level with `aim`.
@@ -3805,14 +3880,14 @@ Popup {
         return best;
     }
 
-    function fitBesideTarget(rect, width, height, wantedWidth) {
-        const areas = [Qt.rect(0, 0, width, rect.y), Qt.rect(0, rect.y + rect.height, width, height - rect.y - rect.height), Qt.rect(0, 0, rect.x, height), Qt.rect(rect.x + rect.width, 0, width - rect.x - rect.width, height)];
+    function fitBesideTarget(rect, width, top, bottom, wantedWidth, heightAt) {
+        const areas = [Qt.rect(0, top, width, rect.y - top), Qt.rect(0, rect.y + rect.height, width, bottom - rect.y - rect.height), Qt.rect(0, top, rect.x, bottom - top), Qt.rect(rect.x + rect.width, top, width - rect.x - rect.width, bottom - top)];
         let best = null;
         for (const area of areas) {
             const cardWidth = Math.min(wantedWidth, area.width - 2);
             if (cardWidth < panel.instructionSize * 12 || area.height < panel.instructionSize * 4)
                 continue;
-            const cardHeight = Math.min(area.height - 2, panel.heightAtWidth(cardWidth));
+            const cardHeight = Math.min(area.height - 2, heightAt(cardWidth));
             const score = cardWidth * cardHeight;
             if (!best || score > best.score)
                 best = {
@@ -3833,6 +3908,9 @@ Popup {
     property bool needsRoom: false
     // The step's control is not on screen; the walk of the lessons stops there (DemoDriver).
     property bool targetMissing: false
+    property bool targetAbsent: false
+    // The furthest step of this run whose control was on screen.
+    property int foundUpTo: -1
     // The card lies over controls this step does not use, so that it can point at its target.
     property bool yielded: false
     // It also lies over other rows of the target's table or over its dialog.
@@ -3843,6 +3921,16 @@ Popup {
     property string inspectedArrowClamp: ""
     property int draggedStep: -1
     property point dragOffset: Qt.point(0, 0)
+    // Where the card may stand: over none of `firm`, which are what the step points at and reads, the bars and the tabs. A
+    // drag ends between `top`, under the tabs, and `bottom`.
+    property var room: null
+
+    // The one check of a place, wherever it comes from: the search, the room beside a large target, a drag or a resize.
+    // At a level above 0 the card may lie over what gives way at it (yieldsAt).
+    function keepsClear(outer, level) {
+        const inside = outer.x >= 0 && outer.x + outer.width <= Overlay.overlay.width && outer.y >= 0 && outer.y + outer.height <= Overlay.overlay.height;
+        return inside && !panel.room.firm.some(entry => !panel.yieldsAt(entry, level) && panel.intersects(entry.rect, outer));
+    }
 
     function arrowTip(w, h) {
         const vertical = panel.side === "above" || panel.side === "below";
@@ -3969,6 +4057,11 @@ Popup {
     function place() {
         if (!panel.opened || !Overlay.overlay || !panel.current || panel.settling || panel.inspectionCardHidden)
             return;
+        // The dialog holding the control is closing, which shrinks it, or its closing has done what the step asks: the
+        // card stays where it is until it fades (ADR-0064).
+        const holder = panel.placedStep === panel.step ? panel.placedDialog : null;
+        if (holder && (holder.closing || !holder.visible && !panel.heldAtStart && panel.holds(panel.current.check)))
+            return;
         const window = Overlay.overlay.Window.window;
         const width = Overlay.overlay.width, height = Overlay.overlay.height;
         const target = panel.stepTarget();
@@ -3976,11 +4069,18 @@ Popup {
         if (target && !item && panel.revealing)
             return;
         panel.placedTarget = item;
+        panel.placedDialog = item ? panel.dialogOwner(panel.popupOf(item)) : null;
+        panel.placedStep = panel.step;
+        if (item)
+            panel.foundUpTo = Math.max(panel.foundUpTo, panel.step);
         const page = panel.current.page;
         const label = target && !item ? panel.pageLabel(window, page) : "";
-        panel.needsRoom = item !== null && panel.lacksRoom(item);
-        panel.targetHelp = panel.needsRoom ? qsTr("Make the window larger to see this.") : !target || item ? "" : label && EaGlobals.Vars.appBarCurrentIndex !== panel.pages[page] ? qsTr("Open the %1 page to find this control.").arg(label) : "";
+        // Worked out here and after the search, and given to the card once: its height follows them.
+        let needsRoom = item !== null ? panel.lacksRoom(item) : panel.leftOutOfAppBar(window, target);
+        const larger = qsTr("Make the window larger to see this.");
+        const pageHelp = !target || item ? "" : label && EaGlobals.Vars.appBarCurrentIndex !== panel.pages[page] ? qsTr("Open the %1 page to find this control.").arg(label) : "";
         panel.targetMissing = !!target && !item;
+        panel.targetAbsent = panel.targetMissing && pageHelp === "" && !needsRoom && !panel.waiting && panel.isAbsent(window, target);
         panel.hideOutline();
 
         const geometry = item ? panel.targetGeometry(item) : {
@@ -3998,7 +4098,7 @@ Popup {
         const railWidth = Math.max(leftRail, rightRail) - 1;
         // Wrap in the available space beside a dialog when the rail can hold the header and controls.
         const em = panel.instructionSize;
-        const preferredWidth = railWidth >= 12 * em ? Math.min(26 * em, railWidth) : 26 * em;
+        const preferredWidth = Math.min(26 * em, width - 2, railWidth >= 12 * em ? railWidth : Infinity);
         const activePage = Object.keys(panel.pages).find(key => panel.pages[key] === EaGlobals.Vars.appBarCurrentIndex);
         const sidebar = ItemLocator.find(window, `workflow.${activePage}.sidebarHost`);
         const view = AppState.mainView as MainView;
@@ -4033,16 +4133,43 @@ Popup {
                 rect: r,
                 popup
             });
+        // A dialog the step opened lies over the card: beside it, unless it holds the control.
+        let hidden = false;
+        for (const one of panel.asked) {
+            if (one.step !== panel.step || !one.dialog?.visible || one.dialog === panel.placedDialog)
+                continue;
+            const rect = Qt.rect(one.dialog.x, one.dialog.y, one.dialog.width, one.dialog.height);
+            keepClear.push({
+                name: "dialog",
+                rect,
+                yieldsToArrow: false
+            });
+            hidden = hidden || panel.intersects(r, rect);
+        }
+        const reach = panel.cardReach(keepClear);
+        const tabs = Qt.rect(0, reach.top, width, activePage && activePage !== "home" ? EaStyle.Sizes.tabBarHeight : 0);
+        const firm = keepClear.filter(entry => [target, "appBar", "statusBar"].includes(entry.name) || entry.yieldsToArrow === false);
+        panel.room = {
+            top: reach.top + tabs.height,
+            bottom: reach.bottom,
+            // A card may lie over the tabs to point at a control, not to stand beside a whole view.
+            firm: firm.concat({
+                name: "tabs",
+                rect: tabs,
+                yields: item === null || !panel.framesView(item)
+            })
+        };
         // Last, in a window narrower than the usual card, one as wide as the window: a long text fits below a view only so.
         const otherWidths = [32, 20, 36, 16].map(size => size * em).concat(width < 28 * em ? [width - em, width - em / 2] : []);
+        const heightAt = cardWidth => panel.heightAtWidth(cardWidth, needsRoom ? larger : pageHelp, needsRoom);
         let cardWidth = preferredWidth;
-        let position = panel.introducing ? null : panel.choosePlacement(geometry, sides, keepClear, plots, controls, cardWidth, panel.heightAtWidth(cardWidth));
+        let position = panel.introducing ? null : panel.choosePlacement(geometry, sides, keepClear, plots, controls, cardWidth, heightAt(cardWidth));
         if (!panel.introducing && panel.draggedStep !== panel.step && (!position || position.covered > 0 || (item && (!position.side || position.tier > 0)))) {
             // Try a taller or shorter card before giving up the fixed arrow. Keep the original font and padding.
             for (const candidateWidth of otherWidths) {
                 if (Math.abs(candidateWidth - preferredWidth) < 1)
                     continue;
-                const candidate = panel.choosePlacement(geometry, sides, keepClear, plots, controls, candidateWidth, panel.heightAtWidth(candidateWidth));
+                const candidate = panel.choosePlacement(geometry, sides, keepClear, plots, controls, candidateWidth, heightAt(candidateWidth));
                 if (candidate && panel.betterPlacement(candidate, position)) {
                     position = candidate;
                     cardWidth = candidateWidth;
@@ -4063,7 +4190,7 @@ Popup {
                     firm.push(...panel.listRoom(item));
                 const yielding = panel.yieldingRects(keepClear, controls, next);
                 for (const candidateWidth of [preferredWidth].concat(otherWidths)) {
-                    const candidate = panel.choosePlacement(geometry, sides, firm, plots, yielding, candidateWidth, panel.heightAtWidth(candidateWidth));
+                    const candidate = panel.choosePlacement(geometry, sides, firm, plots, yielding, candidateWidth, heightAt(candidateWidth));
                     if (candidate?.side && candidate.covered === 0 && (!nearest || candidate.tier < nearest.tier || (candidate.tier === nearest.tier && candidate.overControls < nearest.overControls))) {
                         nearest = candidate;
                         cardWidth = candidateWidth;
@@ -4077,12 +4204,14 @@ Popup {
             }
         }
         // A card that points at its control moves only to a better place, never to another as good.
-        const stands = item && !panel.introducing && panel.draggedStep !== panel.step ? panel.standingPlacement(r, keepClear, plots, controls) : null;
+        const stands = item && !panel.introducing && panel.draggedStep !== panel.step ? panel.standingPlacement(r, keepClear, plots, controls, heightAt) : null;
         if (stands && (!position?.side || position.covered > 0 || stands.level < level || (stands.level === level && panel.coversNoMore(stands, position)))) {
             position = stands;
             cardWidth = panel.placedWidth;
             level = stands.level;
         }
+        if (item && position && !panel.keepsClear(Qt.rect(position.x, position.y, cardWidth, heightAt(cardWidth)), Math.max(level, 1)))
+            position = null;
         panel.yielded = level > 0;
         panel.yieldedLast = level > 1;
         panel.standing = position?.side && position.covered === 0 ? {
@@ -4093,15 +4222,29 @@ Popup {
             rect: r,
             window: Qt.size(width, height)
         } : null;
-        const compact = item && !position ? panel.fitBesideTarget(r, width, height, preferredWidth) : null;
+        // Beside the target and all the step reads, taken together.
+        const data = position ? [] : firm.filter(entry => !["appBar", "statusBar"].includes(entry.name)).map(entry => entry.rect).filter(rect => rect.width > 0 && rect.height > 0);
+        const left = Math.min(...data.map(rect => rect.x)), top = Math.min(...data.map(rect => rect.y));
+        const all = Qt.rect(left, top, Math.max(...data.map(rect => rect.x + rect.width)) - left, Math.max(...data.map(rect => rect.y + rect.height)) - top);
+        let compact = item && !position ? panel.fitBesideTarget(all, width, panel.room.top, reach.bottom, preferredWidth, heightAt) : null;
+        if (item && !position && (!compact || !panel.keepsClear(compact, 0))) {
+            // No place is clear, as beside a view that fills the page: the card says so and stands over a bar, with the data
+            // in sight, or where even that leaves no place, with its target.
+            needsRoom = true;
+            compact = panel.fitBesideTarget(all, width, 0, height, preferredWidth, heightAt) ?? panel.fitBesideTarget(r, width, 0, height, preferredWidth, heightAt);
+        }
         if (compact) {
             position = compact;
             cardWidth = compact.width;
         }
-        panel.placedHeightLimit = compact?.height ?? Infinity;
+        panel.needsRoom = needsRoom;
+        panel.targetHelp = needsRoom ? larger : pageHelp;
+        // A text longer than the window scrolls in its card.
+        const ends = panel.introducing ? Qt.point(em, height - em) : Qt.point(reach.top, reach.bottom);
+        panel.placedHeightLimit = compact?.height ?? ends.y - ends.x;
         panel.anchored = !item || Boolean(position);
         panel.placedWidth = cardWidth;
-        panel.placedOrigin = position ? Qt.point(position.x, position.y) : Qt.point(Math.max(0, (width - cardWidth) / 2), Math.max(0, (height - panel.heightAtWidth(cardWidth)) / 2));
+        panel.placedOrigin = position ? Qt.point(position.x, position.y) : Qt.point(Math.max(0, (width - cardWidth) / 2), Math.max(ends.x, (height - heightAt(cardWidth)) / 2));
         panel.side = position?.covered === 0 && item && e.width > 4 && e.height > 4 && !panel.cardMoved ? position.side : "";
         if (panel.side !== "") {
             panel.arrowAnchor = position.anchor;
@@ -4124,7 +4267,7 @@ Popup {
         panel.outlineBox.topRightRadius = frame.topRight;
         panel.outlineBox.bottomLeftRadius = frame.bottomLeft;
         panel.outlineBox.bottomRightRadius = frame.bottomRight;
-        panel.outlineBox.visible = !panel.covered;
+        panel.outlineBox.visible = !panel.covered && !hidden;
     }
 
     function yieldsAt(entry, level) {
@@ -4142,7 +4285,7 @@ Popup {
 
     // Where the card stands now, while it still points at the step's unmoved control and covers no more than it did;
     // else null.
-    function standingPlacement(rect, keepClear, plots, controls) {
+    function standingPlacement(rect, keepClear, plots, controls, heightAt) {
         const was = panel.standing;
         const overlay = Overlay.overlay;
         const same = (a, b) => a.width === b.width && a.height === b.height;
@@ -4155,7 +4298,7 @@ Popup {
         const retitled = panel.current.target.startsWith("statusBar.fit.") && ["above", "below"].includes(panel.side) && relabelled && met;
         if (!retitled && (was.rect.x !== rect.x || was.rect.y !== rect.y || !same(was.rect, rect)))
             return null;
-        const width = panel.placedWidth, height = panel.heightAtWidth(width);
+        const width = panel.placedWidth, height = heightAt(width);
         const vertical = panel.side === "above" || panel.side === "below";
         const along = vertical ? panel.arrowAnchor.x - width / 2 - panel.arrowOffset : panel.arrowAnchor.y - height / 2 - panel.arrowOffset;
         const origin = panel.originAtEdge(panel.side, panel.arrowAnchor, along, width, height);
@@ -4190,6 +4333,9 @@ Popup {
         return candidate.tier < current.tier;
     }
 
+    // The dialog holding the placed control, and the step it was placed for.
+    property var placedDialog: null
+    property int placedStep: -1
     property point placedOrigin
     property real arrowOffset: 0
     readonly property bool cardMoved: panel.draggedStep === panel.shownStep && (panel.dragOffset.x !== 0 || panel.dragOffset.y !== 0)
@@ -4201,16 +4347,18 @@ Popup {
             const along = side === "above" || side === "below" ? panel.arrowAnchor.x - panel.width / 2 - panel.arrowOffset : panel.arrowAnchor.y - panel.height / 2 - panel.arrowOffset;
             return panel.originAtEdge(side, panel.arrowAnchor, along, panel.width, panel.height);
         }
-        if (!panel.cardMoved || !Overlay.overlay)
+        if (!panel.cardMoved || !Overlay.overlay || !panel.room)
             return placed;
-        const margin = EaStyle.Sizes.fontPixelSize;
+        const margin = Math.max(0, Math.min(EaStyle.Sizes.fontPixelSize, (Overlay.overlay.width - panel.width) / 2));
         const x = Math.max(margin, Math.min(Overlay.overlay.width - panel.width - margin, placed.x + panel.dragOffset.x));
-        const y = Math.max(margin, Math.min(Overlay.overlay.height - panel.height - margin, placed.y + panel.dragOffset.y));
-        return panel.intersects(panel.placedTargetRect, Qt.rect(x, y, panel.width, panel.height)) ? placed : Qt.point(x, y);
+        const y = Math.max(panel.room.top, Math.min(panel.room.bottom - panel.height, placed.y + panel.dragOffset.y));
+        return panel.keepsClear(Qt.rect(x, y, panel.width, panel.height), 0) ? Qt.point(x, y) : placed;
     }
 
     objectName: "tutorial"
-    x: panel.cardOrigin.x
+    // A popup keeps the presses inside it from what lies beneath, also undrawn: without its control the card stands
+    // outside the window.
+    x: panel.targetAbsent ? -panel.width - 1 : panel.cardOrigin.x
     y: panel.cardOrigin.y
     // The card stays above menus and below modal dialogs, and gives way to a dialog that covers its control.
     z: panel.uncovered > 0 ? 1000 : -1
@@ -4294,7 +4442,9 @@ Popup {
             panel.place();
     }
     // `fade` is read always: Qt gives a closed card its last opacity back, which the next one's first fade (0) undoes.
-    opacity: fade * uncovered * (anchored && !starting && !inspectionCardHidden && !panel.intersects(panel.placedTargetRect, Qt.rect(x, y, width, height)) ? 1 : 0)
+    opacity: fade * uncovered * (anchored && !targetAbsent && !starting && !inspectionCardHidden && !panel.intersects(panel.placedTargetRect, Qt.rect(x, y, width, height)) ? 1 : 0)
+    // Without its control the card takes no input either.
+    enabled: !targetAbsent
     // In the window's coordinates, as the control's rectangle is.
     parent: Overlay.overlay
     // The introduction dims the page as a dialog does and keeps it from input until Start or Close; the steps leave
@@ -4314,6 +4464,8 @@ Popup {
         }
     }
     onAboutToHide: {
+        // The user's project is back already, while the card still fades.
+        panel.endWaits();
         fadeOut.stop();
         fadeIn.stop();
     }
@@ -4375,8 +4527,14 @@ Popup {
             panel.leavingWait = panel.waitText;
         panel.clearWait();
         // A retry belongs to the step that asked for it. Completion can advance while a retry is still queued.
+        panel.endWaits();
+    }
+    // What Next has put off, its action, its fit or its download, goes with the step it was for.
+    function endWaits() {
         readyAgain.stop();
         readyAgain.tries = 0;
+        panel.endFitAsk();
+        panel.download = null;
     }
 
     // A window closed during a tutorial does not leave one running for the next window.
@@ -4400,8 +4558,6 @@ Popup {
         panel.fade = 1;
         panel.anchored = false;
         panel.closeRevealedToolbar();
-        readyAgain.stop();
-        readyAgain.tries = 0;
         panel.retireFilesPicker();
         ++panel.run;
         Session.cancelTutorialFiles();
@@ -4553,7 +4709,7 @@ Popup {
         function onTutorialFilesOutdated() {
             const waiting = panel.afterStaging;
             panel.afterStaging = null;
-            if (panel.savingRequest !== 0) {
+            if (panel.opened && panel.savingRequest !== 0) {
                 const asked = panel.savingFor;
                 panel.saveFiles(panel.savingFolder);
                 panel.savingFor = asked;
@@ -4666,8 +4822,9 @@ Popup {
                 tries = 0;
                 return;
             }
-            // A step that asks for part of the load stops where its part ends.
-            if (job.stage >= (job.until ?? 4)) {
+            // A step that asks for part of the load stops where its part ends, or where the user has done it meanwhile.
+            const done = job.until !== undefined && (panel.replaceQuestion() !== null || panel.holds(panel.current.check));
+            if (done || job.stage >= (job.until ?? 4)) {
                 stop();
                 tries = 0;
                 return;
@@ -4686,11 +4843,11 @@ Popup {
             } else if (job.stage === 1) {
                 // Its From web… entry, once the menu has opened; the menu again if it did not.
                 const entry = panel.locate(panel.webEntries[job.kind]) as T.AbstractButton;
-                if (entry !== null && entry.visible) {
+                if (entry !== null && entry.visible && entry.enabled) {
                     entry.click();
                     RunLog.note(`tutorial download ${job.kind} ${job.entry}: From web chosen`);
                     job.stage = 2;
-                } else if (tries - job.since > 8) {
+                } else if (!entry?.visible && tries - job.since > 8) {
                     job.stage = 0;
                 }
             } else if (job.stage === 2 && dialog !== null) {
@@ -4795,17 +4952,26 @@ Popup {
                 stop();
         }
     }
-    // Watches the step's control until it stays put: twice in the same place, at least a quarter of a second after
-    // the reveal, so a group that has just started unfolding counts as moving. It waits three seconds for a control that is
-    // not there and six in all, however often the control goes and comes back.
+    // Watches the step's control until it stays put: five readings in the same place, 0.4 s, with two new frames drawn
+    // meanwhile, so a control that moves by jumps or on a slow computer counts as moving. It waits three seconds for a
+    // control that is not there and six in all, however often the control goes and comes back.
+    FrameAnimation {
+        id: drawn
+
+        running: settled.running
+    }
     Timer {
         id: settled
 
         property real since: 0
         property string last: ""
+        // Readings in that place, and the frame of the first.
+        property int same: 0
+        property int frame: 0
 
         interval: 100
         repeat: true
+        triggeredOnStart: true
         onTriggered: {
             if (!panel.opened || !panel.current) {
                 stop();
@@ -4815,10 +4981,14 @@ Popup {
                 panel.revealControl();
             const now = panel.placeOf(panel.revealed);
             const missing = now === "none" && panel.stepTarget(), elapsed = Date.now() - since;
-            if ((now !== last || elapsed < 250 || missing) && elapsed < (missing ? 3000 : 6000)) {
+            if (now !== last) {
                 last = now;
-                return;
+                same = 0;
+                frame = drawn.currentFrame;
             }
+            const rests = ++same > 4 && drawn.currentFrame - frame > 1;
+            if ((!rests || missing) && elapsed < (missing ? 3000 : 6000))
+                return;
             stop();
             if (panel.shownStep !== panel.step && panel.tutorial !== null)
                 RunLog.note(`tutorial ${panel.tutorial.id}: step ${panel.step + 1 - panel.firstStep} of ${panel.stepCount}`);
@@ -5018,14 +5188,21 @@ Popup {
         interactive: contentHeight > height
         boundsBehavior: Flickable.StopAtBounds
         clip: interactive
-        ScrollBar.vertical: ScrollBar {}
+        // In the card's padding, and drawn for as long as the text is longer than the card.
+        ScrollBar.vertical: EaElements.ScrollBar {
+            objectName: "tutorial.scrollBar"
+            parent: cardScroll.parent
+            anchors.top: cardScroll.top
+            anchors.bottom: cardScroll.bottom
+            anchors.left: cardScroll.right
+            policy: cardScroll.interactive ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+        }
     }
 
     readonly property Column cardBody: Column {
         parent: cardScroll.contentItem
         width: panel.availableWidth
-        // Closer in a small window whose card has a line more, so that a long last step still fits below its view.
-        spacing: EaStyle.Sizes.fontPixelSize * (panel.needsRoom ? 0.5 : 0.75)
+        spacing: panel.bodySpacing(panel.needsRoom)
 
         // The step's title, and Step N of M at the right of the same line.
         Item {
@@ -5128,6 +5305,15 @@ Popup {
             height: 1
             color: AppColors.calloutBorder
         }
+        // Before the instruction, so that it is in sight in a card too low for its text.
+        EaElements.Label {
+            id: helpLabel
+            objectName: "tutorial.targetHelp"
+            visible: panel.targetHelp !== ""
+            width: parent.width
+            wrapMode: Text.WordWrap
+            text: panel.targetHelp
+        }
         EaElements.Label {
             id: instruction
             objectName: "tutorial.text"
@@ -5137,14 +5323,6 @@ Popup {
             // The steps are written in Markdown: bold controls, italics and code show as such.
             textFormat: Text.MarkdownText
             text: panel.shown ? panel.shown.text : ""
-        }
-        EaElements.Label {
-            id: helpLabel
-            objectName: "tutorial.targetHelp"
-            visible: panel.targetHelp !== ""
-            width: parent.width
-            wrapMode: Text.WordWrap
-            text: panel.targetHelp
         }
         // Why Next stayed here, until the step changes: an icon and the reason in the card's own text colour.
         Row {

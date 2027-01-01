@@ -329,7 +329,13 @@ def write(case: str, notes: list[str]) -> float:
             document['quantities'] = quantities
             if variants:
                 document['variants'] = variants
-    (home / 'expected.json').write_text(json.dumps(document, indent=2) + '\n', encoding='utf-8')
+    path = home / 'expected.json'
+    if path.exists():
+        # The values another program fitted with a former model are not measured again.
+        former = json.loads(path.read_text(encoding='utf-8')).get('references')
+        if former:
+            document['references'] = former
+    path.write_text(json.dumps(document, indent=2) + '\n', encoding='utf-8')
     return seconds
 
 

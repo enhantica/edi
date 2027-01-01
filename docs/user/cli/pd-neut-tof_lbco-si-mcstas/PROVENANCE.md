@@ -24,9 +24,9 @@ percentile of the counts; scales 4 and 0.2; the tutorial's cells (3.8909, 5.43 �
 both scales, σ₀, σ₁, σ₂, α₁, β₀, β₁, the thirteen background points and the Biso of Co and O
 (25 parameters).
 
-**One stated change.** The A-site (La, Ba) and Si displacements stay fixed at 0.5, as the tutorial keeps
-them fixed. Freed with Co's, they traded off against it (Co went to −0.46 Å², La to 0) and the fit
-stopped at R<sub>wp</sub> 18.2 %.
+**One stated change.** The A-site (La, Ba) and Si displacements stay fixed, as the tutorial keeps them: at
+0.5 Å² in the former start, at the tutorial's own values now (see below). Freed with Co's, they traded off
+against it (Co went to −0.46 Å², La to 0) and the fit stopped at R<sub>wp</sub> 18.2 %.
 
 ## Differences from the tutorial
 
@@ -64,11 +64,18 @@ A second fit from the result changes χ² by less than 0.03 %.
 
 B iso of La and Ba is fixed at 0.2 Å² and that of Si at 0.89 Å², the values of diffraction-lib's tutorial; they were 0.5.
 
-These values of the other program stay the reference, and the fit from the new start misses their limits:
-
-| | Reference | edi now | Limit |
-| --- | --- | --- | --- |
-| R<sub>wp</sub> | 0.0504 | 0.04575959 | 0.0025 |
-| lbco.O, B iso | 2.347119 | 2.1678 | 0.063 |
-
 The reference has the B iso of La, Ba and Si at 0.5 Å².
+
+### Values of FullProf for the former model
+
+`expected.json` keeps these values of FullProf under `references`, with their limits. They are compared with a fit of
+the former example, kept unchanged in `tests/fixtures/projects/pd-neut-tof_lbco-si-mcstas`. They belong to the former
+model, with the B iso of La, Ba and Si at 0.5 Å².
+
+| | FullProf | Limit | edi, former model | edi, present model |
+| --- | --- | --- | --- | --- |
+| R<sub>wp</sub> | 0.0504 | 0.0025 | 0.05040848 | 0.04575959 |
+| lbco O, B iso | 2.347119 | 0.063 | 2.347121 | 2.1678 |
+
+From the former start the present model ends at the same reduced χ² (3.425), so the model makes the difference, not
+the start.

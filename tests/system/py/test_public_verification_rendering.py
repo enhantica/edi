@@ -100,6 +100,7 @@ def _stage_study(folder, changed_bank):
         np.savetxt(axis_file, axis[selected])
 
 
+@pytest.mark.live_examples('The verification pages are built from the examples that ship.')
 @pytest.mark.parametrize(
     ('case_id', 'reference', 'missing', 'error_text', 'charts_before_stop'),
     [
@@ -132,6 +133,7 @@ def test_stopped_verification_shows_one_error_and_no_results(
     _assert_unfinished_page(verification_page(case_id, alter), error_text, charts_before_stop)
 
 
+@pytest.mark.live_examples('The verification pages are built from the examples that ship.')
 @pytest.mark.parametrize(
     ('bank', 'charts_before_stop'), [(bank, count) for count, bank in enumerate(STUDY_WINDOWS, 1)]
 )
@@ -143,6 +145,7 @@ def test_study_bank_stops_when_its_pin_is_crossed(verification_page, bank, chart
     )
 
 
+@pytest.mark.live_examples('The verification pages are built from the examples that ship.')
 def test_symmetric_lab6_control_stops_on_a_scaled_reference(verification_page):
     def alter(folder):
         shutil.copytree(ROOT / LAB6_REFERENCE, folder / LAB6_REFERENCE)
@@ -208,6 +211,7 @@ def _assert_unfinished_page(result, error_text, charts_before_stop):
     return error
 
 
+@pytest.mark.live_examples('The verification pages are built from the examples that ship.')
 def test_finished_lab6_keeps_its_stated_difference_and_control_outcome(verification_page):
     case, page, _, _ = verification_page(LAB6)
     main, control = case['patterns']

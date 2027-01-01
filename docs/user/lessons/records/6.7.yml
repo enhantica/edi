@@ -129,15 +129,17 @@ steps:
     target: mainArea.datasets.box
 - id: step-03
   action: Fit the template at 2.3 K.
-  explain: Fit the first pattern on its own to give the scan a starting model. The template varies 44 parameters, including
-    the cobalt moments. Co1 can point in any direction. Symmetry restricts the Co2 moment to the b axis. Lesson 5.1 runs a
-    prepared fit of this pattern. The scan starts from the 44-parameter model here.
+  explain: Fit the first pattern on its own to give the scan a starting model. The template varies 45 parameters, including
+    the cobalt moments. The symmetry lets Co1 point in any direction; here its
+    component along c stays at 0, which the pattern does not tell from a small value. Symmetry restricts the Co2 moment to
+    the b axis. Lesson 5.1 runs a
+    prepared fit of this pattern. The scan starts from the 45-parameter model here.
   python: |-
     project.analysis.fitting_mode = 'single'
     template = project.analysis.fit()
-    if not (template.success and len(template.values) == 44
-            and abs(template.reduced_chi_square - 6.24) <= 0.02 and abs(template.rwp - 0.0469) <= 0.0002):
-        raise ValueError('Expected a converged 44-parameter template with reduced χ² about 6.24 and Rwp about 4.69%.')
+    if not (template.success and len(template.values) == 45
+            and abs(template.reduced_chi_square - 5.69) <= 0.02 and abs(template.rwp - 0.0449) <= 0.0002):
+        raise ValueError('Expected a converged 45-parameter template with reduced χ² about 5.69 and Rwp about 4.49%.')
     print('reduced χ²', round(template.reduced_chi_square, 2), 'Rwp', round(template.rwp * 100, 2), '%')
     # The fitted moments in μB along a, b and c
     for moment in project.structures['cosio'].atom_site_moment:
@@ -154,10 +156,10 @@ steps:
 
     lines = Path('cosio/analysis/analysis.edi').read_text(encoding='utf-8').splitlines()
     fit = dict(line.split(maxsplit=1) for line in lines if line.startswith('_fit_result.'))
-    if (fit['_fit_result.success'] != 'true' or int(fit['_fit_result.n_free_parameters']) != 44
-            or int(fit['_fit_result.n_data_points']) != 1438
-            or not abs(float(fit['_fit_result.reduced_chi_square']) - 6.24) <= 0.02
-            or not abs(float(fit['_fit_result.prof_wr_factor']) - 0.0469) <= 0.0002):
+    if (fit['_fit_result.success'] != 'true' or int(fit['_fit_result.n_free_parameters']) != 45
+            or int(fit['_fit_result.n_data_points']) != 1436
+            or not abs(float(fit['_fit_result.reduced_chi_square']) - 5.69) <= 0.02
+            or not abs(float(fit['_fit_result.prof_wr_factor']) - 0.0449) <= 0.0002):
         raise ValueError('Unexpected template fit result.')
     PY
     # the fitted moments: site, Mx, My and Mz in μB along a, b and c, then the symmetry form
@@ -190,7 +192,7 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the template fit
-    text: The fit results open. **Overall status** reads **Success**, and the reduced χ² falls from about 65.8 to about 6.24.
+    text: The fit results open. **Overall status** reads **Success**, and the reduced χ² falls from about 22.4 to about 5.69.
     page: analysis
     target: fit.results.list
   - title: Close the fit results
@@ -205,7 +207,7 @@ steps:
     check: pick:parameters.category=Magnetic moments
     tab: basic
   - title: Read the Co2 moment at 2.3 K
-    text: '**Co2 My**, the moment of Co2 along b, is about 2.60 μB at 2.3 K.'
+    text: '**Co2 My**, the moment of Co2 along b, is about 2.63 μB at 2.3 K.'
     page: analysis
     target: parameters.value@structure.atom_site_moment.Co2.crystalaxis_y
     tab: basic
@@ -373,7 +375,7 @@ steps:
     check: fit-done
   - title: Read the scan results
     text: The scan results open. **Files fitted** reads 213/213, **Converged** 213 and **Failed** 0. The reduced χ² range
-      is about 4.3 to 6.3.
+      is about 3.9 to 5.8.
     page: analysis
     target: fit.results.list
   - title: Close the scan results
@@ -415,7 +417,7 @@ steps:
     target: evolution.parameters.box
     check: pick:evolution.parameters.box=cosio.atom_site_moment.Co1.spherical_modulus
   - title: Read the Co1 moment
-    text: Read the size of the Co1 moment against temperature. It is about 3.18 μB at 2.344 K and falls steeply above 45 K.
+    text: Read the size of the Co1 moment against temperature. It is about 3.10 μB at 2.344 K and falls steeply above 45 K.
     page: analysis
     target: evolution.view
 - id: step-07
@@ -427,10 +429,10 @@ steps:
     temperature = 'diffrn.ambient_temperature'
     moment_keys = ('cosio.atom_site_moment.Co1.spherical_modulus', 'cosio.atom_site_moment.Co2.crystalaxis_y')
     references = (
-        (2.344, (3.18, 2.60), (0.03, 0.04)),
-        (50.414, (1.86, 1.49), (0.03, 0.04)),
-        (51.848, (0.78, 0.53), (0.09, 0.09)),
-        (54.073, (0.30, 0.22), (0.14, 0.21)),
+        (2.344, (3.10, 2.63), (0.03, 0.04)),
+        (50.414, (1.78, 1.50), (0.03, 0.04)),
+        (51.848, (0.61, 0.41), (0.06, 0.11)),
+        (54.073, (0.19, 0.07), (0.30, 0.35)),
     )
     if not (abs(float(rows[0][temperature]) - 2.344) <= 0.0005
             and abs(float(rows[-1][temperature]) - 497.379) <= 0.0005):
@@ -455,10 +457,10 @@ steps:
     temperature = 'diffrn.ambient_temperature'
     moment_keys = ('cosio.atom_site_moment.Co1.spherical_modulus', 'cosio.atom_site_moment.Co2.crystalaxis_y')
     references = (
-        (2.344, (3.18, 2.60), (0.03, 0.04)),
-        (50.414, (1.86, 1.49), (0.03, 0.04)),
-        (51.848, (0.78, 0.53), (0.09, 0.09)),
-        (54.073, (0.30, 0.22), (0.14, 0.21)),
+        (2.344, (3.10, 2.63), (0.03, 0.04)),
+        (50.414, (1.78, 1.50), (0.03, 0.04)),
+        (51.848, (0.61, 0.41), (0.06, 0.11)),
+        (54.073, (0.19, 0.07), (0.30, 0.35)),
     )
     if not (abs(float(rows[0][temperature]) - 2.344) <= 0.0005
             and abs(float(rows[-1][temperature]) - 497.379) <= 0.0005):
@@ -481,7 +483,7 @@ steps:
   - cli
   callouts:
   - title: Read the fall in the Co1 moment
-    text: Near 52 K, the Co1 moment is about 0.8 μB. It was about 1.9 μB at 50.4 K.
+    text: Near 52 K, the Co1 moment is about 0.6 μB. It was about 1.8 μB at 50.4 K.
     page: analysis
     target: evolution.view
   - title: Choose the Co2 moment
@@ -496,15 +498,15 @@ steps:
     page: analysis
     target: evolution.view
 results:
-- The template fits 1438 of 1506 loaded points with 44 free parameters. Its reduced χ² drops from about 65.8 to 6.24 and Rwp
-  reaches about 4.69 %.
+- The template fits 1436 of 1506 loaded points with 45 free parameters. Its reduced χ² drops from about 22.4 to 5.69 and Rwp
+  reaches about 4.49 %.
 - Check the coverage of the scan, then read the moments against temperature.
 - The saved `analysis/results.csv` (in `cosio` on the command line and in Python) has 213 result rows, all converged. Line
   2 records `experiments/d20_scan/01_213_002p3440.dat`, at 2.344 K, and line 214 `experiments/d20_scan/01_001_497p3790.dat`,
   at 497.379 K.
-- In `analysis/results.csv`, read Co1 |M| and Co2 My in μB. At 2.344 K they are about 3.18(3) and 2.60(4). At 50.414 K they
-  are about 1.86(3) and 1.49(4), and at 51.848 K they are about 0.78(9) and 0.53(9). By 54.073 K they are about 0.30(14) and
-  0.22(21). Compare these rounded values within 0.05 μB.
+- In `analysis/results.csv`, read Co1 |M| and Co2 My in μB. At 2.344 K they are about 3.10(3) and 2.63(4). At 50.414 K they
+  are about 1.78(3) and 1.50(4), and at 51.848 K they are about 0.61(6) and 0.41(11). By 54.073 K they are about 0.19(30) and
+  0.07(35). Compare these rounded values within 0.05 μB.
 - Next, on the command line or in Python, go to lesson 7.3. Lessons 7.1 and 7.2 use the built-in assistant, which only the
   App has.
 data:

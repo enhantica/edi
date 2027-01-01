@@ -83,6 +83,7 @@ AppDialog {
             width: parent.width
             wrapMode: Text.Wrap
             text: dialog.summary
+            textFormat: Text.PlainText
         }
         EaElements.Label {
             objectName: dialog.objectName + ".detailsText"
@@ -90,6 +91,7 @@ AppDialog {
             visible: dialog.detailed && dialog.rest !== ""
             wrapMode: Text.Wrap
             text: dialog.rest
+            textFormat: Text.PlainText
         }
     }
 }

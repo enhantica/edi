@@ -192,10 +192,18 @@ def test_wyckoff_open_list_and_closed_display_have_separate_formats():
 
 def assert_instrument_file_column(experiments):
     experiment_header = block(experiments, 'header:')
-    captions = re.findall(r'text:\s*qsTr\("([^"]+)"\)', experiment_header)
+    # Two headings can give way to an icon in a narrow table; their words stay in both forms.
+    captions = re.findall(
+        r'\btext:\s*(?:drawn \? glyph\.text : )?qsTr\("([^"]+)"\)', experiment_header
+    )
     assert captions == ['Fitted', 'Name', 'Type', 'Datasets', 'Instrument file'], (
         'Grouped experiments put Instrument file after Datasets and retain their existing columns'
     )
+    for caption in ('Fitted', 'Instrument file'):
+        for name in ('fullText', 'Accessible.name'):
+            assert f'{name}: qsTr("{caption}")' in experiment_header, (
+                f'The {caption} heading keeps its words when it is drawn as an icon'
+            )
     instrument = object_id(experiments, 'instrumentCell')
     holds = property_value(instrument, 'holds')
     scopes = """
@@ -363,8 +371,8 @@ return observed;
     filler = block(common, 'readonly property int fillerIndex: {').split('{', 1)[1]
     filler = filler.rsplit('}', 1)[0]
     widths_check = (
-        'const observations=[[930,[]],[360,[]],[930,["T","P","H"]],'
-        '[520,["T","P","H"]]].map(([width,scanColumns])=>{'
+        'const observations=[[930,[]],[360,[]],[930,["T","Press","H"]],'
+        '[520,["T","Press","H"]]].map(([width,scanColumns])=>{'
         'const group={scan:scanColumns.length>0,scanColumns,'
         'fitColumnWidth:35,startColumnWidth:31};'
         'const numberColumnWidth=20,controlColumnWidth=25,rowPadding=3,contentGap=14;'
@@ -439,12 +447,13 @@ return observed;
     assert observations[2] == [
         [[20, 25, 35, 300, -1, 0.001, 0.001, 25], 4, 0, 0],
         [[20, 25, 35, 139, -1, 0.001, 0.001, 25], 4, 0, 0],
-        [[20, 25, 35, 300, 140, 31, -1, 0.001], 6, 80, 278],
+        [[20, 25, 35, 300, 140, 31, -1, 0.001], 6, 40, 158],
         [[20, 25, 35, 131, 90, 31, -1, 0.001], 6, 40, 158],
     ], (
         'Name keeps its natural width when roomy and yields with scan values under pressure. '
         'The scan file stays within the fixture cut and natural widths of 90 and 140, '
-        'Start follows it at its own width, and extracted values receive the spare space. '
+        'Start follows it at its own width, and the extracted values are all as wide as the '
+        'widest whole text among them, also where there is more room. '
         'On ordinary lists the file remains the filler and Start has no visible column.'
     )
 
