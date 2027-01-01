@@ -1,5 +1,6 @@
 """Saved revisions, fit history and Text edit through the production Qt window."""
 
+import hashlib
 import json
 import os
 import random
@@ -184,11 +185,13 @@ def test_text_edit_undo_and_redo_preserve_saved_bytes(tmp_path, name):
         )
     before, after = (saved_bytes(outputs[state]) for state in ('before', 'after'))
     assert before != after, 'The fixture witnesses a real saved edit'
-    for state, written in [('before', before), ('after', after)]:
+    for state in ('before', 'after'):
         for path in ('analysis/analysis.edi', 'structures/lbco.edi'):
-            assert written[path] == REFERENCE[name][state]['bytes'][path], (
-                'Sections outside the edited experiment retain the independently released bytes'
-            )
+            # A save keeps a given 90. as it was typed (ADR-0016); the released writer wrote 90.
+            assert (
+                without_end_points(outputs[state] / path)
+                == (REFERENCE[name][state]['bytes'][path])
+            ), 'Sections outside the edited experiment retain the independently released text'
     for restored, expected in [('undone', before), ('redone', after), ('undoneAgain', before)]:
         assert saved_bytes(outputs[restored]) == expected, (
             'Undo and Redo restore the exact saved bytes apart from documented timestamps'
@@ -260,6 +263,15 @@ def test_fit_undo_clears_the_status_and_redo_restores_the_accepted_fit(tmp_path)
     )
 
 
+def without_end_points(path):
+    """Fingerprint a file with each whole number's closing point, as in `90.`, taken off."""
+    return hashlib.sha256(
+        re.sub(
+            rb'(?m)(?<=[ \t][0-9])\.(?=[ \t\n])|(?<=[0-9]{2})\.(?=[ \t\n])', b'', path.read_bytes()
+        )
+    ).hexdigest()
+
+
 def instrument_angle(path, field=ANGLE):
     text = (path / 'experiments/sample.edi').read_text(encoding='utf-8')
     match = re.search(rf'^{re.escape(field)}\s+([^\s(]+)', text, re.MULTILINE)
@@ -308,8 +320,12 @@ def test_reopen_repairs_an_omitted_legacy_calibrated_angle(tmp_path, calibrated_
     )
     repaired = tmp_path / 'repaired'
     run_history('calibrated_angle_legacy', tmp_path, source, repaired=repaired.as_uri())
-    assert instrument_angle(repaired) == listed, (
-        'Reading an absent term in a calibrated legacy project restores the listed angle'
+    recorded = re.search(rf'^"{re.escape(ANGLE)}"\s+(\S+)$', text, re.MULTILINE)
+    assert float(recorded[1]) == pytest.approx(listed, abs=1e-9), (
+        'The instrument record of the fixture holds the same angle with every digit'
+    )
+    assert instrument_angle(repaired) == float(recorded[1]), (
+        "Reading an absent term in a calibrated legacy project restores the record's own angle"
     )
 
 
