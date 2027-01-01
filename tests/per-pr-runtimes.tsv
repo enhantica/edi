@@ -338006,6 +338006,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_distribution_licences.py::tes
 0.000	tests/system/py/test_distribution_licences.py::test_licence_staging_replaces_old_serial_delivery
 1.230	tests/system/py/test_docs_example_fit_methods.py::test_docs_filter_selects_exactly_the_examples_with_each_method
 0.175	tests/system/py/test_docs_example_fit_methods.py::test_docs_rows_show_one_calculation_chip_per_example
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_about_page_shows_each_person_with_one_picture_in_both_schemes
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_capture_command_manifest_covers_every_theme_image
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_declared_capture_command_freshly_produces_the_required_app_images
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_every_content_image_resolves_distinct_scheme_variants
@@ -350532,7 +350533,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_delivered_views.py::
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_delivered_views.py::test_hover_lines_and_segments_have_the_apps_semantic_colours[tick-report]
 0.000	tests/system/py/test_tutorial_delivered_views.py::test_notebook_layer_adds_no_chart_or_parameter_table_overrides
 0.020	tests/system/py/test_tutorial_delivered_views.py::test_report_and_native_notebook_page_share_the_chart_spec_apart_from_document_typography
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_delivered_views.py::test_report_and_native_notebook_parameter_tables_share_stripes_and_padding
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_delivered_views.py::test_report_atom_table_and_notebook_parameter_table_share_stripes_and_padding
 0.000	tests/system/py/test_tutorial_dialog_scrolling.py::test_tutorial_row_is_scrolled_into_view_before_its_real_click[first]
 0.000	tests/system/py/test_tutorial_dialog_scrolling.py::test_tutorial_row_is_scrolled_into_view_before_its_real_click[half-row]
 0.000	tests/system/py/test_tutorial_dialog_scrolling.py::test_tutorial_row_is_scrolled_into_view_before_its_real_click[last]
