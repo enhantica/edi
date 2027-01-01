@@ -67,7 +67,8 @@ file is written, and follows crysta's results publication, which already writes 
    set aside for an Undo and left behind (`taken-`, `replaced-`) goes when the project opens with results of its own in
    as many rows; otherwise, or when a folder is a link or holds any other file, it stays and the app says where it is.
    A copy of the project elsewhere (Save as, Save a copy) leaves the set-aside folder out, also when a link or a file
-   stands in its place; a Save in place keeps it. A results
+   stands in its place; a Save in place keeps it. So does a Save as of a project that works in a temporary folder (opened
+   from a `.zip`, or not saved yet), as that folder goes with the save. A results
    publication journal that is there but cannot be read refuses the load or archive, as a missing one does not.
 6. **One file is a set of one.** `replace_file` writes through the same set, so every writer of project files takes
    the lock and uses private names.

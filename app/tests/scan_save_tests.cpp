@@ -10678,6 +10678,43 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
     }
 
+    // A project opened from a .zip, or saved as one, works in a temporary folder that a Save as gives up: what is set
+    // aside there goes along, and only a copy is made without it.
+    void saveAsFromATemporaryFolderTakesWhatIsSetAside() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString archive = root.filePath(QStringLiteral("saved.zip"));
+        const QString kept = QStringLiteral("/analysis/.edi-set-aside/kept-1/results.csv");
+        {
+            edi_app::Session session(nullptr);
+            QCOMPARE(openWithFrames(session, root.filePath(QStringLiteral("frames")), root.filePath(QStringLiteral("saved")), false), QString());
+            QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(archive), true, false), qPrintable(session.lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 60000);
+        }
+        edi_app::Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(archive)), qPrintable(session.lastError()));
+        for (const bool first : {true, false}) {
+            QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 60000);
+            const edi::Project& open = session.project()->project();
+            const QString place = QString::fromStdString(open.path.empty() ? open.scan_data_root : open.path);
+            if (first) {
+                QVERIFY(QDir().mkpath(QFileInfo(place + kept).path()));
+                QFile results(place + kept);
+                QVERIFY(results.open(QIODevice::WriteOnly) && results.write("file_path,x\na,1\n") > 0);
+            }
+            const QString copy = root.filePath(first ? QStringLiteral("copy-1") : QStringLiteral("copy-2"));
+            QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(copy), false, true), qPrintable(session.lastError()));
+            QVERIFY(QFileInfo::exists(copy + QStringLiteral("/project.edi")) && !QFileInfo::exists(copy + kept));
+            QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 60000);
+            // First to another .zip, whose folder is temporary too, then to a folder.
+            const QString to = root.filePath(first ? QStringLiteral("other.zip") : QStringLiteral("folder"));
+            QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(to), first, false), qPrintable(session.lastError()));
+        }
+        QFile results(root.filePath(QStringLiteral("folder")) + kept);
+        QVERIFY(results.open(QIODevice::ReadOnly));
+        QCOMPARE(results.readAll(), QByteArray("file_path,x\na,1\n"));
+    }
+
     // Another program's change to the project's files, or a file beside the project in its .zip, stops a Save until the
     // user answers (edi ADR-0137). A file only touched, edi's own writes and an Undo never ask.
     void aSaveAsksBeforeItGoesOverOtherFiles_data() {
