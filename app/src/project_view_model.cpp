@@ -11566,7 +11566,7 @@ void ProjectViewModel::applyDatasetView(std::uint64_t request, int index, Datase
     if (fit_ == nullptr || !(fit_->following() || fit_->catchingUp())) {
         current_dataset_ = index;
     }
-    projected_dataset_ = index;
+    const bool newly_shown = std::exchange(projected_dataset_, index) != index;
     syncFitMarks(FitMarks::Renewed);
     if (retired_) return;
     syncUndoBlocked();
@@ -11574,6 +11574,7 @@ void ProjectViewModel::applyDatasetView(std::uint64_t request, int index, Datase
     if (series()) syncBanks();
     publishCurrent();
     if (retired_) return;
+    if (newly_shown) tellZeroCounts(index);
     if (fit_ && fit_->scan_ending_) {
         // Keep the last drawn pattern until the preview publishes the final dataset and its calculation together.
         fit_->scan_ending_->preview_generation = preview_->newest_request();
@@ -11606,6 +11607,26 @@ void ProjectViewModel::applyDatasetView(std::uint64_t request, int index, Datase
 #if EDI_UI_INSTRUMENTATION
     trace_applied_dataset_ = index;
 #endif
+}
+
+void ProjectViewModel::tellZeroCounts(int index) {
+    const edi::ScanDatasets& datasets = scan_session_->datasets();
+    const auto at = static_cast<std::size_t>(index);
+    const auto zeros = [](const edi::BraggPdExperiment& experiment) {
+        return experiment.data && edi::only_zero_counts(experiment.data->intensity_meas.get());
+    };
+    QStringList files;
+    if (!datasets.joint()) {
+        if (zeros(project_->experiment())) files.append(QString::fromStdString(datasets.files.at(at)));
+    } else {
+        const std::vector<std::string>& banks = datasets.point_files.at(at);
+        for (std::size_t bank = 0; bank < banks.size() && bank < project_->experiments.size(); ++bank)
+            if (zeros(*project_->experiments[bank])) files.append(QString::fromStdString(banks[bank]));
+    }
+    if (files.isEmpty()) return;
+    const QString told = tr("%1: every count is zero, so the points are shown and no fit uses them").arg(files.join(QStringLiteral(", ")));
+    // From the event loop: a project being opened shows its dataset before Messages listens to it.
+    QMetaObject::invokeMethod(this, [this, told] { if (!retired_) emit message(told); }, Qt::QueuedConnection);
 }
 
 void ProjectViewModel::syncOutOfDate() {
