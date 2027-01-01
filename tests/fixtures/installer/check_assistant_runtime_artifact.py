@@ -60,6 +60,39 @@ def test_restores_runtime_receipts_and_executable_modes(build, tmp_path, monkeyp
         assert (consumer / name).stat().st_mode & 0o777 == mode
 
 
+def seen_as(monkeypatch, **changed):
+    """Let the restoring job observe other values than the packing one."""
+    observed = artifact.identity
+    monkeypatch.setattr(
+        artifact, 'identity', lambda run, attempt: observed(run, attempt) | changed
+    )
+
+
+def test_restores_after_a_release_tag_was_set(build, tmp_path, monkeypatch):
+    _, bundle, _ = build
+    seen_as(monkeypatch, version='v26.20-12-gaaaaaaa')
+    artifact.pack('71', '1', observer=False)
+    consumer = tmp_path / 'consumer'
+    monkeypatch.setattr(artifact, 'ROOT', consumer)
+    seen_as(monkeypatch, version='v26.20.2-3-gaaaaaaa')
+    artifact.restore(bundle, '71', '1', observer=False)
+    assert (consumer / artifact.APP_HOST).is_file()
+    record = json.loads((bundle / 'manifest.json').read_text(encoding='utf-8'))
+    assert record['version'] == 'v26.20-12-gaaaaaaa'
+
+
+@pytest.mark.parametrize('field', ['source', 'tree', 'lock', 'packages', 'crysta_sdk'])
+def test_a_refusal_names_the_field_that_differs(build, tmp_path, monkeypatch, field):
+    _, bundle, _ = build
+    artifact.pack('71', '1', observer=False)
+    consumer = tmp_path / 'consumer'
+    monkeypatch.setattr(artifact, 'ROOT', consumer)
+    seen_as(monkeypatch, **{field: 'different'})
+    with pytest.raises(ValueError, match=f'differ from .*: {field}$'):
+        artifact.restore(bundle, '71', '1', observer=False)
+    assert not consumer.exists()
+
+
 def test_carries_the_whole_gui_base(build, tmp_path, monkeypatch):
     source, bundle, _ = build
     artifact.pack('71', '1', observer=False)

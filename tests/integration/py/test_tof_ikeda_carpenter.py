@@ -188,6 +188,7 @@ def test_ikeda_carpenter_zero_storage_matches_fullprof_limit(fullprof):
     assert_fullprof_agreement(limit, calculate(project)[sample_indices])
 
 
+@pytest.mark.live_examples('The release registry runs this shipped project.')
 def test_ikeda_carpenter_cli_project_is_in_the_ci_registry():
     assert CASE in ci_projects(registry(ROOT)), (
         'The Si SEPD Ikeda-Carpenter CLI project must run in CI and pixi verify'

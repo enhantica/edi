@@ -2349,7 +2349,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void reloadScanResults();
     // The indexed results in the lists, Evolution, the fit summary and the outdated state.
     void showScanResults();
-    std::optional<QString> unwritten_outcome_;  // how the last run ended when it wrote nothing: shown, never recorded
+    std::optional<QString> unwritten_outcome_;  // how the last run ended when it took no dataset: shown, never recorded
     // After the template changed (a single fit's designation, its Undo): texts, tags and outdated state.
     void publishTemplate(bool recorded = false);
     // The run as a whole, from the indexed rows: `run_outcome` is the run's own end when it failed or was stopped.
@@ -2596,6 +2596,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QString results_missing_;
     void putResultsBack();
     std::optional<QByteArray> run_note_;  // the result files as the run found them, until it changes one
+    bool run_took_row_ = false;           // the run has reported a row
+    bool run_wrote_ = false;              // the run has changed a result file
     void loadScan();
     // The scan declaration (_sequential_fit and its extraction rules) as one string, and the result columns it names.
     static std::string scanDeclaration(const edi::Project& project);
@@ -3324,7 +3326,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void takeSetAside();
     // Results that were missing are there: read again, with the chosen dataset.
     void showReturnedResults();
-    bool settleRunFiles();
+    // The run ended without a dataset: what was set aside for it comes back, or stays where it is
+    // when the files hold rows it did not report.
+    void returnResults();
     // Before a save: says how many pending scan edits it will not keep (they live in the running model only).
     void announceUnfittedEdits();
 

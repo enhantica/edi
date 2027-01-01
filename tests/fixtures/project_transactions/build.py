@@ -247,6 +247,7 @@ def publication_delegate_names(prefix, observer):
     ]
     if not darwin:
         delegates += [
+            ('publication_copy_throwing', 'copy'),
             ('publication_copy_file_throwing', 'copy_file'),
             ('publication_rename_throwing', 'rename'),
         ]
@@ -306,7 +307,10 @@ def observe_publication_files(prefix, command, output, observer, native):
         if not used:
             continue
         if not used <= names.keys():
-            raise RuntimeError('A linked filesystem overload has no typed publication observer')
+            raise RuntimeError(
+                'A linked filesystem overload has no typed publication observer: '
+                f'{path.name} calls {sorted(used - names.keys())}'
+            )
         selected = output / ('publication-' + str(index) + '-' + path.name)
         shutil.copy2(path, selected)
         originals[str(path)] = digest(path)

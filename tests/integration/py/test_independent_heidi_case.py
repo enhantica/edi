@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import gemmi
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -16,6 +17,7 @@ def block(path):
     ).sole_block()
 
 
+@pytest.mark.live_examples('The published HEiDi example declares three independent pairs.')
 def test_heidi_example_uses_independent_experiments_without_a_scan():
     records = yaml.safe_load((ROOT / 'docs/user/cli/projects.yml').read_text())['projects']
     assert len([row for row in records if row['id'] == CASE]) == 1, (

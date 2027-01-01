@@ -237830,6 +237830,9 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_fitting_mode_weights.py:
 0.030	tests/integration/py/test_fitting_mode_weights.py::test_joint_weights_load_in_every_mode_and_save_only_in_joint[joint]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_fitting_mode_weights.py::test_joint_weights_load_in_every_mode_and_save_only_in_joint[sequential]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_fitting_mode_weights.py::test_joint_weights_load_in_every_mode_and_save_only_in_joint[single]
+UNMEASURED:awaiting-ci	tests/integration/py/test_fixed_example_projects.py::test_a_source_fingerprint_passes_in_an_unmarked_test[fingerprint]
+UNMEASURED:awaiting-ci	tests/integration/py/test_fixed_example_projects.py::test_a_source_fingerprint_passes_in_an_unmarked_test[source_hashes]
+UNMEASURED:awaiting-ci	tests/integration/py/test_fixed_example_projects.py::test_an_example_read_beside_a_fingerprint_is_refused
 0.001	tests/integration/py/test_fixed_example_projects.py::test_cli_archive_and_unregistered_case_are_distinct
 0.085	tests/integration/py/test_fixed_example_projects.py::test_fixed_snapshot_matches_its_manifest
 0.006	tests/integration/py/test_fixed_example_projects.py::test_live_edit_does_not_change_the_fixed_input
@@ -237993,6 +237996,22 @@ UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_size_model_lines_give_back_the_numbers_of_their_control_file[quadratic]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_size_model_lines_give_back_the_numbers_of_their_control_file[quadratic_cross]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_strain_lines_belong_to_every_pattern_of_a_phase_or_to_none
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_magnetic_phase_is_the_crystal_written_out[A]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_magnetic_phase_is_the_crystal_written_out[B]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_magnetic_phase_is_the_crystal_written_out[C]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_magnetic_phase_is_the_crystal_written_out[F]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_magnetic_phase_is_the_crystal_written_out[I]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_magnetic_phase_is_the_crystal_written_out[R]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_overlay_is_the_crystal_written_out[centred-crystal-operators]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_overlay_is_the_crystal_written_out[centred-crystal]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_overlay_is_the_crystal_written_out[primitive-crystal]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_lattice_that_is_not_read_is_refused[R -3:R]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_lattice_that_is_not_read_is_refused[X -1]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_symbol_in_another_spelling_names_the_same_lattice[F-f -1]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_symbol_in_another_spelling_names_the_same_lattice[P-2]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_an_overlay_listing_what_its_lattice_repeats_is_refused[centred-crystal]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_an_overlay_listing_what_its_lattice_repeats_is_refused[primitive-crystal]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_an_overlay_its_crystal_cannot_hold_names_the_lattice
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[absorption]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[angles]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[atom-model]
@@ -247534,6 +247553,7 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.p
 UNMEASURED:awaiting-ci	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_unchanged_report_survives_switching_pages]
 UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_unshareable_rows_explain_why]
 UNMEASURED:unlisted-threshold-breach	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_wide_stack_keeps_clearance_at_both_extremes]
+UNMEASURED:expected-red-on-dev	tests/system/app/test_scan_run_record.py::test_side_files_without_a_fit_row_keep_the_last_scan_record
 UNMEASURED:failed-in-this-run	tests/system/app/test_series_edit_history.py::test_moved_linked_series_keeps_the_link_after_template_undo
 UNMEASURED:failed-in-this-run	tests/system/app/test_series_edit_history.py::test_redo_first_series_requires_the_original_source_bytes
 UNMEASURED:failed-in-this-run	tests/system/app/test_series_edit_history.py::test_replacing_same_named_measured_series_is_one_way
@@ -248084,6 +248104,10 @@ UNMEASURED:awaiting-ci	tests/system/py/test_assistant_sequence_transactions.py::
 0.210	tests/system/py/test_assistant_sequence_transactions.py::test_cancel_during_profile_trial_restores_original_values_and_flags[original]
 0.530	tests/system/py/test_assistant_sequence_transactions.py::test_cancel_during_profile_trial_restores_original_values_and_flags[reduced-retry]
 0.430	tests/system/py/test_assistant_sequence_transactions.py::test_mixed_site_creates_the_missing_tie_before_displacement_fit
+93.110	tests/system/py/test_assistant_shown_create_dismissal.py::test_shown_create_deadline_still_creates_the_requested_project
+26.050	tests/system/py/test_assistant_shown_create_dismissal.py::test_user_dismisses_shown_create_during_description[cancel]
+24.590	tests/system/py/test_assistant_shown_create_dismissal.py::test_user_dismisses_shown_create_during_description[escape]
+23.300	tests/system/py/test_assistant_shown_create_dismissal.py::test_user_dismisses_shown_create_during_description[outside]
 UNMEASURED:awaiting-ci	tests/system/py/test_assistant_shown_table_row.py::test_assistant_discloses_fallback_for_clipped_occupancy
 UNMEASURED:awaiting-ci	tests/system/py/test_assistant_shown_table_row.py::test_assistant_reveals_and_edits_occupancy[long-compact]
 UNMEASURED:awaiting-ci	tests/system/py/test_assistant_shown_table_row.py::test_assistant_reveals_and_edits_occupancy[long-wide]
@@ -251605,6 +251629,7 @@ UNMEASURED:requires-the-fixed-value-writer	tests/system/py/test_catalogue_fixed_
 0.830	tests/system/py/test_catalogue_fixed_values.py::test_shipped_fixed_values_survive_the_first_save[pd-xray-cwl_lam7o3-p021]
 UNMEASURED:requires-the-fixed-value-writer	tests/system/py/test_catalogue_fixed_values.py::test_shipped_fixed_values_survive_the_first_save[pd-xray-cwl_latp-bm01_scan]
 UNMEASURED:requires-the-fixed-value-writer	tests/system/py/test_catalogue_fixed_values.py::test_shipped_fixed_values_survive_the_first_save[pd-xray-cwl_latp_scan-4f]
+0.310	tests/system/py/test_catalogue_fixed_values.py::test_shipped_fixed_values_survive_the_first_save[pd-xray-cwl_lif]
 UNMEASURED:requires-the-fixed-value-writer	tests/system/py/test_catalogue_fixed_values.py::test_shipped_fixed_values_survive_the_first_save[pd-xray-cwl_lif_single]
 UNMEASURED:requires-the-fixed-value-writer	tests/system/py/test_catalogue_fixed_values.py::test_shipped_fixed_values_survive_the_first_save[pd-xray-cwl_pbso4-lab]
 UNMEASURED:requires-the-fixed-value-writer	tests/system/py/test_catalogue_fixed_values.py::test_shipped_fixed_values_survive_the_first_save[pd-xray-cwl_pbso4-lab_pawley]

@@ -63,6 +63,12 @@ PUBLISHERS = {
             'testing.txt',
         )
     },
+    # A web app that pages.yml stored through the store action, and start page files of a branch
+    # of this repository.
+    'dev-webapp.yml/assemble': {
+        ('artifact', 'dev-site-${{ github.run_attempt }}', 'dev-site'),
+    },
+    'dev-webapp.yml/deploy': {('site', '', '')},
     'installer-accessibility.yml/macos': {
         (
             'artifact',

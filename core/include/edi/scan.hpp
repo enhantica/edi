@@ -209,6 +209,7 @@ struct ScanResultIndex {
     std::vector<Row> rows;      ///< by dataset place
     std::int64_t end = 0;       ///< the offset after the last complete row (0: no file)
     std::size_t fitted = 0;     ///< datasets with a row
+    std::size_t unlisted = 0;   ///< whole rows of a series' points that miss a file now, so are no dataset
     std::size_t skipped = 0;    ///< datasets skipped: no intensity above zero, or the fit could not start
     std::int64_t notes_end = 0; ///< the offset after the last complete notes line read (0: none read)
 };

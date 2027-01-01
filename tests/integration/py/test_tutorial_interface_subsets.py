@@ -94,6 +94,7 @@ def test_real_case_record_export_keeps_declared_interface_coverage():
         )
 
 
+@pytest.mark.live_examples('The published tables use the shipped tags.')
 @pytest.mark.parametrize('selection', [['app'], ['python'], ['cli'], ['python', 'cli']])
 def test_real_table_renderer_obeys_a_declared_case_subset(selection, tmp_path, monkeypatch):
     from tests.integration.py.test_tutorial_docs_presentation import (  # noqa: PLC0415
