@@ -811,7 +811,9 @@ public:
         process.start(python, {root.filePath("tests/fixtures/report_effective_template/observe_html.py"), location.toLocalFile()});
         if (!process.waitForFinished(25000)) { process.kill(); return {{"error", "Python and CLI HTML observers did not finish"}}; }
         const auto json = QJsonDocument::fromJson(process.readAllStandardOutput());
-        if (json.isNull()) return {{"error", QString::fromUtf8(process.readAllStandardError())}};
+        if (json.isNull())
+            return {{"error", "The Python and CLI HTML observers gave no answer: " +
+                                  QString::fromUtf8(process.readAllStandardError())}};
         return json.toVariant().toMap();
     }
     Q_INVOKABLE QVariantMap pdfWitness() {

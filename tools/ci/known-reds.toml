@@ -449,15 +449,6 @@ error = "tests/unit/app/tst_scan_table_widths.qml(308) () Undo and replacement m
 issue = "506"
 
 [[test]]
-nodeid = "tests/unit/app/tst_report_effective_template.qml::ReportEffectiveTemplate::test_one_effective_template_matrix_survives_all_report_surfaces"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_effective_template.qml(139) (independent-declared-later) A scan uses its declared template else its first dataset, retaining the same independently normalized signed matrix in Analysis and"
-issue = "507"
-
-[[test]]
 nodeid = "tests/unit/app/tst_saved_image_alpha.qml::SavedImageAlpha::test_saved_png_background_follows_preferences"
 platforms = ["Linux"]
 owner = "slot C"
