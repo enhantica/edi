@@ -69,6 +69,30 @@ EaComponents.ContentPage {
         infoLeft = false;
         textLeft = false;
     }
+    // For a page that is to be there at once: the sidebar's tabs that do not show are built when the page is drawn, not
+    // before it (edi ADR-0052). One the user opens earlier is built at once.
+    property bool tabsFollow: false
+    property bool drawn: false
+    // A page is in the window while it is still built: a frame drawn then does not show it.
+    readonly property bool built: !(parent instanceof Loader) || (parent as Loader).status === Loader.Ready
+    readonly property bool restDue: !tabsFollow || drawn
+    property bool drawing: false
+    Connections {
+        target: page.restDue || !page.built ? null : page.Window.window
+        function onAfterAnimating() {
+            page.drawing = true;
+        }
+        function onFrameSwapped() {
+            if (page.drawing)
+                page.drawn = true;
+        }
+    }
+    // A window that draws nothing keeps nothing waiting.
+    Timer {
+        interval: 1000
+        running: !page.restDue && page.built && page.Window.window !== null
+        onTriggered: page.drawn = true
+    }
     property Component textItem: null
     // Tools (owner, 2026-11-28, sidebar tabs by role): groups that act on the project but edit no `.edi` category, such
     // as the k-vector search or the magnetic symmetry analysis. Main and Extra hold only category groups, Settings only
@@ -141,6 +165,8 @@ EaComponents.ContentPage {
         sideBar.parent.visible = Qt.binding(() => AppState.sideDrawn);
         sideBar.parent.transform = page.slideBy;
         mainContent.parent.visible = Qt.binding(() => AppState.mainDrawn);
+        if (tabsFollow)
+            [extrasLoader, infoLoader, toolsLoader, settingsLoader].forEach(loader => ApplicationInfo.workflowPartLater(loader));
     }
 
     // The sidebar on the side the preferences set (Preferences.sideBarSide; edi ADR-0017 §12), live. The base's
@@ -400,7 +426,8 @@ EaComponents.ContentPage {
                 id: extrasLoader
                 objectName: "sideBar.content.extras"
                 opacity: SwipeView.isCurrentItem ? 1 : 0
-                active: !page.extrasLeft
+                active: !page.extrasLeft && (page.restDue || SwipeView.isCurrentItem)
+                asynchronous: page.tabsFollow && !SwipeView.isCurrentItem
                 sourceComponent: page.extrasItem === null ? inviteNote : page.extrasEnabled ? page.extrasItem : waitingNote
             },
             Loader {
@@ -408,7 +435,8 @@ EaComponents.ContentPage {
                 // Found by ValueField: a read-only value on Info shows as plain, selectable text (edi ADR-0118).
                 objectName: "sideBar.content.info"
                 opacity: SwipeView.isCurrentItem ? 1 : 0
-                active: !page.infoLeft
+                active: !page.infoLeft && (page.restDue || SwipeView.isCurrentItem)
+                asynchronous: page.tabsFollow && !SwipeView.isCurrentItem
                 sourceComponent: page.infoItem === null ? inviteNote : page.infoEnabled ? page.infoItem : waitingNote
                 readonly property Flickable groups: item as Flickable
 
@@ -432,12 +460,16 @@ EaComponents.ContentPage {
                 id: toolsLoader
                 objectName: "sideBar.content.tools"
                 opacity: SwipeView.isCurrentItem ? 1 : 0
+                active: page.restDue || SwipeView.isCurrentItem
+                asynchronous: page.tabsFollow && !SwipeView.isCurrentItem
                 sourceComponent: page.toolsItem ?? inviteNote
             },
             Loader {
                 id: settingsLoader
                 objectName: "sideBar.content.settings"
                 opacity: SwipeView.isCurrentItem ? 1 : 0
+                active: page.restDue || SwipeView.isCurrentItem
+                asynchronous: page.tabsFollow && !SwipeView.isCurrentItem
                 sourceComponent: page.settingsItem ?? inviteNote
             }
         ]

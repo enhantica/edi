@@ -186,6 +186,9 @@ not the project being read (measured with the app's software renderer, as on the
    0.15 to 0.2 s. No page is built before that, for at most 1 s in a window that draws nothing.
    While the pages slide to a finished one, no slice is built, for at most 2 s; a page opened before it is there goes on
    in slices of 4 ms, so it slides in evenly too and is there as soon as before.
+   The Project page is the first one seen, so it waits only for what it shows: the sidebar's closed tabs and the rows of
+   the closed Examples group are built in the same slices once the page is drawn, before the other pages. A tab or group
+   opened earlier is built at once, so neither is ever shown empty.
 
 1. **The web app** (owner, 2026-10-25). Every project there has a place, and Save writes into it: no download and no
    dialog. The place is the browser's own storage (its origin private file system, which survives a reload), shown as

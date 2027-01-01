@@ -114,6 +114,16 @@ void ExampleListModel::addTag(Entry& entry, const QString& family, const QString
     entry.tag_dark_colors.append(chip.dark);
     entry.tag_outlined.append(chip.outlined ? QStringLiteral("1") : QString());
 }
+void ExampleListModel::keep(Entry entry) {
+    for (qsizetype i = 0; i < entry.tags.size(); ++i) {
+        const auto same = std::ranges::find_if(chips_, [&](const TagChip& chip) {
+            return chip.label == entry.tags[i] && chip.glyph == entry.tag_icons[i];
+        });
+        entry.chips.append(QVariant::fromValue(std::distance(chips_.begin(), same)));
+        if (same == chips_.end()) chips_.append({entry.tags[i], entry.tag_icons[i], entry.tag_colors[i], entry.tag_dark_colors[i], false});
+    }
+    entries_.append(std::move(entry));
+}
 ExampleListModel::ExampleListModel(const QList<Item>& items, QObject* parent)
     : RowTableModel(roles, parent),
       properties_({"value", "title"}, this),
@@ -142,7 +152,7 @@ void ExampleListModel::addItem(const Item& item) {
     for (const auto& key : keys)
         if (entry.values.value(key).isEmpty()) entry.values.insert(key, {unknown});
     entry.search = normalize(entry.search + " " + entry.tags.join(' '));
-    entries_.append(entry);
+    keep(std::move(entry));
 }
 ExampleListModel::ExampleListModel(QObject* parent)
     : RowTableModel(roles, parent),
@@ -185,7 +195,7 @@ ExampleListModel::ExampleListModel(QObject* parent)
             for (const auto& value : entry.values.value(key))
                 if (value != unknown) addTag(entry, key, value, label(value));
         entry.search = normalize(entry.search + " " + entry.tags.join(' '));
-        entries_.append(entry);
+        keep(std::move(entry));
     }
     refresh();
 }
@@ -236,6 +246,7 @@ void ExampleListModel::refresh() {
     QHash<QString, int> counts;
     int total = 0;
     QList<Row> rows;
+    chip_rows_.clear();
     for (qsizetype i = 0; i < entries_.size(); ++i) {
         const auto& entry = entries_[i];
         const auto values = entry.values.value(filter_property_);
@@ -245,6 +256,7 @@ void ExampleListModel::refresh() {
         ++total;
         for (const auto& value : values) ++counts[value];
         if (!filter_value_.isEmpty() && !values.contains(filter_value_)) continue;
+        if (const QVariant chips(entry.chips); !chip_rows_.contains(chips)) chip_rows_.append(chips);
         rows.append(
             {reinterpret_cast<const void*>(i + 1),
              {entry.id, entryTitle(entry.sample, entry.origin),

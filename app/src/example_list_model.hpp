@@ -60,6 +60,10 @@ class ExampleListModel : public RowTableModel {
     // The selectors' values (ExampleFilters' facets), all applied at once; changes
     // with every refresh, so the selectors' option lists follow the search and each other.
     Q_PROPERTY(int facetRevision READ facetRevision NOTIFY facetsChanged)
+    // Each chip of the catalogue once, and which of them the rows shown draw side by side, each such set once: the widest
+    // row is known from these (TagRowsWidth), without the chips of every row.
+    Q_PROPERTY(QList<edi_app::TagChip> chips READ chips CONSTANT)
+    Q_PROPERTY(QVariantList chipRows READ chipRows NOTIFY facetsChanged)
    public:
     // A catalogue entry that is not a bundled example (a tutorial, ADR-0064): its id, title and description, and its
     // tags as "family:value", which give its chips, in their order, and its values for the filters.
@@ -85,6 +89,8 @@ class ExampleListModel : public RowTableModel {
     Q_INVOKABLE QStringList propertyValues(const QString& exampleId,
                                            const QString& property) const;
     int facetRevision() const { return facet_revision_; }
+    const QList<TagChip>& chips() const { return chips_; }
+    const QVariantList& chipRows() const { return chip_rows_; }
     // One selector's value, empty for all of them.
     Q_INVOKABLE QString facetFilter(const QString& key) const { return facet_filters_.value(key); }
     Q_INVOKABLE void setFacetFilter(const QString& key, const QString& value);
@@ -103,13 +109,17 @@ class ExampleListModel : public RowTableModel {
         // A chip's outline: "1" for a value that is not its family's default (tagChip).
         QStringList tags, tag_icons, tag_colors, tag_dark_colors, tag_outlined;
         QHash<QString, QStringList> values;
+        QVariantList chips;  // its tags' places in chips_
     };
     void publishProperties();
     // Adds a chip for `family`'s `value`, once.
     static void addTag(Entry& entry, const QString& family, const QString& value, const QString& fallback);
     void refresh();
+    void keep(Entry entry);
     void addItem(const Item& item);
     QList<Entry> entries_;
+    QList<TagChip> chips_;
+    QVariantList chip_rows_;
     ExampleOptions properties_, options_;
     QString search_text_, filter_property_ = QStringLiteral("purpose"), filter_value_;
     QHash<QString, QString> facet_filters_;

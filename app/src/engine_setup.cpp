@@ -192,6 +192,7 @@ class PageIncubation : public QObject, public QQmlIncubationController {
         QObject::connect(&timer_, &QTimer::timeout, &timer_, [this] { tick(); });
     }
     void add_page(QObject* loader) {
+        pages_.removeAll(nullptr);
         if (loader != nullptr && !pages_.contains(loader)) pages_.append(loader);
     }
     // What a page's Loader, or a Loader inside a page that stays, let go of before it was finished is deleted now, not
