@@ -679,17 +679,23 @@ namespace {
 bool given_by_fit(const Parameter& value) { return !value.uncertainty.get().is_none(); }
 
 // Whether the value is a fit's number as a file has it once the parameter is fixed: in the digits of its uncertainty by
-// either rounding rule, which can have changed since, or in those of a value without one, as older programs wrote each.
+// either rounding rule, which can have changed since, or in the six of a value without one. Some versions wrote the
+// list in the digits of the uncertainty and the value in six: a value of six digits is then rounded as the list was.
 bool saved_as(const Parameter& value, const FittedParameter& row) {
     const double fitted = row.value.get();
-    if (!std::isfinite(fitted)) return false;
-    if (crysta::round_plain(fitted) == value.value.get()) return true;
+    const double now = value.value.get();
+    if (!std::isfinite(fitted) || !std::isfinite(now)) return false;
+    if (crysta::round_plain(fitted) == now) return true;
     const std::optional<double> su = row.uncertainty.get().number();
     if (!value.spec || !su || *su <= 0.0 || !std::isfinite(*su)) return false;
-    return std::ranges::any_of(std::array{"iucr_19", "iucr_99"}, [&](const char* rule) {
+    const auto rounded_to = [&](double from, double to, const char* rule) {
         double number = 0.0;
-        const std::string text = fitted_text(uid_of(*value.spec), fitted, *su, rule).value;
-        return detail::read_number(text, number) == detail::NumberToken::ok && number == value.value.get();
+        const std::string text = fitted_text(uid_of(*value.spec), from, *su, rule).value;
+        return detail::read_number(text, number) == detail::NumberToken::ok && number == to;
+    };
+    const bool six_digits = crysta::round_plain(now) == now;
+    return std::ranges::any_of(std::array{"iucr_19", "iucr_99"}, [&](const char* rule) {
+        return rounded_to(fitted, now, rule) || (six_digits && rounded_to(now, fitted, rule));
     });
 }
 
