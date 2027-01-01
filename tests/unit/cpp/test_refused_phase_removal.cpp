@@ -1,7 +1,5 @@
 // A refused change of the structures or of their links leaves the project as it was: its
 // relations, its recorded fit starts, what a save writes and what Undo would record.
-#include "../../fixtures/projects/example_roots.hpp"
-
 #include <doctest/doctest.h>
 
 #include <algorithm>
@@ -10,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "../../fixtures/projects/example_roots.hpp"
 #include "edi/edit.hpp"
 #include "edi/history.hpp"
 #include "edi/io.hpp"
@@ -27,9 +26,9 @@ const std::string kSecond = "expt_s2";
 edi::Project two_banks_two_phases() {
     // Read once, its measured points left out: no test here needs them.
     static const edi::Project loaded = [] {
-        edi::Project read =
-            edi::load_project(EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-tof_ferrite-austenite-beer_joint/project",
-                              [](const std::string&) {});
+        edi::Project read = edi::load_project(EDI_TEST_FIXED_EXAMPLES_DIR
+                                              "/pd-neut-tof_ferrite-austenite-beer_joint/project",
+                                              [](const std::string&) {});
         for (const auto& experiment : read.experiments) experiment->data.reset();
         return read;
     }();
@@ -117,17 +116,18 @@ void check_refused(edi::Project& project, const edi::Edit& edit, const std::stri
 
 }  // namespace
 
-TEST_CASE("a structure a later experiment holds back keeps the relations of an earlier one") {
+TEST_CASE("a phase an alias holds back keeps its relations") {
     edi::Project project = two_banks_two_phases();
     copied_relation(project);
-    alias(project, "z", kSecond + ".microstructure.austenite.size_lorentz");
+    // The strain is no part of the relation copied for the phase, so an alias of it refuses the removal.
+    edi::ExperimentBase& bank = *project.experiments[0];
+    bank.sample_broadening[1]->broad_gauss_strain.value = 5.0;
+    alias(project, "z", kFirst + ".microstructure.austenite.strain_gauss");
     const Strings aliases = alias_rows(project);
 
-    check_refused(project,
-                  edi::Edit::remove_structure(project, structure_index(project, "austenite")),
-                  "'z'");
+    check_refused(project, edi::Edit::remove_phase(project, bank, 1), "'z'");
 
-    CHECK_MESSAGE(project.structures.size() == 2, "the refused structure is still there");
+    CHECK_MESSAGE(bank.linked_structures.size() == 2, "the refused phase is still there");
     CHECK_MESSAGE((constraint_ids(project) == Strings{"r", "r_austenite"}),
                   "both relations are still there");
     CHECK_MESSAGE(alias_rows(project) == aliases, "every alias is still there");
@@ -152,10 +152,10 @@ TEST_CASE("a structure a later experiment holds back keeps the relations of an e
                       "the saved text still holds the row: ", row);
 }
 
-TEST_CASE(
-    "without the alias that holds it back the structure goes with its copies of the relation") {
+TEST_CASE("a structure goes with its aliases in every experiment and its copies of the relation") {
     edi::Project project = two_banks_two_phases();
     copied_relation(project);
+    alias(project, "z", kSecond + ".microstructure.austenite.size_lorentz");
 
     edi::Edit::remove_structure(project, structure_index(project, "austenite"))();
 
@@ -168,7 +168,7 @@ TEST_CASE(
         "the aliases of the first phase stay");
 }
 
-TEST_CASE("a refused removal keeps the recorded fit start of the phase that stays") {
+TEST_CASE("the recorded fit start moves to the phase that stays only once the other is removed") {
     for (const bool whole_structure : {false, true}) {
         CAPTURE(whole_structure);
         edi::Project project = two_banks_two_phases();
@@ -179,7 +179,8 @@ TEST_CASE("a refused removal keeps the recorded fit start of the phase that stay
         shared.parameter_unique_name = kFirst + ".microstructure.ferrite.size_gauss";
         project.sequential_fit.shared.push_back(shared);
         ferrite.broad_gauss_size.start_value = 7.5;
-        // The size's fraction is no shared term, so an alias of it refuses the removal.
+        // The size's fraction is no shared term: an alias of it refuses the removal of the phase
+        // and goes with the whole structure.
         alias(project, "mix", kFirst + ".microstructure.ferrite.size_mixing");
         ferrite.size_model = std::string("ellipsoid");
 
@@ -187,13 +188,14 @@ TEST_CASE("a refused removal keeps the recorded fit start of the phase that stay
             whole_structure
                 ? edi::Edit::remove_structure(project, structure_index(project, "ferrite"))
                 : edi::Edit::remove_phase(project, bank, 0);
-        check_refused(project, removal, "'mix'");
-        CHECK_FALSE_MESSAGE(austenite.broad_gauss_size.start_value.get().has_value(),
-                            "a refused removal moves no start value");
-
-        // Once the alias is gone the removal passes, and the start goes to the phase that stays.
-        project.aliases.clear();
+        if (!whole_structure) {
+            check_refused(project, removal, "'mix'");
+            CHECK_FALSE_MESSAGE(austenite.broad_gauss_size.start_value.get().has_value(),
+                                "a refused removal moves no start value");
+            project.aliases.clear();  // once the alias is gone the removal passes
+        }
         removal();
+        CHECK_MESSAGE(project.aliases.empty(), "no alias of the removed phase is left");
         CHECK_MESSAGE(austenite.broad_gauss_size.start_value.get() == 7.5,
                       "the start goes to the phase that stays");
         CHECK_MESSAGE(project.sequential_fit.shared.empty(),
