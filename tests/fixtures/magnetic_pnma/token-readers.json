@@ -8,6 +8,7 @@
   {"source": "core/src/instrument_text.hpp", "function": "decode_field", "why": "another file format", "places": {"marker": 2}},
   {"source": "core/src/instrument_text.hpp", "function": "exponent_value", "why": "another file format", "places": {"number": 1}},
   {"source": "core/src/io.cpp", "function": "left_out_by_a_save", "why": "no value of a file", "places": {"marker": 2}},
+  {"source": "core/src/io.cpp", "function": "metadata_text", "why": "another field", "places": {"marker": 1}},
   {"source": "core/src/io.cpp", "function": "parse_experiment_block", "why": "another field", "places": {"marker": 2}},
   {"source": "core/src/io.cpp", "function": "parse_measured_data", "why": "another field", "places": {"marker": 2}},
   {"source": "core/src/io.cpp", "function": "read_background_estimate", "why": "a number checked in another form", "places": {"marker": 2, "number": 2}},
