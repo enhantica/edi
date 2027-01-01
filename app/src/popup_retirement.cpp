@@ -34,6 +34,16 @@ void PopupRetirement::leaveFocus(QObject* object) const {
     if (d->transitionState == QQuickPopupPrivate::ExitTransition) d->hadActiveFocusBeforeExitTransition = false;
 }
 
+void PopupRetirement::followFocus(QObject* object) const {
+    auto* popup = qobject_cast<QQuickPopup*>(object);
+    if (popup == nullptr || popup->window() == nullptr) return;
+    // The window's root has it once the popup lets it go, and it goes back from there.
+    const QQuickItem* went = popup->window()->activeFocusItem();
+    if (went == nullptr || went->parentItem() == nullptr) return;
+    const int reason = went->property("focusReason").toInt();
+    if (reason != Qt::TabFocusReason && reason != Qt::BacktabFocusReason) leaveFocus(popup);
+}
+
 void PopupRetirement::finish(QObject* object) const {
     auto* popup = qobject_cast<QQuickPopup*>(object);
     if (popup == nullptr) return;

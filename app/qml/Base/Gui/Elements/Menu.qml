@@ -34,14 +34,11 @@ T.Menu {
     onAboutToHide: enabled = false
     onClosed: enabled = true
 
-    // What the user goes to while this closes keeps the focus: a field, and a button, whose press would end without a
-    // click. After an Escape only the window's root has it, and the focus goes back.
     Connections {
         target: control.parent?.Window.window ?? null
         enabled: control.visible && !control.opened
         function onActiveFocusItemChanged(): void {
-            if (control.parent?.Window.activeFocusItem?.parent)
-                PopupRetirement.leaveFocus(control);
+            PopupRetirement.followFocus(control);
         }
     }
 

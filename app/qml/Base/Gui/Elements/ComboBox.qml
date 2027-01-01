@@ -187,6 +187,17 @@ T.ComboBox {
     }
 
     popup: T.Popup {
+        id: optionsPopup
+
+        // In the popup, which is made only once it opens.
+        Connections {
+            target: control.Window.window
+            enabled: optionsPopup.visible && !optionsPopup.opened
+            function onActiveFocusItemChanged(): void {
+                PopupRetirement.followFocus(optionsPopup);
+            }
+        }
+
         y: control.editable ? control.height - 5 : 0
         width: control.width
         height: Math.min(contentItem.implicitHeight, control._windowHeight() - topMargin - bottomMargin)
@@ -296,16 +307,6 @@ T.ComboBox {
             event.accepted = true;
         else if (event.text > " " || [Qt.Key_Space, Qt.Key_Up, Qt.Key_Down, Qt.Key_Home, Qt.Key_End].includes(event.key))
             PopupRetirement.retire(popup);
-    }
-
-    // As in Menu: what the user goes to while the list closes keeps the focus.
-    Connections {
-        target: control.Window.window
-        enabled: control.popup.visible && !control.popup.opened
-        function onActiveFocusItemChanged(): void {
-            if (control.Window.activeFocusItem?.parent)
-                PopupRetirement.leaveFocus(control.popup);
-        }
     }
 
     // No item in particular has the focus: it stands at one this box is in.

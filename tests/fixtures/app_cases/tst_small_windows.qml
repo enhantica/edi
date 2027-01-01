@@ -1989,8 +1989,38 @@ TestCase {
         verify(save.pressed);
         mouseRelease(save);
         tryVerify(() => !Session.project.saving && !Session.project.modified, 20000);
-        verify(/^_cell\.length_a 3\.9\b/m.test(TestFiles.readText(copy + "/structures/lbco.edi")));
+        const saved = TestFiles.readText(copy + "/structures/lbco.edi");
+        verify(/^_cell\.length_a 3\.9\b/m.test(saved));
+        verify(/^O .* 0\.4 /m.test(saved), saved);
         Session.project.currentStructure.cell.lengthA.value = 3.88;
+    }
+    // Tab starts at the window's first control while the menu fades: the focus still goes back to the field.
+    function test_tab_after_a_menu_stays_at_its_field_data() {
+        return [
+            {
+                tag: "Tab",
+                key: Qt.Key_Tab
+            },
+            {
+                tag: "Shift+Tab",
+                key: Qt.Key_Backtab
+            }
+        ];
+    }
+    function test_tab_after_a_menu_stays_at_its_field(data) {
+        const cell = sideField("group.atom_site", "atomSite.occupancy.3");
+        rests(cell);
+        cell.forceActiveFocus(Qt.TabFocusReason);
+        const before = window.activeFocusItem;
+        keyClick(Qt.Key_Return);
+        tryVerify(() => window.activeFocusItem?.objectName === "atomSite.occupancy.3.popup.value");
+        keyClick(Qt.Key_Escape);  // ends the entry
+        wait(300);
+        keyClick(Qt.Key_Escape);
+        keyClick(data.key);
+        tryVerify(() => !ItemLocator.findAnywhere(window, "atomSite.occupancy.3.popup.value"));
+        wait(300);
+        compare(`${window.activeFocusItem}`, `${before}`);
     }
     function test_a_press_outlasts_the_list_it_closes() {
         sideField("group.atom_site", "atomSite.occupancy.3");
