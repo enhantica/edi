@@ -551,7 +551,7 @@ def execute(
     if status is None and not out_of_time:
         why = 'without a completed data row' if aggregate else 'for this file'
         done = still_running(done, batch[0], f'still running after the {limit:g} s limit {why}\n')
-    each = (time.monotonic() - began) / max(len(done), 1)
+    each = time.monotonic() - began
     if status != 0:
         why = 'reached the time limit' if status is None else f'exited {status}'
         print(f'qt-tier: {case.name} {" ".join(batch)} {why}'.rstrip(), flush=True)
@@ -562,13 +562,20 @@ def execute(
         why = f"the program ended without Qt's closing totals: {' '.join(batch) or 'whole file'}\n"
         why += f'{stacks}\n' if stacks else ''
         done |= {f'{case.stem}::totals': ('failed', why)}
+    # The recorded functions share the program's whole time, so the times of a file add up to it.
+    each /= max(sum(recorded(function, result[0]) for function, result in done.items()), 1)
     return {function: (*result, each) for function, result in done.items()}, out_of_time, crashed
+
+
+def recorded(function: str, outcome: str) -> bool:
+    """Whether an outcome is written: Qt's own set-up and end only when they failed."""
+    return function.rpartition('::')[2] not in OWN or outcome == 'failed'
 
 
 def record(target: outcomes.Writer, case: Path, done: dict[str, tuple[str, str, float]]) -> None:
     """Write each function's outcome; the file's own set-up and end only when they failed."""
     for function, (outcome, message, each) in done.items():
-        if function.rpartition('::')[2] in OWN and outcome != 'failed':
+        if not recorded(function, outcome):
             continue
         where = known_reds.qml_identity(message) if outcome == 'failed' else None
         phase = 'call' if where else ''
