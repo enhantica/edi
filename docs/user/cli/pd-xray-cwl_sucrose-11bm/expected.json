@@ -8,6 +8,11 @@
       "kind": "fit-rerun",
       "engine": "edi (regression pins)",
       "reason": "The project now starts away from the result in every kind of parameter; edi's own pins are from one fit of that start. A value of another program stays the reference; one of the former model stands under references."
+    },
+    "present_model": {
+      "engine": "FullProf 8.40 Le Bail",
+      "artifact": "../../../../knowledge/fitting/fullprof/pd-xray-cwl_sucrose-11bm/present-model/fit-parameters.txt",
+      "reason": "FullProf fitted the model the project has now, with U and V free. Its values are the references. Its Rwp is that of all non-excluded points, 4.84 %, as edi counts them, and not the 4.78 % of the points with Bragg contributions. A Le Bail and a Pawley fit end at slightly different cells: a, b and c differ by 0.000047, 0.000064 and 0.000048 Å, beta by 0.00014°. The limits lie just above."
     }
   },
   "quantities": {
@@ -18,33 +23,33 @@
       "tol_rel": null
     },
     "rwp": {
-      "value": 0.0508,
+      "value": 0.0484,
       "kind": "reference",
       "tol_abs": null,
-      "tol_rel": 0.1
+      "tol_rel": 0.06
     },
     "param.cell_length_a.value": {
-      "value": 10.81027797,
-      "kind": "regression-pin",
-      "tol_abs": 1.9914567368e-05,
+      "value": 10.810325,
+      "kind": "reference",
+      "tol_abs": 7e-05,
       "tol_rel": null
     },
     "param.cell_length_b.value": {
-      "value": 8.6646309,
+      "value": 8.6645174,
       "kind": "reference",
-      "tol_abs": 0.0002,
+      "tol_abs": 7e-05,
       "tol_rel": null
     },
     "param.cell_length_c.value": {
-      "value": 7.7159133,
+      "value": 7.7158175,
       "kind": "reference",
-      "tol_abs": 0.0002,
+      "tol_abs": 7e-05,
       "tol_rel": null
     },
     "param.cell_angle_beta.value": {
-      "value": 102.98309,
+      "value": 102.98308,
       "kind": "reference",
-      "tol_abs": 0.0003,
+      "tol_abs": 0.0002,
       "tol_rel": null
     }
   },
@@ -54,10 +59,34 @@
     "project": "tests/fixtures/projects/pd-xray-cwl_sucrose-11bm",
     "difference": "The value belongs to the model with U and V fixed; the project now frees them.",
     "quantities": {
+      "rwp": {
+        "value": 0.0508,
+        "kind": "reference",
+        "tol_abs": null,
+        "tol_rel": 0.1
+      },
       "param.cell_length_a.value": {
         "value": 10.810481,
         "kind": "reference",
         "tol_abs": 0.0002,
+        "tol_rel": null
+      },
+      "param.cell_length_b.value": {
+        "value": 8.6646309,
+        "kind": "reference",
+        "tol_abs": 0.0002,
+        "tol_rel": null
+      },
+      "param.cell_length_c.value": {
+        "value": 7.7159133,
+        "kind": "reference",
+        "tol_abs": 0.0002,
+        "tol_rel": null
+      },
+      "param.cell_angle_beta.value": {
+        "value": 102.98309,
+        "kind": "reference",
+        "tol_abs": 0.0003,
         "tol_rel": null
       }
     }

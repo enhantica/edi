@@ -19,6 +19,11 @@
       "kind": "fit-rerun",
       "engine": "edi (regression pins)",
       "reason": "The project now starts away from the result in every kind of parameter; edi's own pins are from one fit of that start. A value of another program stays the reference; one of the former model stands under references."
+    },
+    "present_model": {
+      "engine": "FullProf 8.40",
+      "artifact": "../../../../knowledge/fitting/fullprof/pd-neut-cwl_hs-hrpt/present-model-asymmetry-off/fit-parameters.txt",
+      "reason": "FullProf fitted the model the project has now, with every asymmetry coefficient at 0. Its values are the references."
     }
   },
   "quantities": {
@@ -52,78 +57,78 @@
       "quantities": {
         "n_free": {
           "value": 28.0,
-          "kind": "regression-pin",
+          "kind": "reference",
           "tol_abs": 0.0,
           "tol_rel": null
         },
         "param.Zn.adp_iso.value": {
-          "value": 0.1443286725,
-          "kind": "regression-pin",
+          "value": 0.17921565,
+          "kind": "reference",
           "tol_abs": 0.12879324402,
           "tol_rel": null
         },
         "param.Cu.adp_iso.value": {
-          "value": 1.386024754,
-          "kind": "regression-pin",
+          "value": 1.4004985,
+          "kind": "reference",
           "tol_abs": 0.08787092842,
           "tol_rel": null
         },
         "param.O.fract_x.value": {
-          "value": 0.20643879,
+          "value": 0.20630115,
           "kind": "reference",
           "tol_abs": 0.0003203844288,
           "tol_rel": null
         },
         "param.O.fract_z.value": {
-          "value": 0.060838439,
+          "value": 0.060983032,
           "kind": "reference",
           "tol_abs": 0.0002702192888,
           "tol_rel": null
         },
         "param.O.adp_iso.value": {
-          "value": 0.9158604343,
-          "kind": "regression-pin",
+          "value": 0.94379121,
+          "kind": "reference",
           "tol_abs": 0.08903201236,
           "tol_rel": null
         },
         "param.Cl.fract_z.value": {
-          "value": 0.19669178,
+          "value": 0.19671232,
           "kind": "reference",
           "tol_abs": 0.0002380484286,
           "tol_rel": null
         },
         "param.Cl.adp_iso.value": {
-          "value": 1.200519651,
-          "kind": "regression-pin",
+          "value": 1.2550731,
+          "kind": "reference",
           "tol_abs": 0.0892383383,
           "tol_rel": null
         },
         "param.H.fract_x.value": {
-          "value": 0.1325376,
+          "value": 0.13239321,
           "kind": "reference",
           "tol_abs": 0.0003182299474,
           "tol_rel": null
         },
         "param.H.fract_z.value": {
-          "value": 0.089672789,
+          "value": 0.08970686,
           "kind": "reference",
           "tol_abs": 0.0002635701454,
           "tol_rel": null
         },
         "param.H.adp_iso.value": {
-          "value": 2.347752251,
-          "kind": "regression-pin",
+          "value": 2.3964083,
+          "kind": "reference",
           "tol_abs": 0.09225323288,
           "tol_rel": null
         },
         "param.cell_length_a.value": {
-          "value": 6.8613186,
+          "value": 6.8612061,
           "kind": "reference",
           "tol_abs": 0.0002894085036,
           "tol_rel": null
         },
         "param.cell_length_c.value": {
-          "value": 14.135404,
+          "value": 14.135201,
           "kind": "reference",
           "tol_abs": 0.0007500507352,
           "tol_rel": null
@@ -183,10 +188,28 @@
             "tol_abs": 0.08342322018,
             "tol_rel": null
           },
+          "param.O.fract_x.value": {
+            "value": 0.20643879,
+            "kind": "reference",
+            "tol_abs": 0.0003203844288,
+            "tol_rel": null
+          },
+          "param.O.fract_z.value": {
+            "value": 0.060838439,
+            "kind": "reference",
+            "tol_abs": 0.0002702192888,
+            "tol_rel": null
+          },
           "param.O.adp_iso.value": {
             "value": 1.1324029,
             "kind": "reference",
             "tol_abs": 0.08003207502,
+            "tol_rel": null
+          },
+          "param.Cl.fract_z.value": {
+            "value": 0.19669178,
+            "kind": "reference",
+            "tol_abs": 0.0002380484286,
             "tol_rel": null
           },
           "param.Cl.adp_iso.value": {
@@ -195,10 +218,34 @@
             "tol_abs": 0.08085672892,
             "tol_rel": null
           },
+          "param.H.fract_x.value": {
+            "value": 0.1325376,
+            "kind": "reference",
+            "tol_abs": 0.0003182299474,
+            "tol_rel": null
+          },
+          "param.H.fract_z.value": {
+            "value": 0.089672789,
+            "kind": "reference",
+            "tol_abs": 0.0002635701454,
+            "tol_rel": null
+          },
           "param.H.adp_iso.value": {
             "value": 2.560813,
             "kind": "reference",
             "tol_abs": 0.08704979336,
+            "tol_rel": null
+          },
+          "param.cell_length_a.value": {
+            "value": 6.8613186,
+            "kind": "reference",
+            "tol_abs": 0.0002894085036,
+            "tol_rel": null
+          },
+          "param.cell_length_c.value": {
+            "value": 14.135404,
+            "kind": "reference",
+            "tol_abs": 0.0007500507352,
             "tol_rel": null
           }
         }

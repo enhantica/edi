@@ -86,3 +86,27 @@ background points instead of ten, and fits 10–160° instead of the whole patte
 
 From the former start the present model ends at the same reduced χ² (1.984), so the model makes the difference, not
 the start.
+
+### Values of FullProf for the present model
+
+FullProf fitted the model the project has now once at authoring time on 1 January 2027, with all four asymmetry
+coefficients at 0. Its asymmetry has another form than edi's, so `expected.json` compares its values with the
+`asymmetry-off` variant only, never with the full model. The record is
+`knowledge/fitting/fullprof/pd-neut-cwl_hs-hrpt/present-model-asymmetry-off`. The limits are the former ones, two s.u. of edi's fit.
+
+| | FullProf, present model | FullProf, former model | Limit |
+| --- | --- | --- | --- |
+| Zn, B iso | 0.1792157 | 0.3275919 | 0.1287932 |
+| Cu, B iso | 1.400499 | 1.556277 | 0.08787093 |
+| O, x | 0.2063011 | 0.2064388 | 0.0003203844 |
+| O, z | 0.06098303 | 0.06083844 | 0.0002702193 |
+| O, B iso | 0.9437912 | 1.132403 | 0.08903201 |
+| Cl, z | 0.1967123 | 0.1966918 | 0.0002380484 |
+| Cl, B iso | 1.255073 | 1.460644 | 0.08923834 |
+| H, x | 0.1323932 | 0.1325376 | 0.0003182299 |
+| H, z | 0.08970686 | 0.08967279 | 0.0002635701 |
+| H, B iso | 2.396408 | 2.560813 | 0.09225323 |
+| cell a | 6.861206 | 6.861319 | 0.0002894085 |
+| cell c | 14.1352 | 14.1354 | 0.0007500507 |
+
+The values of the former model stay under `references`, the coordinates and cell edges included.

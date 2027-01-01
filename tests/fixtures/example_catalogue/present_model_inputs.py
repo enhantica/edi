@@ -22,16 +22,24 @@ sys.path.insert(0, str(ROOT))
 
 from tests.fixtures.example_catalogue.fullprof_inputs import load_case  # noqa: E402
 from tests.fixtures.example_catalogue.sucrose_reference import fullprof_data  # noqa: E402
+from tools.testing.project_fixtures import FIXTURES  # noqa: E402
+
+# The fixed copies hold the measured points of the examples. This one was made before the example
+# left out the two ends of its pattern.
+FITTED_RANGES = {'pd-neut-cwl_hs-hrpt': (10, 160)}
 
 
 def write_data(case, path):
     """Write six comment lines and the included points: position, intensity and s.u."""
     if case == 'pd-xray-cwl_sucrose-11bm':
-        experiments = ROOT / 'docs/user/cli' / case / 'project/experiments'
+        experiments = ROOT / FIXTURES / case / 'project/experiments'
         path.write_bytes(fullprof_data(next(experiments.glob('*.edi'))))
         return
     header = '\n'.join(['2theta-or-TOF intensity sigma'] * 6)
-    np.savetxt(path, load_case(case)[2][0]['data'], header=header, fmt='%.12g')
+    data = load_case(case, ROOT / FIXTURES)[2][0]['data']
+    low, high = FITTED_RANGES.get(case, (-np.inf, np.inf))
+    data = data[(data[:, 0] > low) & (data[:, 0] < high)]
+    np.savetxt(path, data, header=header, fmt='%.12g')
 
 
 def main():

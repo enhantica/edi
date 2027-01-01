@@ -89,3 +89,28 @@ model, with the Lorentzian width X free and Y at 0; the project now frees Y and 
 
 From the former start the present model ends at the same reduced χ² (0.146), so the model makes the difference, not
 the start.
+
+### Values of FullProf for the present model
+
+FullProf fitted the model the project has now, Y free and X at 0, once at authoring time on 1 January 2027. The record is
+`knowledge/fitting/fullprof/pd-xray-cwl_lam7o3-p021/present-model`. The limits are the former ones: two s.u. of edi's fit,
+and 5 % for R<sub>wp</sub>.
+
+| | FullProf, present model | FullProf, former model | Limit |
+| --- | --- | --- | --- |
+| R<sub>wp</sub> | 0.015 | 0.017 | 0.00075 |
+| La, x | 0.4768752 | 0.4768346 | 0.0001663753 |
+| La, z | 0.003901843 | 0.004245495 | 0.0006100971 |
+| La, B iso | 0.8345339 | 0.60779 | 0.01735208 |
+| Ti, B iso | 0.5753915 | 0.3901316 | 0.02414064 |
+| O1, x | 0.5073105 | 0.5078776 | 0.002004231 |
+| O1, z | 0.5709605 | 0.5695909 | 0.003319177 |
+| O1, B iso | 0.6618215 | 0.3079638 | 0.1218518 |
+| O2, x | 0.2225712 | 0.2239731 | 0.002878947 |
+| O2, y | 0.03460735 | 0.03507022 | 0.001861562 |
+| O2, z | 0.2760068 | 0.2765979 | 0.002706332 |
+| cell a | 5.462159 | 5.462184 | 0.0002132972 |
+| cell b | 7.732816 | 7.732942 | 0.0003255403 |
+| cell c | 5.490402 | 5.490181 | 0.0001954353 |
+
+The values of the former model stay under `references`, the coordinates and cell edges included.
