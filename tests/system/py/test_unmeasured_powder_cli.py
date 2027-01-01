@@ -123,7 +123,7 @@ def test_yap_retains_the_original_zero_uncertainties_and_fit():
         not any(float(region[0]) <= x <= float(region[1]) for region in regions)
         for x in unmeasured
     ), 'The example leaves exclusion of the unmeasured SPODI observations to the detector'
-    deviations = run_project(ROOT, YAP)
+    deviations = run_project(ROOT, YAP, fixed=True)
     assert not deviations, (
         'The fitted SPODI sample count, residuals and parameters match the retained references: '
         + '; '.join(deviations)

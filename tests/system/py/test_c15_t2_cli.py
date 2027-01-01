@@ -6,14 +6,14 @@ from pathlib import Path
 
 import edi
 
-from tools.checks.cli_projects import registry
+from tools.testing.project_fixtures import fixture_manifest
 
 ROOT = Path(__file__).resolve().parents[3]
 PROJECT = 'pd-xray-cwl_lif_single'
 
 
 def test_lif_cli_project_is_in_executing_set_and_reproduces_its_expectations():
-    rows = [row for row in registry(ROOT) if row['id'] == PROJECT]
+    rows = [row for row in fixture_manifest()['cli'] if row['id'] == PROJECT]
     assert len(rows) == 1 and rows[0]['executing'], (
         ' missing capability: pd-xray-cwl_lif_single in the CLI executing set'
     )
@@ -26,7 +26,7 @@ def test_lif_cli_project_is_in_executing_set_and_reproduces_its_expectations():
         ' CLI project must exercise nonzero monochromator angle'
     )
     result = subprocess.run(
-        [sys.executable, 'tools/checks/cli_projects.py', '--project', PROJECT],
+        [sys.executable, 'tools/checks/cli_projects.py', '--fixed', '--project', PROJECT],
         cwd=ROOT,
         capture_output=True,
         text=True,
