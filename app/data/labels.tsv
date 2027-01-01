@@ -488,8 +488,10 @@ fit_result.success	Success
 fit_result_bank	Experiment fit result		check
 fit_result_bank.absent_mean_i_over_su	Absent mean I/su		
 fit_result_bank.chi_square	χ²		
+fit_result_bank.dataset_weight	Fitted weight		
 fit_result_bank.exit_reason	Exit reason		
 fit_result_bank.n_data_points	Points		
+fit_result_bank.points_digest	Points digest		
 fit_result_bank.prof_cr_factor	cRp		
 fit_result_bank.prof_cwr_factor	cRwp		
 fit_result_bank.prof_r_factor	Rp		
