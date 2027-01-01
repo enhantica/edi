@@ -18895,8 +18895,6 @@ private slots:
         }
     }
 
-    // The texts of the dataset a series shows are made after its calculation, off the GUI thread. The report is made
-    // from the series' template, so they leave it as it is: a save whose figures are being taken meanwhile goes on.
     // A constraint that ties a B to a U leaves nothing calculated: the report saved earlier, with its pattern, stays.
     void heldProjectKeepsItsSavedReport() {
         QTemporaryDir root;
@@ -18928,6 +18926,8 @@ private slots:
         QCOMPARE(QFile::exists(settings) ? bytes(settings) : QByteArray(), rows);
     }
 
+    // The texts of the dataset a series shows are made after its calculation, off the GUI thread. The report is made
+    // from the series' template, so they leave it as it is: a save whose figures are being taken meanwhile goes on.
     void seriesReportKeepsItsFigures_data() {
         QTest::addColumn<bool>("opened");
         QTest::newRow("opened") << true;
@@ -18981,7 +18981,14 @@ private slots:
 
     // A project whose constraint ties a B to a U waits for its repair, so Save report refuses and names the
     // constraint. The report saved before, the list of reports and every other file keep their bytes.
+    void saveReportLeavesAProjectThatWaitsForItsRepair_data() {
+        QTest::addColumn<QString>("format");
+        QTest::newRow("html") << QStringLiteral("html");
+        QTest::newRow("pdf") << QStringLiteral("pdf");
+        QTest::newRow("cif") << QStringLiteral("cif");
+    }
     void saveReportLeavesAProjectThatWaitsForItsRepair() {
+        QFETCH(QString, format);
         QTemporaryDir root;
         QVERIFY(root.isValid());
         const QString place = root.filePath(QStringLiteral("held"));
@@ -19011,7 +19018,15 @@ private slots:
         ReportViewModel* report = model.report();
         report->setActive(true);
         QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit() && !model.calculating(), 60000);
-        QVERIFY(report->writesHtml());
+        // The one format is ticked, so that no other is the first to be written.
+        report->setWritesPdf(format == QStringLiteral("pdf"));
+        report->setWritesCif(format == QStringLiteral("cif"));
+        report->setWritesHtml(format == QStringLiteral("html"));
+        QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit() && !model.calculating(), 60000);
+        QCOMPARE(report->writesHtml(), format == QStringLiteral("html"));
+        QCOMPARE(report->writesPdf(), format == QStringLiteral("pdf"));
+        QCOMPARE(report->writesCif(), format == QStringLiteral("cif"));
+        QCOMPARE(files(), before);
         QSignalSpy refused(report, &ReportViewModel::saveFailed);
         QSignalSpy saved(report, &ReportViewModel::saved);
         report->prepareSave();

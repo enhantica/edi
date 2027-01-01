@@ -67,6 +67,15 @@ def parent_tokens(folder):
     }
 
 
+@pytest.mark.parametrize(('version', 'name'), UNREPAIRED)
+def test_project_left_out_of_the_calculated_ones_is_one_the_held_cases_run(version, name):
+    release = RELEASES / version / name
+    saved = {path.relative_to(release).as_posix(): text for path, text in files(release).items()}
+    assert saved and saved.items() <= project_files(name).items(), (
+        'The cases of a project that waits for its repair run on the files this release saved'
+    )
+
+
 def test_every_listed_release_has_its_projects():
     assert set(EXPECTED) == {'26.17', '26.18.2', '26.20', '26.21'}, (
         'A release keeps its projects here once it has them'
@@ -209,6 +218,26 @@ def test_project_with_a_b_tied_to_a_u_opens_and_waits_for_its_repair(name, tmp_p
     assert files(released) == before, 'The page outside leaves every byte of the project'
 
 
+@pytest.mark.skipif(sys.platform == 'win32', reason='Windows links only for an administrator')
+@pytest.mark.parametrize('linked', ['reports', 'reports/small.html'])
+def test_page_of_a_project_with_a_b_tied_to_a_u_is_not_saved_over_a_link(linked, tmp_path):
+    released = held('mixed_displacements', tmp_path)
+    beside = tmp_path / 'beside' / Path(linked).name
+    beside.parent.mkdir()
+    (released / linked).rename(beside)
+    (released / linked).symlink_to(beside, target_is_directory=beside.is_dir())
+    before, behind = files(released), files(beside.parent)
+    with pytest.warns(UserWarning, match="constraint 'tie' mixes"):
+        project = edi.Project.load(str(released))
+    with pytest.raises(ValueError, match="constraint 'tie' mixes"):
+        project.report.save_html()
+    assert (released / linked).is_symlink() and (released / linked).readlink() == beside, (
+        'The link of the project stays'
+    )
+    assert files(beside.parent) == behind, 'The report behind the link keeps its bytes'
+    assert files(released) == before, 'The project keeps its files'
+
+
 @pytest.mark.parametrize('repair', ['switch-off', 'same-kind'])
 def test_project_with_a_b_tied_to_a_u_works_again_once_repaired(repair, tmp_path):
     released = held('another_number', tmp_path)
@@ -226,12 +255,17 @@ def test_project_with_a_b_tied_to_a_u_works_again_once_repaired(repair, tmp_path
     assert displacements(saved) == expected, 'The repaired project is calculated and saved'
 
 
-@pytest.mark.parametrize('command', ['fit', 'calc', 'undo', 'report'])
+@pytest.mark.parametrize(
+    'command',
+    ['fit', 'calc', 'undo', 'report', pytest.param('report --output', id='report-output')],
+)
 def test_command_on_a_project_with_a_b_tied_to_a_u_leaves_it_as_it_was(command, tmp_path):
     released = held('mixed_displacements', tmp_path)
     before = files(released)
+    command, *output = command.split()
+    page = [*output, str(released / 'reports/small.html')] if output else []
     run = subprocess.run(
-        [sys.executable, '-m', 'edi', command, str(released)],
+        [sys.executable, '-m', 'edi', command, str(released), *page],
         capture_output=True,
         text=True,
         timeout=60,
