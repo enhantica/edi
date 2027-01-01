@@ -23,6 +23,8 @@ ROOT = Path(__file__).resolve().parents[3]
 REFERENCE = json.loads(
     (ROOT / 'tests/fixtures/edit_history/released.json').read_text(encoding='utf-8')
 )
+# The cell and the atoms, in the structure file of each project here.
+PARAMETER_ROW = re.compile(r'^(?:_cell\.|(?:La|Ba|Co|O) (?:La|Ba|Co|O) )[^\n]*$', re.MULTILINE)
 ANGLE = '_instrument.setup_monochromator_twotheta'
 
 
@@ -193,7 +195,15 @@ def test_text_edit_undo_and_redo_preserve_saved_bytes(tmp_path, name):
                 == (REFERENCE[name][state]['bytes'][path])
             ), 'Sections outside the edited experiment retain the independently released text'
         structure = (outputs[state] / 'structures/lbco.edi').read_text(encoding='utf-8')
-        assert '\n_cell.angle_alpha 90.\n' in structure, 'A given 90. is saved with its point'
+        given = PARAMETER_ROW.findall(
+            (ROOT / PROJECTS[name] / 'structures/lbco.edi').read_text(encoding='utf-8')
+        )
+        assert len(given) == 10 and '_cell.angle_alpha 90.' in given, (
+            'The project gives six cell items and four atoms, some with a closing point'
+        )
+        assert PARAMETER_ROW.findall(structure) == given, (
+            'The cell and the atoms nobody changed keep every digit and point (ADR-0152 point 7)'
+        )
     for restored, expected in [('undone', before), ('redone', after), ('undoneAgain', before)]:
         assert saved_bytes(outputs[restored]) == expected, (
             'Undo and Redo restore the exact saved bytes apart from documented timestamps'
