@@ -41,8 +41,8 @@ then meets the 5 s bound. The runtimes were measured serially by
 | `unit/py` | 117 | 0.1 s | **0** | — | 1.170 s | 0 |
 | `unit/cpp` | 45 | 0.1 s | **1** | — | 0.341 s | 0 |
 | `integration` | 103 | 1.0 s | **163** | — | 21.630 s | 0 |
-| `system` | 77 | 5.0 s | **87** | — | 135.570 s | 0 |
-| **total** | **342** | | **251** | | | **0** |
+| `system` | 77 | 5.0 s | **91** | — | 135.570 s | 0 |
+| **total** | **342** | | **255** | | | **0** |
 
 Measured-count columns retain the dated corpus above; listed breach counts include
 the exact-archive exception below.
@@ -493,3 +493,17 @@ the same end-to-end witness is measured below 5 s.
 - 32.980 s — `tests/system/app/test_shown_steps_low_window.py::test_shown_sidebar_edit_is_reached_without_wheel_reversal[800x845]`
 - 32.000 s — `tests/system/app/test_shown_steps_low_window.py::test_shown_sidebar_edit_is_reached_without_wheel_reversal[800x640]`
 - 31.440 s — `tests/system/app/test_shown_steps_low_window.py::test_shown_sidebar_edit_is_reached_without_wheel_reversal[800x800]`
+
+## Shown Create dismissal and typing deadline (2026-12-31)
+
+The four native desktop rows drive the ordinary dialog while a long Description
+is still being typed. The deadline case waits for the application's own bound
+and checks its saved project and real reply. A serial, focused Linux measurement
+of each case is kept under `~/runs/e04-t119-tests-306`, in the shown-dismissals,
+shown-cancel-final and shown-deadline-final logs. Remove each exception after
+the same behavior is measured below 5 s.
+
+- 93.110 s — `tests/system/py/test_assistant_shown_create_dismissal.py::test_shown_create_deadline_still_creates_the_requested_project`
+- 26.050 s — `tests/system/py/test_assistant_shown_create_dismissal.py::test_user_dismisses_shown_create_during_description[cancel]`
+- 24.590 s — `tests/system/py/test_assistant_shown_create_dismissal.py::test_user_dismisses_shown_create_during_description[escape]`
+- 23.300 s — `tests/system/py/test_assistant_shown_create_dismissal.py::test_user_dismisses_shown_create_during_description[outside]`
