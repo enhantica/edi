@@ -103,8 +103,8 @@
         },
         {
           "title": "Read the fit results",
-          "expectChi2": 9.73,
-          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 9.73 (it was 204.85 before this fit). A message in the status bar says that the B iso of Al1 fell below 0; a later card returns to it. Then close the results with **OK** in the dialog.",
+          "expectChi2": 10.11,
+          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 10.11 (it was 210.94 before this fit). Then close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.list",
           "check": "results-closed"
@@ -118,7 +118,7 @@
         },
         {
           "title": "Read the weight fractions",
-          "text": "**Weight fraction**, worked out from the scales and the cells: about 0.992 for **YAlO3** and 0.0078 for **Al2O3**, under 1 %. A scale is not a share of the sample; the weight fraction is. The main phase dominates the sample.",
+          "text": "**Weight fraction**, worked out from the scales and the cells: about 0.993 for **YAlO3** and 0.0066 for **Al2O3**, under 1 %. A scale is not a share of the sample; the weight fraction is. The main phase dominates the sample.",
           "page": "experiment",
           "target": "linkedStructure.list",
           "tab": "basic"
@@ -131,13 +131,13 @@
         },
         {
           "title": "Read each phase's curve",
-          "text": "Under the total calculated curve, each phase's own curve is shaded in the colour of its tick row. The large area under almost every peak is **YAlO3**. At about 25.7°, under the first **Al2O3** tick, a small peak has no **YAlO3** tick below it: the reflection is **Al2O3**'s, and almost all of the shaded area there is **Al2O3**: about 247 to 248 counts at 25.70°. **YAlO3** still adds about 7 counts there, from the tail of a nearby **YAlO3** peak.",
+          "text": "Under the total calculated curve, each phase's own curve is shaded in the colour of its tick row. The large area under almost every peak is **YAlO3**. At about 25.7°, under the first **Al2O3** tick, a small peak has no **YAlO3** tick below it: the reflection is **Al2O3**'s, and almost all of the shaded area there is **Al2O3**: about 255 counts at 25.70°. **YAlO3** still adds about 7 counts there, from the tail of a nearby **YAlO3** peak.",
           "page": "experiment",
           "target": "chart.view.main"
         },
         {
           "title": "Interpret the minor phase",
-          "text": "The negative B iso of Al in Al₂O₃, −0.39(25) Å², has no physical meaning. This pattern has too few strong Al₂O₃ peaks to determine that displacement.",
+          "text": "This pattern has too few strong Al₂O₃ peaks to determine how far its atoms move, so the example keeps each B iso of Al₂O₃ fixed at 0.1 Å².",
           "page": "experiment",
           "target": "chart.view.main"
         },
@@ -179,8 +179,8 @@
         },
         {
           "title": "Compare the fit",
-          "expectChi2": 9.73,
-          "text": "The reduced χ² starts at about 13.93 without the correction and ends at about 9.73, as with it. The correction changes the intensity by almost the same factor at every angle.",
+          "expectChi2": 10.11,
+          "text": "The reduced χ² starts at about 14.48 without the correction and ends at about 10.11, as with it. The correction changes the intensity by almost the same factor at every angle.",
           "page": "analysis",
           "target": "fit.results.list"
         },
@@ -207,14 +207,14 @@
         },
         {
           "title": "Compare the phase scales",
-          "text": "Both **Scale** values fall by nearly 4 %. For YAlO3 the scale goes from about 27.92 to 26.88. For Al2O3 it goes from 0.187 to 0.179.",
+          "text": "Both **Scale** values fall by nearly 4 %. For YAlO3 the scale goes from about 27.93 to 26.89. For Al2O3 it goes from 0.160 to 0.154.",
           "page": "experiment",
           "target": "linkedStructure.list",
           "tab": "basic"
         },
         {
           "title": "Compare the weight fractions",
-          "text": "**Weight fraction** stays about 0.9922 for YAlO3 and 0.0078 for Al2O3. The similar change in both scales leaves the phase fractions nearly the same. Next: lesson 6.2, Joint fit of neutron and X-ray data.",
+          "text": "**Weight fraction** stays about 0.9934 for YAlO3 and 0.0066 for Al2O3. The similar change in both scales leaves the phase fractions nearly the same. Next: lesson 6.2, Joint fit of neutron and X-ray data.",
           "page": "experiment",
           "target": "linkedStructure.list",
           "tab": "basic"
