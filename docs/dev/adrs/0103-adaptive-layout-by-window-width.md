@@ -68,6 +68,7 @@ built from it was accepted on 2026-11-21.
    are the owner's (2026-11-23, "the GUI acceptance numbers are the binding contract") and a change to one needs an
    owner decision. The switch width (`AppSizes.switchWidth`) is the narrowest window whose main view still holds
    its widest tab bar on one line; from it the window has room for both, below it for one of them (W7).
+   Each page counts with the tabs it has now: a pattern opened after a scan does not need the scan's longer bar.
 
    - **W1** Auto depends on the window width only: the same to the pixel on every page, before and after a fit, with
      and without a project. One exception: while the Parameters table shows the Shared column (Joint mode), Auto and
