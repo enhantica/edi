@@ -1028,6 +1028,17 @@ void add_scattering_source(ReportCategory& next, const BraggPdExperiment& experi
     }
 }
 
+// The time-of-flight calibration's term in 1/d: its row says that the calculation leaves it out.
+void mark_reciprocal_not_used(std::vector<ReportRow>& rows, const BraggPdExperiment& experiment, const ValueCells& cells) {
+    if (experiment.reflections || experiment.effective_beam_mode() != BeamModeEnum::TIME_OF_FLIGHT) return;
+    const Parameter& term = experiment.instrument.calib_d_to_tof_reciprocal;
+    if (term.value.get() == 0.0) return;
+    const std::string name = label_of(term, "calib_d_to_tof_reciprocal");
+    auto row = std::ranges::find(rows, name, &ReportRow::label);
+    if (row == rows.end()) row = rows.insert(rows.end(), {name, cells(term), units_of(term)});
+    row->label += ", not used";
+}
+
 // The atoms whose neutron scattering length is calculated with its real part only, where that matters.
 void add_incomplete_lengths(ReportExperiment& out, const Project& project, const BraggPdExperiment& experiment) {
     std::string atoms;
@@ -1158,6 +1169,7 @@ ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& 
             add_data(next, listed, project, experiment, *experiment.data);
         } else if (listed.id == "instrument" || listed.id == "absorption") {
             add_fields(next.rows, listed.fields, value_cell);
+            if (listed.id == "instrument") mark_reciprocal_not_used(next.rows, experiment, value_cell);
         } else if (listed.id == "surface_roughness") {
             if (experiment.surface_roughness.declared()) {
                 next.rows.push_back({label("surface_roughness.type"),
