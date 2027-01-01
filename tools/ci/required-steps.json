@@ -561,7 +561,7 @@
      },
      "The app's small test programs": {
       "if": [
-       "steps.shard.outputs.app_programs == 'true' && runner.os == 'Linux' && !cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.test_cadence == 'night' && steps.apphost.outcome == 'success'"
+       "steps.shard.outputs.app_programs == 'true' && runner.os != 'Windows' && !cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.test_cadence == 'night' && steps.apphost.outcome == 'success'"
       ]
      },
      "The app's Qt Quick Test tier": {

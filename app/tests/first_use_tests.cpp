@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // The first use of crysta by two threads at once. Opening a project starts two such threads, which once filled crysta's
-// table of peak shapes together and crashed the app, in about one of eight of the processes started here.
+// table of peak shapes together and crashed the app; a third of the processes started here failed.
 #if defined(__linux__) || defined(__APPLE__)
 
 #include "crysta/model.hpp"
