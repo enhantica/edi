@@ -263,6 +263,49 @@ class ScanRefreshTests : public QObject {
         QCOMPARE(now(1).front(), std::string("refused"));
     }
 
+    // A scan fitted again unchanged writes the same rows, and nobody asked for one before the run told of its first.
+    void equalRowsOfARunReplaceTheEarlierOnes() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const auto base = std::filesystem::path(root.path().toStdString()) / "project";
+        std::filesystem::copy(EDI_SOURCE_DIR "/tests/fixtures/correlations/scan-sequential", base,
+                              std::filesystem::copy_options::recursive);
+        const auto results = [&] {
+            std::ifstream input(base / "analysis" / "results.csv", std::ios::binary);
+            return std::string(std::istreambuf_iterator<char>(input), {});
+        };
+        auto fitted = edi::load_project(base.string(), edi::ProjectLoadMode::Construction);
+        fitted.fit_sequential();
+        fitted.fit_sequential();
+        const std::string before = results();
+
+        const auto project = edi::load_project(base.string(), edi::ProjectLoadMode::Construction);
+        edi_app::ScanSession session(nullptr);
+        QVERIFY2(session.load(project).isEmpty(), "the scan must load");
+        const auto second = session.row(project, 1);
+        QVERIFY(!second.empty());
+        QStringList refused;
+        std::vector<std::vector<std::string>> later;
+        std::vector<std::size_t> counted;
+        session.beginRun();
+        fitted.fit_sequential({}, {}, [&](const edi::ScanPreamble& start) { session.passDecided(start.new_pass); },
+                              [&](const edi::ScanFileRecord& record) {
+                                  QString error;
+                                  if (session.addRow(project, record.cells, {}, error) < 0) refused << error;
+                                  counted.push_back(session.index().fitted);
+                                  try {
+                                      later.push_back(session.rowNow(project, 1));
+                                  } catch (const std::exception& refusal) {
+                                      refused << QString::fromUtf8(refusal.what());
+                                  }
+                              });
+        session.endRun();
+        QCOMPARE(results(), before);
+        QCOMPARE(refused, QStringList());
+        QCOMPARE(counted, (std::vector<std::size_t>{1, 2}));
+        QCOMPARE(later, (std::vector<std::vector<std::string>>{{}, second}));
+    }
+
     // A Joint fit of a scan replaces every row at once, then tells of them one by one.
     void rowsFollowAJointFitOfTheScan() {
         QTemporaryDir root;

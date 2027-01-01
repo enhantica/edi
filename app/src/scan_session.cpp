@@ -431,6 +431,9 @@ int ScanSession::indexRow(const edi::Project& project, const std::vector<std::st
     try {
         auto [dataset, row] = edi::scan_row_facts(project, places_, index(), cells);
         if (index().rows[dataset].offset >= 0) {
+            // The first row a new pass tells of can equal the earlier one, as in a fit of an unchanged scan: the other
+            // rows have gone with the earlier file all the same.
+            if (own_run_ && own_run_->new_pass.value_or(false) && own_run_->told.empty()) return reread();
             if (index().rows[dataset].digest == edi::scan_row_digest(cells)) {
                 // Indexed already (the run's first row caught up with the file, or the run published the same row
                 // again): the run's own set is the one on disk now, so its banks are checked as a new row's are and
