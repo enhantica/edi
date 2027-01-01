@@ -111,16 +111,28 @@ load several files at once and to keep large data where it is. crysta now lets a
    the project carries is linked into the save's stage, which itself moves its change time, so for it the size and
    modification time are compared. A plain scan's frames carried in the project are hashed when the save begins. The
    writer links a frame into the stage, so the stage holds the project's own file: the stage gets a copy of its own,
-   which must have the hash the frame had when the save began, so a frame rewritten at any point of the save is
-   refused and one rewritten after that copy is not published. A scan folder outside the project, a project not saved
-   yet included, costs a save that leaves it linked the same however many files it holds: none is opened or looked
-   at, and the save notices only that the folder leads elsewhere. What is in the files is no part of such a save; a
-   series of joint fits names the points whose files changed since their fit. A save that may copy the frames in, one
-   that asks included, notes each frame's place, size and both times when it begins and reads the frame once, as it
-   copies it. Once read, the frame must still be as noted, so one rewritten since the save began is refused, and so
-   is one the save did not note. The copy shows its progress in the status bar, with a Stop that leaves nothing
-   written. A scan linked online is checked against the file list the project saved instead, as its files may still
-   be downloading when the save begins.
+   which must have the hash the frame had when the save began, so a frame rewritten before that copy is refused and
+   one rewritten after it is not published. A Save in the project's own folder makes no copy of a frame that only the
+   folder and the stage hold: it is hashed there, and the old name goes with the old folder. A frame with a third
+   name, or on Windows, is copied. The last look, at the old folder already moved aside for the swap, knows each
+   carried frame by its state from one look-up, another size or write time refuses the save by name, unread.
+   Another file with another change time, as a program leaves that writes a new file and renames it, is read and
+   refused where its bytes are not those the stage's copy was checked against: a virus scanner or a cloud client moves a
+   change time without touching the bytes. A copied frame is noted again after its copy, and from then on another change
+   time alone has it read. What the system does not answer is no difference; Windows is asked by the long form of the
+   path, and where it still opens nothing, the size and write time the folder lists are compared. What stays open: a
+   change after this look, in the moment before the old folder is removed, is not seen; neither is a rewrite of a
+   copied frame at the same size that also puts the write time back before the frame is noted again, nor, where a file
+   system keeps no change time, one that puts it back later. A scan folder outside the project, a project not saved
+   yet included, costs a save that leaves it linked the same however many files it holds: none is opened or looked at,
+   and the save notices only that the folder leads elsewhere. What is in the files is no part of such a save; a series
+   of joint fits names the points whose files changed since their fit. Once a Save as is published, a scan with
+   extract rules reads the shown dataset's values again from the new place, so it opens that one file once. A save
+   that may copy the frames in, one that asks included, notes each frame's place, size and both times when it begins
+   and reads the frame once, as it copies it. Once read, the frame must still be as noted, so one rewritten since the
+   save began is refused, and so is one the save did not note. The copy shows its progress in the status bar, with a
+   Stop that leaves nothing written. A scan linked online is checked against the file list the project saved instead,
+   as its files may still be downloading when the save begins.
    A save of a changed project is planned again, a copy or a download too, so it holds the project as it is when
    the user answers; bytes copied that differ from the receipt refuse the save. The
    assistant's save, unless it names untitled work, runs that second save once
