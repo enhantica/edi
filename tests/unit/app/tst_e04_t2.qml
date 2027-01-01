@@ -265,12 +265,20 @@ TestCase {
         compare(Session.project.analysis.chiSquareTolerance, value,
                 "note 14: leaving an unedited plain field preserves full precision");
     }
-    function test_loop_tables_data() {
+    // One of eight runs of neighbouring rows, each a test of its own, so the file's pieces share the 185 rows.
+    function loopRows(share) {
         // Parsed file data, never Session.*.categories. Include every project/block loop.
-        return JSON.parse(Probe.readFile("tests/fixtures/e04_t2/loops.json")).loops;
+        const rows = JSON.parse(Probe.readFile("tests/fixtures/e04_t2/loops.json")).loops;
+        // The files still hold the reflections the space group makes absent; the table does not list them
+        // (crysta ADR-0073). reflections.py counts the others from the same files, without edi or crysta.
+        const listed = JSON.parse(Probe.readFile("tests/fixtures/e04_t2/reflections.json"));
+        return rows.filter((row, index) => Math.floor(index * 8 / rows.length) === share - 1)
+                   .map(row => row.category === "refln" ? Object.assign({}, row, {rows: listed[row.file]}) : row);
     }
-    function test_loop_tables(data) {
+    function checkLoopTable(data) {
         open(data.project);
+        const scan = /^_fitting_mode\.type\s+sequential\s*$/m.test(
+            Probe.readFile(ExampleRoots.fixedArchivePath(data.project + "/analysis/analysis.edi")));
         const groupedWish = data.page === "experiment" &&
             /pd-neut-tof_ncaf-wish-(2bank_start-3|3bank_start-5|5bank_start-5)\/project$/.test(data.project);
         if (groupedWish) {
@@ -284,6 +292,12 @@ TestCase {
             project.currentBank = bank;
             tryCompare(project, "currentBank", bank, 2000, "The sidebar selects the requested bank");
             compare(project.currentExperiment.name, data.block, "The loop is read from the exact authored bank");
+        } else if (scan && data.page === "experiment") {
+            // A scan is one experiment, and its files are the datasets of that experiment (ADR-0026).
+            const project = Session.project;
+            compare(project.experimentGroups.count, 1, "The scan is one experiment");
+            compare(project.experimentGroups.text(0, "name"), data.block, "The experiment has the name of its file");
+            compare(project.currentExperiment.name, data.block, "The loop is read from the scan's experiment");
         } else if (["structure", "experiment"].includes(data.page)) {
             const model = Session.project[data.page === "structure" ? "structures" : "experiments"];
             const index = Probe.rows(model).findIndex(row => row.name === data.block);
@@ -303,6 +317,13 @@ TestCase {
             verify(Ui.groupNames(Ui.page(appWindow)).includes("minimizer"), "Extra lists its other groups, the minimizer among them");
             return;
         }
+        if (scan && data.category === "fit_parameter") {
+            // A dataset without a row in the scan's results has no start value (ADR-0026).
+            pane(data.page, "info");
+            verify(!Ui.groupNames(Ui.page(appWindow)).includes(data.category),
+                   "A scan that was not fitted shows no start values of a fit");
+            return;
+        }
         let box = null;
         for (const tier of tiers) {
             pane(data.page, tier);
@@ -311,10 +332,66 @@ TestCase {
             }
         }
         verify(box !== null, "gate 3: the fixture loop appears in " + tiers.join(" or ") + ": " + data.category);
+        let rows = data.rows;
+        if (scan && data.category === "data") {
+            // The table holds the points of the scan's chosen file, not the template's: three numbers on a line.
+            const project = Session.project;
+            const file = data.project + "/experiments/d20_scan/" + project.experiments.text(project.currentExperimentIndex, "name") + ".dat";
+            rows = Probe.readFile(file).split("\n").filter(line => /^\s*[\d.]+\s+[\d.]+\s+[\d.]+\s*$/.test(line)).length;
+            verify(rows > 1000, "The scan's chosen file holds a measured pattern");
+        }
         if (groupedWish || onInfo)
-            tryVerify(() => Review.tableProblem(box, data.rows) === "", 5000,
+            tryVerify(() => Review.tableProblem(box, rows) === "", 5000,
                       "The selected dataset finishes displaying the authored loop");
-        compare(Review.tableProblem(box, data.rows), "", "gate 3: loop renders as a populated table: " + data.tag);
+        compare(Review.tableProblem(box, rows), "", "gate 3: loop renders as a populated table: " + data.tag);
+    }
+    function test_loop_tables_1_data() {
+        return loopRows(1);
+    }
+    function test_loop_tables_1(data) {
+        checkLoopTable(data);
+    }
+    function test_loop_tables_2_data() {
+        return loopRows(2);
+    }
+    function test_loop_tables_2(data) {
+        checkLoopTable(data);
+    }
+    function test_loop_tables_3_data() {
+        return loopRows(3);
+    }
+    function test_loop_tables_3(data) {
+        checkLoopTable(data);
+    }
+    function test_loop_tables_4_data() {
+        return loopRows(4);
+    }
+    function test_loop_tables_4(data) {
+        checkLoopTable(data);
+    }
+    function test_loop_tables_5_data() {
+        return loopRows(5);
+    }
+    function test_loop_tables_5(data) {
+        checkLoopTable(data);
+    }
+    function test_loop_tables_6_data() {
+        return loopRows(6);
+    }
+    function test_loop_tables_6(data) {
+        checkLoopTable(data);
+    }
+    function test_loop_tables_7_data() {
+        return loopRows(7);
+    }
+    function test_loop_tables_7(data) {
+        checkLoopTable(data);
+    }
+    function test_loop_tables_8_data() {
+        return loopRows(8);
+    }
+    function test_loop_tables_8(data) {
+        checkLoopTable(data);
     }
     function test_theme_system_seam() {
         verify(Probe.writable(AppState, "platformColorScheme"), "note 1: app exposes its platform appearance seam");
