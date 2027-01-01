@@ -56,21 +56,28 @@ def planned_shard_rows(matrix, bindings):
         cadence = 'platform'
     total = planner['count'](table, platform, cadence)
     rows = {**matrix, 'shard': [f'{part}/{total}' for part in range(1, total + 1)]}
-    return rows, (planner, platform, cadence)
+    # One plan for all the rows of the job: making it again for each row took most of the reading.
+    return rows, (
+        table['units'],
+        planner['plan'](table, platform, cadence),
+        planner['shard_index'],
+    )
 
 
 def shard_step_context(plan, row):
-    planner, platform, cadence = plan
-    table = planner['table']()
-    shards = planner['plan'](table, platform, cadence)
-    chosen = shards[planner['shard_index'](row['shard'], len(shards))]
-    selected = dict.fromkeys(table['units'], False)
+    units, shards, shard_index = plan
+    chosen = shards[shard_index(row['shard'], len(shards))]
+    selected = dict.fromkeys(units, False)
     selected.update(
         dict.fromkeys(chosen['units'], True), app=chosen['app'], app_tiers=chosen['app_python']
     )
     outputs = {
         f'steps.shard.outputs.{name}': str(needed).lower() for name, needed in selected.items()
     }
+    # A unit with several parts runs the k-th of n in the k-th shard that has it (58a33ec37).
+    alike = [shard for shard in shards if shard['units'] == chosen['units']]
+    part = next(index for index, shard in enumerate(alike, 1) if shard is chosen)
+    outputs['steps.shard.outputs.unit_part'] = f'{part}/{len(alike)}'
     # PR #790 leaves the legacy step in place while the shard planner drops its output.
     outputs.setdefault('steps.shard.outputs.tsan', '')
     return outputs
