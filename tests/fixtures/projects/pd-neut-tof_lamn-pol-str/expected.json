@@ -8,6 +8,10 @@
       "kind": "fit-rerun",
       "engine": "edi (fast descent regression pins)",
       "reason": "Refresh drifted pins from CI run 49013322069 after fast descent became the default."
+    },
+    "strain_unit": {
+      "kind": "unit-conversion",
+      "reason": "The program now gives the strain coefficients in 1/angstrom^4 as the variance of 1/d^2. The FullProf values and their tolerances are the same ones, times 4e-12. No fit was run again."
     }
   },
   "quantities": {
@@ -162,21 +166,21 @@
       "tol_rel": null
     },
     "param.microstructure_strain_coefficient.S040.value": {
-      "value": 2768.97049396,
+      "value": 1.107588197584e-08,
       "kind": "reference",
-      "tol_abs": 1530.0,
+      "tol_abs": 6.12e-09,
       "tol_rel": null
     },
     "param.microstructure_strain_coefficient.S004.value": {
-      "value": -20.62806009,
+      "value": -8.251224036e-11,
       "kind": "reference",
-      "tol_abs": 393.0,
+      "tol_abs": 1.572e-09,
       "tol_rel": null
     },
     "param.microstructure_strain_coefficient.S022.value": {
-      "value": 2973.17165335,
+      "value": 1.18926866134e-08,
       "kind": "reference",
-      "tol_abs": 2000.0,
+      "tol_abs": 8e-09,
       "tol_rel": null
     }
   }
