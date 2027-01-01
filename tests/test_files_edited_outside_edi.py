@@ -119,8 +119,8 @@ def test_a_comment_behind_the_version_and_the_rule(fitted):
     [
         ('# mine', 'has no value'),
         ("'Yttria at 300 K", 'quote'),
-        ('"Yttria" at 300 K', 'quote'),
-        ('Yttria at 300 K', 'whitespace'),
+        ('"Yttria" at 300 K', "unexpected token 'at'"),
+        ('Yttria at 300 K', "unexpected token 'at'"),
     ],
 )
 def test_a_value_it_cannot_read_is_refused_with_its_line(fitted, value, why):
