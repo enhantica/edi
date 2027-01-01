@@ -929,6 +929,8 @@ struct PlainDataRows {
     std::string uncertainties{};
 };
 PlainDataRows read_plain_data(const std::string& path);
+/// Whether a pattern holds nothing but zeros, as one measured with the beam off does: shown, and used by no fit.
+bool only_zero_counts(const std::vector<double>& intensity);
 
 /// What the app and Python say after a load that converted a file as PlainDataLoad::bin_counts.
 inline constexpr const char* kGsasBinCountsNote =

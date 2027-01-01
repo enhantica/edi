@@ -651,7 +651,9 @@ void estimate_loaded_background(const Project& project, std::size_t index, Exper
             // the data now held (the unchecked step's rule), and the line says why.
             restore_background(experiment, kept);
             retain_background_estimate(experiment);
-            reason = "the background was not estimated: the excluded regions leave no measured point";
+            reason = only_zero_counts(experiment.data->intensity_meas.get())
+                         ? "the background was not estimated: every count is zero"
+                         : "the background was not estimated: the excluded regions leave no measured point";
         }
         for (const auto& [name, said] : reasons)
             if (name == experiment.name.value()) reason = said;

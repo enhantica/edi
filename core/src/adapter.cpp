@@ -6928,6 +6928,28 @@ std::shared_ptr<const crysta::ScanPoints> demand_scan_points(const Project& proj
     return given_scan_points(datasets, ready_file);
 }
 
+bool only_zero_counts(const std::vector<double>& intensity) {
+    return !intensity.empty() && std::ranges::all_of(intensity, [](double y) { return y == 0.0; });
+}
+
+namespace {
+// A measurement with the beam off holds nothing but zeros. The readers leave out a point without counts, so they
+// refuse the whole file; it is shown all the same, every point without weight, so no fit takes one.
+// The rows of such a text file; nothing for any other, whose refusal stands.
+std::optional<crysta::PlainData> zero_counts_file(const std::string& path) {
+    try {
+        crysta::PlainData read = crysta::read_plain_data(path, false);
+        if (!only_zero_counts(read.y)) return std::nullopt;
+        read.sigma.assign(read.x.size(), 0.0);
+        return read;
+    } catch (const std::exception&) {
+        return std::nullopt;
+    }
+}
+
+constexpr const char* kZeroCountsNote = "every count is zero, so the points are shown and no fit uses them";
+}  // namespace
+
 namespace {
 // What crysta's scan reader finds wrong with the text file at `path`, said of the file by its name, or empty when it says
 // no more than that the file holds no row.
@@ -7123,13 +7145,24 @@ PdDataBase read_scan_dataset(const std::string& directory, const std::string& fi
                                                 "linked data again");
             }
             if (const std::string refusal = scan_file_refusal(member); !refusal.empty()) throw std::invalid_argument(refusal);
-            return crysta::read_sequential_scan_data(member, &axis_text);
+            try {
+                return crysta::read_sequential_scan_data(member, &axis_text);
+            } catch (const std::invalid_argument&) {
+                std::optional<crysta::PlainData> zeros = zero_counts_file(member);
+                if (!zeros) throw;
+                axis_text = std::move(zeros->x_text);
+                return crysta::PdDataBase(std::move(zeros->x), std::move(zeros->y), std::move(zeros->sigma));
+            }
         }
         // A point of an HDF5 series: `directory` is its file and `file` the point's key, read as the fit reads it.
         nexus::Layout layout = nexus::layout(directory);
         keep_saved_point_names(layout, directory, series_digest, file);
         nexus::Rows rows = nexus::read_rows(directory, layout, nexus::point_index(layout, file));
         to_experiment_axis(layout, known_calibration(nexus::metadata(directory, layout), known), mode, rows);
+        if (only_zero_counts(rows.y)) {
+            std::vector<double> unweighted(rows.x.size(), 0.0);
+            return crysta::PdDataBase(std::move(rows.x), std::move(rows.y), std::move(unweighted));
+        }
         return crysta::read_scan_point_data(
             {std::move(rows.x), std::move(rows.y), std::move(rows.sigma), layout.errors.empty()}, file);
     }();
@@ -7153,16 +7186,19 @@ PlainDataRows read_plain_data(const std::string& path) {
     try {
         read = crysta::read_plain_data(path, true);
     } catch (const std::exception& refusal) {
-        throw IoError(refusal.what());
+        std::optional<crysta::PlainData> zeros = zero_counts_file(path);
+        if (!zeros) throw IoError(refusal.what());
+        read = std::move(*zeros);
     }
+    const bool zeros = only_zero_counts(read.y);
     // The reader leaves a zero only beside points that were measured, and drops those of them without counts.
-    if (std::ranges::all_of(read.sigma, [](double sigma) { return sigma == 0.0; }))
+    if (!zeros && std::ranges::all_of(read.sigma, [](double sigma) { return sigma == 0.0; }))
         throw IoError("data file '" + path + "' holds no data rows");
     PlainDataRows rows{std::move(read.x),     std::move(read.y),       std::move(read.sigma),
                        read.counts.skipped,   read.counts.nonpositive, read.counts.duplicates,
                        read.counts.reordered, read.counts.derived,     InstrumentPreset{}};
     rows.x_text = std::move(read.x_text);
-    rows.uncertainties = crysta::uncertainties_note(read.counts, rows.x.size());
+    rows.uncertainties = zeros ? kZeroCountsNote : crysta::uncertainties_note(read.counts, rows.x.size());
     return rows;
 }
 
@@ -7268,9 +7304,15 @@ PlainDataRows plain_rows_of(nexus::Rows rows, const std::string& path,
         finite.sigma.push_back(supplied ? rows.sigma[i] : std::numeric_limits<double>::quiet_NaN());
         origins.push_back(own.empty() ? origin : own[i]);
     }
+    const bool zeros = only_zero_counts(finite.y);
+    // Not judged, so none is left out for its missing counts: each is a point its file leaves out of the fit.
+    if (zeros) {
+        finite.sigma.assign(finite.x.size(), 0.0);
+        origins.assign(finite.x.size(), crysta::UncertaintyOrigin::Exact);
+    }
     crysta::JudgedPoints judged = crysta::judge_points(finite.x, finite.y, finite.sigma, origins);
     // Points that were not measured are no data by themselves: read again from a copy, their zeros would say nothing.
-    if (std::ranges::all_of(judged.sigma, [](double sigma) { return sigma == 0.0; })) throw IoError(path + " holds no data rows");
+    if (!zeros && std::ranges::all_of(judged.sigma, [](double sigma) { return sigma == 0.0; })) throw IoError(path + " holds no data rows");
     for (const std::size_t i : judged.kept) {
         out.x.push_back(finite.x[i]);
         out.y.push_back(finite.y[i]);
@@ -7281,7 +7323,7 @@ PlainDataRows plain_rows_of(nexus::Rows rows, const std::string& path,
     out.duplicates = judged.counts.duplicates;
     out.reordered = judged.counts.reordered;
     out.derived = judged.counts.derived;
-    out.uncertainties = crysta::uncertainties_note(judged.counts, out.x.size());
+    out.uncertainties = zeros ? kZeroCountsNote : crysta::uncertainties_note(judged.counts, out.x.size());
     return out;
 }
 
@@ -15321,6 +15363,10 @@ std::optional<crysta::CommonScaleEstimate> common_scale_estimate_of(const Projec
     if (experiment >= project.experiments.size()) {
         return std::nullopt;
     }
+    // A scale fitted to zeros would be zero.
+    if (const auto& data = project.experiments[experiment]->data; data && only_zero_counts(data->intensity_meas.get())) {
+        return std::nullopt;
+    }
     const BuiltExperiments banks = calculation_banks(project.experiments);
     crysta::Project engine(to_crysta_structures(project), experiment_list(banks));
     fill_crysta_relations(project, engine);
@@ -18370,6 +18416,10 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
     const bool single_crystal = experiments.size() == 1 && experiment().reflections.has_value();
     if (!single_crystal) {
         detail::validate_fit_request(grid, observed, sigma, *this);
+        if (only_zero_counts(observed) && !experiments.empty()) {
+            throw std::invalid_argument("edi fit: every count of '" + experiment().name.value() +
+                                        "' is zero, so there is nothing to fit");
+        }
     }
     if (!experiments.empty() && !single_crystal) {
         require_auto_background_for(experiment(), grid, observed);  // the one experiment a single fit fits
@@ -20511,6 +20561,9 @@ std::optional<std::pair<double, double>> used_data_ends(const ExperimentBase& ex
 }
 
 BackgroundEstimate estimate_background(const ExperimentBase& experiment, const BackgroundEstimateOptions& options) {
+    if (experiment.data && only_zero_counts(experiment.data->intensity_meas.get())) {
+        throw std::invalid_argument("the background cannot be estimated: every count is zero");
+    }
     const crysta::BackgroundEstimateInput input = engine_estimate_input(experiment, options.use_model);
     if (experiment.background_type != "line-segment") {
         // A polynomial about its origin, a Chebyshev series over its domain: the declared ones,
@@ -20611,7 +20664,9 @@ bool edited_by_hand(const ExperimentBase& experiment) {
            experiment.background_estimate_points != points_digest(experiment);
 }
 
+// Zeros alone are nothing to estimate from: the background of the other files of a scan stays.
 bool has_included_points(const ExperimentBase& experiment) {
+    if (experiment.data && only_zero_counts(experiment.data->intensity_meas.get())) return false;
     return !engine_estimate_input(experiment, "ignore").x.empty();
 }
 
