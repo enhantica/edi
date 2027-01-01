@@ -396,7 +396,8 @@ TestCase {
             verify(SettingsProof.chooseProjectLocation(dialogs[0], input, false), "The native chooser accepts the actual browser-produced ZIP");
         } else {
             const path = SettingsProof.localPath(input);
-            RecentProjects.remember(path);
+            // The copy is in the temporary folder, which the app itself keeps out of the list.
+            RecentProjects.settings.recent = [path].concat(RecentProjects.settings.recent);
             RecentProjects.refresh();
             clickControl("appBar.tab.project");
             Ui.waitForWorkflowPage(test, app);
