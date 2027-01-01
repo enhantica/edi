@@ -3283,9 +3283,12 @@ std::optional<QString> copy_scan_files(edi::Project& written, const QString& dir
         const QString to = QDir(target).filePath(each);
         const QString place = QDir::cleanPath(QDir(source).filePath(each));
         QFile from(place), into(to);
-        QString sha256;  // read for the file list alone
+        // A frame the project carries was noted by its checksum, one outside it by its state.
+        const QJsonObject noted = frames != nullptr ? frames->value(place).toObject() : QJsonObject();
+        const QString planned = noted.value(QStringLiteral("sha256")).toString();
+        QString sha256;  // read for the file list and for a noted checksum
         if (!from.open(QIODevice::ReadOnly) || !into.open(QIODevice::WriteOnly | QIODevice::NewOnly) ||
-            !copy_bytes(from, into, link != embedded.end() ? &sha256 : nullptr)) {
+            !copy_bytes(from, into, link != embedded.end() || !planned.isEmpty() ? &sha256 : nullptr)) {
             into.close();
             QDir(target).removeRecursively();
             return ProjectViewModel::tr("%1 could not be copied into the saved project").arg(each);
@@ -3298,8 +3301,8 @@ std::optional<QString> copy_scan_files(edi::Project& written, const QString& dir
         }
         // Once read, the frame is as the save found it (noteLinkedFrames): one rewritten meanwhile, even to the same size
         // and time, is not included, nor one the save did not see (ADR-0069).
-        if (link == embedded.end() && (frames == nullptr || !frames->contains(place) ||
-                                       frames->value(place).toObject() != file_state(place))) {
+        if (link == embedded.end() &&
+            (planned.isEmpty() ? noted != file_state(place) : planned != sha256)) {
             QDir(target).removeRecursively();
             return ProjectViewModel::tr("%1 changed while the project was being saved: save again").arg(each);
         }

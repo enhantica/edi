@@ -10505,6 +10505,32 @@ private slots:
         QCOMPARE(file.readAll(), QByteArray("20 10 1\n30 12 1\n40 11 1\n50 10 1\n"));
     }
 
+    // Frames the project carries are noted by their content: a save elsewhere that copies them, as it does when another
+    // file of the project is linked, takes them as they were noted and refuses one rewritten since (edi ADR-0069).
+    void carriedFramesAreCopiedAsTheyWereNoted() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString saved = root.filePath(QStringLiteral("saved"));
+        edi_app::Session session(nullptr);
+        QCOMPARE(openWithFrames(session, root.filePath(QStringLiteral("frames")), saved, true), QString());
+        const auto* project = session.project();
+        QJsonObject frames;
+        (void)project->linkedInputsKey(true, &frames);
+        const auto include = [&](const QString& name) {
+            edi::Project written = project->savedModel();
+            const QString stage = root.filePath(name);
+            edi::save_project_as(written, stage.toStdString());
+            return project->includeDataInto(written, stage, nullptr, nullptr, &frames);
+        };
+        QCOMPARE(include(QStringLiteral("unchanged")), QString());
+        QString frame;
+        for (QDirIterator it(saved, {QStringLiteral("c.xye")}, QDir::Files, QDirIterator::Subdirectories); it.hasNext();)
+            frame = it.next();
+        QVERIFY(rewriteKeepingTime(frame));
+        const QString refusal = include(QStringLiteral("rewritten"));
+        QVERIFY2(refusal.contains(QStringLiteral("c.xye changed")), qPrintable(refusal));
+    }
+
     static QStringList manyFrames(int count) {
         QStringList names;
         for (int i = 0; i < count; ++i) names << QStringLiteral("f%1.xye").arg(i, 4, 10, QLatin1Char('0'));
@@ -10612,6 +10638,16 @@ private slots:
         QVERIFY(QFileInfo::exists(copy + QStringLiteral("/project.edi")));
         QVERIFY(!QFileInfo::exists(copy + QStringLiteral("/analysis/.edi-set-aside")));
         QVERIFY(QFileInfo::exists(results.fileName()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        // A link in its place is left out too, so a .zip does not refuse the project for it.
+        const QString elsewhere = root.filePath(QStringLiteral("elsewhere")), archive = root.filePath(QStringLiteral("copy.zip"));
+        QVERIFY(QDir().mkpath(elsewhere));
+        std::error_code none;
+        std::filesystem::create_directory_symlink(elsewhere.toStdString(),
+                                                  (copy + QStringLiteral("/analysis/.edi-set-aside")).toStdString(), none);
+        if (none) QSKIP("this system makes no links for this user");
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(archive), false, false), qPrintable(session.lastError()));
+        QVERIFY(QFileInfo::exists(archive) && QFileInfo::exists(elsewhere));
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
     }
 

@@ -27,7 +27,8 @@ QJsonObject file_state(const QString& path) {
                                       FILE_FLAG_BACKUP_SEMANTICS, nullptr);
     if (file == INVALID_HANDLE_VALUE) return state;
     FILE_BASIC_INFO times{};
-    if (::GetFileInformationByHandleEx(file, FileBasicInfo, &times, sizeof times) != 0)
+    if (::GetFileInformationByHandleEx(file, FileBasicInfo, &times, sizeof times) != 0 &&
+        times.ChangeTime.QuadPart != 0)  // 0: the file system keeps none (FAT, some network folders)
         state.insert(QStringLiteral("changed"), QString::number(static_cast<qint64>(times.ChangeTime.QuadPart)));
     ::CloseHandle(file);
 #else

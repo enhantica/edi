@@ -190,9 +190,13 @@ class SetAsideFolderTests : public QObject {
         QVERIFY(!fs::exists(place.aside));
         QVERIFY(fs::exists(place.analysis / "results.csv"));
         if (!link(place.other, place.aside)) QSKIP("this system makes no links for this user");
-        const auto before = tree(place.root.path().toStdString());
+        const auto other = tree(place.other);
         ScanSession::leaveSetAsideOut(place.project.path);
-        QVERIFY(tree(place.root.path().toStdString()) == before);
+        QVERIFY2(!fs::exists(fs::symlink_status(place.aside)), "A link in its place goes too");
+        QVERIFY2(tree(place.other) == other, "What the link names stays as it was");
+        put(place.aside, "a file\n");
+        ScanSession::leaveSetAsideOut(place.project.path);
+        QVERIFY2(!fs::exists(place.aside), "A file in its place goes too");
     }
     void aRunSetsResultsAsideInsideTheProject() {
         const Place place;

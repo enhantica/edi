@@ -570,8 +570,9 @@ namespace {
 
 // The run record waits here while the Undo of a single fit replaces it, so a failure can put it back; a failure that
 // cannot leaves it here, and the refusal says so. One directory per replacement, never reused.
-fs::path set_aside_dir(const edi::Project& project, const std::string& name) {
-    return analysis_dir(project) / ".edi-set-aside" / name;
+fs::path set_aside_dir(const edi::Project& project, const std::string& name = {}) {
+    const fs::path place = working_root(project) / ScanSession::setAsidePlace().toStdString();
+    return name.empty() ? place : place / name;
 }
 
 std::string fresh_name(const char* kind) {
@@ -717,9 +718,11 @@ void ScanSession::dropCleared(const Cleared& taken) {
 
 void ScanSession::leaveSetAsideOut(const std::string& folder) {
     const fs::path place = fs::path(folder) / setAsidePlace().toStdString();
-    if (!foreign_step({place.parent_path(), place}).empty()) return;
+    if (!foreign_step({place.parent_path()}).empty()) return;
     std::error_code error;
-    (void)crysta::output::remove_all(place, error);
+    // A link or a file in its place goes alone, and what the link names stays.
+    if (foreign_step({place}).empty()) (void)crysta::output::remove_all(place, error);
+    else (void)crysta::output::remove(place, error);
     if (error) throw fs::filesystem_error("cannot leave out the results set aside", place, error);
 }
 
@@ -727,7 +730,7 @@ ScanSession::SetAside ScanSession::setAside(const edi::Project& project) const {
     SetAside answer;
     if (project.path.empty() && project.scan_data_root.empty()) return answer;
     const fs::path directory = analysis_dir(project);
-    const fs::path place = directory / ".edi-set-aside";
+    const fs::path place = set_aside_dir(project);
     // Only folders of the project's own are taken up. A link, or a file in their place, stays as it is.
     const auto foreign = [&answer](const fs::path& step) {
         answer.foreign.append(QDir::toNativeSeparators(QString::fromStdString(step.string())));
