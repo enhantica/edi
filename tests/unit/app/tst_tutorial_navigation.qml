@@ -2980,6 +2980,8 @@ TestCase {
     }
     function createLessonProject(name) {
         finishPages();
+        // The app takes no click while a card moves, as in a user's hands.
+        waitForCard();
         compare(Session.project, null, "A scientific lesson waits for user creation instead of silently creating a project");
         Ui.expandGroup(test, Probe, app, "group.getStarted");
         Ui.click(test, Probe, app, "project.create");
