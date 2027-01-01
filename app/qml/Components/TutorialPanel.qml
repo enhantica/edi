@@ -213,6 +213,8 @@ Popup {
     property int pageOpened: -1
     // The step's own control is still to be opened (`open`), once it is in sight.
     property bool toOpen: false
+    // The window's tab the step is about is still to be chosen: Preferences opens on the tab used last.
+    property bool tabToOpen: false
     // The tab bars of the step's page with the tab each had when the step came, `{bar, index}`.
     property var tabsFound: []
     readonly property var pages: ({
@@ -2021,6 +2023,7 @@ Popup {
         settled.stop();
         revealLater.stop();
         panel.toOpen = false;
+        panel.tabToOpen = false;
         fadeOut.leave();
     }
     // A step left again before its card has gone (never by the user, whose buttons are off): it begins at once.
@@ -2203,6 +2206,7 @@ Popup {
         panel.openTabs(window, item);
         panel.askConstraint();
         panel.toOpen = panel.current.open === true;
+        panel.tabToOpen = true;
         panel.openControl();
         panel.revealing = false;
         // Wait for the named page or tab to settle before looking for the target again.
@@ -2214,6 +2218,7 @@ Popup {
 
     // The step's own control (`open`), opened once: in a small window the sidebar that holds it can still be sliding in.
     function openControl() {
+        panel.openWindowTab();
         if (!panel.toOpen || AppState.sideMoving)
             return;
         const item = panel.locate(panel.current.target, false);
@@ -2221,6 +2226,28 @@ Popup {
             return;
         panel.toOpen = false;
         panel.openTab(item as T.AbstractButton);
+    }
+    // The tab of an open window whose page holds the step's control or the ones it reads, chosen once the window is there:
+    // after that the tabs are the user's. Only the page shown is among the window's items, so each page is searched.
+    function openWindowTab() {
+        if (!panel.tabToOpen || panel.toOpen)
+            return;
+        const names = [panel.current.target].concat(panel.current.reads ?? []);
+        for (const popup of Overlay.overlay.children) {
+            const holder = popup.children.find(part => part.children.some(item => item instanceof T.SwipeView));
+            const bar = holder?.children.find(item => item instanceof T.TabBar) as T.TabBar;
+            if (!bar || !ItemLocator.shown(bar))
+                continue;
+            const pages = holder.children.find(item => item instanceof T.SwipeView) as T.SwipeView;
+            for (let index = 0; index < pages.count; ++index) {
+                if (!names.some(name => name && ItemLocator.findUnder(pages.itemAt(index), name)))
+                    continue;
+                panel.tabToOpen = false;
+                if (bar.currentIndex !== index)
+                    (bar.itemAt(index) as T.AbstractButton).click();
+                return;
+            }
+        }
     }
     // A tab, or another button, opened for the step, unless the user has chosen a tab in its bar since the step came.
     function openTab(button) {
@@ -5052,6 +5079,7 @@ Popup {
                 return;
             stop();
             panel.toOpen = false;
+            panel.tabToOpen = false;
             if (panel.shownStep !== panel.step && panel.tutorial !== null)
                 RunLog.note(`tutorial ${panel.tutorial.id}: step ${panel.step + 1 - panel.firstStep} of ${panel.stepCount}`);
             panel.shownStep = panel.step;

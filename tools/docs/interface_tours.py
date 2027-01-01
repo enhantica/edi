@@ -279,9 +279,16 @@ def preferences(words: Words) -> list[dict]:
     # The tour opens Preferences as its first card shows, so a setting is in view from the start,
     # and shows a setting on each tab it names; the app bar's tooltip switch and assistant stay
     # in view beside the dialog. A card over the dialog's dense tab bar would cover it at the
-    # usual window size, so the card before a tab opens it on Next.
+    # usual window size, so the card before a tab opens it on Next. The tab a card's control or the
+    # ones it reads are on is chosen as the card comes: Preferences opens on the tab used last.
     steps = [
-        card(words, 'home', 'appBar.button.preferences', open=True),
+        card(
+            words,
+            'home',
+            'appBar.button.preferences',
+            open=True,
+            reads=['preferences.theme'],
+        ),
         card(words, 'home', 'preferences.colours', check='open:preferences.tab.interface'),
         card(
             words,
