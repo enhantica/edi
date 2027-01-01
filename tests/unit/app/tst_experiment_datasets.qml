@@ -151,6 +151,8 @@ TestCase {
     function test_experiment_table(data) {
         const page = open(data.source, "experiment");
         const table = exposed(page, "experiments.list");
+        // The table's last column is inside it once the sidebar has its width.
+        tryVerify(() => headers(table).length === 5, 3000, "Every Experiments header is drawn inside the table");
         compare(headers(table), ["Fitted", "Name", "Type", "Datasets", "Instrument file"], "Experiment headers are separate and follow the approved column order");
         compare(table.count, data.rows, "There is one Experiments row per measurement setup");
         for (let index = 0; index < data.rows; ++index) {
@@ -511,20 +513,22 @@ TestCase {
         Ui.click(test, Probe, app, "experiments.create");
         const popup = dialog("Create experiment");
         compare(fieldLabels(popup), experimentTypes, "Create experiment presents all six type selectors in order");
-        const sections = Render.texts(popup.contentItem).map(item => item.text).filter(text => ["Type", "Data", "Instrument resolution"].includes(text));
-        compare(sections, ["Type", "Data", "Instrument resolution"], "Create experiment separates Type, Data and Instrument resolution");
+        // Each heading is a bold title, with a note after it where the section has one (ADR-0017).
+        const sections = Render.texts(popup.contentItem).map(item => /^<b>([^<]+)<\/b>/.exec(item.text)?.[1]).filter(Boolean);
+        compare(sections, ["Type", "Instrument", "Data"], "Create experiment shows the sections Type, Instrument and Data in this order");
         const buttons = Render.descendants(popup.contentItem).filter(item => item instanceof T.AbstractButton && item.visible);
-        for (const label of ["Load data", "Load resolution"])
+        for (const label of ["Load data", "Load instrument file"])
             verify(buttons.some(item => caption(item.text) === label), "The optional create action is named " + label);
-        const ok = popup.standardButton(Dialog.Ok) || popup.standardButton(Dialog.Save);
+        const ok = Ui.find(popup.footer, "experiments.createDialog.create", true);
         verify(ok && ok.enabled, "Both file loads are optional for a simulated experiment");
         clickItem(ok);
         tryCompare(exposed(page, "experiments.list"), "count", count + 1, 2000, "Accepting without uploads adds one experiment");
         verify(Session.project.currentExperiment.calculationOnly, "A new experiment without observations simulates");
         const table = exposed(page, "experiments.list");
         const newRow = rowAt(table, count);
-        const loadCells = Render.descendants(newRow).filter(item => item instanceof T.AbstractButton && item.visible && /^Load(?:…|\.\.\.)$/.test(item.text));
-        compare(loadCells.length, 2, "Empty Datasets and Resolution use two separate short Load… cells");
+        const loadCells = Render.descendants(newRow).filter(item => item.visible && /^experiments\.load(Data|Instrument)\./.test(item.objectName));
+        compare(loadCells.length, 2, "Empty Datasets and Instrument file use two separate Load cells");
+        verify(loadCells.every(item => item.text === "Load"), "Each empty file cell says Load");
         verify(!chips(newRow).some(chip => /^×[0-9]+$/.test(chip.label)),
                "A newly simulated experiment with a Load… Datasets cell has no measured dataset count");
         verify(loadCells.every(item => caret(item) !== undefined), "The two empty file menus each have a caret");
