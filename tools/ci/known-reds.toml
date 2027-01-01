@@ -206,14 +206,6 @@ expires = 2027-01-15
 error = "AssertionError tests/system/py/test_case_regression_pins.py:188"
 issue = "532"
 
-[[test]]
-nodeid = "tests/system/slow/wish_mode_fullprof.py::test_wish_fit_by_amplitude_matches_fullprof_standard_uncertainties"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Not run in the night of 24 December; the cause is not known."
-expires = 2027-01-15
-issue = "533"
-
 # Timing run 50335852680 (2026-12-18): reds in files this rework did not change, by cause, each with its issue.
 
 [[test]]
