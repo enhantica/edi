@@ -10694,6 +10694,40 @@ private slots:
         QVERIFY2(refusal.contains(QStringLiteral("c.xye changed")), qPrintable(refusal));
     }
 
+    // A save that includes the linked frames keeps them in the project it writes, also where scans/ is a link to another
+    // folder: nothing is written there (edi ADR-0039).
+    void includedFramesStayInTheProjectWhereScansIsALink() {
+#ifdef Q_OS_WIN
+        QSKIP("making a link needs a right of its own on Windows");
+#endif
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        edi_app::Session session(nullptr);
+        QCOMPARE(openWithFrames(session, root.filePath(QStringLiteral("frames")), root.filePath(QStringLiteral("saved")), false),
+                 QString());
+        const auto* project = session.project();
+        QJsonObject frames;
+        (void)project->linkedInputsKey(true, &frames);
+        project->noteLinkedFrames(frames);
+        edi::Project written = project->savedModel();
+        const QString stage = root.filePath(QStringLiteral("stage")), other = root.filePath(QStringLiteral("other"));
+        edi::save_project_as(written, stage.toStdString());
+        const QString scans = stage + QStringLiteral("/scans");
+        QVERIFY(!QFileInfo::exists(scans));
+        QVERIFY(QDir().mkpath(other) && QFile::link(other, scans));
+        bool changed = false;
+        QCOMPARE(project->includeDataInto(written, stage, nullptr, &changed, &frames), QString());
+        QVERIFY(changed);
+        QVERIFY(QDir(other).isEmpty());
+        QVERIFY(QFileInfo(scans).isDir() && !QFileInfo(scans).isSymLink());
+        // The save wrote the scan's folder relative to the project.
+        const QString copied = QDir(stage).filePath(QString::fromStdString(written.sequential_fit.data_dir) + QStringLiteral("/c.xye"));
+        QVERIFY2(QFileInfo(copied).canonicalFilePath().startsWith(QFileInfo(stage).canonicalFilePath()), qPrintable(copied));
+        QFile file(copied);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), QByteArray("20 10 1\n30 12 1\n40 11 1\n50 10 1\n"));
+    }
+
     static QStringList manyFrames(int count) {
         QStringList names;
         for (int i = 0; i < count; ++i) names << QStringLiteral("f%1.xye").arg(i, 4, 10, QLatin1Char('0'));

@@ -4,6 +4,7 @@
 
 // Crysta headers precede Qt, which defines slots as a macro.
 #include "crysta/magnetic_subgroups.hpp"
+#include "crysta/project_output.hpp"
 
 #include "project_view_model.hpp"
 #include "load_attempt.hpp"
@@ -3148,9 +3149,16 @@ std::string hash_or_empty(const std::string& path) {
     }
 }
 
+// Removes a copied file that no scan took.
+void remove_scan_file(const QString& file) {
+    std::error_code error;
+    if (!crysta::output::remove(file.toStdString(), error))
+        qCWarning(lcApp, "The file %s could not be removed: %s", qPrintable(file), error.message().c_str());
+}
+
 // Undoes what a save included so far: the series files copied in go, and each experiment has its link again.
 void restore_links(edi::Project& written, const std::vector<Embedded>& embedded, const QStringList& series_copies) {
-    for (const QString& copy : series_copies) QFile::remove(copy);
+    for (const QString& copy : series_copies) remove_scan_file(copy);
     for (const Embedded& each : embedded) {
         edi::BraggPdExperiment& experiment = *written.experiments[each.index];
         experiment.data_path = each.path;
@@ -3163,6 +3171,28 @@ void restore_links(edi::Project& written, const std::vector<Embedded>& embedded,
         experiment.data_bytes = each.bytes;
         experiment.data_file_count = each.file_count;
     }
+}
+
+// Makes `folder` in the project at `root`, each folder on the way the project's own (ADR-0039): a link at scans/ would
+// take the copies to another place.
+bool make_scan_folder(const QDir& root, const QString& folder) {
+    const std::filesystem::path place = root.absolutePath().toStdString();
+    try {
+        const crysta::output::ProjectLock locked(place);
+        crysta::output::recover_project_writes(place);
+        crysta::output::own_folder(place / folder.toStdString(), place);
+        return true;
+    } catch (const std::exception& problem) {
+        qCWarning(lcApp, "The folder %s could not be made: %s", qPrintable(folder), problem.what());
+        return false;
+    }
+}
+
+// Removes a folder of copies that no scan took.
+void remove_scan_folder(const QString& folder) {
+    std::error_code error;
+    if (!crysta::output::remove_all(folder.toStdString(), error))
+        qCWarning(lcApp, "The folder %s could not be removed: %s", qPrintable(folder), error.message().c_str());
 }
 
 // A free folder for a scan named `name` in the project at `root`: scans/<name>, else scans/<name>_2, _3 and so on. A name
@@ -3202,13 +3232,18 @@ std::string name_on_disk(const QString& file) {
     return QFileInfo(file).fileName().toStdString();
 }
 
+// Copies the file `from` names, not a link to it, to the new name `to` in a folder of the project. A copy that failed
+// part way is removed.
 bool copy_by_name(const QString& from, const QString& to) {
-#if defined(__APPLE__)
     std::error_code error;
-    return std::filesystem::copy_file(from.toStdString(), to.toStdString(), error) && !error;
-#else
-    return QFile::copy(from, to);
-#endif
+    const std::filesystem::path whole = std::filesystem::canonical(from.toStdString(), error);
+    if (error) return false;
+    const std::filesystem::path made = to.toStdString();
+    if (std::filesystem::exists(std::filesystem::symlink_status(made, error))) return false;  // not ours to remove below
+    crysta::output::copy_new(whole, made, crysta::output::CopyFiles::copied, error);
+    if (!error) return true;
+    remove_scan_file(to);
+    return false;
 }
 
 // An HDF5 series linked online or to a file outside the project: the file is copied into scans/<name>/ and
@@ -3252,7 +3287,7 @@ std::optional<QString> copy_linked_series(edi::Project& written, std::size_t i, 
     // The file keeps its own name, which names a DanMAX series' points (the template's and the fitted rows').
     if (!edi::admitted_name(leaf, false, edi::NameRule::project)) leaf = experiment.name.value() + ".h5";
     const QString target = root.filePath(folder + QLatin1Char('/') + QString::fromStdString(leaf));
-    if (!root.mkpath(folder) || !copy_by_name(file, target)) {
+    if (!make_scan_folder(root, folder) || !copy_by_name(file, target)) {
         return ProjectViewModel::tr("%1 could not be copied into the saved project").arg(QString::fromStdString(leaf));
     }
     const std::string copied = hash_or_empty(target.toStdString());
@@ -3260,7 +3295,7 @@ std::optional<QString> copy_linked_series(edi::Project& written, std::size_t i, 
                                      ? QString::fromStdString(experiment.data_digest).toLower().toStdString()
                                      : hash_or_empty(file.toStdString());
     if (copied.empty() || copied != expected) {
-        QFile::remove(target);
+        remove_scan_file(target);
         return ProjectViewModel::tr("The copy of %1 does not match the SHA-256 checksum %2 saved: it was not included")
             .arg(QString::fromStdString(leaf), online || recorded ? ProjectViewModel::tr("the project")
                                                                       : ProjectViewModel::tr("of its file"));
@@ -3290,7 +3325,7 @@ std::optional<QString> copy_scan_files(edi::Project& written, const QString& dir
     const QString name =
         QString::fromStdString(written.experiments.empty() ? std::string("scan") : written.experiment().name.value());
     const QString folder = free_scan_folder(root, name, taken);
-    if (!root.mkpath(folder)) {
+    if (!make_scan_folder(root, folder)) {
         return ProjectViewModel::tr("The folder %1 could not be made in the saved project").arg(folder);
     }
     target = QDir::cleanPath(root.filePath(folder));
@@ -3304,7 +3339,7 @@ std::optional<QString> copy_scan_files(edi::Project& written, const QString& dir
     const std::vector<std::string> files = edi::scan_source_files(datasets);
     for (const std::string& path : files) {
         if (goesOn && !goesOn(static_cast<qint64>(copied.size()), static_cast<qint64>(files.size()))) {
-            QDir(target).removeRecursively();
+            remove_scan_folder(target);
             return ProjectViewModel::tr("The save was stopped: nothing was written.");
         }
         const std::string file = QDir(source).relativeFilePath(QString::fromStdString(path)).toStdString();
@@ -3319,20 +3354,20 @@ std::optional<QString> copy_scan_files(edi::Project& written, const QString& dir
         if (!from.open(QIODevice::ReadOnly) || !into.open(QIODevice::WriteOnly | QIODevice::NewOnly) ||
             !copy_bytes(from, into, link != embedded.end() || !planned.isEmpty() ? &sha256 : nullptr)) {
             into.close();
-            QDir(target).removeRecursively();
+            remove_scan_folder(target);
             return ProjectViewModel::tr("%1 could not be copied into the saved project").arg(each);
         }
         into.setPermissions(from.permissions());
         into.close();
         if (into.error() != QFileDevice::NoError) {
-            QDir(target).removeRecursively();
+            remove_scan_folder(target);
             return ProjectViewModel::tr("%1 could not be copied into the saved project").arg(each);
         }
         // Once read, the frame is as the save found it (noteLinkedFrames): one rewritten meanwhile, even to the same size
         // and time, is not included, nor one the save did not see (ADR-0069).
         if (link == embedded.end() &&
             (planned.isEmpty() ? noted != file_state(place) : planned != sha256)) {
-            QDir(target).removeRecursively();
+            remove_scan_folder(target);
             return ProjectViewModel::tr("%1 changed while the project was being saved: save again").arg(each);
         }
         copied.push_back({file, sha256.toStdString(), into.size()});
@@ -3346,7 +3381,7 @@ std::optional<QString> copy_scan_files(edi::Project& written, const QString& dir
         } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): an unlisted file fails the match below
         }
         if (digest != QString::fromStdString(link->digest).toLower().toStdString()) {
-            QDir(target).removeRecursively();
+            remove_scan_folder(target);
             return ProjectViewModel::tr("The scan's copied files do not match the file list the project saved: they were not "
                                         "included");
         }
@@ -3424,7 +3459,7 @@ QString ProjectViewModel::includeDataInto(edi::Project& written, const QString& 
         written.sequential_fit.data_dir = before;
         written.scan_data_root = before_root;
         restore();
-        if (!target.isEmpty()) QDir(target).removeRecursively();
+        if (!target.isEmpty()) remove_scan_folder(target);
         return tr("The linked data could not be included: %1").arg(QString::fromUtf8(refusal.what()));
     }
     if (linked != nullptr) *linked = source;
@@ -4824,7 +4859,7 @@ bool ProjectViewModel::copySeriesFiles(SeriesJob& job, const std::shared_ptr<con
     const QString name = QStringLiteral("series");
     const QString relative = free_scan_folder(root, name);
     target = root.filePath(relative);
-    if (!root.mkpath(relative)) {
+    if (!make_scan_folder(root, relative)) {
         error = tr("The folder %1 could not be made in the project").arg(relative);
         return false;
     }
@@ -4988,7 +5023,7 @@ void ProjectViewModel::prepareSeriesJob(SeriesJob& job, const std::shared_ptr<co
 
 void ProjectViewModel::discardSeriesCopy(const SeriesJob& job) {
     if (!job.freshRoot.isEmpty()) edi::remove_archive_directory(job.freshRoot.toStdString());
-    else if (!job.target.isEmpty()) QDir(job.target).removeRecursively();
+    else if (!job.target.isEmpty()) remove_scan_folder(job.target);
 }
 
 void ProjectViewModel::finishSeriesLoad(const QPointer<ProjectViewModel>& self, SeriesJob job,
@@ -5338,8 +5373,12 @@ bool ProjectViewModel::linkSeriesFileAsScan(const DatasetsLoad& run, const edi::
             // download keeps the digest its link was checked against.
             const std::filesystem::path folder = std::filesystem::path(copyRoot) / scanFolder.toStdString();
             const std::string leaf = std::filesystem::path(path).filename().string();
-            std::filesystem::create_directories(folder);
-            std::filesystem::copy_file(path, folder / leaf, std::filesystem::copy_options::overwrite_existing);
+            if (!make_scan_folder(QDir(QString::fromStdString(copyRoot)), scanFolder))
+                throw std::runtime_error(tr("The folder %1 could not be made in the project").arg(scanFolder).toStdString());
+            std::error_code error;
+            const std::filesystem::path whole = std::filesystem::canonical(path, error);  // the file, not a link to it
+            if (!error) crysta::output::copy_new(whole, folder / leaf, crysta::output::CopyFiles::copied, error);
+            if (error) throw std::runtime_error(tr("%1 could not be copied into the project").arg(QString::fromStdString(leaf)).toStdString());
             if (!origins.isEmpty()) read.experiment.data_digest = origins.front().digest.toStdString();
             read.experiment.data_path = scanFolder.toStdString() + "/" + leaf;
             if (project.path.empty()) next.scan_data_root = copyRoot;
@@ -5805,7 +5844,7 @@ bool ProjectViewModel::copyFilesAsScan(const DatasetsLoad& run) {
         return refuse(tr("The project was saved to another folder while the files were copied, so nothing was loaded.\n"
                          "Load them again."));
     }
-    if (!prepared && !root.mkpath(folder)) {
+    if (!prepared && !make_scan_folder(root, folder)) {
         return refuse(tr("The folder %1 could not be made in the project").arg(folder));
     }
     QStringList names = prepared ? prepared->names : QStringList();
@@ -7125,7 +7164,7 @@ std::optional<ProjectViewModel::PreparedScan> ProjectViewModel::makeScanFolder(c
     const QDir root(scan.directory);
     const QString name = QString::fromStdString(project.experiments.front()->name.value());
     scan.folder = free_scan_folder(root, name);
-    if (!QFileInfo(scan.directory).isDir() || !root.mkpath(scan.folder)) {
+    if (!QFileInfo(scan.directory).isDir() || !make_scan_folder(root, scan.folder)) {
         if (!scan.fresh_root.isEmpty()) edi::remove_archive_directory(scan.fresh_root.toStdString());
         return std::nullopt;
     }
@@ -7429,7 +7468,7 @@ void ProjectViewModel::removeScanCopy(const std::optional<PreparedScan>& scan) n
     if (!scan) return;
     try {
         if (!scan->fresh_root.isEmpty()) edi::remove_archive_directory(scan->fresh_root.toStdString());
-        else QDir(QDir(scan->directory).filePath(scan->folder)).removeRecursively();
+        else remove_scan_folder(QDir(scan->directory).filePath(scan->folder));
     } catch (...) {
     }
 }

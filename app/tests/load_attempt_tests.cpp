@@ -10080,7 +10080,7 @@ private slots:
             if (!closed) {
                 QTRY_VERIFY_WITH_TIMEOUT(ended(project), 240000);
                 QCOMPARE(project->scanSession()->index().fitted, std::size_t(found == "row" ? 1 : 3));
-                QCOMPARE(told.count(), found == "row" ? 1 : 0);
+                QTRY_COMPARE(told.count(), found == "row" ? 1 : 0);  // said once a window can show it
             }
         }
         const auto after = held();
@@ -15466,6 +15466,64 @@ private slots:
         QVERIFY2(wait_for_load_answered(*project, project->loadDatasets(project->experimentModels().constFirst(), files, true, true, origins)),
                  qPrintable(project->lastError()));
         QCOMPARE(edi::scan_datasets(project->project()).files, (std::vector<std::string>{"run_1.xye", "run_2.xye"}));
+    }
+
+    // Copied measured files are project output (edi ADR-0039): where scans/ is a link, it becomes a folder of the project's
+    // own first, which still reaches what the link named, and the other place keeps what it had.
+    void copiesStayInTheProjectWhereScansIsALink_data() {
+        QTest::addColumn<bool>("series");
+        QTest::addColumn<QString>("type");
+        QTest::newRow("scan of plain files") << false << QStringLiteral("xye");
+        QTest::newRow("scan of converted files") << false << QStringLiteral("gsa");
+        QTest::newRow("series of joint fits") << true << QStringLiteral("gsa");
+    }
+    void copiesStayInTheProjectWhereScansIsALink() {
+#ifdef Q_OS_WIN
+        QSKIP("A link to a folder needs a right of its own on Windows");
+#else
+        QFETCH(bool, series);
+        QFETCH(QString, type);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QList<QUrl> files;
+        for (const char* stem : {"a_1", "a_2", "b_1", "b_2"}) {
+            if (!series && stem[0] == 'b') continue;
+            const QString path = root.filePath(QStringLiteral("%1.%2").arg(QLatin1String(stem), type));
+            QVERIFY(write(path, type == u"xye" ? "1000 20 2\n1010 30 3\n1020 40 4\n"
+                                               : "title\n# Total flight path 42.0m, tth 90.0deg, DIFC 1000.0\n"
+                                                 "BANK 1 3 1 CONST 1000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n"));
+            files.append(QUrl::fromLocalFile(path));
+        }
+        // One of the chosen files is a link: the project gets the file, not a link out of it.
+        const QString chosen = files.front().toLocalFile(), real = root.filePath(QStringLiteral("measured"));
+        QVERIFY(QFile::rename(chosen, real) && QFile::link(real, chosen));
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        QVERIFY(project->setNewExperimentType(QStringLiteral("beamMode"), QStringLiteral("time-of-flight")));
+        QVERIFY(project->createExperiment());
+        project->project().experiments.front()->instrument.calib_d_to_tof_linear.placeholder = false;
+        const QString saved = root.filePath(QStringLiteral("saved")), elsewhere = root.filePath(QStringLiteral("elsewhere"));
+        QTRY_VERIFY_WITH_TIMEOUT(!session.project()->editUndecided(), 60000);
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(saved), false, false), qPrintable(session.lastError()));
+        project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY(QDir().mkpath(elsewhere) && write(QDir(elsewhere).filePath(QStringLiteral("kept.txt")), "kept"));
+        const QString scans = QDir(saved).filePath(QStringLiteral("scans"));
+        QVERIFY(QFile::link(elsewhere, scans));
+
+        ExperimentViewModel* experiment = project->experimentModels().constFirst();
+        QVERIFY2(wait_for_load_answered(*project, series ? project->loadSeriesOfJointFits(experiment, files, true)
+                                                         : project->loadDatasets(experiment, files, true, true)),
+                 qPrintable(project->lastError()));
+        QCOMPARE(QDir(elsewhere).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot), QStringList{QStringLiteral("kept.txt")});
+        QVERIFY(QFileInfo(scans).isDir() && !QFileInfo(scans).isSymLink());
+        QVERIFY(QFile::exists(QDir(scans).filePath(QStringLiteral("kept.txt"))));
+        const QString folder = QString::fromStdString(project->project().sequential_fit.data_dir);
+        const QFileInfoList copies = QDir(QDir(saved).filePath(folder)).entryInfoList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot);
+        QCOMPARE(copies.size(), files.size());
+        for (const QFileInfo& each : copies) QVERIFY2(each.isFile() && !each.isSymLink() && each.size() > 0, qPrintable(each.fileName()));
+#endif
     }
 
     // A series whose groups differ in their extension alone keeps them: the copies' names hold the extension.

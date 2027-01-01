@@ -24,6 +24,7 @@
 #include <string_view>
 
 #include "analysis_view_model.hpp"
+#include "crysta/project_output.hpp"
 #include "edi/background_estimate.hpp"
 #include "edi/display.hpp"
 #include "edi/duration_text.hpp"
@@ -2308,13 +2309,12 @@ void FitViewModel::restoreTrialFiles(const std::vector<QString>& back) {
     const auto files = std::exchange(trial_files_, {});
     for (const QString& path : back) {
         const std::optional<QByteArray>& before = files.at(path).before;
-        if (!before) {
-            if (QFile::exists(path) && !QFile::remove(path)) qWarning("The trial's file %s could not be removed", qPrintable(path));
-            continue;
+        try {  // project output (ADR-0039)
+            if (before) crysta::output::replace_file(project_.path, path.toStdString(), before->toStdString());
+            else crysta::output::remove_file(project_.path, path.toStdString());
+        } catch (const std::exception& error) {
+            qWarning("The file %s could not be put back as the accepted state left it: %s", qPrintable(path), error.what());
         }
-        QSaveFile file(path);
-        if (!file.open(QIODevice::WriteOnly) || file.write(*before) != before->size() || !file.commit())
-            qWarning("The file %s could not be put back as the accepted state left it", qPrintable(path));
     }
     // reports/report.edi lists the project's rows again, as a Save report writes them.
     if (!files.empty() && !project_.path.empty()) {
