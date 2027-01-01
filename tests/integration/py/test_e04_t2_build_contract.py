@@ -995,14 +995,14 @@ def app_shard_outputs(jobs, job, platform, event, route, full):
     linux_night = full and platform == 'Linux'
     assistant_parts = {'assistant_ui': {'1/6'}} if platform == 'Linux' else {}
     if linux_night:
-        assert matrix == [f'{part}/77' for part in range(1, 78)], (
-            'Linux night has all 75 base parts and two final app hand-backs in order'
+        assert matrix == [f'{part}/110' for part in range(1, 111)], (
+            'Linux night has all 108 base parts and two final app hand-backs in order'
         )
-        # ADR-0147: seven parts of ordinary cases, four of slow shown fits, four of fit sequences.
+        # ADR-0147: nine parts of ordinary cases, four of slow shown fits, five of fit sequences.
         assistant_parts = {
-            unit: {f'{part}/77' for part in parts}
+            unit: {f'{part}/110' for part in parts}
             for unit, parts in zip(
-                ASSISTANT_PARTS, (range(59, 66), range(66, 70), range(70, 74)), strict=True
+                ASSISTANT_PARTS, (range(89, 98), range(98, 102), range(102, 107)), strict=True
             )
         }
     observed_long_nodes = []

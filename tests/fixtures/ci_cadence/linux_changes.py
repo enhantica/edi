@@ -151,7 +151,7 @@ CHANGES = {
         'EDI_OUTCOME_PART': {
             'browser site',
             'browser survey',
-            'assistant controls 4/77',
+            'assistant controls 4/110',
         },  # OUTCOMES
         'PYTEST_ADDOPTS': {'-p tools.ci.outcomes'},  # OUTCOMES
         'JOB_MINUTES': {'30', '40', '60', '90'},  # OUTCOMES: tests stop five minutes earlier
@@ -462,7 +462,7 @@ OWN_STEPS = [
         'Fast replay of the built-in App lessons',
         (
             'pixi run -e app --skip-deps python tools/docs/replay_plans.py '
-            'build/docs-replay --lesson-results-only'
+            'build/docs-replay --lesson-results-only --part "$LESSONS_PART"'
         ),
     ),
     (

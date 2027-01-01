@@ -1341,9 +1341,9 @@ def nightly_assistant_ui_modes(wrapper):
     )
     # 58a33ec37: the night cuts each group into the parts that ADR-0147 counts.
     commands = {
-        'ordinary': (7, first_part_adds_the_task),
+        'ordinary': (9, first_part_adds_the_task),
         'shown': (4, script + 'edi_assistant_ui_tests'),
-        'sequence': (4, script + 'edi_assistant_ui_tests'),
+        'sequence': (5, script + 'edi_assistant_ui_tests'),
         'load': (2, script + 'edi_load_attempt_tests'),
     }
     assert scheduled == Counter(
