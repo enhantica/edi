@@ -232,6 +232,15 @@ public:
         }
         emit model->sourcesChanged();
     }
+    // The app test step replaces COD by a folder of this checkout. A case that scripts the COD service asks it at its own
+    // address; the scripted network answers.
+    Q_INVOKABLE void useCodService(edi_app::Session* session) {
+        auto* model = session->onlineSources();
+        auto& sources = const_cast<QList<edi_app::OnlineSourcesModel::Source>&>(model->sources());
+        for (auto& source : sources)
+            if (source.id == QStringLiteral("cod")) source.override.clear();
+        emit model->sourcesChanged();
+    }
     Q_INVOKABLE void exampleLocations(edi_app::Session* session, const QUrl& bundled) {
         auto* model = session->onlineSources();
         auto& sources = const_cast<QList<edi_app::OnlineSourcesModel::Source>&>(model->sources());
