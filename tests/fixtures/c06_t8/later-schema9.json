@@ -217,5 +217,14 @@
       "tests/fixtures/e05_t1/cli.json": "ea7ef57d74f548a0a2d8dc3c63260b3b6970c18095be6dfe857a8c85d2e0185a",
       "tests/fixtures/e05_t1/pd-neut-tof_ho2bacuo5-wish.record": "a72265de5b788c9b225408ec23d4c9ddb43b4f765d2a1bb23fb242b3acff2db5"
     }
+  },
+  "saved_factor_renewal": {
+    "source_commit": "653ee0a83",
+    "before_sha256": {
+      "tests/fixtures/e05_t1/cli.json": "ae6c90eae5ec092df83a3290ac6945b1d608c9f1bf49d252d028be761c06b137"
+    },
+    "after_sha256": {
+      "tests/fixtures/e05_t1/cli.json": "30a91b1a8923f3d1fb5977dd3983d1759b523799746efc4ab609a829592299f6"
+    }
   }
 }
