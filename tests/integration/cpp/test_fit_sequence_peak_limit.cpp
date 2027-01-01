@@ -6,6 +6,7 @@
 #include <charconv>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -368,6 +369,19 @@ void write_fit_before_hold(Project& reference, const edi::FitSequenceOptions& op
                   "The unchanged fit snapshot publishes the reference tables");
 }
 
+// The number a cell holds, if the cell is nothing else. macOS before 26 has no std::from_chars
+// for a double; std::strtod also takes leading blanks, a plus sign and hexadecimal digits, which
+// are refused here.
+std::optional<double> whole_number(const std::string& cell) {
+    if (cell.empty() || cell.find_first_not_of("0123456789.eE+-") != std::string::npos ||
+        cell.front() == '+')
+        return std::nullopt;
+    char* end = nullptr;
+    const double number = std::strtod(cell.c_str(), &end);
+    if (end != cell.c_str() + cell.size() || !std::isfinite(number)) return std::nullopt;
+    return number;
+}
+
 // Crysta ADR-0092 §7 rounds the shortest decimal to six significant digits,
 // half away from zero. Derive the expected number from the fit, not the CSV formatter.
 double rounded_without_su(double value) {
@@ -420,12 +434,10 @@ void check_csvs(const fs::path& actual, const fs::path& reference, Project& fitt
                 const auto path =
                     fitted.experiments.size() == 1 ? "experiment." + key : bank_path(bank, key);
                 const auto& cell = got.at(key);
-                double number = 0.0;
-                const auto [end, error] =
-                    std::from_chars(cell.data(), cell.data() + cell.size(), number);
-                REQUIRE_MESSAGE((error == std::errc{} && end == cell.data() + cell.size()),
+                const auto number = whole_number(cell);
+                REQUIRE_MESSAGE(number.has_value(),
                                 "The published value is a complete numeric cell: " << key);
-                CHECK_MESSAGE(number == rounded_without_su(parameter(fitted, path).value.get()),
+                CHECK_MESSAGE(*number == rounded_without_su(parameter(fitted, path).value.get()),
                               "The held cell stores the fitted value at six significant digits: "
                                   << key);
                 row.erase(key);
@@ -635,12 +647,11 @@ TEST_CASE("Independent Gaussian fits retain unrelated pairs whose local numbers 
                          centre_row->contains(field) && centre_row->contains(uncertainty)),
                         "Both CSV rows carry the width and uncertainty columns: " << field);
         const auto& cell = edge_row->at(field);
-        double value = 0.0;
-        const auto [end, error] = std::from_chars(cell.data(), cell.data() + cell.size(), value);
-        REQUIRE_MESSAGE((error == std::errc{} && end == cell.data() + cell.size()),
+        const auto value = whole_number(cell);
+        REQUIRE_MESSAGE(value.has_value(),
                         "The held edge width has a numeric CSV value: " << field);
         CHECK_MESSAGE(
-            value == rounded_without_su(parameter(project, bank_path("edge", field)).value.get()),
+            *value == rounded_without_su(parameter(project, bank_path("edge", field)).value.get()),
             "The edge CSV gives the held width at saved precision: " << field);
         CHECK_MESSAGE(edge_row->at(uncertainty) == "0",
                       "The edge CSV marks the held width's uncertainty as absent: " << field);
