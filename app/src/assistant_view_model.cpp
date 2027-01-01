@@ -10357,6 +10357,7 @@ struct AssistantViewModel::State {
         bool unshown = false;  // its Create could not be shown: the ordinary one makes it
         std::uint64_t ordinary_edit_scope = 0;
         bool estimate_default = false;
+        std::string data_name;  // the chosen data file's own; the copy read has another
         std::shared_ptr<ProjectViewModel::EditOutcome> estimate_outcome;
         std::array<Object,3> partial_outcomes;
         std::shared_ptr<edi::EmptyProjectPopulation> population;
@@ -13587,6 +13588,7 @@ struct AssistantViewModel::State {
             if (!cancel.cancelled()) {
                 try {
                     auto candidate = prepare_native_cwl_project(cifText, dataPath, recipe, mapped);
+                    candidate.project.experiments[0]->data_file = creation->data_name;
                     if (!cancel.cancelled()) creation->candidate.emplace(std::move(candidate));
                 } catch (const RecipeRefusal& error) {
                     creation->recipe_refused=true;creation->refusal_field=error.field();creation->refusal_reason=error.reason();creation->refusal_bound=error.bound();
@@ -13652,6 +13654,7 @@ struct AssistantViewModel::State {
             if (file.id == dataId.toStdString()) data = &file;
         }
         if ((!cifId.isEmpty() && !cif) || !data || cifId == dataId) throw std::runtime_error("Choose distinct admitted CIF and measurement files");
+        creation->data_name=QFileInfo(QString::fromStdString(data->relative_name)).fileName().toStdString();
         creation->snapshot=native_input_snapshot();
         const auto dataPath=native_snapshot_file(*creation->snapshot,*data,QStringLiteral("measurement.xye"));
         return {copyStructureText && cif ? std::string(reinterpret_cast<const char*>(cif->bytes.data()), cif->bytes.size()) : std::string{}, dataPath.toLocalFile().toStdString()};
@@ -13795,7 +13798,7 @@ struct AssistantViewModel::State {
         std::optional<ProjectViewModel::EditOutcome> estimated;
         if(adopted && creation->estimate_default && effect_current(created_target)) {
             const auto scope=begin_own_edit();
-            estimated=created_target->estimateBackgroundFor(estimateMember,creation->estimate_outcome.get());
+            estimated=created_target->estimateSetupBackground(estimateMember,creation->estimate_outcome.get());
             if(receiver && receiver->state_.get()==this) {
                 end_own_edit(scope);
                 if(effect_current(created_target) && native_call)native_refresh(*native_call);
@@ -13853,7 +13856,7 @@ struct AssistantViewModel::State {
         creation->adopted = creation->population->committed();
         std::optional<ProjectViewModel::EditOutcome> estimated;
         if(creation->adopted && creation->estimate_default && effect_current(completion_target)) {
-            estimated=completion_target->estimateBackgroundFor(estimateMember,creation->estimate_outcome.get());
+            estimated=completion_target->estimateSetupBackground(estimateMember,creation->estimate_outcome.get());
         }
         if (!recipient || recipient->state_.get()!=this) return;
         end_own_edit(edit_scope);
@@ -16734,7 +16737,7 @@ struct AssistantViewModel::State {
                     const auto receipt=run->call.record->estimate_receipt;
                     if(!receipt)throw std::runtime_error("The original required Estimate outcome is unavailable");
                     if(!estimateMember)throw std::runtime_error("The original setup Estimate experiment is unavailable");
-                    const auto estimated=run->project->estimateBackgroundFor(estimateMember,receipt.get());
+                    const auto estimated=run->project->estimateSetupBackground(estimateMember,receipt.get());
                     if(!receiver || receiver->state_.get()!=this)return;
                     end_own_edit(scope);
                     if(!create_widget_owned(run))return;
@@ -16977,7 +16980,6 @@ struct AssistantViewModel::State {
                 if(category->id=="background") {
                     for(std::size_t i=0;i<experiment.background.size();++i)add(Kind::Navigate,QString("$background.%1").arg(i),number(experiment.background[i]->intensity.value.get()),-1,std::nullopt,number(experiment.background[i]->position.get()));
                     if(recipe.contains("background"))add(Kind::Navigate,"$background_names");
-                    else add(Kind::FileLoadCue,"background.estimate");
                 } else if(category->id=="excluded_region") {
                     for(std::size_t i=0;i<experiment.excluded_regions.size();++i) {
                         add(Kind::Navigate,"excludedRegions.append");
@@ -16992,6 +16994,8 @@ struct AssistantViewModel::State {
                     for(const auto& field:category->asymmetry)if(field.parameter && field.used_by_profile)value(field.parameter);
                 }
             }
+            // Last, as where the steps are not shown: it reads the excluded regions.
+            if(!recipe.contains("background"))add(Kind::FileLoadCue,"background.estimate");
             plan_visit(run->inputs,control_route(u"parameters."));
         };
         run->setup_sites.resize(structure.atom_sites.size(),nullptr);
