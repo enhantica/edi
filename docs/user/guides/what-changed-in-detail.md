@@ -55,6 +55,7 @@ The notes in the app name the main changes. This page has all of them.
 - The frame of a tutorial step surrounds the whole view it is about and no longer covers what it points at.
 - The window opens at its last size, maximized if you closed it so, and its content fills it at once on a Mac.
 - On Windows, the app closes cleanly and keeps unsent assistant text; a last message about the earlier session can appear.
+- edi calc works for a scan whose data are linked from a collection, and --output leaves the project as it was.
 - Atoms given at another equivalent point of their position are calculated correctly, so their pattern can change.
 
 ## Known limits
