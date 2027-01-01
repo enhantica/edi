@@ -946,10 +946,10 @@ Item {
                     tag: "reflections",
                     numericGroups: {number: [2, 3, 4]},
                     fixedTexts: {1: ["1 0 0", "h k l"]},
-                    // The dictionary shows d to four places and takes fixed three for 2θ and F².
+                    // A number without an uncertainty has no zeros at its end (ADR-0017 §21).
                     fullNumbers: {
-                        2: ["3.4000", "refln.d_spacing", true], 3: ["12.000", "refln.two_theta", true],
-                        4: ["123.400", "refln.f_squared_calc"]
+                        2: ["3.4", "refln.d_spacing", true], 3: ["12", "refln.two_theta", true],
+                        4: ["123.4", "refln.f_squared_calc"]
                     },
                     // The authored reflection's d, 2θ and F² from createGeometryFixture.
                     scrollNumbers: {
@@ -1713,13 +1713,6 @@ Item {
                 group.destroy();
             }
         }
-        function cellEdge(cell, table, offset = 0) {
-            return cell.mapToItem(table, offset, 0).x;
-        }
-        function scrollFrame(table, distance) {
-            table.contentX = table.originX + distance;
-            verify(waitForRendering(table), "The narrow table draws at the requested partial-cell position");
-        }
         function openNarrowBankTable(supplyLongInstrumentName = false) {
             const source = Probe.repoUrl("docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project");
             const location = SettingsProof.copyProject(source);
@@ -1748,7 +1741,9 @@ Item {
             return fixture;
         }
         function narrowExperimentFixture(component, name) {
-            const group = createTemporaryObject(component, surface, {width: 360, project: Session.project});
+            const group = createTemporaryObject(component, surface, {width: 360});
+            // Bound as the Experiment page binds it: the group lets go of the project before it is closed.
+            group.project = Qt.binding(() => Session.project);
             verify(group, "The production group opens at a 360 px table width");
             const table = Ui.find(group, name, true);
             verify(table, "The narrow group contains its real table: " + name);
