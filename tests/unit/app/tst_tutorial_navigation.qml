@@ -4184,7 +4184,7 @@ TestCase {
                 from = next;
             }
         }
-        return rows;
+        return walkRows("test_back_never_replays_an_already_satisfied_action", rows);
     }
     function test_back_never_replays_an_already_satisfied_action(data) {
         // Class: arrival-triggered action replay sends Back immediately forward.

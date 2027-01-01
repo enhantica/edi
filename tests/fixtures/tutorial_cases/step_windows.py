@@ -87,10 +87,8 @@ def tens_of_steps(lessons, name):
 
 
 # The parts in which a test goes back over two lessons, as the test cuts them.
-WAYS_BACK = [
-    f'{lesson}-{part}'
-    for lesson, last in (('lesson-2.1', 6), ('lesson-3.2', 9))
-    for part in range(1, last + 1)
+WAYS_BACK = json.loads(Path(__file__).with_name('short_walks.json').read_text(encoding='utf-8'))[
+    'test_back_never_replays_an_already_satisfied_action'
 ]
 
 

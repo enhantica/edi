@@ -2,10 +2,16 @@
 
 import copy
 import json
+import sys
+from pathlib import Path
 
 import pytest
 
 from tools.ci import ci_shape
+
+sys.path.insert(0, str(Path(ci_shape.__file__).parent))
+
+import ci_shard
 
 WORKFLOWS = ci_shape.read_workflows(ci_shape.WORKFLOWS)
 SDK = WORKFLOWS['crysta-sdk.yml']
@@ -138,3 +144,149 @@ def test_a_job_without_an_entry_is_refused():
     job = {'runs-on': 'ubuntu-24.04', 'timeout-minutes': 5}
     (problem,) = ci_shape.runner_timeouts('x.yml', {'jobs': {'new': job}})
     assert 'x.yml/new has no measured duration' in problem
+
+
+SYSTEMS = [
+    ('Linux', 'night', 30),
+    ('macOS', 'platform', 240),
+    ('macOS', 'push', 240),
+    ('Windows', 'night', 30),
+    ('WebAssembly', 'night', 60),
+]
+
+
+def planned_ends(monkeypatch, cadence, part, minutes):
+    """Plan one part of this cadence to end at that minute, and every other at once."""
+    plan = ci_shard.plan
+
+    def ends(table, platform, asked):
+        found = [0.0] * len(plan(table, platform, asked))
+        if asked == cadence:
+            found[part] = minutes * 60
+        return found
+
+    monkeypatch.setattr(ci_shard, 'ends', ends)
+
+
+def workflow_of(platform):
+    """ci.yml with the test job of this platform alone, and the table to match."""
+    name = f'test-{platform.lower()}'
+    table = ci_shard.table()
+    table['shards'] = {platform: table['shards'][platform]}
+    return {'jobs': {name: copy.deepcopy(WORKFLOWS['ci.yml']['jobs'][name])}}, table
+
+
+def test_every_part_of_the_four_systems_ends_in_time():
+    assert set(ci_shape.CADENCES) == set(ci_shard.table()['shards']), (
+        'Each system with test parts names the full runs that are checked'
+    )
+    assert ci_shape.late_parts(WORKFLOWS['ci.yml'], ci_shard.table()) == [], (
+        'No part of the committed plan ends too near its stop'
+    )
+
+
+@pytest.mark.parametrize(('platform', 'cadence', 'minutes'), SYSTEMS)
+def test_a_part_that_ends_within_three_minutes_of_its_stop_is_refused(
+    monkeypatch, platform, cadence, minutes
+):
+    workflow, table = workflow_of(platform)
+    assert workflow['jobs'][f'test-{platform.lower()}']['env']['JOB_MINUTES'] == minutes, (
+        'The limit of each system is the one this test counts from'
+    )
+    # ADR-0147: tests stop 5 minutes before the job's limit, and a part ends 3 before that.
+    last = minutes - 5 - 3
+    planned_ends(monkeypatch, cadence, 0, last)
+    assert ci_shape.late_parts(workflow, table) == [], 'Exactly three minutes are enough'
+    planned_ends(monkeypatch, cadence, 0, last + 0.1)
+    (problem,) = ci_shape.late_parts(workflow, table)
+    assert problem.startswith(f'{platform} {cadence} part 1/'), 'The refusal names the part'
+    assert f'{last + 0.1:.1f} minutes; its tests stop after {minutes - 5},' in problem, (
+        'It gives the planned end and the stop'
+    )
+
+
+def test_a_part_with_a_single_case_has_the_three_minutes_of_grace(monkeypatch):
+    workflow, table = workflow_of('Linux')
+    parts = ci_shard.plan(table, 'Linux', 'night')
+    single = [k for k, part in enumerate(parts) if part.get('long_app_node')]
+    assert single == [108, 109], 'The two long app cases have the last parts of the night'
+    for part in single:
+        planned_ends(monkeypatch, 'night', part, 25)
+        assert ci_shape.late_parts(workflow, table) == [], 'A single case may end at the stop'
+        planned_ends(monkeypatch, 'night', part, 25.1)
+        (problem,) = ci_shape.late_parts(workflow, table)
+        assert parts[part]['long_app_node'] in problem, 'The refusal names the case'
+        assert 'its tests stop after 28,' in problem, 'The stop of a single case is 3 later'
+    planned_ends(monkeypatch, 'night', single[0] - 1, 25)
+    assert len(ci_shape.late_parts(workflow, table)) == 1, 'The part before them has no grace'
+
+
+@pytest.mark.parametrize(
+    ('platform', 'unit'),
+    [
+        ('Linux', 'replay'),
+        ('macOS', 'assistant_ui'),
+        ('Windows', 'cpp_unit'),
+        ('WebAssembly', 'browser_fits'),
+    ],
+)
+def test_a_unit_that_takes_longer_makes_its_own_part_late(platform, unit):
+    workflow, table = workflow_of(platform)
+    for key in ('seconds', 'night_seconds'):
+        if platform in table['units'][unit].get(key, {}):
+            table['units'][unit][key][platform] = 4 * 3600
+    problems = ci_shape.late_parts(workflow, table)
+    assert problems, 'A plan with a unit of four hours cannot end in time'
+    assert all(unit in problem for problem in problems), 'Only the part of that unit is late'
+
+
+@pytest.mark.parametrize('minutes', [None, '30', True, 29.5])
+@pytest.mark.parametrize('platform', ['Linux', 'macOS', 'Windows', 'WebAssembly'])
+def test_a_test_job_without_its_minutes_is_refused(platform, minutes):
+    workflow, table = workflow_of(platform)
+    name = f'test-{platform.lower()}'
+    settings = workflow['jobs'][name]['env']
+    if minutes is None:
+        del settings['JOB_MINUTES']
+    else:
+        settings['JOB_MINUTES'] = minutes
+    message = f'{name} gives no JOB_MINUTES to stop its tests by'
+    assert ci_shape.late_parts(workflow, table) == [message], (
+        'A part cannot be checked against a stop that is not given as whole minutes'
+    )
+    del workflow['jobs'][name]['env']
+    assert ci_shape.late_parts(workflow, table) == [message], 'Nor without any setting'
+    assert ci_shape.late_parts({'jobs': {}}, table) == [message], 'Nor without the job'
+
+
+def test_the_lint_job_refuses_a_late_part(tmp_path, capsys):
+    text = (ci_shape.WORKFLOWS / 'ci.yml').read_text(encoding='utf-8')
+    head, job, rest = text.partition('\n  test-windows:\n')
+    assert job and 'JOB_MINUTES: 30' in rest, 'ci.yml still gives the Windows tests 30 minutes'
+    path = tmp_path / 'ci.yml'
+    path.write_text(
+        head + job + rest.replace('JOB_MINUTES: 30', 'JOB_MINUTES: 20', 1), encoding='utf-8'
+    )
+    assert ci_shape.main([str(path)]) == 1, 'The check of the lint job is red'
+    assert 'Windows night part 1/2' in capsys.readouterr().err, 'and names the late part'
+
+
+@pytest.mark.parametrize(('counted', 'before'), [(False, 60), (True, 0)])
+def test_the_app_files_fill_the_parts_that_end_first(monkeypatch, counted, before):
+    # By hand: 300 s of files. 200 lift the first part to the second, 100 lift both by 50.
+    shards = [
+        {'seconds': 100 + 75, 'app_share': 75, 'app_python': True},
+        {'seconds': 700 + 75, 'app_share': 75, 'app_python': True},
+        {'seconds': 300 + 75, 'app_share': 75, 'app_python': True},
+        {'seconds': 20, 'app_python': False},
+        {'seconds': 500 + 75, 'app_share': 75, 'app_python': True},
+    ]
+    monkeypatch.setattr(ci_shard, 'plan', lambda *_: shards)
+    data = {'set_up': {'Linux': 60}}
+    if counted:
+        data['night_start'] = {'Linux': {'part': 475, 'core': 100}}
+    ends = ci_shard.ends(data, 'Linux', 'night')
+    assert ends == pytest.approx([x + before for x in (350, 700, 350, 20, 500)]), (
+        'The files go to the parts with the least, a part without them keeps its time, and the '
+        'set-up is added once'
+    )

@@ -2,6 +2,10 @@
 
 import copy
 import json
+import os
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -106,6 +110,27 @@ CHANGES = {
 
 def test_the_current_workflows_keep_the_list():
     assert ci_shape.contract_problems(BASE, BASE, WORKFLOWS) == []
+
+
+def test_the_check_runs_from_its_two_files_alone(tmp_path):
+    command = step(WORKFLOWS, 'lint', 'The required jobs and steps of every route')['run']
+    files = ['tools/ci/ci_shape.py', 'tools/ci/required-steps.json']
+    assert f'git archive "$base" {" ".join(files)} |' in command, (
+        'The lint job takes the check and its list, and nothing else, from the base commit'
+    )
+    for name in files:
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / name, tmp_path / name)
+    done = subprocess.run(
+        [sys.executable, tmp_path / files[0], '--required', tmp_path / files[1]],
+        cwd=ROOT,
+        env={key: value for key, value in os.environ.items() if key != 'PYTHONPATH'},
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert done.returncode == 0, f'The check needs no file beside these two: {done.stderr}'
+    assert 'is in place' in done.stdout, 'The check read the list and the workflows'
 
 
 @pytest.mark.parametrize('name', CHANGES)
