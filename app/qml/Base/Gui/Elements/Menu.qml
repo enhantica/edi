@@ -34,6 +34,17 @@ T.Menu {
     onAboutToHide: enabled = false
     onClosed: enabled = true
 
+    // What the user goes to while this closes keeps the focus: a field, and a button, whose press would end without a
+    // click. After an Escape only the window's root has it, and the focus goes back.
+    Connections {
+        target: control.parent?.Window.window ?? null
+        enabled: control.visible && !control.opened
+        function onActiveFocusItemChanged(): void {
+            if (control.parent?.Window.activeFocusItem?.parent)
+                PopupRetirement.leaveFocus(control);
+        }
+    }
+
     // Entries that come after the menu is made are laid out while it is closed. Those first laid out as it opens are left
     // out of what a screen reader in the browser is told.
     onCountChanged: Qt.callLater(layOutEntries)
