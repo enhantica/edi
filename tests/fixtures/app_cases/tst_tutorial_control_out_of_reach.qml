@@ -6,8 +6,8 @@ import QtTest
 
 import edi.app
 
-// A tutorial step whose control the user's own clicks have put out of reach: on another tab of Preferences or in a folded
-// group.
+// A tutorial step whose control the user's own clicks have put out of reach: on another tab of Preferences, in a folded
+// group, or taken away by the choice of a later step.
 TestCase {
     name: "TutorialControlOutOfReach"
     when: windowShown
@@ -161,5 +161,34 @@ TestCase {
         tryVerify(data.done, 10000);
         settled(2);
         keyClick(Qt.Key_Escape);
+    }
+
+    function test_back_to_a_field_a_later_choice_took_away() {
+        const model = "microstructure.size_model.0", size = "microstructure.lbco.size.size_lorentz";
+        steps([[model, `pick:${model}=Isotropic`], [size, `field:${size}=0`], [model, `pick:${model}=Crystallite shape`], ["microstructure.lbco.size.length_1", "field:microstructure.lbco.size.length_1=50"], ["", ""]]);
+        const forward = from => {
+            for (let step = from; step < 5; ++step) {
+                panel.forward();
+                settled(step);
+            }
+        };
+        const back = from => {
+            for (let step = from; step > 0; --step) {
+                panel.back();
+                settled(step);
+            }
+        };
+        forward(1);
+        compare(item(size), null);
+        back(3);
+        compare(panel.placedTarget?.objectName, model, "the card points at the choice that took the field away");
+        forward(2);
+        // The choice taken back on that card, the field is there again and the card points at it.
+        back(3);
+        const box = item(model);
+        mouseClick(box, box.width - 10, box.height / 2);
+        tryVerify(() => box.popup.opened);
+        mouseClick(box.popup.contentItem.itemAtIndex(box.find("Isotropic")));
+        tryVerify(() => panel.placedTarget?.objectName === size, 5000);
     }
 }
