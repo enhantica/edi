@@ -1733,10 +1733,104 @@ void remove_structure_phases(Project& project, const std::string& name) {
     const std::string key = phase_key(name);
     const Names before = names_by_parameter(project);
     PhaseRemoval removal(project);
-    for (const auto& experiment : project.experiments) plan_phase_removal(project, *experiment, key, before, removal);
+    // The structure goes too, and what reads it with it: no alias refuses here.
+    for (const auto& experiment : project.experiments) plan_phase_removal(project, *experiment, key, before, removal, false);
     write_phase_removal(project, removal);
     for (const auto& experiment : project.experiments) drop_phase_rows(*experiment, key);
     follow_names(project, before, removal.successor, key);
+}
+
+namespace {
+
+// The aliases whose target `goes` accepts, and the constraints that use one.
+RemovedNames names_reading(const Project& project, const std::function<bool(const std::string&)>& goes) {
+    RemovedNames out;
+    std::set<std::string> ids;
+    for (const auto& alias : project.aliases) {
+        if (!goes(alias->parameter_unique_name.value())) continue;
+        out.aliases.push_back(alias->id.value());
+        ids.insert(alias->id.value());
+    }
+    if (ids.empty()) return out;
+    for (const auto& constraint : project.constraints) {
+        const std::string& text = constraint->expression.value();
+        if (std::ranges::any_of(constraint_aliases(text), [&ids](const std::string& id) { return ids.contains(id); }))
+            out.constraints.push_back(text);
+    }
+    return out;
+}
+
+std::string listed(const char* one, const char* several, const std::vector<std::string>& items) {
+    constexpr std::size_t kNamed = 5;
+    const std::size_t named = std::min(items.size(), kNamed);
+    std::string out = items.size() == 1 ? one : several;
+    for (std::size_t i = 0; i < named; ++i) {
+        if (i != 0) out += i + 1 == items.size() ? " and " : ", ";
+        out += items[i];
+    }
+    if (items.size() > named) out += " and " + std::to_string(items.size() - named) + " more";
+    return out;
+}
+
+}  // namespace
+
+std::string RemovedNames::text() const {
+    std::string out;
+    if (!constraints.empty()) out = listed("the constraint ", "the constraints ", constraints);
+    if (!aliases.empty()) {
+        if (!out.empty()) out += " and ";
+        out += listed("the alias ", "the aliases ", aliases);
+    }
+    return out;
+}
+
+RemovedNames remove_with_names(Project& project, const std::function<void()>& removal) {
+    if (project.aliases.empty()) {
+        removal();
+        return {};
+    }
+    // Each spelling of a parameter, with its full name. The short spelling depends on how many structures and
+    // experiments the project has, so a parameter that stays can lose it.
+    const auto spellings = [&project] {
+        std::map<std::string, std::string> names;
+        for (const NamedSlot& slot : named_slots(project)) {
+            names.emplace(slot.unique_name, slot.unique_name);
+            names.emplace(slot.id, slot.unique_name);
+        }
+        return names;
+    };
+    const std::map<std::string, std::string> before = spellings();
+    removal();
+    const std::map<std::string, std::string> after = spellings();
+    for (const auto& alias : project.aliases) {
+        const auto was = before.find(alias->parameter_unique_name.value());
+        if (was != before.end() && !after.contains(was->first) && after.contains(was->second))
+            alias->parameter_unique_name = was->second;
+    }
+    RemovedNames gone = names_reading(
+        project, [&](const std::string& name) { return before.contains(name) && !after.contains(name); });
+    if (gone.empty()) return gone;
+    const auto drop = [](auto& rows, const std::vector<std::string>& texts, const auto& text_of) {
+        for (std::size_t i = rows.size(); i > 0; --i)
+            if (std::ranges::find(texts, text_of(*rows[i - 1])) != texts.end()) rows.erase_at(i - 1);
+    };
+    drop(project.constraints, gone.constraints, [](const auto& row) { return row.expression.value(); });
+    drop(project.aliases, gone.aliases, [](const auto& row) { return row.id.value(); });
+    return gone;
+}
+
+RemovedNames names_of_experiments(Project& project, const std::vector<std::size_t>& experiments) {
+    if (project.aliases.empty()) return {};
+    std::set<const ExperimentBase*> going;
+    for (const std::size_t index : experiments)
+        if (index < project.experiments.size()) going.insert(project.experiments[index].get());
+    std::set<std::string> names;
+    for (const NamedSlot& slot : named_slots(project)) {
+        if (!going.contains(slot.experiment)) continue;
+        names.insert(slot.unique_name);
+        names.insert(slot.id);
+    }
+    return names_reading(project, [&names](const std::string& name) { return names.contains(name); });
 }
 
 }  // namespace edi

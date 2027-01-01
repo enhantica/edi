@@ -87,6 +87,16 @@ through crysta (ADR-0019 already reads crysta for the symmetry ties).
     to load it. In a project whose constraints do not hold, a change to one constraint or to an alias's parameter is
     refused only for a problem it adds. Undo of a saved fit is refused, and nothing changes, when the project
     opened with a constraint that does not hold. It is there again once the repaired project is saved and opened.
+11. **What leaves takes its names along.** Removing an experiment or a structure also removes, in the same step, every
+    alias whose parameter goes with it and every constraint that uses such an alias. So do an atom site and any other
+    row removed alone. Aliases and constraints that do not touch what goes stay as they are. A parameter that stays
+    keeps its value, its uncertainty and its free or fixed state: none becomes free because the constraint on it went.
+    `remove_with_names` is the one function, for the app and for Python. Undo of the step brings all of it back; the
+    removal of an experiment with measured data has no Undo (ADR-0149), and its question names what goes along. A
+    removal without a question says it in Messages, and Python warns. Making a magnetic structure a Crystal does the
+    same for what it removes (ADR-0078). In the app, removing one phase from an experiment still refuses while an alias
+    reads that phase's size, strain or texture (ADR-0129); Python removes them together and warns. A file deleted by hand takes nothing along: the project is refused, and
+    the message names the aliases and constraints to delete from `analysis/analysis.edi`.
 
 ## Consequences
 

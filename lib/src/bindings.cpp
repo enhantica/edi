@@ -2073,8 +2073,17 @@ static void change_collection_membership(View& view, const Change& change) {
             return;
         }
     }
-    change(view, std::false_type{});
-    after_change(view);
+    const auto change_all = [&] {
+        change(view, std::false_type{});
+        after_change(view);
+    };
+    // What leaves takes the aliases of its parameters with it, and the constraints that use them (edi ADR-0024).
+    edi::Project* const project = static_cast<const edi::detail::KeyedBase&>(view.vec()).host();
+    if (project == nullptr) return change_all();
+    const edi::RemovedNames gone = edi::remove_with_names(*project, change_all);
+    if (gone.empty()) return;
+    relations_changed(*project);
+    warn_text("removed with it: " + gone.text());
 }
 
 // An experiment added from Python: proven on a copy of the project first, then its membership rows settled and the

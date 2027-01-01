@@ -141,8 +141,23 @@ const Parameter* phase_group_leader(const Project& project, const ExperimentBase
 /// After links were changed by other means (the Python collection): the rows of a structure no longer linked go, as a
 /// removal takes them; an alias that only they held is left for the calculation to name.
 void settle_phase_rows(Project& project, ExperimentBase& experiment);
-/// The same for every experiment linking the structure `name`, before the structure is removed with its links.
+/// The same for every experiment linking the structure `name`, before the structure is removed with its links
+/// (remove_with_names, which takes the aliases left over).
 void remove_structure_phases(Project& project, const std::string& name);
+
+/// ADR-0024 point 11: the aliases and constraints a removal takes along.
+struct RemovedNames {
+    std::vector<std::string> aliases;      // ids
+    std::vector<std::string> constraints;  // expressions
+    bool empty() const { return aliases.empty(); }
+    /// "the constraint n_d = n_s and the aliases n_s and n_d", at most five of each by name.
+    std::string text() const;
+};
+/// Runs `removal`, then removes every alias whose parameter went with it and every constraint that uses one. An alias
+/// that named nothing before stays, and no parameter that stays changes its value, uncertainty or free state.
+RemovedNames remove_with_names(Project& project, const std::function<void()>& removal);
+/// What remove_with_names would take along with these experiments, for the question before it.
+RemovedNames names_of_experiments(Project& project, const std::vector<std::size_t>& experiments);
 
 /// After a fit: every member of each such group takes its leader's value, a phase whose link took no part included.
 void equalize_phase_groups(Project& project);

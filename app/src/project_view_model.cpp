@@ -12529,12 +12529,28 @@ QByteArray ProjectViewModel::resultsTarget() const {
     return note;
 }
 
+void ProjectViewModel::tellRemovedNames(const edi::Edit& change) {
+    const edi::RemovedNames* const gone = change.removed_names();
+    if (gone == nullptr || gone->empty()) return;
+    const QString names = QString::fromStdString(gone->text());
+    if (std::exchange(told_removed_names_, {}) != names) emit information(tr("Removed with it: %1.").arg(names));
+}
+
 bool ProjectViewModel::mayRemove(const std::vector<std::size_t>& blocks, bool dataset, std::function<void()> retry) {
+    told_removed_names_.clear();
     if (!blocksHoldMeasuredData(blocks)) return true;
-    return agreedOneWay({dataset ? QStringLiteral("datasets.removeData") : QStringLiteral("experiments.removeData"),
+    const auto names = [this, blocks] {
+        return QString::fromStdString(edi::names_of_experiments(*project_, blocks).text());
+    };
+    const QString going = names();
+    const bool agreed = agreedOneWay({dataset ? QStringLiteral("datasets.removeData") : QStringLiteral("experiments.removeData"),
                          dataset ? tr("Remove the dataset") : tr("Remove the experiment"),
-                         tr("Its measured data are removed with it."),
-                         [this, blocks] { return measuredTarget(blocks); }, std::move(retry), {}});
+                         going.isEmpty() ? tr("Its measured data are removed with it.")
+                                         : tr("Its measured data are removed with it, and so are %1.").arg(going),
+                         [this, blocks, names] { return measuredTarget(blocks) + names().toUtf8(); },
+                         std::move(retry), {}});
+    if (agreed && asksOneWay()) told_removed_names_ = going;
+    return agreed;
 }
 
 bool ProjectViewModel::losesData(const ExperimentViewModel* experiment) const {
@@ -13171,8 +13187,9 @@ ProjectViewModel::EditOutcome ProjectViewModel::writeEdit(const edi::Edit& chang
     // An edit that leaves the aliases or constraints unable to hold (one names an atom a removed or replaced
     // structure no longer has) says so in a popup once; the calculation and the s.u. that need them refuse until
     // the relation is fixed or the edit undone.
-    const auto relations = qScopeGuard([self, &result, structural] {
+    const auto relations = qScopeGuard([self, &result, &change, structural] {
         if (self && structural && result.applied) self->announceBrokenRelations();
+        if (self && result.applied) self->tellRemovedNames(change);
     });
     pending_structural_ = structural;
     const auto relation_input = widget_input_executing_ ? widget_relation_input_ : nullptr;

@@ -697,6 +697,8 @@ class Edit {
         std::shared_ptr<const detail::EditRecord> editor_before{}, editor_after{};
         std::uint64_t editor_before_epoch=0, editor_after_epoch=0;
     };
+    // The aliases and constraints this edit took along when it ran; null for an edit that removes nothing.
+    const RemovedNames* removed_names() const { return removed_names_.get(); }
     // Executes this same closed operation once. The result is an identity fact,
     // not a getter or a grant to use a row after its owner has retired.
     AppliedResult apply_result() const {
@@ -1205,7 +1207,8 @@ class Edit {
     }
     // The background model, the old type's rows and constants removed (select_background_type).
     static Edit background_type(ExperimentBase& experiment, std::string token) {
-        return Edit(Footprint::experiment(experiment), [&experiment, token = std::move(token)] { select_background_type(experiment, token); });
+        return removing(Footprint::experiment(experiment), [&experiment] { return experiment.background.host(); },
+                        [&experiment, token = std::move(token)] { select_background_type(experiment, token); });
     }
     // A polynomial or Chebyshev background's terms: one appended at the lowest free order, a term's order, the
     // polynomial's origin and an end of the Chebyshev domain, each under its rule.
@@ -1352,7 +1355,8 @@ class Edit {
         });
     }
     static Edit moment_site(Structure& structure, const AtomSite& site, bool magnetic) {
-        return Edit(structure_footprint(structure), [&structure, &site, magnetic] {
+        return removing(structure_footprint(structure), [&structure] { return structure.atom_sites.host(); },
+                        [&structure, &site, magnetic] {
             const std::string form = magnetic ? new_moment_form(structure, site) : std::string();
             const auto update = [&](Structure& target) {
                 auto& moments = target.atom_site_moment;
@@ -1679,7 +1683,7 @@ class Edit {
     }
     // An atom site and, when it is anisotropic, its tensor row: the row would otherwise name no site.
     static Edit erase_atom_site(Structure& structure, std::size_t index) {
-        return Edit(Footprint::document(), [&structure, index] {
+        return removing(Footprint::document(), [&structure] { return structure.atom_sites.host(); }, [&structure, index] {
             if (index >= structure.atom_sites.size()) {
                 throw std::out_of_range("no atom site at row " + std::to_string(index));
             }
@@ -2293,12 +2297,12 @@ class Edit {
     }
     // A structure removed with every experiment's link to it and texture row for it, all or none.
     static Edit remove_structure(Project& project, std::size_t index) {
-        return Edit(Footprint::document(), [&project, index] {
+        return removing(Footprint::document(), [&project] { return &project; }, [&project, index] {
             if (index >= project.structures.size()) {
                 throw std::out_of_range("the project has no structure " + std::to_string(index));
             }
             const std::string name = spelled_structure(project.structures[index]->name.value());
-            // Its phases' shared groups and the aliases reading them move to the next phase first (or it refuses).
+            // Its phases' shared groups and the aliases reading them move to the next phase first.
             remove_structure_phases(project, project.structures[index]->name.value());
             std::vector<ItemVec<Structure>::Ptr> structures(project.structures.begin(), project.structures.end());
             structures.erase(structures.begin() + static_cast<std::ptrdiff_t>(index));
@@ -2947,7 +2951,7 @@ class Edit {
     }
     // One experiment removed; a scan project keeps its template experiment.
     static Edit erase_experiment(Project& project, std::size_t index) {
-        return Edit(Footprint::loaded(), [&project, index] {
+        return removing(Footprint::loaded(), [&project] { return &project; }, [&project, index] {
             if (index >= project.experiments.size()) {
                 throw std::out_of_range("the project has no experiment " + std::to_string(index));
             }
@@ -2959,7 +2963,7 @@ class Edit {
     // Experiments removed, all or none (an undo of their addition): each is found by identity first, so one
     // removed since refuses with nothing written.
     static Edit erase_experiments(Project& project, std::vector<const ExperimentBase*> experiments) {
-        return Edit(Footprint::loaded(), [&project, experiments = std::move(experiments)] {
+        return removing(Footprint::loaded(), [&project] { return &project; }, [&project, experiments = std::move(experiments)] {
             std::vector<ItemVec<BraggPdExperiment>::Ptr> kept(project.experiments.begin(), project.experiments.end());
             for (const ExperimentBase* gone : experiments) {
                 const auto found = std::find_if(kept.begin(), kept.end(),
@@ -3449,7 +3453,19 @@ class Edit {
     }
     template <typename Row>
     static Edit erasing(ItemVec<Row>& rows, std::size_t index) {
-        return Edit(row_footprint<Row>(), [&rows, index] { rows.erase_at(index); });
+        return removing(row_footprint<Row>(), [&rows] { return rows.host(); }, [&rows, index] { rows.erase_at(index); });
+    }
+    // What goes out of the model takes the aliases of its parameters with it, and the constraints that use them
+    // (edi ADR-0024 point 11), in the same step.
+    static Edit removing(Footprint footprint, std::function<Project*()> owner, std::function<void()> removal) {
+        auto gone = std::make_shared<RemovedNames>();
+        Edit edit(std::move(footprint), [gone, owner = std::move(owner), removal = std::move(removal)] {
+            *gone = {};
+            if (Project* const project = owner()) *gone = remove_with_names(*project, removal);
+            else removal();
+        });
+        edit.removed_names_ = std::move(gone);
+        return edit;
     }
     // A project that declares a scan fits its one template experiment against each file (edi ADR-0017 §19): an
     // edit that would leave it another number of experiments is refused.
@@ -3488,6 +3504,7 @@ class Edit {
     bool in_place_ = false;
     std::function<void()> operation_;
     std::function<AppliedResult()> result_operation_;
+    std::shared_ptr<const RemovedNames> removed_names_;
 };
 
 }  // namespace edi
