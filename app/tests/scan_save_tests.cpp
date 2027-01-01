@@ -6561,6 +6561,7 @@ Cu Cu 0 0 0 1 0.3 Biso
         QTest::newRow("single fit") << false << false;
         QTest::newRow("shown sequence") << true << false;
         QTest::newRow("deleted record stays absent after undo") << false << true;
+        QTest::newRow("deleted shown record stays absent after undo") << true << true;
     }
     void savedProjectKeepsTheAdoptedFitsResults() {
         QFETCH(bool, sequence);
@@ -6574,8 +6575,10 @@ Cu Cu 0 0 0 1 0.3 Biso
         const double start_scale = reviewScale(live.experiment(), "tb2ti2o7").value.get();
         const QDir analysis(project_dir.filePath("analysis"));
         const QStringList names{QStringLiteral("results.csv"), QStringLiteral("results_experiments.csv")};
-        for (const QString& name : names)
-            QVERIFY2(!analysis.exists(name), qPrintable(name));
+        const auto missing = [&] {
+            return std::ranges::none_of(names, [&analysis](const QString& name) { return analysis.exists(name); });
+        };
+        QVERIFY2(missing(), "The fixture has no reports before a fit is accepted");
         const auto read = [&analysis](const QString& name) {
             QFile file(analysis.filePath(name));
             return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray{};
@@ -6587,8 +6590,8 @@ Cu Cu 0 0 0 1 0.3 Biso
         std::optional<edi::FitReport> done;
         edi::FitJob::Hooks hooks;
         hooks.finished = [&done](const edi::FitReport& report) { done = report; };
-        bool recorded = false;
-        hooks.record_written = [&recorded] { recorded = true; };
+        int writes = 0;
+        hooks.record_written = [&writes] { ++writes; };
         edi::FitJob job(live, worker, std::move(hooks));
         if (sequence) {
             QVERIFY(job.begin_sequence(byStages(live)));
@@ -6597,23 +6600,29 @@ Cu Cu 0 0 0 1 0.3 Biso
             QTRY_VERIFY_WITH_TIMEOUT(ended, 120000);
             QVERIFY(job.show_sequence_stage());
             QVERIFY(job.rebase_sequence({}, false));
+            QVERIFY2(missing(), "A shown stage has published no reports of its own");
             QVERIFY(job.finish_sequence());
         } else {
             QVERIFY(job.start());
         }
         QTRY_VERIFY_WITH_TIMEOUT(done.has_value(), 120000);
         QVERIFY2(present(done).adopted(), present(done).refusal.c_str());
-        QTRY_VERIFY_WITH_TIMEOUT(recorded, 30000);
+        QTRY_COMPARE_WITH_TIMEOUT(writes, 1, 30000);
         QList<QByteArray> records;
         QList<QMap<QByteArray, QByteArray>> rows;
+        const QList<QByteArray> headings{"point,fit_result.reduced_chi_square,fit_result.success,fit_result.iterations,",
+                                         "point,experiment,file_path,"};
         for (const QString& name : names) {
+            const auto heading = headings.at(records.size());
             records << read(name);
             QVERIFY2(!records.back().isEmpty(), qPrintable(name));
-            const auto lines = records.back().trimmed().split('\n');
-            QCOMPARE(lines.size(), 2);
+            const auto lines = records.back().split('\n');
+            QCOMPARE(lines.size(), 3);  // header, one report, terminating line break
+            QVERIFY2(lines.last().isEmpty(), "The accepted result row ends with a newline");
+            QVERIFY2(lines.front().startsWith(heading), lines.front().constData());
             // This witness has one plain row in each file: names, the relative experiment path, and numbers.
             const auto header = lines.front().trimmed().split(',');
-            const auto cells = lines.back().trimmed().split(',');
+            const auto cells = lines[1].trimmed().split(',');
             QCOMPARE(cells.size(), header.size());
             QMap<QByteArray, QByteArray> row;
             for (qsizetype column = 0; column < header.size(); ++column)
@@ -6661,14 +6670,14 @@ Cu Cu 0 0 0 1 0.3 Biso
             for (const QString& name : names)
                 QVERIFY2(QFile::remove(analysis.filePath(name)), qPrintable(name));
             save();
+            QVERIFY(edi::load_project(live.path).fit_result.held());
+            QVERIFY2(missing(), "Save leaves the reports absent while the adopted fit is still held");
         }
         edi::Edit::undo_fit(live)();
         QCOMPARE(reviewScale(live.experiment(), "tb2ti2o7").value.get(), start_scale);
         QVERIFY(!live.fit_result.held());
-        if (delete_record_before_undo) {
-            for (const QString& name : names)
-                QVERIFY2(!analysis.exists(name), qPrintable(name));
-        }
+        if (delete_record_before_undo)
+            QVERIFY2(missing(), "Undo Fit leaves the removed reports absent");
         save();
         QVERIFY(!edi::load_project(live.path).fit_result.held());
         for (qsizetype index = 0; index < names.size(); ++index) {
@@ -6677,6 +6686,7 @@ Cu Cu 0 0 0 1 0.3 Biso
             else
                 QCOMPARE(read(names[index]), records[index]);
         }
+        QCOMPARE(writes, 1);
     }
 
     // A fitted value was changed, so the fit is outdated: a save leaves its figures as it leaves its tables, and the
