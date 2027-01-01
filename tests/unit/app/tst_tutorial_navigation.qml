@@ -2231,7 +2231,7 @@ TestCase {
                 for (let index = 0; index < first.back.ink.length; ++index)
                     verify(first.back.ink[index].ratio > 1 && first.back.ink[index].ratio < second.back.ink[index].ratio,
                         "The disabled Back glyph is visible and visibly quieter than its enabled state");
-                compare(JSON.stringify(failures), "[]", "The card's active buttons have exactly the approved amber of its header");
+                compare(JSON.stringify(failures), "[]", "The card's active buttons keep the 4.5:1 contrast");
                 return;
             }
             const title = one(panel, "tutorial.title");
@@ -2290,6 +2290,8 @@ TestCase {
         selectAuthoredStep(index);
         panel.show();
         settleTour();
+        // The step opens its page once the card before it has faded, and counts an action from the moment its card stands.
+        settleCard();
         finishPages();
         const found = discoverStepControl(steps[index]);
         Ui.scrollIntoView(found.item);
@@ -3146,7 +3148,13 @@ TestCase {
         for (let index = data.from; index < Math.min(data.from + 10, steps.length); ++index) {
             selectAuthoredStep(index);
             panel.show();
-            settleCard();
+            // No fit is run here, so a card about the fit results has no control to stand at and is not drawn (ADR-0120).
+            // The strip is there for it all the same.
+            tryVerify(() => {
+                OnboardingProbe.advanceClock(100);
+                OnboardingProbe.incubate(app);
+                return !panel.settling && panel.shownStep === panel.step && (panel.opacity === 1 || panel.targetAbsent);
+            }, cardLimit, "The strip is measured once the step's card stands or its control is found absent");
             const current = tutorialStrip();
             ["stop", "back", "next"].forEach((action, at) => {
                 const box = Geometry.rect(current[action], app.contentItem);
