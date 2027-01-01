@@ -320,6 +320,21 @@ def compare_archived_report(archived, current):
     compare(kept_result(archived), kept_result(current), 'archived kept result')
 
 
+def recorded_end(case, archived, table):
+    """The kept result to compare with: the recording's, or the later end recorded beside it."""
+    path = CAPTURES / case / 'recorded-end.json'
+    if not path.is_file():
+        return archived, table
+    end = json.loads(path.read_text(encoding='utf-8'))
+    assert end['about'].strip() and end['source'].strip(), (
+        'A later end says why the fit ends elsewhere and which program gave it'
+    )
+    assert end['report'].keys() <= archived.keys(), (
+        'A later end replaces only values that the recording has'
+    )
+    return {**archived, **end['report']}, end['report_table']
+
+
 def kept_summary_row(line):
     if line.startswith('Fit: '):
         return ('summary', 'Fit'), line.partition(' (')[0]
@@ -406,7 +421,7 @@ def captured_engine_fit(request, tmp_path_factory):
     source = prepare_chatgpt_project(case, folder / case)
     record, arguments, archived_table = load_chatgpt_recording(case, source)
     direct, table = fit_capture_directly(source, arguments)
-    return case, record['report'], archived_table, table, direct
+    return case, *recorded_end(case, record['report'], archived_table), table, direct
 
 
 def test_chatgpt_recording_matches_inputs_and_engine_report(captured_engine_fit):
