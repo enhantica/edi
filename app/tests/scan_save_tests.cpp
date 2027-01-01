@@ -11038,6 +11038,77 @@ private slots:
         QCOMPARE(differsFromARead(project->scanSession()->index(), copy), QString());
     }
 
+    // A file refused for a quoted question mark or dot, which CIF reads as text, leaves the open project as it was: its
+    // blocks, what Undo takes back and the files Save writes.
+    void aFileRefusedForAQuotedMarkLeavesNothing_data() {
+        QTest::addColumn<bool>("structure");
+        QTest::addColumn<QByteArray>("item");
+        QTest::addColumn<QByteArray>("given");
+        QTest::newRow("number") << true << QByteArray("_cell.length_a") << QByteArray("'?'");
+        QTest::newRow("unknown number") << false << QByteArray("_instrument.setup_wavelength") << QByteArray("\n;?\n;");
+        QTest::newRow("choice") << false << QByteArray("_background_estimate.method") << QByteArray("'.'");
+    }
+    void aFileRefusedForAQuotedMarkLeavesNothing() {
+        QFETCH(bool, structure);
+        QFETCH(QByteArray, item);
+        QFETCH(QByteArray, given);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString source = QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project");
+        const QString place = root.filePath(QStringLiteral("project"));
+        std::filesystem::copy(source.toStdString(), place.toStdString(), std::filesystem::copy_options::recursive);
+
+        const QDir blocks(source + (structure ? QStringLiteral("/structures") : QStringLiteral("/experiments")));
+        QFile own(blocks.filePath(blocks.entryList({QStringLiteral("*.edi")}).value(0)));
+        QVERIFY(own.open(QIODevice::ReadOnly));
+        QByteArray text = own.readAll();
+        text.replace(text.indexOf("data_"), text.indexOf('\n', text.indexOf("data_")) - text.indexOf("data_"), "data_another");
+        const auto at = text.indexOf("\n" + item + " ");
+        if (at < 0) {
+            text += "\n" + item + " " + given + "\n";
+        } else {
+            const auto value = at + 1 + item.size();
+            text.replace(value, text.indexOf('\n', value) - value, " " + given);
+        }
+        const QString refused = root.filePath(QStringLiteral("another.edi"));
+        QFile file(refused);
+        QVERIFY(file.open(QIODevice::WriteOnly) && file.write(text) == text.size());
+        file.close();
+
+        edi_app::Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
+        auto* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        const QString title = project->title();
+        project->setTitle(QStringLiteral("Edited"));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        const auto saved = [&place] {
+            std::map<std::string, std::string> files;
+            for (const auto& entry : std::filesystem::recursive_directory_iterator(place.toStdString())) {
+                if (!entry.is_regular_file()) continue;
+                std::ifstream in(entry.path(), std::ios::binary);
+                std::string line, kept;
+                while (std::getline(in, line))
+                    if (!line.starts_with("_metadata.last_modified")) kept += line + '\n';
+                files[entry.path().lexically_relative(place.toStdString()).string()] = kept;
+            }
+            return files;
+        };
+        const auto before = saved();
+        QVERIFY2(project->canUndo(), "The edit of the title can be taken back");
+
+        const QUrl url = QUrl::fromLocalFile(refused);
+        QVERIFY2(!(structure ? project->loadStructure(url) : project->loadExperiments({url})),
+                 "A quoted mark is text and no value of this item");
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QVERIFY2(saved() == before, "A save after the refused file writes what it wrote before");
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QCOMPARE(project->title(), title);
+    }
+
     // Stop, while a save copies a scan's files: nothing is written and the project stays as it was.
     void stopEndsASaveThatCopiesFrames() {
         QTemporaryDir root;
