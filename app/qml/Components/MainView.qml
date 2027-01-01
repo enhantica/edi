@@ -119,8 +119,11 @@ EaComponents.MainContent {
         }
         return sum + bar.leftPadding + bar.rightPadding + bar.spacing * Math.max(0, shown - 1);
     }
-    onTabsWidthChanged: AppSizes.noteMainTabs(view.pageKey, view.tabsWidth)
-    Component.onCompleted: AppSizes.noteMainTabs(view.pageKey, view.tabsWidth)
+    onTabsWidthChanged: view.noteTabs()
+    Component.onCompleted: view.noteTabs()
+    function noteTabs() {
+        AppSizes.noteMainTabs(view.pageKey, view.tabsWidth, view.project === null ? "" : view.allKeys.filter(key => view.listed(key)).join(" "));
+    }
     readonly property bool structureShown: currentKey === "structure"
     // The structure view's controller, for the Structure page's Appearance group.
     readonly property var structureController: structureView.controller

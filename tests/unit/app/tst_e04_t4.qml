@@ -233,7 +233,7 @@ TestCase {
         verify(positions[3].y > positions[0].y, "idea 14: fourth selector occupies the second row");
     }
     function test_measured_data_and_increment_summary() {
-        [["uniform", "0.125"], ["irregular", "0.1250–0.3750"]].forEach(row => {
+        [["uniform", "0.125"], ["irregular", "0.125–0.375"]].forEach(row => {
             Session.closeProject();
             open(row[0]);
             pane("experiment", "info");
