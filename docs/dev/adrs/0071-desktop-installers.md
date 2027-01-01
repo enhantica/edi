@@ -344,9 +344,10 @@ the minor grey and right aligned, and the same rows: 32 px from row to row, a 16
 - On disk is the unpacked size: from the installation's own record (`components.xml`) for what is installed, as the
   repository may hold a newer version, else the Framework's `UncompressedSize`. On Linux the Maintenance Tool's row
   adds the tool's own program, which no component holds (ADR-0109).
-- The line under the heading adds up what changes: "516.6 MB to download, 1.14 GB on disk (42.6 GB available)", and
-  ", 377.3 MB freed" for what is removed. It follows the boxes at once. The space available is left out on Ready to
-  apply your changes, as Change components before it says it.
+- The line under the heading adds up what changes: "516.6 MB to download, 1.14 GB on disk (42.6 GB available)", and ",
+  377.3 MB freed" for what is removed. It follows the boxes at once. On Change components the line is empty until
+  something changes and keeps its place, so the list never moves. The space available is left out on Ready to apply
+  your changes, as Change components before it says it.
 - A size that is not known is a dash, and the sum it belongs to is left out.
 - The offline installer downloads nothing, so its list has the On disk column alone.
 - A name too long for the page is shortened (Change components, Install) or broken (the summaries); a size never is.

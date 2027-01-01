@@ -876,14 +876,15 @@ Controller.prototype.DynamicAssistantFormCallback = function () {
 var choiceHooked = false;
 
 // The choice page's list and the line above it: what the components being added download and take (and what the disk
-// has), and what those being removed free. Nothing changed says nothing.
+// has), and what those being removed free. Nothing changed says nothing; the empty line keeps its place, so the list
+// never moves.
 function choiceSpace(page) {
     var label = gui.findChild(page, "SpaceLabel");
     var row = gui.findChild(page, "SpaceBox");
     if (!label || !row)
         return;
-    label.text = listSums(fillPage(page), freeSpace(String(installer.value("TargetDir"))));
-    row.visible = String(label.text) !== "";
+    label.text = listSums(fillPage(page), freeSpace(String(installer.value("TargetDir")))) || "\u00a0";
+    row.visible = true;
     settleSoon(page);
 }
 
