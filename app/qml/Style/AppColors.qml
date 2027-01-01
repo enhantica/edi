@@ -27,7 +27,7 @@ QtObject {
     // outline round the step's control; its muted header row (section and step).
     readonly property color calloutBackground: EaStyle.Colors.isDarkPalette ? "#5E4522" : "#FFF2DC"
     readonly property color calloutBorder: EaStyle.Colors.isDarkPalette ? "#E9A23B" : "#F0A030"
-    readonly property color calloutHeader: EaStyle.Colors.isDarkPalette ? "#C9A46A" : "#9A6A20"
+    readonly property color calloutHeader: EaStyle.Colors.isDarkPalette ? "#D6B378" : "#96661D"
     readonly property color calloutButtonHover: EaStyle.Colors.isDarkPalette ? "#785830" : "#F6DEB8"
 
     // The Text tab's `.edi` colours, as easydiffraction's coloured CIF (the owner, 2026-10-25): datablock names
