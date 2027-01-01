@@ -88,12 +88,16 @@ def test_surfaces_call_the_dictionary_bridge_instead_of_their_own_tables():
             f'{relative} reaches the dictionary directly through its shared display bridge'
         )
     item = (ROOT / 'app/src/parameter_item.cpp').read_text()
-    for assignment, key in ((' = spec != nullptr ? ', 'uid_.toStdString()'), ('(', 'entry.uid')):
-        for member, accessor in (
-            ('display_name_', 'shown_label'),
-            ('display_units_', 'units_label'),
+    # A size or strain coefficient's unit follows its own label, which the bridge takes with the name.
+    for assignment, key, label in (
+        (' = spec != nullptr ? ', 'uid_.toStdString()', ', entry.coefficient_label'),
+        ('(', 'entry.uid', ''),
+    ):
+        for member, call in (
+            ('display_name_', f'shown_label({key})'),
+            ('display_units_', f'units_label({key}{label})'),
         ):
-            assert f'{member}{assignment}QString::fromStdString(edi::{accessor}({key}))' in item, (
+            assert f'{member}{assignment}QString::fromStdString(edi::{call})' in item, (
                 f'ParameterItem obtains {member} for {key} from the dictionary bridge'
             )
     table = (ROOT / 'app/src/parameter_table_model.cpp').read_text()

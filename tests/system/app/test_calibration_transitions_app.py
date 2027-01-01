@@ -63,7 +63,7 @@ Item {
                 tryVerify(() => findChild(group, anchorName)?.visible === true,
                           3000, "The instrument cell exposes the appropriate menu control");
                 const anchor = findChild(group, anchorName);
-                group.openInstrumentMenu(project.currentExperiment, anchor);
+                group.openInstrumentMenu(project.currentExperiment, anchor, project.instrumentBlocks(0));
                 const menu = findChild(group, "experiments.instrumentMenu");
                 verify(menu !== null, "Inspect the production instrument menu");
                 const actions = Array.from({length: menu.count}, (_, i) => menu.itemAt(i));
