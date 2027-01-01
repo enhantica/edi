@@ -35,6 +35,7 @@
 #include "edi/scan.hpp"
 #include "edi/online_link.hpp"
 #include "edi/selectors.hpp"
+#include "crysta/background_estimate.hpp"
 #include "edi/symmetry.hpp"
 #include "edi/worker.hpp"
 #include "assistant_project_io.hpp"
@@ -6856,7 +6857,8 @@ std::vector<std::string> registered_peak_types() {
 // Only save value-readback retains its prior relaxed reference role; ordinary
 // construction-state GUI restoration always validates links to held structures.
 enum class ProjectLoadPolicy { Complete, Construction, SavedValues };
-std::string text_field_paragraphs(const std::vector<std::string>& lines);  // defined below
+std::string text_field_paragraphs(const std::vector<std::string>& lines,
+                                  bool keep_returns);  // defined below
 
 namespace {
 // While a file's text is applied (project_with_file_text with a sourced sink), each of the loader's warnings is given
@@ -7110,7 +7112,9 @@ static bool read_project_record(Project& project, const fs::path& root, const st
                     if (item.text_field) {
                         if (!item.text_closed)
                             throw IoError(std::string("project.edi ").append(tag).append(" has an unterminated text field: ").append(record_where));
-                        restored.emplace(tag, text_field_paragraphs(item.text));
+                        restored.emplace(
+                            tag, text_field_paragraphs(item.text,
+                                                       std::string_view(field) == "description"));
                         break;
                     }
                     restored.emplace(tag, record_lexical_value(item.value, 0, tag, record_where));
@@ -7661,6 +7665,18 @@ static void read_fit_result(const Block& block, const std::string& where, Projec
                     const std::string& reason = row[static_cast<std::size_t>(ended)];
                     bank->fit_exit_reason = reason == "." ? std::string() : reason;
                 }
+                if (const int digest = banks->column("_fit_result_bank.points_digest"); digest >= 0) {
+                    const std::string& points_of = row[static_cast<std::size_t>(digest)];
+                    if (points_of != "." && points_of != "?") {
+                        try {
+                            bank->fit_points = crysta::parse_background_digest(points_of);
+                        } catch (const std::invalid_argument&) {
+                            throw IoError("malformed _fit_result_bank.points_digest '" + points_of +
+                                          "' (need 16 lowercase hex digits): " + where);
+                        }
+                    }
+                }
+                bank->fit_weight = cell(*banks, row, "_fit_result_bank.dataset_weight");
             }
             // Before the item, a fit of one chosen experiment left numbers for that one alone.
             if (!scoped && !each_fitted_alone && result.of_own_values() && project.experiments.size() > 1) {
@@ -8491,25 +8507,31 @@ static Project load_project_folder(const std::string& given, const WarningSink& 
     return project;
 }
 
-// A semicolon text field's lines as one text: a line break inside a paragraph is a space, an empty line a
-// paragraph break (crysta's ADR on display metadata, item 12).
-std::string text_field_paragraphs(const std::vector<std::string>& lines) {
+// A semicolon text field's lines as one text: a line break inside a paragraph is a space, an empty
+// line a paragraph break (crysta's ADR on display metadata, item 12). `keep_returns`: the
+// empty lines before and after the words are Returns of the text, which a save writes so for a
+// description; the first line is the opening semicolon's own.
+std::string text_field_paragraphs(const std::vector<std::string>& lines, bool keep_returns) {
     std::string text;
     std::size_t breaks = 0;
+    bool opening = true;
     for (std::string line : lines) {
         while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t')) {
             line.pop_back();
         }
         if (line.empty()) {
-            breaks += text.empty() ? 0U : 1U;
+            breaks += (text.empty() && !keep_returns) || opening ? 0U : 1U;
+            opening = false;
             continue;
         }
-        if (!text.empty()) {
+        opening = false;
+        if (!text.empty() || breaks > 0) {
             text += breaks > 0 ? std::string(breaks, '\n') : std::string(" ");
         }
         breaks = 0;
         text += line;
     }
+    if (keep_returns) text.append(breaks, '\n');
     return text;
 }
 
@@ -9069,6 +9091,9 @@ void copy_fit_share(ExperimentBase& to, const ExperimentBase& from) noexcept {
     to.fit_prof_cwr_factor = from.fit_prof_cwr_factor;
     to.fit_chi_square = from.fit_chi_square;
     to.fit_points = from.fit_points;
+    to.fit_weight = from.fit_weight;
+    to.opened_points = from.opened_points;
+    to.opened_weight = from.opened_weight;
     to.fit_exit_reason = from.fit_exit_reason;
     to.admission = from.admission;  // the reflections that fit admitted
     for (const auto& link : to.linked_structures) {
@@ -9088,6 +9113,9 @@ void copy_fit_share(ExperimentBase& to, const ExperimentBase& from) noexcept {
 void clear_fit_share(ExperimentBase& experiment) {
     experiment.fit_n_data_points.reset();
     experiment.fit_points.reset();
+    experiment.fit_weight.reset();
+    experiment.opened_points.reset();
+    experiment.opened_weight.reset();
     experiment.admission.reset();
     experiment.fit_exit_reason.clear();
     for (std::optional<double>* field :
@@ -9785,8 +9813,9 @@ bool settle_save(Project& project, const std::function<Project()>& read, const s
             project.refresh_calculated_pattern(DueEstimates::Defer);
         }
         // A new fit's figures settle with its results files, which are written next. A later save leaves those files, so
-        // it leaves the figures of an outdated fit too, and those of independent fits (ADR-0026, ADR-0152).
-        if (detail::FitRecordLater::pending() || (project.fit_result.scope != "independent" && !fit_outdated(project)))
+        // it leaves the figures of an outdated fit too, of one nothing says to be current, and those of independent fits
+        // (ADR-0026, ADR-0152).
+        if (detail::FitRecordLater::pending() || (project.fit_result.scope != "independent" && fit_known_current(project)))
             refresh_agreement_records(project);
         write();
         settle_saved_values(project, read, write);
@@ -10614,7 +10643,7 @@ void end_typed_uncertainties(Project& read, const std::map<std::string, Paramete
     if (ended) (void)apply_relations(read);
 }
 
-// Which points the fit used is in no file, so the project read from the text takes it from the open one: by an
+// Which points the fit used the text of an older file does not say, and the open project may know: it is taken from there, by an
 // experiment's name, or its place where the text renamed it.
 void keep_fitted_points(const Project& live, Project& read) {
     const bool same_places = live.experiments.size() == read.experiments.size();
@@ -10622,7 +10651,12 @@ void keep_fitted_points(const Project& live, Project& read) {
         ExperimentBase& experiment = *read.experiments[index];
         const auto named = std::ranges::find_if(live.experiments, [&experiment](const auto& item) { return item->name.value() == experiment.name.value(); });
         const ExperimentBase* const own = named != live.experiments.end() ? &**named : same_places ? &*live.experiments[index] : nullptr;
-        if (own != nullptr && own->fit_share_held() && experiment.fit_share_held()) experiment.fit_points = own->fit_points;
+        if (own != nullptr && own->fit_share_held() && experiment.fit_share_held()) {
+            experiment.fit_points = own->fit_points;
+            experiment.fit_weight = own->fit_weight;
+            experiment.opened_points = own->opened_points;
+            experiment.opened_weight = own->opened_weight;
+        }
     }
 }
 }  // namespace
@@ -10750,6 +10784,8 @@ Project project_with_file_text(const Project& project, const std::string& given,
     end_typed_uncertainties(read, said);
     // The files the text was read with hold no row of what was gone before.
     if (fit_lost_part(project)) read.fit_result.lost_part = true;
+    // No file holds what else the fit's result depended on.
+    if (read.fit_result.held()) read.fit_result.inputs = project.fit_result.inputs;
     // The scratch loader orders saved files by name. Text keeps the visible order of the open project.
     const auto keep_order = [](const auto& live, auto& loaded) {
         using Collection = std::remove_reference_t<decltype(loaded)>;

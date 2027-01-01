@@ -31,6 +31,7 @@
 #include "edi/presentation.hpp"
 #include "edi/selectors.hpp"
 #include "edi/sharing.hpp"
+#include "edi/symmetry.hpp"
 #include "joined_text.hpp"
 
 // Lifted verbatim out of adapter.cpp; see the header for what this file is.
@@ -723,10 +724,11 @@ BankMetric held_bank(const One& one, const PresentAgreement& held) {
                       rwp_of(held.chi_square.value_or(0.0), held.observation_weight), held.chi_square.value_or(0.0)};
 }
 
-void take_present_share(ExperimentBase& experiment, const std::optional<PresentAgreement>& held) {
+void take_present_share(const Project& project, ExperimentBase& experiment, const std::optional<PresentAgreement>& held) {
     clear_fit_share(experiment);
     if (!held || held->n_points == 0) return;
     experiment.fit_n_data_points = static_cast<int>(held->n_points);  // the engine gives its figures with the whole's
+    know_fitted_points(project, experiment);
 }
 
 std::size_t loaded_points(const One& one) {
@@ -1049,7 +1051,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         // An experiment with nothing free has the share of its model as it stands, not that of a fit before.
         if (!one.fitted) {
             for (const auto& target : project.experiments)
-                if (target->name.value() == one.copy.experiment().name.value()) take_present_share(*target, one.held);
+                if (target->name.value() == one.copy.experiment().name.value()) take_present_share(project, *target, one.held);
         }
         if (one.held) {
             const FitFigures own = held_figures(*one.held);

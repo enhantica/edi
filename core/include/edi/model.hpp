@@ -5280,9 +5280,14 @@ struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
     std::optional<double> fit_prof_cr_factor;
     std::optional<double> fit_prof_cwr_factor;
     std::optional<double> fit_chi_square;
-    // What the fit's points were (fitted_points): the measured rows it used, or a single crystal's reflections and what
-    // chooses among them. None for a saved fit whose number of points is not that of the data. Never saved.
+    // Which points the fit had (fitted_points: the measured rows it used, or a single crystal's reflections and what
+    // chooses among them) and this experiment's weight in it. Saved with the share; none in a file from before they were.
     std::optional<std::uint64_t> fit_points;
+    std::optional<double> fit_weight;
+    // For such a file the two as it was opened, so a change made since is seen (ADR-0152). Never saved, and no proof that
+    // the fit had them.
+    std::optional<std::uint64_t> opened_points;
+    std::optional<double> opened_weight;
     // How this experiment's own fit ended, where each experiment was fitted alone; empty after any other fit, and
     // where nothing of it was free.
     std::string fit_exit_reason;
@@ -6424,6 +6429,18 @@ struct SequentialFitConfig {
 // Project::fit_joint), an undo clears it, a load restores it; held while `result_kind` is set. Fields
 // crysta does not compute yet (the profile R factor, the expected R, shift/s.u., the single-crystal R
 // factors) are not carried; each bank's share of a joint fit is on its experiment.
+// What the fit's result depended on when it ended, its points apart: the model without its values and names, and each
+// value it read, in the model's order (know_fit_inputs). Never changed once made.
+struct FittedInputs {
+    struct Value {
+        double value = 0.0;
+        crysta::Uncertainty uncertainty = crysta::Uncertainty::none();
+        bool given = false;  // in digits a save keeps
+    };
+    std::string model;
+    std::vector<Value> values;
+};
+
 struct FitResultRecord {
     std::string result_kind;  // `deterministic`; empty: no fit result is held
     bool success = false;
@@ -6465,6 +6482,9 @@ struct FitResultRecord {
     // The model lost something this fit used: a saved row or a correlation of it names what is gone. Set on opening and on
     // Apply, ended by the next fit alone. Not saved.
     bool lost_part = false;
+    // The values and the model of this fit, the fixed ones too, while the project is open (ADR-0152). Not saved: nothing is
+    // said of them after opening.
+    std::shared_ptr<const FittedInputs> inputs;
     const FittedParameter* member(const std::string& unique_name) const {
         for (const auto& row : members)
             if (row->unique_name == unique_name) return row.get();
@@ -6490,6 +6510,7 @@ struct FitResultRecord {
         rank_deficiency.reset();
         shown_fitted_names.clear();
         lost_part = false;
+        inputs.reset();
     }
     // Ends what the list says about the parameters `gone` names.
     template <typename Gone>
@@ -7761,9 +7782,11 @@ struct FitResultBankCategory {
         std::tuple{&ExperimentBase::fit_n_data_points,    &ExperimentBase::fit_prof_r_factor,
                    &ExperimentBase::fit_prof_wr_factor,   &ExperimentBase::fit_prof_wr_expected,
                    &ExperimentBase::fit_prof_cr_factor,   &ExperimentBase::fit_prof_cwr_factor,
-                   &ExperimentBase::fit_chi_square,       &ExperimentBase::fit_exit_reason};
+                   &ExperimentBase::fit_chi_square,       &ExperimentBase::fit_exit_reason,
+                   &ExperimentBase::fit_points,           &ExperimentBase::fit_weight};
     static constexpr std::array items{"n_data_points",  "prof_r_factor",   "prof_wr_factor", "prof_wr_expected",
-                                      "prof_cr_factor", "prof_cwr_factor", "chi_square",     "exit_reason"};
+                                      "prof_cr_factor", "prof_cwr_factor", "chi_square",     "exit_reason",
+                                      "points_digest",  "dataset_weight"};
 };
 static_assert(detail::one_entry_per_column(FitResultBankCategory::columns, FitResultBankCategory::items));
 

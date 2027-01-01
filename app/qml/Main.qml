@@ -202,6 +202,11 @@ EaComponents.ApplicationWindow {
     function enforceAssistantHomeFocus() {
         if (!ApplicationInfo.assistantBuilt)
             return;
+        if (typingOutsideChat && (!assistantHomeFocusCovered || fieldInUse === activeFocusItem)) {
+            fieldInUse = activeFocusItem;
+            return;
+        }
+        fieldInUse = null;
         ApplicationInfo.enforceAssistantHomeFocus();
     }
     onAssistantHomeFocusCoveredChanged: Qt.callLater(enforceAssistantHomeFocus)
@@ -376,16 +381,20 @@ EaComponents.ApplicationWindow {
             Accessible.name: !ApplicationInfo.assistantAvailable ? qsTr("AI assistant unavailable") : assistantToggle.waits ? qsTr("Show assistant") : assistantToggle.assistantSelected ? qsTr("Close assistant") : qsTr("Open assistant")
             Accessible.description: ApplicationInfo.assistantBuilt ? ApplicationInfo.assistantUnavailableReason : qsTr("The AI assistant is available in the desktop app")
             onClicked: {
+                if (!ApplicationInfo.assistantBuilt && !waits) {
+                    assistantDesktopOnlyDialog.open();
+                    return;
+                }
+                window.chatAsked = true;
                 if (waits)
                     AppState.moveBy(assistantToggle, AppState.bringAssistant);
-                else if (ApplicationInfo.assistantBuilt)
-                    AppState.moveBy(assistantToggle, () => ApplicationInfo.assistantToolbarActivated(window, assistantToggle, window.assistantPanel, Session, Preferences, assistantDesktopOnlyDialog));
                 else
-                    assistantDesktopOnlyDialog.open();
+                    AppState.moveBy(assistantToggle, () => ApplicationInfo.assistantToolbarActivated(window, assistantToggle, window.assistantPanel, Session, Preferences, assistantDesktopOnlyDialog));
                 // Opened over a step or a text in the sidebar it is seen at once; a step's main view gives way only to
                 // a second click.
                 if (waits && AppState.askedSide === "side")
                     AppState.bringAssistant();
+                window.chatAsked = false;
             }
         },
         // The tooltip switch (the owner, 2026-11-01): a click turns tooltips off, or back on at the last level used; a right
@@ -797,6 +806,13 @@ EaComponents.ApplicationWindow {
     readonly property var assistantPanel: assistantPanelLoader.item
     readonly property bool assistantPanelVisible: assistantPanel ? assistantPanel.visible : false
     readonly property bool assistantPanelShown: assistantPanel ? assistantPanel.shown : false
+    // A text field outside the chat that has the keyboard: the chat leaves it there unless the user opens the chat
+    // (ADR-0108 §3). A field the chat comes to cover keeps it too, until the focus moves on.
+    readonly property var focusedItem: activeFocusItem
+    readonly property bool typingOutsideChat: focusedItem !== null && "cursorPosition" in focusedItem && !focusedItem.readOnly && assistantPanel !== null && !containsAssistantItem(assistantPanel.contentItem, focusedItem)
+    property bool chatAsked: false  // the user's click on the toggle is opening or closing the chat
+    property bool chatOpenedByUser: false
+    property Item fieldInUse: null  // had the keyboard before the chat covered it
     Loader {
         id: assistantPanelLoader
         Component.onCompleted: {
@@ -813,13 +829,23 @@ EaComponents.ApplicationWindow {
             // Under the window's questions the user answers while the assistant works (Close project, Save as): they are
             // centred over the sidebar, where the panel lies, and a panel raised after them covered their buttons.
             panel.z = Qt.binding(() => unsavedChanges.visible || saveAsChoice.visible ? -1 : 0);
-            panel.aboutToHide.connect(window.retireAssistantFocus);
+            panel.focus = Qt.binding(() => window.chatAsked || !window.typingOutsideChat);
+            panel.userTypes = Qt.binding(() => window.typingOutsideChat);
+            panel.aboutToShow.connect(() => window.chatOpenedByUser = window.chatAsked);
+            panel.aboutToHide.connect(() => {
+                if (window.chatAsked || !window.typingOutsideChat)
+                    window.retireAssistantFocus();
+            });
             // `opened` is the popup's state as well as its signal: watch the state.
             panel.openedChanged.connect(() => {
-                if (panel.opened)
+                if (panel.opened && (window.chatOpenedByUser || !window.typingOutsideChat))
                     panel.focusComposer();
             });
-            panel.closed.connect(window.restoreAssistantFocus);
+            panel.closed.connect(() => {
+                window.restoreAssistantFocus();
+                if (window.typingOutsideChat)
+                    window.assistantFocusEpoch += 1;  // the restore that waits for the next turn of the loop gives up
+            });
         }
     }
 

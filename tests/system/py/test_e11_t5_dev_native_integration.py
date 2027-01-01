@@ -7937,9 +7937,7 @@ def test_actual_long_history_virtualizes_lazy_details_and_restores_exact_origina
     # Genuine current view authority comes from the original saved settings,
     # application identity, exact cache-relative paths and persisted peer state.
     # Cache bytes alone cannot select a nonempty sessionThread in a fresh owner.
-    relative = str(
-        original_history.relative_to(Path(actor.last['test_settings']['app_local_data']))
-    )
+    relative = str(original_history.resolve().relative_to(_app_local_data(actor)))
     original_thread = _session_state(actor)['inputs'][0]['threadId']
     manifest = _capture_exact_cache_manifest(actor, 'long-history-current')
     manifest_rows = json.loads(manifest.read_bytes())['files']
@@ -11557,7 +11555,7 @@ def test_cache_clear_reaches_real_recovery_path_without_replacing_original_owner
         recovered = _archive_wait(
             actor, 'genuine-recovered-owner', lambda view: view['loaded'] and view['recovered']
         )
-        assert Path(recovered['path']) != target, (
+        assert Path(recovered['path']).resolve() != target.resolve(), (
             'The real original archive owner reports its actual changed recovery destination'
         )
         assert actor.command(
@@ -12026,7 +12024,7 @@ def _capture_exact_cache_manifest(actor, label):
     for original in _archive_candidates(actor):
         if not original.is_file():
             continue
-        relative = original.relative_to(app_root)
+        relative = original.resolve().relative_to(app_root)
         copy = folder / 'cache-files' / relative
         copy.parent.mkdir(parents=True, exist_ok=True)
         raw = original.read_bytes()
@@ -19057,22 +19055,17 @@ def test_original_alias_search_focus_after_prior_filter_to_collapsed_extras_pres
                 and len(actor.responses()) == 1
                 and not any(fact['kind'] == 'choice_activated' for fact in facts)
             ), 'Manual takeover keeps the first target and makes no later choice or relation'
-            unfinished = value.get('incomplete_alias_left') or {}
-            assert (
-                value.get('status') == 'partial'
-                and unfinished.get('id') == provisional['id']
-                and unfinished.get('parameter') == provisional['parameter']
-                and re.search(
-                    r'\b(working|edit\w*|typ\w*|takeover|took over|manual input)\b',
-                    unfinished.get('reason') or '',
-                    re.IGNORECASE,
-                )
-            ), 'The partial answer identifies the retained alias and explains the manual takeover'
+            assert value.get('status') == 'partial' and value.get('message') == (
+                f'The request ended because the row of alias {provisional["id"]} is in use. '
+                f'The row stays and still points at {provisional["parameter"]}. '
+                'The user may have taken the last step back: read the present value before saying '
+                'what was kept.'
+            ), 'The partial answer identifies the retained alias and asks to reread after Undo'
             notice = observation.get('notice') or ''
             assert (
                 provisional['id'] in notice
                 and provisional['parameter'] in notice
-                and unfinished['reason'] in notice
+                and 'you are working in its row' in notice
             ), 'The visible Assistant notice identifies the alias, its target and why it stayed'
             return
         assert (

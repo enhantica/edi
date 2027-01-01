@@ -231,7 +231,8 @@ The decisions it rests on, unchanged here:
   - The heights alone decide, never what was open before: the same content always looks the same.
   - A line is a folded title's row: its chevron, then the icons of its groups in their order, the first where a title's
     icon stands. It has no text, no pin and no background of its own.
-  - A press on an icon opens its group. A press on the chevron, or on the empty part of the line, folds the open
+  - A press on an icon opens its group, also while the icons still move: it goes to the icon drawn under the pointer,
+    whatever title lies over that. A press on the chevron, or on the empty part of the line, folds the open
     group, and every title is back; so does a press on the open group's title.
   - The tooltip of an icon is the group's title, with its count where it has one ("Atom sites (30)"). It follows
     the tooltip level and delay, as every hover text (ADR-0076).
@@ -1513,6 +1514,9 @@ are required; source repair is not final browser or scientific acceptance.
   failed, the fitting time and the χ² range, with *Show evolution*, which opens the Evolution tab. The outcome is the
   run's own when it failed or was stopped, else Stopped while files are left, else the worst file's (Max iterations,
   No step, Success). The time is recorded in `analysis/scan-run.json`; results no run of the app wrote show none.
+  A run that ended early without a fitted dataset leaves that record as it is, also when it changed a file beside the
+  rows. The results a new run replaces are set aside until it has fitted a dataset or reached its end; before that they
+  come back. Where the scan holds others by then, both stay and a message says where the earlier ones are.
 
 ### 20. The Correlations tab's toolbar
 
@@ -1569,7 +1573,7 @@ as wide as it, and cut in its middle only where the row has no room.
 A number that does not fit its cell is never drawn in a smaller font (the owner, 2026-12-16, replacing the smaller
 font of 2026-12-10): the cell shows fewer significant digits down to two, never a digit before the
 decimal point dropped, then two digits times a power of ten where the plain form still does not fit (never for a number
-from 0.0001 to 1), then one digit where two would be cut; a zero loses decimals, at last down to 0, and a percent sign its space (`NumberText.rowValue`, the field rows' rule since
+from 0.0001 to 1), then one digit where two would be cut; a zero loses decimals, at last down to 0, and a percent sign its space, while a scan value keeps its unit after a space (`5×10⁻⁵ GPa`) and only its number follows these rules (`NumberText.rowValue`, the field rows' rule since
 2026-12-10, now every table cell's). Where not even that has room beside the value's mark, the mark gives way and the
 number stays whole, in the mark's colour; hovering still says what ties the value (the owner, 2026-12-29,
 `NumberText.besideMark`). No cell draws a cut number: the columns of Atom sites, Atomic displacement and Atoms in the cell never get

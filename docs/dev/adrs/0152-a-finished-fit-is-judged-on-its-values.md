@@ -116,15 +116,35 @@ a value outside its documented range.
    worked out from the list and the present values, in the digits a file has, and never stored, so it is there after
    opening too; Undo ends it, and so does the fit's number typed back.
    The same holds for the points the fit used (`fit_points_changed`): the result is outdated after a region or a
-   reflection was excluded or taken back, in one experiment of a joint fit too. The session remembers the fitted
-   points, and an applied text keeps them. The file does not hold them: an opened project compares the number of points
-   in the fit's record with that of its powder data, so a region moved over as many points is not noticed there. A
-   single crystal is not judged on opening: its fit keeps the reflections it began with, and a cell it moved can take
-   one over a limit, so the numbers can differ after a fit that is not outdated. While a fit is outdated, by a value,
-   its points or a part that is gone (`fit_outdated`), a save leaves its record as it was, beside the fit's files
-   (`analysis/results.csv`, `analysis/results_experiments.csv`), which no save changes (ADR-0026). The
+   reflection was excluded or taken back, in one experiment of a joint fit too. The fit's record holds, for every
+   experiment that took part, held ones included, which points it had (`_fit_result_bank.points_digest`) and its weight
+   (`_fit_result_bank.dataset_weight`) (the owner, 2026-12-31). So a region moved over as many points is noticed after
+   opening too. The digest is of the measured numbers, which a file keeps exactly, so no save changes it; a single
+   crystal's is of all its reflections and what chooses among them, as its fit keeps the reflections it began with and a
+   cell it moved can take one over a limit. A joint fit is outdated by another weight in the same way
+   (`fit_weights_changed`), and by a fitted experiment that is gone: the points in its whole count are then more than
+   its experiments' together. What is no part of the result: the fitting mode, as the record keeps the scope it had,
+   Free boxes, limits and the rule that stops a fit.
+   A file from before the two columns does not say what its fit was of. It is not called outdated for that. An opened
+   project compares the number of points in the record with that of its powder data, and notices what is changed after
+   opening. As nothing proves the result current (`fit_known_current`), a save leaves its figures and adds no columns;
+   the next fit writes both. While a fit is outdated, by a value,
+   its points, a weight, the model or a part that is gone (`fit_outdated`), a save leaves its record as it was, beside
+   the fit's files (`analysis/results.csv`, `analysis/results_experiments.csv`). A save is no new fit: it calculates nothing for these
+   two files and keeps them byte for byte, but for two changes of form. A file of an older version gets the present
+   names and units, where a number changes only by the exact factor between the units; the project's own files change
+   units only when you save ([ADR-0129](0129-crystallite-size-and-strain-per-phase.md) point 10). And when a scan
+   whose data lie outside the project is saved in another place, its rows name those files from there. The
    tutorials' "open the saved result" and the assistant's `fit_result_current` ask the same condition. Other measured
    data end the fit instead: its result is cleared, so there are no numbers and nothing to call outdated.
+   So does everything else the fitted pattern depends on (2026-12-31), while the project is open: a fixed value, such as
+   a wavelength, a cell held fixed or an occupancy, and the model, such as an atom more or less, the space group or the
+   peak function (`fit_inputs_changed`). When a fit ends the session remembers the calculation's inputs, without names
+   and without the points, which are judged above, and compares them; no pattern is calculated for it. The tooltip names
+   the values, or says "the model". A value a constraint or symmetry sets is named only where nothing it follows from is,
+   and the digits a save leaves of a value with an uncertainty are no change. Names, titles, colours, notes, Free boxes
+   and limits change no pattern, so they leave the result. Undo makes it current again, and an applied text keeps what is
+   remembered. No file holds it, so after opening nothing is said of fixed values until the next fit.
    In a scan the result that is shown is judged: the scan's by its template, one dataset's own fit by its own values and
    points. Refit and the note over Evolution stay about the whole scan. With another dataset on screen that fit's
    values are not held, so nothing is said of them.
@@ -133,8 +153,9 @@ a value outside its documented range.
    start value of no parameter of the fit is a typing error and is refused by name, as is an alias or a constraint that
    names nothing. The result then carries one mark, that the model lost something the fit used (`fit_lost_part`), which
    an applied text keeps, Undo and Redo move with the result and only a new fit or Reset fits ends, and with it Fit
-   Results, the reports and the assistant call the result outdated. A saved file holds the mark only through the fit's
-   correlations, which keep their names, so a project opened again shows no mark where none of them names what is gone.
+   Results, the reports and the assistant call the result outdated. A saved file holds the mark in two
+   ways: the fit's correlations keep their names, and the fit's whole count of points is larger than the sum of its
+   experiments where one of them is gone. A project opened again shows no mark where neither tells.
 7. **A value nobody fitted keeps the digits it was given** (the owner, 2026-12-25). A saved project opened again gives
    the same fit, so a value without an uncertainty is saved as the file or the person gave it, character for character:
    `54902.1875`, `0.50`, `1.50e-3`. `Parameter::given` holds that text beside the number, and crysta writes it only

@@ -4,6 +4,7 @@
 
 #include <QAbstractListModel>
 #include <QList>
+#include <QPersistentModelIndex>
 #include <QStringList>
 #include <QVariant>
 #include <QtQml/qqmlregistration.h>
@@ -41,8 +42,12 @@ class RowTableModel : public QAbstractListModel {
     QVariant get(int row, const QString& role) const;
     // A role's value as text, for QML that shows a few rows without a view over all of them.
     Q_INVOKABLE QString text(int row, const QString& role) const { return get(row, role).toString(); }
+    Q_INVOKABLE QStringList texts(int row, const QString& role) const { return get(row, role).toStringList(); }
     // A role's object (a ParameterItem), or null, for QML that measures what a column shows.
     Q_INVOKABLE QObject* item(int row, const QString& role) const { return get(row, role).value<QObject*>(); }
+    // The row for a window opened on it: its `row` follows the object while others come and go,
+    // and it is no longer `valid` once the object is gone.
+    Q_INVOKABLE QPersistentModelIndex keptRow(int row) const { return index(row); }
 
    signals:
     void countChanged();

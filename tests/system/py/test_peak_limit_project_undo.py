@@ -32,7 +32,9 @@ def width_project(folder):
         '_edi.schema_version 3\n_fitting_mode.type single\n'
     )
     shutil.copyfile(
-        ROOT / 'docs/user/cli/pd-neut-cwl_lab6-echidna_fcj-asymmetry/project/structures/lab6.edi',
+        ROOT
+        / 'tests/fixtures/projects/pd-neut-cwl_lab6-echidna_fcj-asymmetry'
+        / 'project/structures/lab6.edi',
         folder / 'structures/lab6.edi',
     )
     text = (ROOT / 'tests/fixtures/peak_limit_records/edge.edi').read_text()
@@ -46,7 +48,7 @@ def width_project(folder):
 
 
 def lead_sulfate_project(folder):
-    source = ROOT / 'docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project'
+    source = ROOT / 'tests/fixtures/projects/pd-neut-xray-cwl_pbso4-d1a-lab/project'
     shutil.copytree(source, folder)
     for file in folder.rglob('*.edi'):
         text = re.sub(r'(?<=\d)\(\)(?=\s|$)', '', file.read_text())

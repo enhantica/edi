@@ -845,7 +845,8 @@ void ProjectViewModel::retire() noexcept {
     // A run still in its worker may write yet: its end settles what was set aside for it (the destructor).
     if (cleared_for_run_ && !(fit_ && fit_->running())) {
         try {
-            if (run_note_) (void)settleRunFiles();
+            if (run_note_)
+                returnResults();
             else putResultsBack();
         } catch (...) { qCWarning(lcApp, "the scan's results could not be put back"); }
     }
@@ -896,7 +897,8 @@ ProjectViewModel::~ProjectViewModel() {
     worker_.reset();
     if (cleared_for_run_ && !results_tried_) {
         try {
-            if (run_note_) (void)settleRunFiles();
+            if (run_note_)
+                returnResults();
             else putResultsBack();
         } catch (...) { qCWarning(lcApp, "the scan's results could not be put back"); }
     }
@@ -11559,6 +11561,8 @@ QString ProjectViewModel::prepareScan(bool fresh, bool refit) {
     if (scan_ && !scan_template_) copyModelToTemplate();
     run_identity_ = templateIdentityOf(scanTemplateOrModel());
     previous_run_.reset();
+    run_took_row_ = false;
+    run_wrote_ = false;
     if (const QString refusal = scan_session_->noteFiles(*project_, run_note_.emplace()); !refusal.isEmpty()) {
         run_note_.reset();
         return refusal;
@@ -11640,6 +11644,17 @@ void ProjectViewModel::takeSetAside() {
         // Said once a window can show it.
         QMetaObject::invokeMethod(this, [this, text] { if (!retired_) emit message(text); }, Qt::QueuedConnection);
     }
+    if (!aside.kept.isEmpty() && results_missing_.isEmpty()) {
+        const QString text = tr("A fit of this scan ended before its first dataset. The results "
+                                "it had before are kept in %1")
+                                 .arg(aside.kept.join(QStringLiteral(", ")));
+        QMetaObject::invokeMethod(
+            this,
+            [this, text] {
+                if (!retired_) emit message(text);
+            },
+            Qt::QueuedConnection);
+    }
     if (!aside.why.isEmpty()) {
         results_missing_ = tr("The scan's results are set aside and cannot be shown yet: %1. The project cannot be "
                               "changed or saved until they are back; this is tried again every few seconds.")
@@ -11666,7 +11681,8 @@ void ProjectViewModel::showReturnedResults() {
 }
 
 QString ProjectViewModel::scanAdmitted() {
-    // The worker has yet to check its start, so the results stay set aside until it changes a file (runChangedFiles).
+    // The worker has yet to check its start, so the results stay set aside until it reports a row
+    // (runChangedFiles).
     if (!cleared_for_run_) return {};
     const PublicationScope publication(*this);
     QString warning = tr("The scan preparation changed the project, but its presentation failed. Reopen it before further changes.");
@@ -11690,6 +11706,7 @@ void ProjectViewModel::checkRunFiles() {
 }
 
 std::optional<bool> ProjectViewModel::runWroteFiles() const {
+    if (run_wrote_) return true;
     QByteArray now;
     if (!scan_session_->noteFiles(*project_, now).isEmpty()) return std::nullopt;
     return run_note_.has_value() && now != *run_note_;
@@ -11718,38 +11735,50 @@ void ProjectViewModel::settleUnreadRun(const ScanSession::Run& provenance) {
     results_missing_.clear();
     setLastError({});
     if (retired_) return;
-    if (*wrote) {
+    const bool took = run_took_row_ || provenance.outcome.isEmpty();
+    if (*wrote && (took || !cleared_for_run_)) {
         (void)runChangedFiles(true);
         if (retired_) return;
-        if (const QString refusal = scan_session_->writeRun(*project_, provenance); !refusal.isEmpty())
+        if (!took) {
+            unwritten_outcome_ = provenance.outcome;
+        } else if (const QString refusal = scan_session_->writeRun(*project_, provenance);
+                   !refusal.isEmpty()) {
             setLastError(refusal);
+        }
     } else {
         run_note_.reset();
-        if (cleared_for_run_) putResultsBack();
+        if (cleared_for_run_) returnResults();
     }
     if (retired_) return;
     if (results_missing_.isEmpty()) showReturnedResults();
     else syncUndoBlocked();
 }
 
-bool ProjectViewModel::settleRunFiles() {
-    if (!cleared_for_run_ || scan_session_ == nullptr) return false;
-    const std::optional<bool> wrote = runWroteFiles();
-    if (!wrote) return false;  // not known: the next opening settles what stays set aside
-    if (*wrote) {
-        ScanSession::dropCleared(*cleared_for_run_);
-        cleared_for_run_.reset();
-    } else {
+void ProjectViewModel::returnResults() {
+    if (!cleared_for_run_ || scan_session_ == nullptr) return;
+    (void)scan_session_->reindex(*project_);
+    if (scan_session_->index().fitted == 0 && scan_session_->index().error.empty()) {
         putResultsBack();
+        return;
     }
-    return *wrote;
+    // Rows this run did not report: another window's, or its own before it failed.
+    const QString kept = QDir::toNativeSeparators(QString::fromStdString(cleared_for_run_->aside));
+    ScanSession::keepCleared(*cleared_for_run_);
+    cleared_for_run_.reset();
+    if (!retired_) setModified(true, true);
+    if (!retired_)
+        emit message(
+            tr("The scan holds results this fit did not report. The earlier ones are kept in %1")
+                .arg(kept));
 }
 
 bool ProjectViewModel::runChangedFiles(bool certain) {
     if (!run_note_) return true;
-    // Files that cannot be read show no change; a row the run completed is certain.
-    if (!certain && !runWroteFiles().value_or(false)) return false;
+    // Files that cannot be read show no change; a row the run completed is certain. Results set
+    // aside wait for that.
+    if (!certain && (cleared_for_run_ || !runWroteFiles().value_or(false))) return false;
     run_note_.reset();
+    run_wrote_ = true;
     if (fit_ != nullptr) fit_->noteRunChangedFiles();
     if (cleared_for_run_) ScanSession::dropCleared(*cleared_for_run_);
     cleared_for_run_.reset();
@@ -11967,6 +11996,7 @@ int ProjectViewModel::scanFileFitted(const edi::ScanFileRecord& record, QString&
     if (scan_session_ == nullptr) {
         return -1;
     }
+    run_took_row_ = true;
     // The event's own row: checked and indexed where the driver appended it, never read from the moving tail.
     const int index = scan_session_->addRow(*project_, record.cells, record.termination, refusal);
     if (index < 0) return -1;
@@ -12288,20 +12318,28 @@ bool ProjectViewModel::scanEnded(edi::FitStatus status, double seconds, const QS
         provenance.mixed = previous_run_->mixed || previous_run_->invalid || previous_run_->identity != run_identity_;
     }
     previous_run_.reset();
-    const bool wrote = runChangedFiles(false);
+    // A run that reached its end without a row skipped every dataset it had.
+    const bool finished = final_outcome.isEmpty() && runWroteFiles().value_or(false);
+    const bool wrote = runChangedFiles(finished);
+    // Rows of an earlier run keep its time, outcome and template until this run takes a dataset
+    // itself.
+    const bool took = wrote && (run_took_row_ || finished);
     if (!wrote && run_note_ && !runWroteFiles()) {
         holdUnreadRun(provenance);
         if (retired_) return false;
     } else if (!wrote) {
         run_note_.reset();  // it wrote nothing, so the project and the record of the run before stay as they were
         if (cleared_for_run_) {
-            putResultsBack();
+            returnResults();
             if (retired_) return false;
             (void)scan_session_->reindex(*project_);
         }
     } else {
-        if (const QString refusal = scan_session_->writeRun(*project_, provenance); !refusal.isEmpty())
-            setLastError(refusal);
+        if (took) {
+            if (const QString refusal = scan_session_->writeRun(*project_, provenance);
+                !refusal.isEmpty())
+                setLastError(refusal);
+        }
         setModified(true, true);
     }
     if (!scan_session_->index().error.empty()) {
@@ -12315,8 +12353,8 @@ bool ProjectViewModel::scanEnded(edi::FitStatus status, double seconds, const QS
         if (!retired_) syncOutOfDate();
         return false;
     }
-    // A run that wrote nothing still says how it ended.
-    unwritten_outcome_ = wrote ? std::nullopt : std::optional(final_outcome);
+    // A run that took no dataset still says how it ended.
+    unwritten_outcome_ = took ? std::nullopt : std::optional(final_outcome);
     showScanResults();
     if (retired_) return false;
     report_->refresh();
@@ -16498,6 +16536,10 @@ void ProjectViewModel::markFitShown(FitMarksOf& shown) const {
     // An excluded region or reflection changes which points the result is of.
     if (shown.held)
         for (const std::size_t index : edi::fit_points_changed(*project_)) mix(index + 1);
+    if (shown.held)
+        for (const std::size_t index : edi::fit_weights_changed(*project_)) mix(~static_cast<std::uint64_t>(index));
+    // And so does another model, in which no value of the above need move.
+    if (shown.held) mix(edi::fit_inputs_changed(*project_).model ? 1 : 0);
     shown.values = digest;
     // The result itself: a new fit may end on the same values with others varied or with other uncertainties.
     digest = 14695981039346656037ULL;
