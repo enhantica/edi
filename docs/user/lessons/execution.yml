@@ -448,21 +448,22 @@
         - '^_fit_result\.reduced_chi_square 5\.6(?:7[89]|8)\d*$'
 
 '5.2':
+  # The example's 2θ offset starts at 0.2°, not at its fitted 0.294°, so the marks and their d differ.
   app:
     manual: Inspect the magnetic model, its moments or its fit values in the App.
   python:
     result:
       step-05:
-        - '^0,0,0\s+6\s+1\s'
+        - '^0,0,0\s+5\s+1\s'
       step-06:
-        - '^1 0 0: d = 10\.3[01] Å, 2θ = 10\.7[012]°$'
+        - '^1 0 0: d = 10\.3[01] Å, 2θ = 10\.6[123]°$'
   cli:
     commands: [step-01, step-02, step-03, step-04, step-05, step-06]
     result:
       step-05:
-        - '^\d+\t0,0,0\t[^\t]+\t6\t1\t'
+        - '^\d+\t0,0,0\t[^\t]+\t5\t1\t'
       step-06:
-        - '^1 0 0: d = 10\.3[01] Å, 2θ = 10\.7[012]°$'
+        - '^1 0 0: d = 10\.3[01] Å, 2θ = 10\.6[123]°$'
 
 '5.3':
   app:
