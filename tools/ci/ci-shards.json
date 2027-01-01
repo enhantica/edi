@@ -139,11 +139,14 @@
     "tst_scan_axis_sync.qml": 13
   },
   "qt_opengl_files": [
+    "tst_calculation_only_fitting.qml",
     "tst_e04_t10_drawn.qml",
     "tst_fast_chart_redraws.qml",
     "tst_fit_table_polish.qml",
     "tst_pattern_polish_drawn.qml",
+    "tst_saved_image_alpha.qml",
     "tst_structure_appearance_completion.qml",
+    "tst_structure_bonds_and_types.qml",
     "tst_uncertainty_overflow.qml"
   ],
   "night_about": "The Linux night parts from the times of run 52799493175. A part needs about 445 s before its first test and 100 s to collect its core tests (night_start). night_more is the number of general parts added to night_shards. scan_save took its night_seconds in that run. The estimates of qt_function_limits are the seconds planned for functions that no run has finished. The files of night_together build one set-up that all their tests read, 723 s and 557 s long, so each file stays in one part.",

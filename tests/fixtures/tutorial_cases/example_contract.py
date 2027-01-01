@@ -39,7 +39,11 @@ def expected_rows(records, registry):
         expected[record['id']] = {
             'exampleId': record['id'],
             'tagLabels': [tag['label'] for tag in tags],
-            'tagIcons': [item.get('glyph', '') for item in definitions],
+            # An icon of Edi's own set goes by its name, any other by its glyph.
+            'tagIcons': [
+                item['icon'] if item.get('icon', '').startswith('ed:') else item.get('glyph', '')
+                for item in definitions
+            ],
             'tagColors': [registry['tones'][item['tone']]['light'] for item in definitions],
             'tagDarkColors': [registry['tones'][item['tone']]['dark'] for item in definitions],
         }

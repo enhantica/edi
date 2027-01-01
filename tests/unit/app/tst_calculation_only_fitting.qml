@@ -50,6 +50,8 @@ TestCase {
         appWindow.width = 1300;
         // Keep the bottom fitting controls inside the headless screen for real pointer input.
         appWindow.height = 720;
+        appWindow.requestActivate();
+        tryCompare(appWindow, "active", true, 5000, "The calculation-only window takes the keyboard on a real display");
         verify(waitForRendering(appWindow.contentItem), "The calculation-only window renders before input");
     }
     function cleanup() {
@@ -90,6 +92,14 @@ TestCase {
         const item = name.startsWith("statusBar.") ? Ui.control(Probe, appWindow, name) : Ui.find(Ui.page(appWindow), name, true);
         verify(item !== null, "The actual Analysis page exposes " + name);
         return item;
+    }
+    // ADR-0046, point 6: without measured data the table has no free column, neither header nor checkboxes.
+    function noFreeHeader(when) {
+        const header = findChild(Ui.page(appWindow), "parameters.freeHeader");
+        verify(header !== null, "The actual parameter table declares its Free title");
+        verify(!header.visible && !header.interactionEnabled, when + " the Free title is not shown and takes no click");
+        compare(Ui.clickPoint(header), null, when + " the Free title offers no pointer target");
+        verify(!Probe.visiblePopups(appWindow).some(popup => findChild(popup, "parameters.freeHeader.free")?.visible), when + " no bulk-free menu is open");
     }
     function scale() {
         const item = Session.project.currentExperiment.scale;
@@ -172,7 +182,7 @@ TestCase {
         }
     }
     function test_free_controls_data() {
-        return ["checkbox", "checkbox-keyboard", "header", "header-pointer", "value-menu", "field-menu", "value-signal", "field-signal"].map(route => ({
+        return ["checkbox", "checkbox-keyboard", "header", "value-menu", "field-menu", "value-signal", "field-signal"].map(route => ({
                     tag: route,
                     route: route
                 }));
@@ -191,14 +201,8 @@ TestCase {
                     verify(!box.activeFocus, "The hidden Free checkbox cannot receive keyboard focus");
                 }, "Keyboard focus cannot reach the hidden Free checkbox");
             }
-        } else if (data.route === "header" || data.route === "header-pointer") {
-            const header = control("parameters.freeHeader");
-            if (data.route === "header") {
-                compare(header.interactionEnabled, false, "The exported header interaction state follows the disabled bulk pointer actor without measured data");
-            } else {
-                noFreeChange(() => input(header), "Clicking the disabled free header cannot change parameter flags");
-                verify(!Probe.visiblePopups(appWindow).some(popup => findChild(popup, "parameters.freeHeader.free")?.visible), "The disabled free header cannot open its bulk-free menu");
-            }
+        } else if (data.route === "header") {
+            noFreeHeader("Without measured data");
         } else {
             let field = control("parameters.value.0");
             if (data.route.startsWith("field-")) {
@@ -350,7 +354,7 @@ TestCase {
         verify(!control("statusBar.fit.button").clickable && !project.fit.available, "Removing the last measured data disables fitting again in the same application project");
         scaleRow();
         compare(Ui.find(Ui.page(appWindow), "parameters.free.0", true), null, "Removing the last measured data hides the Free checkbox in the same project");
-        compare(control("parameters.freeHeader").interactionEnabled, false, "Removing the last measured data disables the Free header in the same project");
+        noFreeHeader("After the last measured data is gone");
     }
     function test_measured_and_mixed_projects() {
         open(true);
@@ -385,7 +389,7 @@ TestCase {
         open(false);
         scaleRow();
         compare(Ui.find(Ui.page(appWindow), "parameters.free.0", true), null, "Without measured data the Free column is hidden");
-        verify(Ui.exposed(control("parameters.freeHeader")) && !control("parameters.freeHeader").interactionEnabled, "Without measured data the Free header remains visible and disables bulk edits");
+        noFreeHeader("Without measured data");
         const variability = control("parameters.variability");
         verify(Ui.exposed(variability) && !variability.enabled, "The parameter variability selector remains visible and disabled without measured data");
         compare(control("statusBar.fit.button").keyIcon, "ed:fit", "The disabled idle Fit button uses the Fit glyph");

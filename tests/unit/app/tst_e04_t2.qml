@@ -119,11 +119,11 @@ TestCase {
     }
     function test_cutoff_in_extras_peak() {
         open(); pane("experiment", "basic");
-        const basic = group("peak");
+        const basic = group("peak_profile");
         verify(Review.find(basic, "peak_profile.cutoff_widths") === null,
                "note 5: Basic peak does not display cutoff_fwhm");
         pane("experiment", "extras");
-        const extra = group("peak");
+        const extra = group("peak_profile");
         const cutoff = Review.find(extra, "peak_profile.cutoff_widths");
         verify(cutoff !== null && !cutoff.readOnly, "note 5: Extras peak exposes editable cutoff_fwhm");
     }
@@ -212,8 +212,8 @@ TestCase {
         const box = group("minimizer");
         const field = Review.find(box, "minimizer.chiSquareTolerance");
         verify(field !== null && field.text.trim() !== "", "note 10: tolerance displays the effective default");
-        // Producer include/crysta/fit.hpp kDefaultChiSquareTolerance; no value in this fixture.
-        compare(Number(field.text), 1e-6, "note 10: absent override uses independent crysta default 1e-6");
+        // crysta's default since 2026-11-17: a smaller change does not move a fit's quality. No value in this fixture.
+        compare(Number(field.text), 1e-4, "note 10: absent override uses the decided default 1e-4");
     }
     function test_explicit_tolerance_override() {
         open(ExampleRoots.fixed("pd-neut-tof_si-sepd_start-2/project"));
