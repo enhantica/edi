@@ -72,7 +72,6 @@ TestCase {
         const experiment = ChartOracle.object(Ui.page(appWindow), "chart");
         verify(experiment !== null, " owner redraw gate creates the real Experiment chart");
         renderedFrames();
-        const initialPoints = JSON.stringify(ChartOracle.points(ChartOracle.object(experiment, "chart.series.calc")));
         Ui.click(test, Probe, appWindow, "appBar.tab.analysis");
         Ui.waitForWorkflowPage(test, appWindow);
         const analysis = ChartOracle.object(Ui.page(appWindow), "chart");
@@ -88,56 +87,128 @@ TestCase {
             " owner redraw gate starts with Analysis onscreen and Experiment outside the clipped viewport");
         verify(RefreshObserver.arm(Session.project, analysis, experiment), " owner redraw gate attaches to actual calc background residual series and publication");
         const problems = [];
-        const analysisReplacements = [];
-        let expected;
+        let expected, edits = 0;
+        const spies = {analysis: watch(analysis), experiment: watch(experiment)};
+        // What happened in one chart since `before`: each series whose points changed was replaced once, the others were
+        // left alone. `changed` names the curves that had to change; the residual is drawn by more than one series.
+        function asked(chart, name, before, changed, when) {
+            const now = state(chart, spies[name]);
+            for (const curve of Object.keys(drawn)) {
+                let moved = false;
+                for (const series of drawn[curve]) {
+                    const other = now[series].points !== before[series].points, replaced = now[series].count - before[series].count;
+                    moved = moved || other;
+                    if (replaced !== (other ? 1 : 0))
+                        problems.push(name + " " + series + (other ? " changes" : " stays as it is") + " and is replaced " + replaced + " times " + when);
+                }
+                if (moved !== changed.includes(curve))
+                    problems.push(name + " " + curve + (moved ? " gets other points " : " keeps its old points ") + when);
+            }
+        }
+        function published(when) {
+            ++edits;
+            tryVerify(() => RefreshObserver.counts().publications >= edits && !Session.project.calculating, 15000,
+                " owner redraw gate waits for the changed request's real publication");
+            renderedFrames();
+            const counts = RefreshObserver.counts();
+            console.log(" owner redraw " + when + " " + data.tag + " " + JSON.stringify(counts));
+            if (counts.publications !== edits) problems.push("publication count " + when + ": " + counts.publications);
+            if (!counts.traceAvailable) problems.push("missing actual calculation-entry/exit seam: calculationStarted()/calculationFinished() on ProjectViewModel");
+            else if (counts.starts !== edits || counts.finishes !== edits)
+                problems.push("actual calculations " + when + ": " + counts.starts + "/" + counts.finishes);
+        }
+        function showPage(name, chart) {
+            Ui.click(test, Probe, appWindow, "appBar.tab." + name);
+            Ui.waitForWorkflowPage(test, appWindow);
+            renderedFrames();
+            verify(chart === ChartOracle.object(Ui.page(appWindow), "chart"), " owner redraw gate shows the retained chart rather than a replacement instance");
+            if (RefreshObserver.counts().publications !== edits || RefreshObserver.counts().starts !== edits)
+                problems.push("showing the " + name + " page calculates again");
+        }
+        // The cell length moves the peaks: the calculated and residual curves change, the background does not.
+        const shownState = state(experiment, spies.experiment);
         for (let edit = 1; edit <= 2; ++edit) {
-            const before = group.selected.value;
+            const when = "after edit " + edit + " of the cell length";
+            const before = state(analysis, spies.analysis), value = group.selected.value;
             // One real pointer click, in the selected slider's actual handle geometry. The two
             // nearby fractions keep inputs physical while making the final hidden result distinct.
             const handle = slider.handle ? slider.handle.width : 0;
             const fraction = .52 + edit * .01;
             const x = slider.leftPadding + handle / 2 + fraction * (slider.availableWidth - handle);
             mouseClick(slider, x, slider.height / 2);
-            verify(group.selected.value !== before, " owner redraw gate one input actually changes the selected parameter");
+            verify(group.selected.value !== value, " owner redraw gate one input actually changes the selected parameter");
             expected = ChartOracle.reference(data.path, group.selected.value);
-            tryVerify(() => RefreshObserver.counts().publications >= edit && !Session.project.calculating, 15000,
-                " owner redraw gate waits for the changed request's real publication");
-            renderedFrames();
-            const counts = RefreshObserver.counts();
-            console.log(" owner redraw edit " + edit + " " + data.tag + " " + JSON.stringify(counts));
-            for (const curve of ["Calc", "Bkg", "Resid"]) {
-                analysisReplacements.push(counts["analysis" + curve]);
-                if (counts["experiment" + curve] !== 0) problems.push("hidden " + curve + " replacements after edit " + edit + ": " + counts["experiment" + curve]);
-            }
-            if (counts.publications !== edit) problems.push("publication count after edit " + edit + ": " + counts.publications);
-            if (counts.traceAvailable && (counts.starts !== edit || counts.finishes !== edit))
-                problems.push("actual calculations after edit " + edit + ": " + counts.starts + "/" + counts.finishes);
-            if (JSON.stringify(ChartOracle.points(ChartOracle.object(experiment, "chart.series.calc"))) !== initialPoints)
-                problems.push("hidden points changed before showing the page");
+            published(when);
+            asked(analysis, "analysis", before, ["Calc", "Resid"], when);
+            asked(experiment, "experiment", shownState, [], when);
             const visibleProblem = curveProblem(analysis, expected);
-            if (visibleProblem) problems.push("visible edit " + edit + ": " + visibleProblem);
+            if (visibleProblem) problems.push("visible " + when + ": " + visibleProblem);
         }
-        const beforeShow = RefreshObserver.counts();
-        Ui.click(test, Probe, appWindow, "appBar.tab.experiment");
-        Ui.waitForWorkflowPage(test, appWindow);
-        renderedFrames();
-        verify(experiment === ChartOracle.object(Ui.page(appWindow), "chart"), " owner redraw gate shows the retained hidden chart rather than a replacement instance");
-        const counts = RefreshObserver.counts();
-        console.log(" owner redraw shown " + data.tag + " " + JSON.stringify(counts));
-        for (const curve of ["Calc", "Bkg", "Resid"]) {
-            const shownReplacements = counts["experiment" + curve] - beforeShow["experiment" + curve];
-            if (shownReplacements !== 1) problems.push("showing hidden " + curve + " refresh delta: " + shownReplacements);
-            if (counts["analysis" + curve] !== beforeShow["analysis" + curve]) problems.push("page switch redrew previous visible " + curve);
-        }
-        if (counts.publications !== 2) problems.push("showing a page recalculated the model");
+        let before = state(analysis, spies.analysis);
+        let when = "when the page is shown after the cell length";
+        showPage("experiment", experiment);
+        asked(experiment, "experiment", shownState, ["Calc", "Resid"], when);
+        asked(analysis, "analysis", before, [], when);
         const latestProblem = curveProblem(experiment, expected);
         if (latestProblem) problems.push("shown latest result: " + latestProblem);
-        if (!counts.traceAvailable) problems.push("missing actual calculation-entry/exit seam: calculationStarted()/calculationFinished() on ProjectViewModel");
-        else if (counts.starts !== 2 || counts.finishes !== 2) problems.push("showing a page starts another calculation");
-        verify(problems.length === 0, " owner redraw gate requires one actual calculation and one visible refresh per slider change, zero hidden refreshes, then exactly one latest-result refresh on show: " + problems.join("; "));
-        if (analysisReplacements.join(",") === "2,2,2,4,4,4")
-            fail("The visible chart replaces Calc, Bkg and Resid twice per calculation");
-        compare(analysisReplacements, [1, 1, 1, 2, 2, 2],
-            "Each visible calculated, background and residual series refreshes once per calculation");
+
+        // A background value changes the background, the calculated curve that stands on it, and the residual.
+        when = "when Analysis is shown again";
+        showPage("analysis", analysis);
+        asked(analysis, "analysis", before, [], when);
+        const hidden = state(experiment, spies.experiment);
+        const level = backgroundValue();
+        const raised = level.value + Math.max(1, Math.abs(level.value) * 0.25);
+        level.value = raised;
+        compare(level.value, raised, "The background value is changed");
+        when = "after an edit of the background";
+        published(when);
+        asked(analysis, "analysis", before, ["Calc", "Bkg", "Resid"], when);
+        asked(experiment, "experiment", hidden, [], when);
+        before = state(analysis, spies.analysis);
+        when = "when the page is shown after the background";
+        showPage("experiment", experiment);
+        asked(experiment, "experiment", hidden, ["Calc", "Bkg", "Resid"], when);
+        asked(analysis, "analysis", before, [], when);
+
+        for (const problem of problems)
+            console.info(" owner redraw problem " + data.tag + ": " + problem);
+        verify(problems.length === 0, " owner redraw gate requires one actual calculation per change, one replacement of each visible curve whose points change, none of the others or of a hidden chart, and the same once on show: " + problems.join("; "));
+    }
+    readonly property var drawn: ({
+        Calc: ["calc"],
+        Bkg: ["bkg"],
+        Resid: ["resid", "resid.band.top", "resid.band.bottom"]
+    })
+    Component {
+        id: replacement
+        SignalSpy {
+            signalName: "pointsReplaced"
+        }
+    }
+    function watch(chart) {
+        const spies = {};
+        for (const series of [].concat(drawn.Calc, drawn.Bkg, drawn.Resid)) {
+            spies[series] = createTemporaryObject(replacement, test, {target: ChartOracle.object(chart, "chart.series." + series)});
+            verify(spies[series] !== null && spies[series].valid, "The check watches the drawn series " + series);
+        }
+        return spies;
+    }
+    // The points of each drawn series, as text to compare, and how often they were set.
+    function state(chart, spies) {
+        const found = {};
+        for (const series of Object.keys(spies))
+            found[series] = {
+                count: spies[series].count,
+                points: JSON.stringify(ChartOracle.points(ChartOracle.object(chart, "chart.series." + series)))
+            };
+        return found;
+    }
+    function backgroundValue() {
+        const experiment = Session.project.currentExperiment;
+        const values = experiment.backgroundType === "line-segment" ? Probe.rows(experiment.background).map(row => row.intensity)
+                                                                    : Probe.rows(experiment.backgroundTerms).map(row => row.coef);
+        verify(values.length > 0, "The dataset has a background of its own");
+        return values[Math.floor(values.length / 2)];
     }
 }
