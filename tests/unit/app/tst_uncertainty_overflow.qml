@@ -270,7 +270,8 @@ TestCase {
     }
     function test_cells(data) {
         const narrow = data.layout === "narrow" || data.layout === "resize";
-        open(data.rule, data.column === "value" && narrow ? "value" : "");
+        // Under both rules one number is longer than its shortest form, so it has to give way in the narrow column.
+        open(data.rule, narrow ? data.column : "");
         if (data.layout === "wide" || data.layout === "resize")
             widths("wide");
         // Request a narrow, readable column. The table still owns every delegate width that we measure.
@@ -415,7 +416,8 @@ TestCase {
         compare(faults, [], "The controlled width draws a whole one-digit form for Value and s.u.");
     }
     // A table keeps its own number of digits (ADR-0017 §21): the Report gives a value without an uncertainty the five
-    // significant digits the dictionary has for these items, as 26.21 does. The saved file keeps every digit.
+    // significant digits the dictionary has for these items in its text. Its parameter table and the saved file keep
+    // every digit, as in 26.21.
     function reported(ref) {
         const plain = Math.abs(ref.value) >= 0.001 && Math.abs(ref.value) < 1000;
         return ref.su === null && plain ? String(Number(ref.value.toPrecision(5))) : chosen(ref, "value");
@@ -447,7 +449,7 @@ TestCase {
                 compare(row.text, Ui.roundedDisplay(ref.saved, exponentForm),
                         "The unsplit Report text keeps the independently rounded bracketed uncertainty");
             }
-            compare(row.value_cell, reported(ref), "The Report shows the independently rounded value in the required notation");
+            compare(row.value_cell, chosen(ref, "value"), "The Report's table shows the value with every digit, or as its uncertainty rounds it");
             compare(row.su_cell ?? "", chosen(ref, "su"), "The Report shows the independently rounded uncertainty or leaves it blank");
             texts.push([row.text, row.value_cell, row.su_cell ?? ""]);
         }
