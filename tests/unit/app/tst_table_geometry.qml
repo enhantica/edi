@@ -1309,14 +1309,29 @@ Item {
         }
         function assertExtractCells(table, parent, entries) {
             const texts = Render.texts(parent);
-            for (const entry of entries) {
-                const cell = texts.find(item => item.text === entry);
-                verify(cell !== undefined && !cell.truncated,
-                    "The real scan list displays the complete extract heading or supplied value " + entry);
-                verify(cell.mapToItem(table, 0, 0).x >= -0.6
-                    && cell.mapToItem(table, cell.width, 0).x <= table.width + 0.6,
-                    "The scan extract cell stays inside the visible table: " + entry);
-            }
+            for (const entry of entries)
+                assertWholeTableText(table, texts.find(item => item.text === entry), entry);
+        }
+        function assertWholeTableText(table, label, text) {
+            verify(label && Ui.rendered(label) && label.opacity > 0 && label.color.a > 0,
+                "The table draws the authored text: " + text);
+            compare(label.text, text, "The label has the full authored spelling");
+            const room = label.width - label.leftPadding - label.rightPadding;
+            verify(!label.truncated && room + 0.6 >= advance(text, label.font),
+                `${table.width} px: ${text} fits unshortened in its ${room} px text area`);
+            const bounds = inkBounds(label, table);
+            verify(bounds !== null && bounds.left >= -0.6 && bounds.right <= table.width + 0.6,
+                `${table.width} px: all of ${text} is inside the visible table`);
+        }
+        function assertTrailingRemoveFits(table, row, name) {
+            const cell = Render.descendants(row).find(item => item.objectName === name);
+            const button = cell?.children.find(item => typeof item.clicked === "function");
+            verify(button && button.enabled && button.visible && button.opacity > 0 && button.width > 0,
+                `${table.width} px: the Remove control is visible and reachable for ${name}`);
+            const left = button.mapToItem(table, 0, 0).x;
+            const right = button.mapToItem(table, button.width, 0).x;
+            verify(left >= -0.6 && right <= table.width + 0.6,
+                `${table.width} px: the entire Remove control fits for ${name}, from ${left} to ${right} px`);
         }
         function assertDatablockHover(cell, name) {
             const level = Preferences.toolTipLevel;
@@ -1350,7 +1365,7 @@ Item {
                         "The production model owns both independent experiment names");
             }
             compare(Session.project.scan, data.scan, "The name actor uses the requested real project mode");
-            const widths = data.instrumentHeaderOnly ? [AppSizes.minimumAppWidth] : data.scan
+            const widths = data.instrumentHeaderOnly ? [930, AppSizes.minimumAppWidth] : data.scan
                 ? [1150, AppSizes.minimumAppWidth] : [1150, 930, AppSizes.minimumAppWidth];
             const owner = data.scan ? datasets : experiments;
             const prefix = data.scan ? "datasets" : "experiments";
@@ -1363,6 +1378,7 @@ Item {
                     compare(Array.from(group.scanColumns), headings,
                         "The production Datasets table receives the configured extract columns in order");
                 table.width = width;
+                compare(table.width, width, "The production table receives the requested content width");
                 table.maxRowCountShow = names.length;
                 table.forceLayout();
                 tryCompare(table, "count", names.length, 2000, "Both independently supplied names reach the table");
@@ -1373,35 +1389,25 @@ Item {
                 settleGeometry(table, group);
 
                 const atMinimum = width === AppSizes.minimumAppWidth;
+                if (atMinimum)
+                    verify(waitForRendering(table), "The settled minimum-width table draws before inspecting its contents");
                 if (data.instrumentHeaderOnly) {
                     const instrument = Render.cells(table.headerItem)
-                        .find(cell => cell.visible && cell.objectName === "experiments.header.instrument");
-                    verify(instrument && instrument.width > 0, "The ordinary table renders the Instrument file header");
-                    const right = instrument.mapToItem(table, instrument.width, 0).x;
-                    verify(right <= table.width + 0.6,
-                        "The header cell experiments.header.instrument overflows the minimum-width table: "
-                        + right + " in " + table.width + " px");
-                    return;
+                        .find(cell => cell.objectName === "experiments.header.instrument");
+                    assertWholeTableText(table, instrument, "Instrument file");
+                    group.destroy();
+                    continue;
                 }
-                if (data.scan)
-                    assertExtractCells(table, table.headerItem, headings);
                 for (let index = 0; index < names.length; ++index) {
                     const name = names[index];
                     const row = table.itemAtIndex(index);
                     verify(row !== null && row.visible, "Each independently named block has a real visible row");
-                    if (data.scan)
-                        assertExtractCells(table, row, values);
                     const cell = Ui.find(row, prefix + ".name." + index);
                     verify(cell !== null && cell.visible, "The real Datablock name cell is displayed");
                     verify(cell.mapToItem(table, cell.width, 0).x <= table.width + 0.6,
                         "The Datablock cell must fit inside the table even at its minimum width");
                     if (!atMinimum || (!data.scan && index === 0)) {
-                        compare(cell.text, name, "The full name remains in the Datablock cell while it fits");
-                        verify(cell.color.a > 0
-                            && cell.width - cell.leftPadding - cell.rightPadding + 0.6 >= advance(name, cell.font),
-                            "A full block name has visible ink and enough room for both ends at " + width
-                            + " px: " + name + " needs " + advance(name, cell.font)
-                            + ", cell " + cell.width + ", ink " + cell.color);
+                        assertWholeTableText(table, cell, name);
                         continue;
                     }
                     const renderer = Render.texts(cell).find(item => item.truncated === true && item.color.a > 0);
@@ -1420,7 +1426,16 @@ Item {
                     if (index === names.length - 1)
                         assertDatablockHover(cell, name);
                 }
+                if (data.scan) {
+                    for (let index = 0; index < names.length; ++index)
+                        assertExtractCells(table, table.itemAtIndex(index), values);
+                    assertExtractCells(table, table.headerItem, headings);
+                } else if (atMinimum) {
+                    for (let index = 0; index < names.length; ++index)
+                        assertTrailingRemoveFits(table, table.itemAtIndex(index), `experiments.remove.${index}`);
+                }
                 if (atMinimum) {
+                    verify(!table.scrollsSideways, "Experiments and Datasets present their columns without sideways scrolling");
                     assertDatablockRowFits(table, table.headerItem, "header",
                                            data.scan ? "" : "experiments.header.instrument");
                     for (let index = 0; index < names.length; ++index)
