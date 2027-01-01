@@ -56,6 +56,16 @@ if [ "${1:-all}" != style ]; then
         status=1
         failed+=(release-notes)
     fi
+    if ! python3 tests/fixtures/gui_contract_report/check_reducer.py; then
+        status=1
+        failed+=(gui-contract-reducer)
+    fi
+    # Every test file and native test program has a CI job, or stands in a dated list.
+    if ! pixi run --skip-deps python tools/checks/tests_have_a_job.py --self-test ||
+        ! pixi run --skip-deps python tools/checks/tests_have_a_job.py; then
+        status=1
+        failed+=(tests-have-a-job)
+    fi
     with=(python3)
     python3 -c 'import yaml' 2>/dev/null || with=(pixi run python)
     if ! "${with[@]}" tools/ci/source_publishers.py; then
@@ -74,7 +84,9 @@ if [ "${1:-all}" != style ]; then
         tests/fixtures/ci/check_job_rules.py tests/fixtures/ci/check_portable_compile.py \
         tests/fixtures/ci/check_crysta_pin_existing.py tests/fixtures/ci/check_crysta_parts.py \
         tests/fixtures/ci/check_cpp_portability.py tests/fixtures/ci/check_signing_retry.py \
-        tests/fixtures/ci/check_lesson_cli.py -q; then
+        tests/fixtures/ci/check_lesson_cli.py tests/fixtures/ci/check_crysta_python_cache.py \
+        tests/fixtures/ci/check_static_inputs.py tests/fixtures/lesson_release/check_provenance.py \
+        tests/fixtures/native_reuse/check_reuse.py -q; then
         status=1
         failed+=(ci-cadence)
     fi

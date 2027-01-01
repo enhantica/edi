@@ -404,6 +404,15 @@
        "nightly"
       ]
      },
+     "Save, load, fit, undo and export in the app": {
+      "if": [
+       "!cancelled() && runner.os == 'Linux' && needs.changes.outputs.mode == 'fast' && needs.changes.outputs.fast_app == 'true' && steps.apphost.outcome == 'success'"
+      ],
+      "skipped_on": [
+       "candidate",
+       "nightly"
+      ]
+     },
      "Replay the changed lesson area": {
       "if": [
        "!cancelled() && needs.changes.outputs.mode == 'fast' && needs.changes.outputs.fast_lessons == 'true' && steps.apphost.outcome == 'success'"
@@ -543,6 +552,11 @@
      "Native scan, save and workflow tests": {
       "if": [
        "steps.shard.outputs.scan_save == 'true' && runner.os != 'Windows' && !cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.test_cadence == 'night' && steps.apphost.outcome == 'success'"
+      ]
+     },
+     "The app's small test programs": {
+      "if": [
+       "steps.shard.outputs.app_programs == 'true' && runner.os == 'Linux' && !cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.test_cadence == 'night' && steps.apphost.outcome == 'success'"
       ]
      },
      "The app's Qt Quick Test tier": {

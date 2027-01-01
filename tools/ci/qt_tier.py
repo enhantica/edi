@@ -7,7 +7,8 @@
 The parts take the files by their measured seconds in app-durations.json; a file longer than PIECE
 runs in pieces, each a share of its functions, in different parts. EDI_APP_GROUP names a
 group of tests/test-groups.json when a run takes only that group's files (the candidate on macOS,
-and a pull request's app-user-data). Without a group the run takes tests/unit/app and the folders of MORE.
+and a pull request's app-user-data). Without a group the run takes tests/unit/app and the folders
+of MORE.
 
 A process for each file means a crash or a hang costs that file alone. Qt Test's own report gives
 the outcome of each data row; a function has the worst outcome of its rows (ADR-0147).
@@ -218,9 +219,7 @@ def cases() -> list[Path]:
 def screens(case: Path) -> dict[str, str]:
     """The platform of a file that needs screens of its own, described beside it."""
     described = case.with_name('screens.json')
-    return (
-        {'QT_QPA_PLATFORM': f'offscreen:configfile={described}'} if described.is_file() else {}
-    )
+    return {'QT_QPA_PLATFORM': f'offscreen:configfile={described}'} if described.is_file() else {}
 
 
 # A file, and which of its pieces: piece j of m runs every m-th function from the j-th, or, where
@@ -655,6 +654,15 @@ def part_units(files: list[Path], platform: str, part: str) -> list[Unit]:
     return split(files, measured(platform), n, before(platform, n), functions)[k - 1]
 
 
+def timed_run(runner: str, unit: Unit, target, known: dict, plan) -> tuple[int, bool]:
+    """run(), with a line that says how the file ended."""
+    began = time.monotonic()
+    count, good = run(runner, unit, target, known, plan)
+    took = f'{count} functions, {time.monotonic() - began:.0f} s'
+    print(f'qt-tier: {"passed" if good else "FAILED"} {shown(unit)}, {took}', flush=True)
+    return count, good
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('runner', nargs='?')
@@ -699,7 +707,7 @@ def main() -> int:
             print(f'qt-tier: stopped before {shown(unit)} at the job time limit', flush=True)
             failed.append(shown(unit))
             break
-        count, good = run(args.runner, unit, target, known, plan)
+        count, good = timed_run(args.runner, unit, target, known, plan)
         ran += count
         if not good:
             failed.append(shown(unit))

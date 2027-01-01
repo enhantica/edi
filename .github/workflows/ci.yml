@@ -535,6 +535,10 @@ jobs:
           pixi run -e app --skip-deps bash tools/ci/app-pr-number-display.sh || status=1
           pixi run -e app --skip-deps bash tools/ci/app-pr-project-results.sh || status=1
           exit "$status"
+      - name: Save, load, fit, undo and export in the app
+        if: ${{ !cancelled() && runner.os == 'Linux' && needs.changes.outputs.mode == 'fast' && needs.changes.outputs.fast_app == 'true' && steps.apphost.outcome == 'success' }}
+        timeout-minutes: 30
+        run: pixi run -e app --skip-deps bash tools/ci/app-pr-tests.sh
       - name: Rank marks, moment tooltip and selected scan reports
         if: ${{ !cancelled() && runner.os == 'Linux' && needs.changes.outputs.mode == 'fast' && needs.changes.outputs.fast_app == 'true' && steps.apphost.outcome == 'success' }}
         env:
@@ -1029,6 +1033,12 @@ jobs:
           EDI_CI_APP_TRANSFER: '1'
           QTEST_FUNCTION_TIMEOUT: '960000'
         run: pixi run -e app --skip-deps app-test-scan-save
+      - name: The app's small test programs
+        if: ${{ steps.shard.outputs.app_programs == 'true' && runner.os == 'Linux' && !cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.test_cadence == 'night' && steps.apphost.outcome == 'success' }}
+        timeout-minutes: 20
+        env:
+          EDI_CI_APP_TRANSFER: '1'
+        run: pixi run -e app --skip-deps app-test-programs
       # The app's own tests run in the full runs, each shard a share of their files. The candidate's macOS shards run
       # those of the macos-platform group.
       - name: The app's Qt Quick Test tier
