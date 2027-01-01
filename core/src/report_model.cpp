@@ -86,16 +86,17 @@ std::string local_now() {
 }
 
 // A parameter's number as every surface shows it (the dictionary bridge): a value the space group fixes as its
-// fraction, one with an s.u. in the project's spelling, any other by its dictionary format.
-ReportValue value_of(const Parameter& parameter, const std::string& rule, std::string_view variant = {}) {
+// fraction, one with an s.u. in the project's spelling, any other by its dictionary format. `su` is the one shown for it
+// (table_uncertainty).
+ReportValue value_of(const Parameter& parameter, const crysta::Uncertainty& su, const std::string& rule,
+                     std::string_view variant = {}) {
     ReportValue out;
     out.value = parameter.value.get();
-    const crysta::Uncertainty& su = parameter.uncertainty.get();
     if (su.is_known() && *su != 0.0 && std::isfinite(out.value) &&
         parameter.dependence != Dependence::SymmetryFixed) {
         out.su.emplace(*su);
     }
-    out.text = parameter.spec != nullptr ? display_text(parameter, rule, variant) : shortest(out.value);
+    out.text = parameter.spec != nullptr ? display_text(parameter, su, rule, variant) : shortest(out.value);
     // Very large or small numbers in scientific notation, as the parameter tables write them (owner record
     // 2026-11-09).
     out.text = table_text(out.value, out.text, true);
@@ -107,19 +108,31 @@ ReportValue value_of(const Parameter& parameter, const std::string& rule, std::s
 struct ValueCells {
     std::string rule;
     std::unordered_set<const Parameter*> undetermined;
+    std::unordered_map<const Parameter*, crysta::Uncertainty> listed;  // fixed since its fit: the s.u. the fit's list has
     std::string operator()(const Parameter& parameter, std::string_view variant = {}) const {
-        if (!undetermined.contains(&parameter)) return value_of(parameter, rule, variant).text;
+        if (!undetermined.contains(&parameter)) {
+            const auto found = listed.find(&parameter);
+            return value_of(parameter, found != listed.end() ? found->second : parameter.uncertainty.get(), rule, variant).text;
+        }
         const double value = parameter.value.get();
         return table_text(value, undetermined_text(value), true) + " (" + std::string(kUndefinedSu) + ")";
     }
 };
 
 ValueCells value_cells(const Project& project, const std::string& rule, bool marked) {
-    ValueCells out{rule, {}};
+    ValueCells out{rule, {}, {}};
     if (!marked) return out;
+    std::optional<std::set<std::string>> varied;
+    const auto marks = [&]() -> const auto& {
+        if (!varied) varied = marked_now(const_cast<Project&>(project));  // only read
+        return *varied;
+    };
     for (const NamedParameter& named : named_parameters(project)) {
         if (su_undetermined(*named.parameter)) {
             out.undetermined.insert(named.parameter);
+        } else if (named.parameter->uncertainty.get().is_none() && !named.parameter->free.get()) {
+            crysta::Uncertainty su = table_uncertainty(project, *named.parameter, named.unique_name, marks);
+            if (su.is_known() && *su != 0.0) out.listed.emplace(named.parameter, std::move(su));
         }
     }
     return out;
@@ -1523,7 +1536,7 @@ void add_cells(ReportParameter& row, const Parameter& parameter, const std::stri
         if (row.name.empty()) row.name = parameter.spec->name;
         if (row.category.empty()) row.category = parameter.spec->category;
         // Each number in its shorter form (table_value_su, table_number).
-        const FileText text = file_text(parameter, rule);
+        const FileText text = table_spelling(parameter, row.su.value_or(0.0), rule);
         // A value with an s.u. keeps the rounding the s.u. gives it; one without has three significant digits.
         if (row.su && *row.su != 0.0 && std::isfinite(*row.su)) {
             std::tie(row.value_cell, row.su_cell) = table_value_su(row.value, text.value, text.su, true, rule);
@@ -1553,20 +1566,26 @@ void add_parameters(ReportModel& model, const Project& project, const ActiveView
     }
     const std::unordered_map<const Parameter*, SuMarks> marks =
         marked ? su_marks(project) : std::unordered_map<const Parameter*, SuMarks>();
+    // What the fit varied, as the app's table marks it: a Free mark changed since the fit is the next one's.
+    const std::set<std::string> varied =
+        dataset_fit ? std::set<std::string>() : marked_now(const_cast<Project&>(project));  // only read
     for (const NamedParameter& named : named_parameters(project)) {
         if (!view.shown(named.parameter)) continue;
         const Parameter& parameter = *named.parameter;
-        const crysta::Uncertainty& su = parameter.uncertainty.get();
+        const crysta::Uncertainty su =
+            marked ? table_uncertainty(project, parameter, named.unique_name, [&varied]() -> const auto& { return varied; })
+                   : parameter.uncertainty.get();
         const auto variant = variants.find(&parameter);
         const std::string type = variant != variants.end() ? variant->second : std::string();
         model.parameters.push_back({named.unique_name, label_of(parameter, named.unique_name, type),
                                     parameter.value.get(), su.number(),
-                                    value_of(parameter, rule, type).text, units_of(parameter, type),
+                                    value_of(parameter, su, rule, type).text, units_of(parameter, type),
                                     marked || project.fit_result.member(named.unique_name) == nullptr ? parameter.start_value.get() : std::nullopt,
                                     parameter.free.get(),
                                     !fittable.contains(named.unique_name) || fittable.at(named.unique_name)});
         ReportParameter& row = model.parameters.back();
-        row.fitted = dataset_fit ? shown_fitted(project.fit_result, named.unique_name) : row.free;
+        row.fitted = dataset_fit ? shown_fitted(project.fit_result, named.unique_name)
+                                 : varied.contains(named.unique_name);
         if (const auto mark = marks.find(&parameter); mark != marks.end()) {
             row.su_poor = mark->second.poorly_determined;
             row.su_partner = mark->second.partner;
