@@ -383,7 +383,9 @@ def shown(unit: Unit) -> str:
 
 
 def native_command(command: list[str], case: Path) -> tuple[list[str], bool]:
-    if sys.platform.startswith('linux') and case.name == 'tst_pattern_polish_drawn.qml':
+    if sys.platform.startswith('linux') and case.name in ci_shard.table().get(
+        'qt_opengl_files', ()
+    ):
         launcher = ROOT / 'tests/fixtures/scan_views/run.sh'
         return ['bash', str(launcher), *command], True
     return command, False
@@ -411,7 +413,7 @@ def run_case(
     command, isolated = native_command(command, case)
     if not isolated:
         return subprocess.run(command, check=False, env=environment, timeout=timeout).returncode
-    # The OpenGL pixel suite owns a private display server as well as a Qt process.
+    # An OpenGL file owns a private display server as well as a Qt process.
     with subprocess.Popen(command, env=environment, start_new_session=True) as process:
         try:
             return process.wait(timeout=timeout)
