@@ -499,8 +499,7 @@ the same end-to-end witness is measured below 5 s.
 The four native desktop rows drive the ordinary dialog while a long Description
 is still being typed. The deadline case waits for the application's own bound
 and checks its saved project and real reply. A serial, focused Linux measurement
-of each case is kept under `~/runs/e04-t119-tests-306`, in the shown-dismissals,
-shown-cancel-final and shown-deadline-final logs. Remove each exception after
+of each case gave these times. Remove each exception after
 the same behavior is measured below 5 s.
 
 - 93.110 s — `tests/system/py/test_assistant_shown_create_dismissal.py::test_shown_create_deadline_still_creates_the_requested_project`
