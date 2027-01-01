@@ -2133,7 +2133,8 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
         return false;
     }
     // Everything that can refuse happens before the save is published: a scan's results and its listing too.
-    if (const QString refusal = project_->stageScan(*staged.project, staged.scan); !refusal.isEmpty()) {
+    if (const QString refusal = project_->stageScan(*staged.project, staged.scan, migratedResults.empty());
+        !refusal.isEmpty()) {
         edi::remove_archive_directory(staged.root.toStdString());
         setLastError(refusal);
         return false;
@@ -2273,7 +2274,7 @@ bool Session::publishStagedOrThrow(const QString& stage, const QString& destinat
             if (!isApproved(QString::fromStdString(previous))) throw edi::IoError(changed.toStdString());
             // The last look at the project's own folder, which goes with the swap: a file put or changed there while the
             // copy was made would be lost with it.
-            if (!receipt.isEmpty()) added = ProjectViewModel::changedSincePlanned(receipt, QString::fromStdString(previous));
+            if (!receipt.isEmpty()) added = project_->changedSincePlanned(receipt, QString::fromStdString(previous));
             if (!added.isEmpty()) throw edi::IoError(added.toStdString());
         });
     } catch (const std::exception& refusal) {

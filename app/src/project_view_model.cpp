@@ -2632,6 +2632,19 @@ void ProjectViewModel::endSaveCopy() {
     endLoadWork();
 }
 
+QString ProjectViewModel::savedFileHash(const QString& file, const QString& was) const {
+    if (QFileInfo(file).size() <= (1 << 20)) return file_sha256(file);
+    QJsonObject state = file_state(file);
+    state.remove(QStringLiteral("physical"));  // a folder's move changes none of its files
+    const QJsonValue changed = state.value(QStringLiteral("changed"));
+    const auto known = large_hashes_.constFind(was.isEmpty() ? file : was);
+    if (!changed.isUndefined() && !changed.isNull() && known != large_hashes_.cend() && known->first == state)
+        return known->second;
+    const QString hash = file_sha256(file);
+    large_hashes_.insert(file, {state, hash});
+    return hash;
+}
+
 QString ProjectViewModel::linkedInputsKey(bool wholeTree, QJsonObject* frames) const {
     // Every input the save reads from disk, as a receipt (JSON, so any path is spelled exactly): a linked file by its
     // absolute place with its physical place, size and SHA-256; with `wholeTree`, every carried file by its place in the
@@ -2643,15 +2656,7 @@ QString ProjectViewModel::linkedInputsKey(bool wholeTree, QJsonObject* frames) c
     if (frames != nullptr) large_hashes_.clear();  // a save starts
     const auto describe = [this](const QString& file) {
         const QFileInfo info(file);
-        // A results file of megabytes is hashed once while its state stays: the same save asks several times, and checks
-        // the bytes it copied by their content in the end.
-        const QJsonObject state = info.size() > (1 << 20) ? file_state(file) : QJsonObject();
-        const auto known = large_hashes_.constFind(file);
-        const bool same = !state.value(QStringLiteral("changed")).isUndefined() &&
-                          !state.value(QStringLiteral("changed")).isNull() && known != large_hashes_.cend() &&
-                          known->first == state;
-        const QString hash = same ? known->second : file_sha256(file);
-        if (!state.isEmpty() && !same) large_hashes_.insert(file, {state, hash});
+        const QString hash = savedFileHash(file);
         return QJsonObject{{QStringLiteral("physical"), info.canonicalFilePath()},
                            {QStringLiteral("size"), static_cast<double>(info.size())},
                            {QStringLiteral("sha256"), hash.isEmpty() ? QJsonValue() : QJsonValue(hash)}};
@@ -2812,7 +2817,7 @@ QString ProjectViewModel::carriedBytesDiffer(const QString& receipt, const QStri
         }
         const QString hash = planned.value(QStringLiteral("sha256")).toString();
         if (hash.isEmpty()) return tr("%1 could not be read when the save was planned: nothing was written").arg(relative);
-        if (file_sha256(copied) != hash) return changedText.arg(relative);
+        if (savedFileHash(copied) != hash) return changedText.arg(relative);
     }
     QString extra;
     walk_carried(root.path(), [&](const QString& copied, const QString& relative) {
@@ -2830,7 +2835,9 @@ QString ProjectViewModel::carriedBytesDiffer(const QString& receipt, const QStri
     return {};
 }
 
-QString ProjectViewModel::changedSincePlanned(const QString& receipt, const QString& folder) {
+QString ProjectViewModel::changedSincePlanned(const QString& receipt, const QString& folder) const {
+    const edi::Project& project = scan_template_ ? *scan_template_ : *project_;
+    const QDir own(QString::fromStdString(project.scan_data_root.empty() ? project.path : project.scan_data_root));
     const QJsonDocument parsed = QJsonDocument::fromJson(receipt.toUtf8());
     if (!parsed.isObject()) return tr("The save's record of its inputs could not be read: nothing was written");
     const QJsonObject tree = parsed.object().value(QStringLiteral("tree")).toObject();
@@ -2851,7 +2858,7 @@ QString ProjectViewModel::changedSincePlanned(const QString& receipt, const QStr
         const bool same = link || info.isSymLink() ? link == info.isSymLink()
                           : planned.contains(QStringLiteral("scan_file"))
                               ? info.size() == static_cast<qint64>(planned.value(QStringLiteral("size")).toDouble())
-                              : file_sha256(file) == planned.value(QStringLiteral("sha256")).toString();
+                              : savedFileHash(file, own.filePath(relative)) == planned.value(QStringLiteral("sha256")).toString();
         if (!same && (link || !written_by_system(folder, relative)))
             found = tr("%1 changed while the project was being saved: save again").arg(relative);
     });
@@ -16029,7 +16036,7 @@ void ProjectViewModel::notifyProjectEdited(std::uint64_t origin) {
     emit projectEdited();
 }
 
-QString ProjectViewModel::stageScan(const edi::Project& staged, StagedScan& scan) {
+QString ProjectViewModel::stageScan(const edi::Project& staged, StagedScan& scan, bool carriedResults) {
     if (scan_session_ == nullptr) {
         return {};
     }
@@ -16037,7 +16044,9 @@ QString ProjectViewModel::stageScan(const edi::Project& staged, StagedScan& scan
     scan.listing = std::make_shared<ScanSession>(nullptr);
     // What the project will read there, read now: the folder's listing, and the shown dataset's values over the
     // staged copy, which is what the template takes.
-    scan.refusal = scan.listing->load(staged);
+    const edi::Project& open = scan_template_ ? *scan_template_ : *project_;
+    const bool same = carriedResults && !open.path.empty() && scan_session_->changedFile(open).isEmpty();
+    scan.refusal = scan.listing->load(staged, same ? scan_session_ : nullptr);
     // The writer carries recorded runs. A scan that had no record can still have an identity held by the App, and a
     // single dataset's fit its own record, before any scan ran too.
     ScanSession::Run run = scan_session_->run();

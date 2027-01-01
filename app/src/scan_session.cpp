@@ -103,7 +103,22 @@ ScanSession::ScanSession(QObject* parent) : QObject(parent) {}
 
 ScanSession::~ScanSession() { stopMetadata(); }
 
-QString ScanSession::load(const edi::Project& project) {
+// Whether the extract rules read the same values from the same files in both.
+static bool same_extraction(const edi::ScanDatasets& a, const edi::Project* source_a, const edi::ScanDatasets& b,
+                            const edi::Project* source_b) {
+    if (source_a == nullptr || source_b == nullptr || a.files != b.files || a.point_files != b.point_files ||
+        fs::path(a.directory).lexically_normal() != fs::path(b.directory).lexically_normal()) {
+        return false;
+    }
+    return std::equal(source_a->sequential_fit.extract.begin(), source_a->sequential_fit.extract.end(),
+                      source_b->sequential_fit.extract.begin(), source_b->sequential_fit.extract.end(),
+                      [](const auto& x, const auto& y) {
+                          return x->id == y->id && x->target == y->target && x->pattern == y->pattern &&
+                                 x->required == y->required;
+                      });
+}
+
+QString ScanSession::load(const edi::Project& project, const ScanSession* same_results) {
     stopMetadata();
     bank_rule_ = {};
     // Every listing, a refused one included, ends the previous one's demand: its queues, the rows in flight and the
@@ -134,6 +149,17 @@ QString ScanSession::load(const edi::Project& project) {
     in_flight_.assign(datasets_.files.size(), false);
     source_ = std::make_shared<const edi::Project>(project);
     try {
+        if (same_results != nullptr && same_results->whole_index_ && same_results->index().error.empty() &&
+            same_results->index().other_folder.empty() && same_results->source_ != nullptr &&
+            same_results->source_->sequential_fit.data_dir == project.sequential_fit.data_dir &&
+            same_extraction(datasets_, source_.get(), same_results->datasets_, same_results->source_.get())) {
+            const crysta::PublicationReadLock reading(analysis_dir(project));
+            index_ = same_results->index_;  // copied when a row is written (writableIndex)
+            whole_index_ = true;
+            readRun(project);
+            noteIndexedStamp(project);
+            return {};
+        }
         readRun(project);
         return reindex(project);
     } catch (const std::exception& refusal) {
@@ -155,21 +181,6 @@ void ScanSession::relocate(std::shared_ptr<const edi::Project> snapshot,const QS
     source_=std::move(snapshot);
 }
 
-// Whether the extract rules read the same values from the same files in both.
-static bool same_extraction(const edi::ScanDatasets& a, const edi::Project* source_a, const edi::ScanDatasets& b,
-                            const edi::Project* source_b) {
-    if (source_a == nullptr || source_b == nullptr || a.files != b.files || a.point_files != b.point_files ||
-        fs::path(a.directory).lexically_normal() != fs::path(b.directory).lexically_normal()) {
-        return false;
-    }
-    return std::equal(source_a->sequential_fit.extract.begin(), source_a->sequential_fit.extract.end(),
-                      source_b->sequential_fit.extract.begin(), source_b->sequential_fit.extract.end(),
-                      [](const auto& x, const auto& y) {
-                          return x->id == y->id && x->target == y->target && x->pattern == y->pattern &&
-                                 x->required == y->required;
-                      });
-}
-
 void ScanSession::take(ScanSession& listing) {
     stopMetadata();
     // A save changes no data file: the values read from them stay, and no file is opened again for them.
@@ -178,6 +189,7 @@ void ScanSession::take(ScanSession& listing) {
     ++datasets_revision_;
     places_ = std::move(listing.places_);
     index_ = std::exchange(listing.index_, std::make_shared<edi::ScanResultIndex>());
+    whole_index_ = std::exchange(listing.whole_index_, false);
     bank_rule_ = std::move(listing.bank_rule_);
     run_ = std::move(listing.run_);
     source_ = std::move(listing.source_);
@@ -302,6 +314,7 @@ QString ScanSession::decodeRun(const std::optional<std::string>& bytes, Run& run
 QString ScanSession::reindex(const edi::Project& project, bool writing) {
     // The old index goes first: a scan's two indexes at once would double what it holds at the end of a run.
     index_ = std::make_shared<edi::ScanResultIndex>();
+    whole_index_ = false;
     bank_rule_ = {};  // made again from the project as it is now, when first asked
     {
         // The index and its generation stamp under one hold of the publication lock: both describe one set.
@@ -310,6 +323,7 @@ QString ScanSession::reindex(const edi::Project& project, bool writing) {
         // The run record with them, read again: a stamp is taken only of what the session now holds.
         readRun(project);
         noteIndexedStamp(project);
+        whole_index_ = !writing;
     }
     return QString::fromStdString(index().error);
 }
@@ -359,6 +373,7 @@ void ScanSession::refuseIndex(const std::string& why) {
     edi::ScanResultIndex refused;
     refused.error = why;
     refused.rows.resize(datasets_.files.size());
+    whole_index_ = false;
     index_ = std::make_shared<edi::ScanResultIndex>(std::move(refused));
 }
 
@@ -1212,6 +1227,7 @@ edi::ScanResultIndex& ScanSession::writableIndex() {
     // most once per copy handed out: the writes after it change that copy in place. A replacement of the whole index
     // (load, reindex, a refusal) takes a new one and copies nothing.
     if (index_.use_count() > 1) index_ = std::make_shared<edi::ScanResultIndex>(*index_);
+    whole_index_ = false;
     return *index_;
 }
 

@@ -10620,6 +10620,60 @@ private slots:
         QCOMPARE(edi_app::listFileReads().load(), before);
     }
 
+    // A save takes the list of results edi has when the result files are carried as they are, and it is the one a new
+    // read of the saved files gives; files that changed on disk refuse the save as before.
+    void aSaveKeepsTheResultsListOfUnchangedFiles() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString place = root.filePath(QStringLiteral("project"));
+        std::filesystem::copy(EDI_SOURCE_DIR "/tests/fixtures/report_context/long-scan", place.toStdString(),
+                              std::filesystem::copy_options::recursive);
+        edi_app::Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
+        auto* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QVERIFY(project->scanSession()->index().fitted > 0);
+        const auto sameAsRead = [&](const QString& folder) {
+            const edi::Project saved = edi::load_project(folder.toStdString());
+            const edi::ScanDatasets datasets = edi::scan_datasets(saved);
+            const edi::ScanResultIndex read = edi::index_scan_results(saved, datasets);
+            const edi::ScanResultIndex& held = project->scanSession()->index();
+            QCOMPARE(held.error, read.error);
+            QCOMPARE(held.header, read.header);
+            QCOMPARE(held.directory, read.directory);
+            QCOMPARE(held.extract, read.extract);
+            QCOMPARE(held.end, read.end);
+            QCOMPARE(held.notes_end, read.notes_end);
+            QCOMPARE(held.fitted, read.fitted);
+            QCOMPARE(held.rows.size(), read.rows.size());
+            for (std::size_t i = 0; i < read.rows.size(); ++i) {
+                QCOMPARE(held.rows[i].offset, read.rows[i].offset);
+                QCOMPARE(held.rows[i].digest, read.rows[i].digest);
+                QCOMPARE(held.rows[i].extracted, read.rows[i].extracted);
+            }
+        };
+        const auto before = project->scanSession()->indexSnapshot();
+        project->setTitle(QStringLiteral("Saved"));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QCOMPARE(project->scanSession()->indexSnapshot().get(), before.get());
+        sameAsRead(place);
+        if (QTest::currentTestFailed()) return;
+        const QString copy = root.filePath(QStringLiteral("elsewhere/copy"));
+        QVERIFY(QDir().mkpath(root.filePath(QStringLiteral("elsewhere"))));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(copy), false, false), qPrintable(session.lastError()));
+        sameAsRead(copy);
+        if (QTest::currentTestFailed()) return;
+        QFile results(copy + QStringLiteral("/analysis/results.csv"));
+        QVERIFY(results.open(QIODevice::ReadOnly));
+        const QByteArray rows = results.readAll();
+        results.close();
+        QVERIFY(results.open(QIODevice::WriteOnly) && results.write(rows.left(rows.lastIndexOf('\n', -2) + 1)) > 0);
+        results.close();
+        project->setTitle(QStringLiteral("Changed"));
+        QVERIFY(!session.save());
+    }
+
     // Stop, while a save copies a scan's files: nothing is written and the project stays as it was.
     void stopEndsASaveThatCopiesFrames() {
         QTemporaryDir root;
