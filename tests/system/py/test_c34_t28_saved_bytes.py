@@ -976,6 +976,7 @@ def assert_pre_move_regression_pin(live_source, tmp_path, case, record_property)
             historical_copy(tmp_path / 'saved', tmp_path / 'manual-output'),
             BASELINE['cases'][case]['saved_sha256'][estimate_bytes.EXPERIMENT],
             expected['saved_sha256'][estimate_bytes.EXPERIMENT],
+            rounded_pins(expected['saved_sha256'])[estimate_bytes.STRUCTURE],
         )
 
 
