@@ -9,6 +9,8 @@ import shutil
 import edi
 import pytest
 
+from tests.fixtures.scan_app.build_probe import fingerprint
+from tests.fixtures.scan_timing.contract import source_hashes
 from tools.checks import cli_projects
 from tools.testing.live_example_guard import LiveExampleAccessError
 from tools.testing.project_fixtures import (
@@ -97,6 +99,23 @@ def test_fixed_snapshot_matches_its_manifest(tmp_path):
             if file.is_file()
         }
         assert actual == entry['sha256'], f'The fixed fixture retains every declared byte: {case}'
+
+
+@pytest.mark.parametrize('reader', [fingerprint, source_hashes])
+def test_a_source_fingerprint_passes_in_an_unmarked_test(reader):
+    live = {'fingerprint': CLI_DIR, 'source_hashes': APP_DIR}[reader.__name__]
+    names = [name for name in reader(ROOT) if name.startswith(live.as_posix() + '/')]
+    assert names, f'The source fingerprint covers the shipped examples in {live.as_posix()}'
+
+
+def test_an_example_read_beside_a_fingerprint_is_refused(tmp_path):
+    name = next(name for name in fingerprint(ROOT) if name.startswith(CLI_DIR.as_posix() + '/'))
+    with pytest.raises(LiveExampleAccessError, match='live example open'):
+        (ROOT / name).read_bytes()
+    with pytest.raises(LiveExampleAccessError, match=r'live example os\.scandir'):
+        list((ROOT / CLI_DIR).glob('*/project/**/*'))
+    with pytest.raises(LiveExampleAccessError, match=r'live example shutil\.copyfile'):
+        shutil.copyfile(ROOT / name, tmp_path / 'copy')
 
 
 @pytest.mark.live_examples('The custody control mutates a scratch copy of the real release input.')

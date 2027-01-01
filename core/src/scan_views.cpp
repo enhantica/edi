@@ -450,7 +450,7 @@ StackedPlacement stacked_placement(std::size_t count, double plot_height, double
     }
     const double share = std::clamp(s, 0.0, 1.0);
     const double each = left / static_cast<double>(count);
-    return {left * (1.0 - share) + each * share, share * each, clear};
+    return {left * (1.0 - share) + each * share, share * each, clear, share * left};
 }
 
 const std::vector<std::string>& scan_colour_map_names() {

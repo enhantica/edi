@@ -32,6 +32,8 @@ from tests.integration.py.test_scan_extended_contract import (
     example_inventory,
 )
 
+pytestmark = pytest.mark.live_examples('The bundled and downloaded scans are the shipped ones.')
+
 
 def test_bundled_project_load_and_save_as_use_the_writable_copy_routes():
     session = source('src/session.cpp')

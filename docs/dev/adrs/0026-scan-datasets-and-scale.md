@@ -229,7 +229,8 @@ back: the fitted values are the model in the `.edi` files. The scan readers trea
 scan fit removes it before it starts. A dry run, from `edi fit` or Python, writes the record into its scratch folder,
 as it writes a scan's results.
 
-The fit writes its record once, and no save changes it, whatever was edited since. Its values are rounded to their
+The fit writes its record once, and no save changes its results, whatever was edited since; a save can change only its
+form ([ADR-0152](0152-a-finished-fit-is-judged-on-its-values.md) point 5). Its values are rounded to their
 uncertainties. Its agreement factors are of the values before that, so their last digits can differ from the ones a save
 calculates from the rounded values (ADR-0052). The fit commands write it after their save, from the values they saved, so
 `edi fit` writes the same tables as `crysta fit`.

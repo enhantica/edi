@@ -1009,15 +1009,26 @@ def test_an_independent_fit_estimates_only_the_background_it_fits(powders):
     points = [
         [(one.position, one.intensity.value) for one in e.background] for e in (fitted, held)
     ]
+    held_terms = [term.coef.value for term in held.background_terms]
     result = powders.fit_independent()
     after = [[(one.position, one.intensity.value) for one in e.background] for e in (fitted, held)]
-    terms = [term.coef.value for term in held.background_terms]
+    assert after[1] == points[1], 'The held pattern keeps its unestimated background points'
+    assert [term.coef.value for term in held.background_terms] == held_terms, (
+        'Pooling the held pattern leaves its background coefficients as they were'
+    )
     assert after[0] != points[0], 'The fitted pattern has its new estimate'
     residual, count = _misfit(fitted)
-    assert result.reduced_chi_square == pytest.approx(residual / (count - 1), rel=1e-9)
+    held_residual, held_count = _misfit(held)
+    # The held pattern contributes points and residuals, but only the fitted scale is free.
+    pooled = (residual + held_residual) / (count + held_count - 1)
+    assert result.reduced_chi_square == pytest.approx(pooled, rel=1e-9), (
+        'The independent record counts both measured experiments and subtracts one fitted scale'
+    )
     curve = list(held.data.intensity_calc)
     powders.calculate()  # now the held pattern's estimate runs
-    assert [term.coef.value for term in held.background_terms] != terms
+    assert [term.coef.value for term in held.background_terms] != held_terms, (
+        'A later explicit calculation still updates the held background'
+    )
     assert list(held.data.intensity_calc) != curve
     assert _misfit(fitted) == pytest.approx((residual, count), rel=1e-9)
 

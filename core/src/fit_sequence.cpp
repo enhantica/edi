@@ -6278,11 +6278,11 @@ void FitSequenceRun::State::tie(const std::vector<MagneticScale*>& scales, const
             return;
         }
     auto related = std::make_unique<Project>(*accepted);
-    std::vector<std::string> relations;
+    std::vector<std::string> new_ties;
     std::unique_ptr<Project> together;
     bool shared = false;  // other datasets see these moments too
     try {
-        relations = relate_magnetic_scales(*related, scales);
+        new_ties = relate_magnetic_scales(*related, scales);
         // The moments go with the scale where every dataset that sees them changes it alike.
         const auto now = values_of(*related);
         const auto change = [&](const auto* scale) { return now.at(scale->path) / starts.at(scale->path); };
@@ -6325,7 +6325,7 @@ void FitSequenceRun::State::tie(const std::vector<MagneticScale*>& scales, const
         if (failed.starts_with("check_failed:")) return hold("dearer", bank + " would fit more than 2 % worse" + (shared ? ", and the moments, which other datasets see too, cannot change for it alone." : "."));
         return hold("unknown", bank + " could not be compared with and without this constraint.");
     }
-    ties_before.insert(ties_before.end(), relations.begin(), relations.end());
+    ties_before.insert(ties_before.end(), new_ties.begin(), new_ties.end());
     accepted = std::move(related);
     for (auto* scale : scales) scale->tied = true;
 }

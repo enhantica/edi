@@ -170,7 +170,7 @@ jobs:
 
           retention-days: 1  # the publish job takes it in this run
   wasm:
-    timeout-minutes: 90
+    timeout-minutes: 130  # with nothing cached the toolchain takes 24 minutes and the build over 62
     needs: [pin, crysta-sdk]
     name: build WebAssembly
     if: github.event.pull_request.head.repo.fork == false && github.repository == 'enhantica/edi' && github.event_name != 'release' && github.ref_type == 'branch' && (github.event_name != 'workflow_dispatch' || inputs.component != 'docs')
@@ -193,8 +193,9 @@ jobs:
         id: toolchain
         shell: bash
         run: pixi run -e app wasm-toolchain
+      # Every branch can read main's copy, and none of them then keeps its own.
       - name: Save the WebAssembly toolchain
-        if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/dev' && steps.wasm-cache.outputs.toolchain-hit != 'true' }}
+        if: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main') && steps.wasm-cache.outputs.toolchain-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
           path: ~/.cache/edi-wasm
@@ -228,7 +229,7 @@ jobs:
           free -m
       - name: Build the multithread kit and pack the web app
         # Under the job's own limit, so that a stopped build still saves what it compiled and a rerun goes on from there.
-        timeout-minutes: 78
+        timeout-minutes: 95
         # The optimized module stays under GitHub's 100 MB file limit when it is published.
         env:
           EDI_WASM_OPTIMIZE_SIZE: 1
