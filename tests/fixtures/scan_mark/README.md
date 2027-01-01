@@ -8,5 +8,5 @@ The app's receipt and the input files are kept as written. The structure
 file has no OG number, OG name or magnetic point-group name. Edi fills them
 when it opens the project.
 
-The test copies the two measured files from the same example under
-`docs/user/cli`. Their bytes match the files used by the released app.
+The test copies the two measured files from the fixed copy of the same example
+in `tests/fixtures/projects`. Their bytes match the files used by the released app.

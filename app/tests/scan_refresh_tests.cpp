@@ -63,7 +63,7 @@ void copy_cosio_scan(const std::filesystem::path& directory) {
     namespace fs = std::filesystem;
     const fs::path fixture = EDI_SOURCE_DIR "/tests/fixtures/scan_mark/cosio-26.20";
     const fs::path measured = "experiments/d20_scan";
-    const fs::path example = EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20_scan-213f/project";
+    const fs::path example = EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_cosio-d20_scan-213f/project";
     fs::copy(fixture, directory, fs::copy_options::recursive);
     fs::create_directory(directory / measured);
     for (const char* file : {"01_001_497p3790.dat", "01_002_497p3410.dat"}) {
