@@ -115,20 +115,22 @@ def _items(files):
     return {
         name
         for file in files
-        for name in re.findall(
-            r'^\s*(_[A-Za-z]\S*)', file.read_text(encoding='utf-8'), re.MULTILINE
-        )
+        for name in re.findall(r'(?m)^\s*(_[A-Za-z]\S*)', file.read_text(encoding='utf-8'))
     }
 
 
-def _fewest_with_every_item(items):
-    """The fewest of `items`' keys that hold every item between them, by taking the fullest first."""
-    left = set().union(*items.values())
+def _small_ones_with_every_item(items):
+    """Those of the folders `items` that add an item to the smaller ones before them."""
+
+    def size(folder):
+        return sum(file.stat().st_size for file in folder.rglob('*') if file.is_file())
+
+    held = set()
     taken = []
-    while left:
-        fullest = max(sorted(items), key=lambda key: len(items[key] & left))
-        taken.append(fullest)
-        left -= items[fullest]
+    for folder in sorted(items, key=lambda folder: (size(folder), folder)):
+        if not items[folder] <= held:
+            taken.append(folder)
+            held |= items[folder]
     return taken
 
 
@@ -137,7 +139,8 @@ def _saved_and_opened(folder, copy, capfd):
     return _said(copy, capfd)
 
 
-def test_a_saved_project_of_every_kind_opens_without_the_message(tmp_path, capfd):
+@pytest.mark.parametrize('part', range(4))
+def test_a_saved_project_of_every_kind_opens_without_the_message(tmp_path, capfd, part):
     projects = {
         record.parent: _items(
             file
@@ -146,21 +149,20 @@ def test_a_saved_project_of_every_kind_opens_without_the_message(tmp_path, capfd
         )
         for record in (FIXTURES / 'projects').glob('*/project/project.edi')
     }
-    taken = _fewest_with_every_item(projects)
+    taken = _small_ones_with_every_item(projects)
     assert len(taken) > 10
-    for number, folder in enumerate(taken):
+    for number, folder in enumerate(taken[part::4]):
         said = _saved_and_opened(folder, tmp_path / str(number), capfd)
         assert said == {}, folder.parent.name
 
 
 @pytest.mark.parametrize('name', ['mixed', 'pure'])
-def test_the_order_parameter_rows_of_a_magnetic_structure_are_read(tmp_path, capfd, name):
-    folder = tmp_path / 'project'
-    (folder / 'structures').mkdir(parents=True)
-    shutil.copy(PROJECT / 'project.edi', folder)
-    shutil.copy(FIXTURES / f'magnetic_k_set/partial/{name}.edi', folder / 'structures/partial.edi')
-    assert _said(folder, capfd) == {}
-    assert _saved_and_opened(folder, tmp_path / 'saved', capfd) == {}
+def test_the_order_parameter_rows_of_a_magnetic_structure_are_read(project, tmp_path, capfd, name):
+    shutil.copy(
+        FIXTURES / f'magnetic_k_set/partial/{name}.edi', project / 'structures/partial.edi'
+    )
+    assert _said(project, capfd) == {}
+    assert _saved_and_opened(project, tmp_path / 'saved', capfd) == {}
     saved = (tmp_path / 'saved/structures/partial.edi').read_text()
     assert '_irrep_id' in saved
     assert '_irrep_direction' in saved
