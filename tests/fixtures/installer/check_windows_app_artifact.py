@@ -18,6 +18,7 @@ def packed(tmp_path, monkeypatch):
         'workspace': 'D:/a/edi/edi',
         'source': 'a' * 40,
         'tree': 'b' * 40,
+        'version': 'v26.20-12-gaaaaaaa',
         'installer_lock_sha256': 'c' * 64,
         'packages': ['qt6-main-6.11.2-build.json'],
         'crysta_sha': 'd' * 40,
@@ -40,6 +41,18 @@ def packed(tmp_path, monkeypatch):
 
 
 def test_restores_all_programs_in_the_original_layout(packed, tmp_path):
+    target = tmp_path / 'restored'
+    artifact.restore(packed, target, tmp_path / 'sdk', '1')
+    assert artifact.program_digests(target) == artifact.program_digests(packed)
+
+
+def test_restores_after_a_release_tag_was_set(packed, tmp_path, monkeypatch):
+    observed = artifact.identity
+    monkeypatch.setattr(
+        artifact,
+        'identity',
+        lambda sdk, attempt: observed(sdk, attempt) | {'version': 'v26.20.2-3-gaaaaaaa'},
+    )
     target = tmp_path / 'restored'
     artifact.restore(packed, target, tmp_path / 'sdk', '1')
     assert artifact.program_digests(target) == artifact.program_digests(packed)

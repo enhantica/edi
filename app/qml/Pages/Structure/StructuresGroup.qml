@@ -162,7 +162,7 @@ SideBarGroup {
                     toolTip: qsTr("Crystal or magnetic structure")
                     // The analysis starts from this structure's k set, whichever row is current when the question is
                     // answered.
-                    onClicked: typeDialog.selectedIndex = group.project.currentStructureIndex
+                    onClicked: typeDialog.selectedRow = group.project.structures.keptRow(group.project.currentStructureIndex)
                     onChosen: token => typeDialog.choose(row.structure, row.index, "structure", token)
                 }
                 ChipMenuCell {

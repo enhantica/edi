@@ -17,7 +17,7 @@ from tests.fixtures.kept_parameters.projects import write_project
 
 ROOT = Path(__file__).parents[3]
 SCRIPT = ROOT / 'tests' / 'fixtures' / 'kept_parameters' / 'keep.py'
-EXAMPLES = ROOT / 'docs' / 'user' / 'cli'
+EXAMPLES = ROOT / 'tests' / 'fixtures' / 'projects'
 AUTOMATIC = 'pd-neut-cwl_cosio-d20_2k'  # its background is estimated anew by each calculation
 POINTS = 'pd-neut-tof_si-sepd'
 ATOM = ['adp_iso', 'fract_x', 'fract_y', 'fract_z', 'occupancy']
