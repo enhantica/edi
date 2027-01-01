@@ -2723,7 +2723,7 @@ TestCase {
         tutorial.description = "An unsaved tutorial edit";
         selectAuthoredStep(steps.length - 1);
         panel.show();
-        settleTour();
+        settleCard();
         const keep = one(panel, "tutorial.keep"), back = one(panel, "tutorial.back"), leave = one(panel, "tutorial.discard");
         compare(keep.ToolTip.text, "Keep working in this project");
         compare(leave.ToolTip.text, "Close the tutorial and its project");
@@ -2929,13 +2929,14 @@ TestCase {
         const steps = scripts().find(entry => entry.id === data.lesson).steps;
         if (data.lesson !== "interface") {
             Ui.click(test, Probe, app, "home.start");
+            settleTour();
             createLessonProject("strip_" + Qt.md5(data.lesson).slice(0, 12));
         }
         const explain = steps.findIndex(step => !step.check);
         verify(explain >= 0 && explain + 1 < steps.length, "Every tutorial supplies an explanation for the strip's actual Next/Back witness");
         selectAuthoredStep(explain);
         panel.show();
-        settleTour();
+        settleCard();
         const buttons = tutorialStrip();
         const positions = ["stop", "back", "next"].map(action => Geometry.rect(buttons[action], app.contentItem));
         press(buttons.next, "Status-bar Next");
@@ -2945,7 +2946,7 @@ TestCase {
         for (let index = data.from; index < Math.min(data.from + 10, steps.length); ++index) {
             selectAuthoredStep(index);
             panel.show();
-            settleTour();
+            settleCard();
             const current = tutorialStrip();
             ["stop", "back", "next"].forEach((action, at) => {
                 const box = Geometry.rect(current[action], app.contentItem);
