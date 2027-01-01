@@ -180,8 +180,11 @@ saved its own 0.5 GB Linux cache, which pushed out the macOS and Windows caches 
   each kind for each branch and pull request, and none of a closed pull request or a deleted branch. The caches stay
   under 9 GB: above that the pull requests' caches go first, then those of other branches and of `next-*`, oldest
   first, so `dev` keeps its own.
-- The release's web build on `main` saves its compiler cache too (0.14 GB): `main` reads no cache of `dev`, and a
-  build stopped at its limit can then be run again from what it compiled.
+- A release's builds on `main` save their caches too: `main` is the default branch, so it reads no cache of `dev`, and
+  a build stopped at its limit can then be run again from what it compiled. The web build saves its compiler cache
+  (0.14 GB) and the browser toolchain (0.7 GB), the installers their compiler caches (0.33 GB for Windows, 0.12 GB for
+  macOS and 0.1 GB for Linux). Every branch can read `main`'s toolchain, and a build that finds it keeps no copy of its
+  own. The short job deletes none of `main`'s caches; GitHub drops one that no run has read for seven days.
 - A pull request that builds crysta saves two compiler caches: the Linux SDK's (0.1 GB) and the Python tests' (0.2 GB).
   Its next push needs them: 77 later pushes from 21 to 24 December 2026 changed the input of 5 % of the SDK's 322
   objects (the median), where a build from `dev`'s newest crysta commit had to compile 88 %. A header most files

@@ -32,6 +32,7 @@ WORKFLOWS = ROOT / '.github/workflows'
 DURATIONS = ROOT / 'tools/ci/job-durations.json'
 HOSTED_RUNNERS = {'ubuntu-24.04', 'ubuntu-22.04', 'macos-15', 'windows-2022', 'windows-2025'}
 PUBLICATION_ENVIRONMENTS = {
+    'dev-webapp.yml': {'deploy': 'github-pages'},
     'installers.yml': {'publish-installers': 'testing-feed'},
     'pages.yml': {'publish-docs': 'public-site', 'publish-wasm': 'public-site'},
     'release-publish.yml': {'publish-webapp': 'public-site', 'publish-downloads': 'public-site'},
