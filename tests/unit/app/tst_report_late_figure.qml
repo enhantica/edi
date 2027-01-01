@@ -18,6 +18,8 @@ Item {
     property string location: ""
     property var order: []
     property string failure: ""
+    // What the save waited for before it was pressed.
+    property string start: "no report"
     property bool ended: false
 
     width: 1300
@@ -105,11 +107,13 @@ Item {
                 step = 2;
             } else if (step === 2) {
                 const save = test.findChild(surface.page, "report.save");
-                const print = Render.descendants(surface.page).find(item => item.grabAll !== undefined);
+                // The copies hang on the window's content, not in the preview, which a small window can hide.
+                const print = Render.descendants(surface.Window.window.contentItem).find(item => item.grabAll !== undefined);
                 // The save starts from a report that is whole and has stopped changing; a later one is refused.
                 const revision = surface.report.complete ? surface.report.modelRevision : -1;
                 rest = revision >= 0 && revision === seen ? rest + 1 : 0;
                 seen = revision;
+                surface.start = `whole and at rest ${rest >= 6}, Save report can be used ${save?.enabled ?? false}, figures for the PDF found ${!!print}`;
                 if (!save || !save.enabled || !print || rest < 6)
                     return;
                 surface.group = test.findChild(surface.page, "group.reportExport");
@@ -137,7 +141,7 @@ Item {
             Session.closeProject();
         }
         function test_figures_ready_one_after_the_other_are_all_saved() {
-            verify(surface.group !== null, "The page has offered its save");
+            verify(surface.group !== null, "The page has offered its save: " + surface.start);
             // The fixture has one structure, one experiment and seven evolution charts.
             compare(surface.order.length, 9, "Every figure has answered: " + surface.order.join(","));
             compare(surface.failure, "", "The save reports no failure");
