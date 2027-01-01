@@ -63,6 +63,9 @@ Item {
         }
         function cleanup() {
             AppSizes.appWidth = surface.normalAppWidth;
+            // Each case starts without the tab widths the pages of the case before reported.
+            AppSizes.mainTabsListed = {};
+            AppSizes.mainTabsWidths = {};
             surface.width = surface.normalWidth;
             surface.Window.window.width = surface.normalWidth;
             SettingsProof.endAnimationClock();
@@ -365,9 +368,13 @@ Item {
                 return;
             }
             const groups = Ui.groupNames(pane);
-            if (data.page === "structure")
-                compare(groups, ["appearance", "polyhedra"], "Structure Settings contains both moved view groups in order");
-            else if (data.page === "project")
+            if (data.page === "structure") {
+                // The polyhedra group is there while the button over the view draws them (the owner, 2026-12-11).
+                compare(groups, ["appearance"], "Structure Settings shows the appearance, without polyhedra to set");
+                Session.project.structureViewOptions.polyhedra = true;
+                tryVerify(() => JSON.stringify(Ui.groupNames(pane)) === JSON.stringify(["appearance", "polyhedra"]), 2000,
+                          "With polyhedra drawn, their group follows the appearance");
+            } else if (data.page === "project")
                 compare(groups, ["save_data"], "Project Settings still contains its Data on save control");
             else if (data.page === "analysis")
                 verify(groups.includes("shownParameters"), "Analysis offers its parameter view settings");
@@ -467,6 +474,10 @@ import EasyApplication.Gui.Globals as Globals; QtObject { property Settings sett
         }
         function patternPage(name) {
             verify(Examples.fixture(Session, "pd-neut-cwl_cosio-d20_scan-3f"), "A real pattern project supplies both chart and Settings controls");
+            // A scan: its chart stands beside the sidebar only in a wider window (ADR-0103, decision 3).
+            surface.width = 1600;
+            surface.Window.window.width = 1600;
+            AppSizes.appWidth = surface.width;
             const factory = name === "analysis" ? analysisFactory : experimentFactory;
             const page = createTemporaryObject(factory, surface, {
                 width: surface.width,
@@ -540,7 +551,7 @@ import EasyApplication.Gui.Globals as Globals; QtObject { property Settings sett
             return patternPages();
         }
         function test_settings_omit_y_axis(data) {
-            const page = patternPage(data.page), chartY = findChild(page, "chart.toolbar.yscale");
+            const page = patternPage(data.page), chartY = findChild(findChild(page, "chart"), "chart.toolbar.yscale");
             verify(chartY !== null && chartY.visible, "The chart retains its visible y-axis type selector on each pattern page");
             const setting = openSettings(page);
             verify(!setting.controls.some(item => {
@@ -584,7 +595,7 @@ import EasyApplication.Gui.Globals as Globals; QtObject { property Settings sett
                 Preferences.analysisYScale = "linear";
             else
                 Preferences.experimentYScale = "linear";
-            const page = patternPage(data.page), y = findChild(page, "chart.toolbar.yscale");
+            const page = patternPage(data.page), y = findChild(findChild(page, "chart"), "chart.toolbar.yscale");
             verify(y !== null && y.visible && y.enabled, "Each chart keeps its actionable y-axis selector after Settings duplication is removed");
             const original = Session.project.analysis.text.text, modified = Session.project.modified;
             const code = 'import QtQuick; import edi.app; QtObject { property PatternChart chart: PatternChart { settingsPage: "pattern"; width: 900; height: 500; function choice(root) { if (root.objectName === "chart.toolbar.yscale") return root.currentIndex; for (const child of root.children || []) { const found = choice(child); if (found !== undefined) return found; } return undefined; } } property var selected: chart.choice(chart) }';
