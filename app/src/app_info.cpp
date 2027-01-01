@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "app_info.hpp"
 #include "desktop_updates.hpp"
+#include "assistant_markdown.hpp"
 #include "assistant_message_presentation.hpp"
 #include "assistant_panel_presentation.hpp"
 #if EDI_APP_ASSISTANT
@@ -13834,6 +13835,8 @@ void ApplicationInfo::composerConversationRetired(QObject* composer) const {
     composerDraftWrite(*frame, frame->view, "submittedDrafts", frame->engine->newArray());
     if (frame->live()) composerDraftWrite(*frame, frame->view, "workReportDraft", QJSValue(QJSValue::NullValue));
 }
+void ApplicationInfo::composerWrapsLongRuns(QQuickItem* editor) const { edi_app::wrap_long_runs(editor); }
+
 void ApplicationInfo::composerDraftEdited(QObject* composer, QObject* editor, bool publishText) const {
     const auto frame = composerDraftFrame(composer, editor);
     if (!frame) return;

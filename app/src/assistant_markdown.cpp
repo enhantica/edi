@@ -989,6 +989,17 @@ bool holds_long_run(const QString& text) {
     return false;
 }
 }  // namespace
+void wrap_long_runs(QQuickItem* field) {
+    auto* shown = field ? field->property("textDocument").value<QQuickTextDocument*>() : nullptr;
+    auto* document = shown ? shown->textDocument() : nullptr;
+    if (!document) return;
+    // Told after the text has changed and before it is laid out.
+    QObject::connect(document, &QTextDocument::contentsChange, field, [field, document] {
+        const auto wrap = holds_long_run(document->toPlainText()) ? QTextOption::WrapAnywhere : QTextOption::WrapAtWordBoundaryOrAnywhere;
+        if (document->defaultTextOption().wrapMode() != wrap) field->setProperty("wrapMode", static_cast<int>(wrap));
+    });
+}
+
 void AssistantMarkdown::render() noexcept {
     const QPointer<AssistantMarkdown> receiver(this);
     const QPointer<QTextDocument> document(document_);
