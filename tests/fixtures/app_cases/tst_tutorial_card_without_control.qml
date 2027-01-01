@@ -26,6 +26,16 @@ TestCase {
         }
     }
 
+    Component {
+        id: pressArea
+        MouseArea {
+            property int presses: 0
+            anchors.fill: parent
+            z: 1000
+            onPressed: ++presses
+        }
+    }
+
     function initTestCase() {
         const component = Qt.createComponent("qrc:/qt/qml/edi/app/qml/Main.qml");
         verify(component.status === Component.Ready, component.errorString());
@@ -47,6 +57,15 @@ TestCase {
     function cleanup() {
         panel.stop();
         tryVerify(() => panel.tutorial === null);
+        resize(1440, 900);
+        Preferences.sideBarInstead = false;
+        Preferences.sideBarBeside = true;
+    }
+    function resize(width, height) {
+        window.width = width;
+        window.height = height;
+        tryVerify(() => window.contentItem.width === width && !AppState.sideMoving, 5000);
+        wait(300);
     }
 
     // A tutorial of one step, on a page and sidebar tab.
@@ -94,6 +113,88 @@ TestCase {
         control.visible = true;
         tryVerify(() => painted() && panel.outlineBox.visible, 5000, "the card is back with its control");
     }
+    // What lies where the undrawn card would be takes the press, and the card's buttons there do not.
+    function test_an_undrawn_card_takes_no_presses() {
+        begin("analysis", "test.lateControl");
+        compare(panel.opacity, 0);
+        const under = pressArea.createObject(window.contentItem), step = panel.step;
+        const buttons = ["tutorial.stop", "tutorial.next"].map(name => findChild(panel.contentItem, name));
+        for (const button of [...buttons, panel.contentItem]) {
+            const at = button.mapToItem(panel.contentItem.parent, button.width / 2, button.height / 2), before = under.presses;
+            const place = window.contentItem.mapFromItem(panel.parent, panel.cardOrigin.x + at.x, panel.cardOrigin.y + at.y);
+            mouseClick(window.contentItem, place.x, place.y);
+            compare(under.presses, before + 1, button.objectName);
+        }
+        verify(panel.tutorial !== null);
+        compare(panel.step, step);
+        under.destroy();
+        // Drawn, it takes them again.
+        const made = lateControl.createObject(item("workflow.analysis.mainContent") ?? window.contentItem);
+        tryVerify(() => painted(), 5000);
+        mouseClick(buttons[0]);
+        tryVerify(() => panel.tutorial === null);
+        made.destroy();
+    }
+    // The learner's own switch hides the side the control is in.
+    function test_the_card_stays_for_the_other_side_data() {
+        return [
+            {
+                tag: "sidebar closed",
+                size: Qt.size(1440, 900),
+                target: "parameters.category"
+            },
+            {
+                tag: "main view in a small window",
+                size: Qt.size(360, 640),
+                target: "parameters.category"
+            },
+            {
+                tag: "sidebar in a small window",
+                size: Qt.size(360, 640),
+                target: "chart.view.main"
+            }
+        ];
+    }
+    function test_the_card_stays_for_the_other_side(row) {
+        resize(row.size.width, row.size.height);
+        begin("analysis", row.target);
+        tryVerify(() => painted() && panel.outlineBox.visible, 5000);
+        const turn = findChild(window, "appBar.button.sideBar");
+        turn.clicked();
+        tryVerify(() => !AppState.sideMoving && !panel.outlineBox.visible, 5000);
+        wait(1000);
+        verify(item(row.target) === null, "its side is hidden");
+        verify(painted());
+        turn.clicked();
+        tryVerify(() => painted() && panel.outlineBox.visible, 5000);
+    }
+    // The app bar below 600 px leaves out some of its buttons.
+    function test_the_card_asks_for_a_larger_window_data() {
+        return [
+            {
+                tag: "appBar.button.reset",
+                shown: false
+            },
+            {
+                tag: "appBar.button.toolTips",
+                shown: false
+            },
+            {
+                tag: "appBar.button.undo",
+                shown: true
+            }
+        ];
+    }
+    function test_the_card_asks_for_a_larger_window(row) {
+        resize(560, 800);
+        begin("analysis", row.tag);
+        tryVerify(() => painted(), 5000);
+        compare(panel.outlineBox?.visible ?? false, row.shown);
+        compare(findChild(panel.contentItem, "tutorial.targetHelp").visible, !row.shown);
+        compare(panel.targetHelp, row.shown ? "" : "Make the window larger to see this.");
+        resize(1440, 900);
+        tryVerify(() => painted() && panel.outlineBox.visible && panel.targetHelp === "", 5000);
+    }
     function test_a_step_without_a_control_shows_its_card() {
         begin("analysis", "");
         tryVerify(() => painted(), 5000);
@@ -133,6 +234,25 @@ TestCase {
         filter.text = "";
         filter.textEdited();
         tryVerify(() => painted() && panel.outlineBox.visible, 5000);
+    }
+    // The filter was set before the step began.
+    function test_the_card_shows_for_a_row_filtered_before() {
+        begin("analysis", "parameters.nameFilter");
+        const filter = item("parameters.nameFilter");
+        filter.text = "no such name";
+        filter.textEdited();
+        panel.stop();
+        tryVerify(() => panel.tutorial === null);
+        begin("analysis", "parameters.free@structure.cell.length_a");
+        compare(filter.text, "no such name");
+        tryVerify(() => painted(), 5000);
+        filter.text = "";
+        filter.textEdited();
+        tryVerify(() => painted() && panel.outlineBox.visible, 5000);
+        panel.stop();
+        tryVerify(() => panel.tutorial === null);
+        begin("analysis", "parameters.free@structure.no_such_parameter");
+        compare(panel.opacity, 0, "a parameter the project does not have");
     }
     // Entry of a menu, which the step before opens.
     function beginMenu(check) {
