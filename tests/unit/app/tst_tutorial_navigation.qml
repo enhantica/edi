@@ -3109,6 +3109,15 @@ TestCase {
         return rows;
     }
 
+    // These steps are chosen without the work before them, so a card can have no control to stand at and is not drawn.
+    // The strip is there for it all the same.
+    function settleCardOrAbsent() {
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(100);
+            OnboardingProbe.incubate(app);
+            return !panel.settling && panel.shownStep === panel.step && (panel.opacity === 1 || panel.targetAbsent);
+        }, cardLimit, "The strip is measured once the step's card stands or its control is found absent");
+    }
     function test_status_strip_stays_fixed_and_drives_the_same_tutorial(data) {
         start(data.lesson);
         const steps = scripts().find(entry => entry.id === data.lesson).steps;
@@ -3121,7 +3130,7 @@ TestCase {
         verify(explain >= 0 && explain + 1 < steps.length, "Every tutorial supplies an explanation for the strip's actual Next/Back witness");
         selectAuthoredStep(explain);
         panel.show();
-        settleCard();
+        settleCardOrAbsent();
         const buttons = tutorialStrip();
         const positions = ["stop", "back", "next"].map(action => Geometry.rect(buttons[action], app.contentItem));
         press(buttons.next, "Status-bar Next");
@@ -3131,13 +3140,7 @@ TestCase {
         for (let index = data.from; index < Math.min(data.from + 10, steps.length); ++index) {
             selectAuthoredStep(index);
             panel.show();
-            // No fit is run here, so a card about the fit results has no control to stand at and is not drawn (ADR-0120).
-            // The strip is there for it all the same.
-            tryVerify(() => {
-                OnboardingProbe.advanceClock(100);
-                OnboardingProbe.incubate(app);
-                return !panel.settling && panel.shownStep === panel.step && (panel.opacity === 1 || panel.targetAbsent);
-            }, cardLimit, "The strip is measured once the step's card stands or its control is found absent");
+            settleCardOrAbsent();
             const current = tutorialStrip();
             ["stop", "back", "next"].forEach((action, at) => {
                 const box = Geometry.rect(current[action], app.contentItem);
