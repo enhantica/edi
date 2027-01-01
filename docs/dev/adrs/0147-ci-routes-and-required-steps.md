@@ -67,7 +67,7 @@ and two nightlies a day waited for each other.
   ordinary assistant interface cases, four of the slow shown fits, five of the shown fit sequences and two of the
   project-load cases. The report requires each of these parts. The planner adds one part for each of the two cases in
   the `app-long` group in `tests/test-groups.json`, and `night_more` adds eight general parts. That makes 110
-  parts: 100, 8 and 2.
+  parts: 100, 8 and 2. A case of `app-long` is planned at 1000 s: the two took 907 and 1000 s on 1 January 2027.
 - The number follows from the measured times: no Linux night part is planned over 15 minutes of tests, apart from the
   `app-long` cases, and a general part has about 7. Of a part's 25 minutes before its tests stop, the set-up takes about
   10, measured on 1 January 2027, and 15 at most. That day 77 parts were planned to end after 21 minutes, and 13 of them
