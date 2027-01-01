@@ -9,7 +9,6 @@ import math
 import re
 from pathlib import Path
 
-CHI = 'fit_result.reduced_chi_square'
 NAME = re.compile(r'^\d+-after_([a-z0-9_-]+)$')
 
 
@@ -40,6 +39,16 @@ def point(row):
     return Path(row.get('file_path') or row['point']).name
 
 
+def point_chi_square(row):
+    """(Rwp / Rexp)², as the reduced chi-square of a row is written with two digits."""
+    return (float(row['fit_result.r_wp']) / float(row['fit_result.r_exp'])) ** 2
+
+
+def point_limit(row):
+    """What the fit gave and 0.6 % more: two machines ended up to 0.55 % apart."""
+    return f'{1.006 * point_chi_square(row):.3f}'
+
+
 def record(source):
     raw = (source / 'analysis/results.csv').read_bytes()
     rows = list(csv.DictReader(raw.decode().splitlines()))
@@ -49,7 +58,7 @@ def record(source):
     for row in rows:
         points[point(row)] = dict(recorded_parameters(row))
     if len(rows) > 1:
-        objectives = {'point_chi_square': {point(row): row[CHI] for row in rows}}
+        objectives = {'point_chi_square': {point(row): point_limit(row) for row in rows}}
     else:
         analysis = (source / 'analysis/analysis.edi').read_bytes()
         (text,) = re.findall(rb'(?m)^_fit_result\.reduced_chi_square\s+([^\s]+)', analysis)
