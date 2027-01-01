@@ -33,7 +33,7 @@ var LIST_BOX = 16;
 // A size nobody knows, or a part that is written without being downloaded.
 var NO_SIZE = "\u2013";
 
-// One decimal ("87.9 MB", "42.6 GB"), two for a few gigabytes ("1.14 GB").
+// One decimal ("87.9 MB", "1.1 GB"), none for bytes.
 function sizeText(bytes) {
     if (!(bytes > 0))
         return NO_SIZE;
@@ -44,7 +44,7 @@ function sizeText(bytes) {
         value /= 1000;
         unit += 1;
     }
-    return value.toFixed(unit === 0 ? 0 : unit === 3 && value < 9.995 ? 2 : 1) + " " + units[unit];
+    return value.toFixed(unit === 0 ? 0 : 1) + " " + units[unit];
 }
 
 // What an installed component takes, from the installation's own record. The Framework's UncompressedSize is the

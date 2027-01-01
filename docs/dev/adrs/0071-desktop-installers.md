@@ -338,13 +338,13 @@ rows stood closer on Ready to apply your changes than on Change components. Ever
 components, Ready to apply your changes, Ready to update) now has two columns, **Download** and **On disk**, headed in
 the minor grey and right aligned, and the same rows: 32 px from row to row, a 16 px box, the name on the box's middle.
 
-- Sizes have one decimal, and two below 10 GB ("87.9 MB", "1.14 GB", "42.6 GB"), in steps of 1000.
+- Sizes have one decimal ("87.9 MB", "1.1 GB", "42.6 GB"), in steps of 1000.
 - Download is the packed size in the repository (the Framework's `CompressedSize`). A part that is there already says
   "installed" in grey instead, also when it is about to be removed; an update downloads its new version.
 - On disk is the unpacked size: from the installation's own record (`components.xml`) for what is installed, as the
   repository may hold a newer version, else the Framework's `UncompressedSize`. On Linux the Maintenance Tool's row
   adds the tool's own program, which no component holds (ADR-0109).
-- The line under the heading adds up what changes: "516.6 MB to download, 1.14 GB on disk (42.6 GB available)", and ",
+- The line under the heading adds up what changes: "516.6 MB to download, 1.1 GB on disk (42.6 GB available)", and ",
   377.3 MB freed" for what is removed. It follows the boxes at once. On Change components the line is empty until
   something changes and keeps its place, so the list never moves. The space available is left out on Ready to apply
   your changes, as Change components before it says it.
