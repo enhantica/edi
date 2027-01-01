@@ -15087,18 +15087,40 @@ void note_start_adjustment(const std::string& code, const std::string& message) 
     }
 }
 
-void print_engine_diagnostics() {
-    crysta::set_diagnostic_handler(
-        [](const std::string& severity, const std::string& code, const std::string& message) {
-            note_start_adjustment(code, message);
-            if (!log_shows(severity)) return;
-            // A relation Auto fit sets for one fit, which the user does not have.
-            if (code == "crysta.domain.constraint_range" && message.starts_with("constraint 'touching_")) return;
-            const std::lock_guard<std::mutex> lock(printed_mutex);
-            if (printed.insert(std::to_string(messages_of) + '\n' + code + '\n' + message).second) {
-                std::cerr << severity << ' ' << code << ": " << message << '\n';
-            }
-        });
+void print_diagnostic(const std::string& severity, const std::string& code, const std::string& message) {
+    note_start_adjustment(code, message);
+    if (!log_shows(severity)) return;
+    // A relation Auto fit sets for one fit, which the user does not have.
+    if (code == "crysta.domain.constraint_range" && message.starts_with("constraint 'touching_")) return;
+    const std::lock_guard<std::mutex> lock(printed_mutex);
+    if (printed.insert(std::to_string(messages_of) + '\n' + code + '\n' + message).second) {
+        std::cerr << severity << ' ' << code << ": " << message << '\n';
+    }
+}
+
+void print_engine_diagnostics() { crysta::set_diagnostic_handler(print_diagnostic); }
+
+void collect_diagnostic(const std::string& severity, const std::string& code, const std::string& message) {
+    note_start_adjustment(code, message);
+    if (!log_shows(severity)) return;
+    if (code == "crysta.domain.adp_not_positive_definite" || code == "crysta.domain.constraint_range") {
+        return;
+    }
+    if (engine_warnings_read != nullptr) {
+        if (std::ranges::find(*engine_warnings_read, message) == engine_warnings_read->end()) engine_warnings_read->push_back(message);
+        return;
+    }
+    EngineWarning warning{messages_here != 0 ? messages_here : messages_of.load(), message};
+    const std::lock_guard<std::mutex> lock(engine_warnings_mutex);
+    if (warning.scope >= engine_warnings_from && std::ranges::find(engine_warnings, warning) == engine_warnings.end()) {
+        engine_warnings.push_back(std::move(warning));
+    }
+}
+
+// A warning of edi's own, said where the engine's go.
+void say_warning(const std::string& code, const std::string& message) {
+    const auto say = engine_collected ? collect_diagnostic : print_diagnostic;
+    say("warning", code, message);
 }
 }  // namespace
 
@@ -15123,22 +15145,7 @@ bool log_shows(const std::string& severity) {
 
 void collect_engine_warnings() {
     engine_collected = true;
-    crysta::set_diagnostic_handler([](const std::string& severity, const std::string& code, const std::string& message) {
-        note_start_adjustment(code, message);
-        if (!log_shows(severity)) return;
-        if (code == "crysta.domain.adp_not_positive_definite" || code == "crysta.domain.constraint_range") {
-            return;
-        }
-        if (engine_warnings_read != nullptr) {
-            if (std::ranges::find(*engine_warnings_read, message) == engine_warnings_read->end()) engine_warnings_read->push_back(message);
-            return;
-        }
-        EngineWarning warning{messages_here != 0 ? messages_here : messages_of.load(), message};
-        const std::lock_guard<std::mutex> lock(engine_warnings_mutex);
-        if (warning.scope >= engine_warnings_from && std::ranges::find(engine_warnings, warning) == engine_warnings.end()) {
-            engine_warnings.push_back(std::move(warning));
-        }
-    });
+    crysta::set_diagnostic_handler(collect_diagnostic);
 }
 
 std::vector<std::string> take_engine_warnings() {
@@ -20880,7 +20887,33 @@ bool background_estimates_due(const Project& project) {
                        [](const auto& experiment) { return background_estimate_due(*experiment); });
 }
 
+namespace {
+// An automatic background of data with only zero counts stays as it was. Said once for each such data of a project,
+// where the engine's own warnings go, and not at every calculation.
+void warn_of_zero_counts(const Project& project) {
+    static std::mutex mutex;
+    static std::set<std::tuple<std::uint64_t, std::string, std::size_t, double, double>> told;
+    for (const auto& experiment : project.experiments) {
+        if (!declares_auto(*experiment) || !experiment->data) continue;
+        if (!only_zero_counts(experiment->data->intensity_meas.get())) continue;
+        // Recorded as the estimate for these data: a load has said why it has none.
+        if (experiment->background_estimate_inputs == inputs_digest(*experiment, background_estimate_options(*experiment))) continue;
+        const std::vector<double>& x = experiment->data->axis();
+        const std::string name = experiment->name.value();
+        {
+            const std::lock_guard<std::mutex> lock(mutex);
+            const double first = x.empty() ? 0.0 : x.front();
+            const double last = x.empty() ? 0.0 : x.back();
+            if (!told.emplace(project.message_scope, name, x.size(), first, last).second) continue;
+        }
+        messages_of = messages_here = project.message_scope;
+        say_warning("edi.background.zero_counts", "the background of '" + name + "' cannot be estimated: every count is zero");
+    }
+}
+}  // namespace
+
 bool refresh_background_estimates(Project& project, std::vector<std::pair<std::string, std::string>>* reasons) {
+    warn_of_zero_counts(project);
     if (!background_estimates_due(project)) {
         return false;
     }

@@ -632,7 +632,8 @@ void estimate_loaded_background(const Project& project, std::size_t index, Exper
             if (i != index) retain_background_estimate(*probe.experiments[i]);
         std::vector<std::pair<std::string, std::string>> reasons;
         std::string reason;
-        if (refresh_background_estimates(probe, &reasons)) {
+        const bool zeros = only_zero_counts(experiment.data->intensity_meas.get());
+        if (!zeros && refresh_background_estimates(probe, &reasons)) {
             BackgroundState estimated = capture_background(*probe.experiments[index]);
             if (kept.mode != std::optional<std::string>("auto")) {
                 estimated.mode = kept.mode;
@@ -651,7 +652,7 @@ void estimate_loaded_background(const Project& project, std::size_t index, Exper
             // the data now held (the unchecked step's rule), and the line says why.
             restore_background(experiment, kept);
             retain_background_estimate(experiment);
-            reason = only_zero_counts(experiment.data->intensity_meas.get())
+            reason = zeros
                          ? "the background was not estimated: every count is zero"
                          : "the background was not estimated: the excluded regions leave no measured point";
         }
