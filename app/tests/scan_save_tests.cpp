@@ -10838,10 +10838,15 @@ private slots:
         QVERIFY(change(full, listed) == FrameChange::None);
         QVERIFY(change(listed, full) == FrameChange::None);
         QVERIFY(change(full, none) == FrameChange::None);
-        QVERIFY(change(full, state(R"({"size":8,"written":"5"})")) == FrameChange::Replaced);
-        QVERIFY(change(full, state(R"({"size":9,"written":"6"})")) == FrameChange::Replaced);
-        QVERIFY(change(full, state(R"({"size":9,"written":"5","modified":"51"})")) == FrameChange::Replaced);
-        QVERIFY(change(full, state(R"({"size":9,"written":"5","modified":"50","changed":"61","file":"1:2"})")) == FrameChange::Touched);
+        // Named first: a raw text with quotes inside a test macro does not compile everywhere.
+        const QJsonObject smaller = state(R"({"size":8,"written":"5"})");
+        const QJsonObject later = state(R"({"size":9,"written":"6"})");
+        const QJsonObject modified = state(R"({"size":9,"written":"5","modified":"51"})");
+        const QJsonObject touched = state(R"({"size":9,"written":"5","modified":"50","changed":"61","file":"1:2"})");
+        QVERIFY(change(full, smaller) == FrameChange::Replaced);
+        QVERIFY(change(full, later) == FrameChange::Replaced);
+        QVERIFY(change(full, modified) == FrameChange::Replaced);
+        QVERIFY(change(full, touched) == FrameChange::Touched);
         QCOMPARE(edi_app::long_path(QStringLiteral(R"(C:\data\a.xye)")), QStringLiteral(R"(\\?\C:\data\a.xye)"));
         QCOMPARE(edi_app::long_path(QStringLiteral(R"(\\server\share\a.xye)")), QStringLiteral(R"(\\?\UNC\server\share\a.xye)"));
         QCOMPARE(edi_app::long_path(QStringLiteral(R"(\\?\C:\a.xye)")), QStringLiteral(R"(\\?\C:\a.xye)"));
