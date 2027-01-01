@@ -66,7 +66,18 @@ def test_compiled_app_launch_provisions_an_absent_app_prefix(entry, tmp_path, mo
         records.append(json.loads(result.stdout))
         raise ProvisioningObservedError
 
-    monkeypatch.setattr(module.subprocess, 'run', dispatch)
+    original_popen = subprocess.Popen
+
+    def start(command, **kwargs):
+        # The launcher below starts through Popen itself.
+        monkeypatch.setattr(subprocess, 'Popen', original_popen)
+        dispatch(command, **kwargs)
+
+    # The toolchain fetch is started and waited for with a limit, the other launches are run.
+    if entry == 'browser-toolchain':
+        monkeypatch.setattr(module.subprocess, 'Popen', start)
+    else:
+        monkeypatch.setattr(module.subprocess, 'run', dispatch)
 
     def launch():
         if entry == 'browser-toolchain':
