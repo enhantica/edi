@@ -7,6 +7,7 @@ import edi
 import pytest
 
 from tests.fixtures.assistant_sequence.instructions import check_canonical_text
+from tests.fixtures.example_text import replaced
 from tests.integration.app.test_assistant_misfit_workflow import actor_in, replies, send
 from tests.integration.app.test_provider_runtime import ROOT, run_probe
 from tests.system.py import test_e11_t5_dev_native_integration as native
@@ -85,7 +86,7 @@ def test_codex_sequence_call_reaches_engine_and_has_one_desktop_undo(tmp_path, m
         else:
             bank = root / 'experiments/bank.edi'
             bank.write_text(
-                bank.read_text(encoding='utf-8').replace('1 0 4()\n', '1 0 4\n'),
+                replaced(bank.read_text(encoding='utf-8'), '1 0 4()\n', '1 0 4\n'),
                 encoding='utf-8',
             )
 

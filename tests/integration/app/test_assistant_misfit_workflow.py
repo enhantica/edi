@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.fixtures.example_text import replaced
 from tests.fixtures.surface_roughness.project import specimen
 from tests.integration.py.assistant_misfit_reference import (
     native_peaks,
@@ -33,11 +34,11 @@ def actor_in(folder, turns, *, show_actions=False, prepare=None):
     shutil.copytree(ROOT / 'tests/fixtures/fit_quality/uncertainty', project)
     bank = project / 'experiments/bank.edi'
     (bank.parent / 'second.edi').write_text(
-        bank.read_text().replace('data_bank\n', 'data_second\n', 1)
+        replaced(bank.read_text(), 'data_bank\n', 'data_second\n')
     )
     analysis = project / 'analysis/analysis.edi'
     analysis.write_text(
-        analysis.read_text().replace('_fitting_mode.type single', '_fitting_mode.type joint')
+        replaced(analysis.read_text(), '_fitting_mode.type single', '_fitting_mode.type joint')
     )
     if prepare is not None:
         prepare(project)

@@ -10,6 +10,7 @@ import gemmi
 
 from tests.conftest import crysta_reference_prefix
 from tests.fixtures.assistant_sequence.oracles import CASES
+from tests.fixtures.example_text import replaced
 from tests.fixtures.rank_deficiency import catalogue
 
 FCJ = 'pd-neut-cwl_lab6-echidna_fcj-asymmetry'
@@ -52,24 +53,23 @@ def plain_fit(project, folder):
 
 
 def marked_apertures(header, source, detector):
-    return header.replace(
-        '_instrument_profile.asym_fcj_sl 0.08', f'_instrument_profile.asym_fcj_sl {source}'
-    ).replace(
-        '_instrument_profile.asym_fcj_dl 0.08', f'_instrument_profile.asym_fcj_dl {detector}'
-    )
+    for name, value in (('asym_fcj_sl', source), ('asym_fcj_dl', detector)):
+        old = f'_instrument_profile.{name} 0.08\n'
+        header = replaced(header, old, f'_instrument_profile.{name} {value}\n')
+    return header
 
 
 def scale_headers(header):
-    full = header.replace('ceb6 1 false .', 'ceb6 6 true .')
-    truth = full.replace('ceb6_55_360 0.0317392578125', f'ceb6_55_360 {6 / CELL_SCALE_DIVISOR}')
-    start = full.replace('ceb6 6 true .', 'ceb6 3() true .').replace(
-        'ceb6_55_360 0.0317392578125', 'ceb6_55_360 0.013()'
-    )
+    full = replaced(header, 'ceb6 1 false .', 'ceb6 6 true .')
+    magnetic = 'ceb6_55_360 0.0317392578125'
+    truth = replaced(full, magnetic, f'ceb6_55_360 {6 / CELL_SCALE_DIVISOR}')
+    start = replaced(full, 'ceb6 6 true .', 'ceb6 3() true .')
+    start = replaced(start, magnetic, 'ceb6_55_360 0.013()')
     return truth, start
 
 
 def aperture_headers(header, source, detector, detector_start):
-    header = header.replace('lab6 42.98374()', 'lab6 42.98374')
+    header = replaced(header, 'lab6 42.98374()', 'lab6 42.98374')
     return (
         marked_apertures(header, source, detector),
         marked_apertures(header, '0.04()', f'{detector_start}()'),
@@ -151,10 +151,9 @@ def magnetic_tie_project_files():
     experiment = 'experiments/d20.edi'
     # Keep the tie-only note and refusal cases within the two-percent limit for a fixed moment.
     entered = 0.99 * 3 / CELL_SCALE_DIVISOR
-    files[experiment] = (
-        files[experiment]
-        .replace(b'ceb6 1 false .', b'ceb6 3(4) true .')
-        .replace(b'ceb6_55_360 0.0317392578125', f'ceb6_55_360 {entered:.12g}'.encode())
+    text = replaced(files[experiment], b'ceb6 1 false .', b'ceb6 3(4) true .')
+    files[experiment] = replaced(
+        text, b'ceb6_55_360 0.0317392578125', f'ceb6_55_360 {entered:.12g}'.encode()
     )
     files['analysis/analysis.edi'] += b"""
 _fit_result.result_kind deterministic

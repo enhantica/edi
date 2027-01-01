@@ -19,6 +19,7 @@ from tests.conftest import (
     _build_native_observer,  # noqa: PLC2701 - shared native input observer
     corpus_case_dir,
 )
+from tests.fixtures.example_text import replaced
 from tests.fixtures.project_output import command_publication
 from tests.fixtures.scan_app.harness import (
     FULL,
@@ -219,7 +220,7 @@ def full_observations(harness, root, observed):
 
 def transition_observations(harness, root, observed):
     for mode in MODES:
-        target = copy_project(FULL, root / (mode + '-flow'), mode, iterations=1)
+        target = copy_project(FULL, root / (mode + '-flow'), mode)
         (target / 'analysis/results.csv').write_text(
             csv_text(observed['modes'][mode]['reference'])
         )
@@ -242,7 +243,7 @@ def transition_observations(harness, root, observed):
             })
         )
         observed[mode + '-flow'] = harness.invoke('flow', target, expected_data, observe=True)
-        holes = copy_project(FULL, root / (mode + '-holes'), mode, iterations=1)
+        holes = copy_project(FULL, root / (mode + '-holes'), mode)
         prior = observed['modes'][mode]['reference']
         (holes / 'analysis/results.csv').write_text(
             csv_text([row for index, row in enumerate(prior) if index not in {17, 41, 115}])
@@ -255,11 +256,11 @@ def transition_observations(harness, root, observed):
     observed['unfittedReference'] = harness.invoke(
         'reference-projection', unfitted, unfitted_cells
     )
-    single = copy_project(FULL, root / 'single', iterations=1)
+    single = copy_project(FULL, root / 'single')
     observed['single'] = harness.invoke('single', single, 17)
     observed['singleReopened'] = harness.invoke('inventory', Path(str(single) + '-saved'))
     observed['bundle'] = harness.invoke('bundle', EXAMPLE, root / 'saved-bundle', EXAMPLE_ID)
-    readonly = copy_project(FULL, root / 'readonly', iterations=1)
+    readonly = copy_project(FULL, root / 'readonly')
     paths = list(readonly.rglob('*'))
     try:
         for path in paths:
@@ -280,8 +281,8 @@ def scale_observations(harness, root, observed):
     for mode in MODES:
         analysis = twenty / 'analysis/analysis.edi'
         analysis.write_text(
-            analysis.read_text().replace(
-                '_fitting_mode.type sequential', '_fitting_mode.type ' + mode
+            replaced(
+                analysis.read_text(), '_fitting_mode.type sequential', '_fitting_mode.type ' + mode
             )
         )
         for old in (twenty / 'analysis').glob('results*.csv'):
@@ -1208,10 +1209,10 @@ def test_native_cli_renders_a_scan_committed_before_a_transfer_fault(
     source = corpus_case_dir('cosio-d20-scan-3f') / 'project'
     root = shutil.copytree(source, tmp_path / 'cli')
     declaration = root / 'analysis/analysis.edi'
-    authored = declaration.read_text().replace(
-        '_fitting_mode.type sequential', f'_fitting_mode.type {mode}'
+    authored = replaced(
+        declaration.read_text(), '_fitting_mode.type sequential', f'_fitting_mode.type {mode}'
     )
-    authored = authored.replace('_minimizer.max_iterations 1000', '_minimizer.max_iterations 5')
+    authored = replaced(authored, '_minimizer.max_iterations 1000', '_minimizer.max_iterations 5')
     declaration.write_text(authored + '\n_minimizer.descent ladder\n')
     control = shutil.copytree(root, tmp_path / 'control')
     native = shutil.copytree(root, tmp_path / 'native') if mode == 'joint' else None
