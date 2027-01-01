@@ -1424,11 +1424,11 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
         }
         return representable(*value, tag);
     };
-    // The parent's number and symbol, which a CIF being read gives no quoted mark either.
-    const auto parent_value = [&block, &text, &where](const char* tag) {
+    // The parent's number and symbol. A quoted mark says nothing of the parent, so it is read as not given: a CIF may hold
+    // one, and a project saved after its import does.
+    const auto parent_value = [&text](const char* tag) {
         std::string value = text(tag);
-        refuse_quoted_mark(value, block.mark(tag), tag, where);
-        return value;
+        return mark_in(value) == Mark::None ? value : std::string();
     };
     // A magnetic loop cell: empty when its column is absent or the cell is a bare marker, else its text, which its
     // type then checks (a quoted '?' ion or coefficient reaches that check as the literal).
