@@ -110,7 +110,8 @@ Column {
         scrollsInSidebar: true
         visible: group.experiment !== null && !group.experiment.calculationOnly
         defaultInfoText: qsTr("No measured points yet")
-        sourceModel: visible ? group.experiment.pattern : null
+        // Not by `visible`, which is false on a hidden page too: the rows would go and be made again at every visit.
+        sourceModel: group.experiment !== null && !group.experiment.calculationOnly ? group.experiment.pattern : null
 
         // Each structure's curve, one column per structure at the end of the row. A Repeater places its cells before
         // itself, so the Repeater, declared last, takes the last width, kept narrow.
