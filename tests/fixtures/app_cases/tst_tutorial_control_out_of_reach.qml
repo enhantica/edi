@@ -24,7 +24,10 @@ TestCase {
         window.visible = true;
         panel = findChild(window, "tutorialPanel");
         verify(panel);
-        verify(Session.openProject(ExampleRoots.fixedUrl("pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
+        open("pd-neut-cwl_lbco-hrpt");
+    }
+    function open(project) {
+        verify(Session.openProject(ExampleRoots.fixedUrl(`${project}/project`)), Session.lastError);
         tryVerify(() => Session.project.readyForEdit(), 30000);
         AppState.open(AppState.Page.Experiment);
         tryVerify(() => item("group.experiments") !== null && !window.pagesSlide, 30000);
@@ -50,6 +53,13 @@ TestCase {
     function click(name) {
         tryVerify(() => item(name) !== null, 5000, name);
         mouseClick(item(name));
+    }
+    function choose(name, text) {
+        const box = item(name);
+        mouseClick(box, box.width - 10, box.height / 2);
+        tryVerify(() => box.popup.opened);
+        mouseClick(box.popup.contentItem.itemAtIndex(box.find(text)));
+        tryVerify(() => !box.popup.visible);
     }
     function tab(): string {
         const bar = ItemLocator.find(window, "preferences.tab.appearance").TabBar.tabBar;
@@ -185,10 +195,91 @@ TestCase {
         forward(2);
         // The choice taken back on that card, the field is there again and the card points at it.
         back(3);
-        const box = item(model);
-        mouseClick(box, box.width - 10, box.height / 2);
-        tryVerify(() => box.popup.opened);
-        mouseClick(box.popup.contentItem.itemAtIndex(box.find("Isotropic")));
+        choose(model, "Isotropic");
         tryVerify(() => panel.placedTarget?.objectName === size, 5000);
+    }
+    // Lesson 3.14 from the choice of Ikeda-Carpenter on. Its fields go with another choice on the card after it, which no
+    // later card asks for: the lesson must not run on to a fit of that function.
+    function test_back_to_fields_an_earlier_choice_took_away() {
+        open("pd-neut-tof_si-sepd");
+        const lesson = ApplicationInfo.tutorials().find(entry => entry.id === "lesson-3.14").steps;
+        const first = lesson.findIndex(step => step.check === "token:peak_profile.function=tof_ikeda_carpenter");
+        begin({
+            id: "test-earlier",
+            title: "Test",
+            steps: lesson.slice(first, first + 6)
+        });
+        for (let step = 1; step < 6; ++step) {
+            panel.forward();
+            settled(step);
+        }
+        for (let step = 4; step > 0; --step) {
+            panel.back();
+            settled(step);
+        }
+        choose("peak_profile.function", "Pseudo-Voigt");
+        tryVerify(() => item("instrument_profile.rise_alpha_1") === null);
+        panel.forward();
+        settled(2);
+        panel.forward();
+        wait(1500);
+        compare(panel.step, panel.firstStep + 2, "Next waits for the field");
+        // The function chosen again, its field is there and Next goes on.
+        choose("peak_profile.function", "Ikeda-Carpenter");
+        tryVerify(() => panel.placedTarget?.objectName === "instrument_profile.rise_alpha_1", 5000);
+        panel.forward();
+        settled(3);
+        open("pd-neut-cwl_lbco-hrpt");
+    }
+
+    // The values of a dialog closed since, by its OK or by Cancel.
+    function test_back_to_the_values_of_a_closed_dialog_data() {
+        return [
+            {
+                tag: "done",
+                button: "experiments.createDialog.create"
+            },
+            {
+                tag: "cancelled",
+                button: "experiments.createDialog.cancel"
+            }
+        ];
+    }
+    function test_back_to_the_values_of_a_closed_dialog(data) {
+        const type = "experiments.createDialog.type";
+        steps([["experiments.create", `shown:${type}`], [`${type}.radiationProbe`, `token:${type}.radiationProbe=xray`], [`${type}.scatteringType`, `token:${type}.scatteringType=total`], ["experiments.createDialog.create", "rows:experiments.createDialog.create=2"], ["", ""]]);
+        for (let step = 1; step < 4; ++step) {
+            panel.forward();
+            settled(step);
+        }
+        click(data.button);
+        tryVerify(() => item(type) === null);
+        if (data.tag === "done")
+            settled(4);
+        while (panel.step > panel.firstStep + 1) {
+            const step = panel.step - panel.firstStep - 1;
+            panel.back();
+            settled(step);
+        }
+        panel.forward();
+        if (data.tag === "done") {
+            settled(2);
+            panel.forward();
+            settled(3);
+            panel.forward();
+            settled(4);
+        } else {
+            wait(1500);
+            compare(panel.step, panel.firstStep + 1, "nothing is created: Next waits");
+            panel.back();
+            settled(0);
+            panel.forward();
+            settled(1);
+            tryVerify(() => item(`${type}.radiationProbe`) !== null, 5000, "the dialog is open again");
+            click("experiments.createDialog.cancel");
+        }
+        panel.stop();
+        tryVerify(() => !panel.visible && panel.tutorial === null);
+        open("pd-neut-cwl_lbco-hrpt");
     }
 }

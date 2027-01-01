@@ -77,7 +77,9 @@ the app's emulated actions; the step scripts written now are what that player wi
   holding it (its header), else the step's `via` control; a step whose control is not found shows no callout.
   The callout stays, without its outline, where the user can bring the control back: another page, tab or side of the
   page opened, its menu closed or its row filtered out, also when the step begins so. On Back to a step whose field a later
-  step's choice has removed, it points at that choice, and Next goes on, since nothing is left to set. For a button that the app bar of a
+  step's choice has removed, it points at that choice, and Next goes on, since the field is not part of the model any more. Next also goes on where the
+  control is gone for another reason, such as a closed dialog, if the next step that asks for something is already done.
+  Otherwise it waits. The log names a step passed this way. For a button that the app bar of a
   small window leaves out it says "Make the window larger to see this." A callout that is not shown takes no presses.
 - The callout is fully opaque, with a 1 px border; its amber colours are in ADR-0120, point 3. Step n of N in the strip
   is in the app's accent colour, the one of unfolded group names and selected tabs; the callout's padding is the same on all four sides, measured from what
