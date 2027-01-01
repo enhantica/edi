@@ -2652,7 +2652,7 @@ Rectangle {
             Ui.click(test, Probe, applicationWindow, "appBar.tab." + pageName);
             let page;
             tryVerify(() => {
-                page = Render.descendants(applicationWindow.contentItem).find(item => item.pageName === pageName && item.current);
+                page = Render.descendants(Ui.page(applicationWindow)).find(item => item.pageName === pageName && item.current);
                 return page !== undefined;
             }, 2000, "Actual application input opens the requested scan-view page");
             tryVerify(() => !Ui.moving(applicationWindow.contentItem), 2000, "The scan page finishes moving before tab input");
