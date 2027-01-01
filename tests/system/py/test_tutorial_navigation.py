@@ -345,7 +345,7 @@ def check_replayed_view(receipt, row):
 
 
 # The controls with an input of their own. The pointer to each of them must be measured. A card on
-# a whole table points at the table, which has many.
+# a whole table points at the table, which has many. The options of a data load are tick boxes.
 INPUTS = re.compile(
     r'^(?!.*\.list$)('
     r'(atomSite(?!\.(typeSymbol|wyckoffText))|atomSite(Adp|Moment)|absorption|background'
@@ -355,8 +355,7 @@ INPUTS = re.compile(
     r'|(alias\.(id|parameter)|constraint\.(id|expression)|experiments\.name'
     r'|structures\.name|report\.path)\.'
     r'|parameters\.value@'
-    r'|(background_estimate\.n_points|dataLoad\.(background|excludedRegions)'
-    r'|examples\.search|fittingMode\.type|project\.title'
+    r'|(background_estimate\.n_points|examples\.search|fittingMode\.type|project\.title'
     r'|parameters\.(category|datablock|nameFilter|variability))$'
     r')'
 )
