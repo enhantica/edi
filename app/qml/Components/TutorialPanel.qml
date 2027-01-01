@@ -3083,7 +3083,7 @@ Popup {
     function elsewhere(item) {
         if (!["", panel.current.page].includes(panel.pageOf(item)))
             return true;
-        const view = item.standsForView ? panel.mainViewOf(item) : null;
+        const view = item.standsForView !== undefined ? panel.mainViewOf(item) : null;
         return view !== null && view.bar?.currentItem !== view.tabs.find((tab, i) => panel.current.mainTab ? tab.objectName === panel.current.mainTab : i === view.ownTab);
     }
     function anchorItem(window) {
@@ -3856,14 +3856,14 @@ Popup {
     property string inspectedArrowClamp: ""
     property int draggedStep: -1
     property point dragOffset: Qt.point(0, 0)
-    // Where the card may stand: between `top` and `bottom`, and over none of `firm`, which are what the step points at and
-    // reads, the bars and the tabs.
+    // Where the card may stand: over none of `firm`, which are what the step points at and reads, the bars and the tabs. A
+    // drag ends between `top`, under the tabs, and `bottom`.
     property var room: null
 
     // The one check of a place, wherever it comes from: the search, the room beside a large target, a drag or a resize.
     // At a level above 0 the card may lie over what gives way at it (yieldsAt).
     function keepsClear(outer, level) {
-        const inside = outer.x >= 0 && outer.x + outer.width <= Overlay.overlay.width && outer.y >= panel.room.top && outer.y + outer.height <= panel.room.bottom;
+        const inside = outer.x >= 0 && outer.x + outer.width <= Overlay.overlay.width && outer.y >= 0 && outer.y + outer.height <= Overlay.overlay.height;
         return inside && !panel.room.firm.some(entry => !panel.yieldsAt(entry, level) && panel.intersects(entry.rect, outer));
     }
 
@@ -4060,9 +4060,8 @@ Popup {
         const tabs = Qt.rect(0, reach.top, width, activePage && activePage !== "home" ? EaStyle.Sizes.tabBarHeight : 0);
         const firm = keepClear.filter(entry => [target, "appBar", "statusBar"].includes(entry.name) || entry.yieldsToArrow === false);
         panel.room = {
-            top: reach.top,
+            top: reach.top + tabs.height,
             bottom: reach.bottom,
-            underTabs: reach.top + tabs.height,
             // A card may lie over the tabs to point at a control, not to stand beside a whole view.
             firm: firm.concat({
                 name: "tabs",
@@ -4136,7 +4135,7 @@ Popup {
         const data = position ? [] : firm.filter(entry => !["appBar", "statusBar"].includes(entry.name)).map(entry => entry.rect).filter(rect => rect.width > 0 && rect.height > 0);
         const left = Math.min(...data.map(rect => rect.x)), top = Math.min(...data.map(rect => rect.y));
         const all = Qt.rect(left, top, Math.max(...data.map(rect => rect.x + rect.width)) - left, Math.max(...data.map(rect => rect.y + rect.height)) - top);
-        let compact = item && !position ? panel.fitBesideTarget(all, width, panel.room.underTabs, reach.bottom, preferredWidth) : null;
+        let compact = item && !position ? panel.fitBesideTarget(all, width, panel.room.top, reach.bottom, preferredWidth) : null;
         if (item && !position && (!compact || !panel.keepsClear(compact, 0))) {
             // No place is clear, as beside a view that fills the page: the card says so and stands over a bar, with the data
             // in sight, or where even that leaves no place, with its target.
@@ -4257,7 +4256,7 @@ Popup {
             return placed;
         const margin = Math.max(0, Math.min(EaStyle.Sizes.fontPixelSize, (Overlay.overlay.width - panel.width) / 2));
         const x = Math.max(margin, Math.min(Overlay.overlay.width - panel.width - margin, placed.x + panel.dragOffset.x));
-        const y = Math.max(panel.room.underTabs, Math.min(panel.room.bottom - panel.height, placed.y + panel.dragOffset.y));
+        const y = Math.max(panel.room.top, Math.min(panel.room.bottom - panel.height, placed.y + panel.dragOffset.y));
         return panel.keepsClear(Qt.rect(x, y, panel.width, panel.height), 0) ? Qt.point(x, y) : placed;
     }
 

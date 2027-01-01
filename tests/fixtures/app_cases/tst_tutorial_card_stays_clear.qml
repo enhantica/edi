@@ -25,7 +25,10 @@ TestCase {
         window.visible = true;
         panel = findChild(window, "tutorialPanel");
         verify(panel);
-        verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
+        openExample("pd-neut-cwl_lbco-hrpt");
+    }
+    function openExample(name) {
+        verify(Session.openProject(Qt.resolvedUrl(`../../../docs/user/cli/${name}/project`)), Session.lastError);
         tryVerify(() => !Session.project.calculating && Session.project.readyForEdit(), 60000);
         // The pages are built one after another.
         tryVerify(() => named("appBar.tab.report")[0].enabled, 60000);
@@ -318,6 +321,44 @@ TestCase {
         verify(panel.outlineBox.visible);
         compare(panel.targetHelp, "");
         compare(fault([shown.target, "appBar", "statusBar", row.home]), "");
+    }
+
+    // Pattern and Meas vs calc of a single crystal are one chart. Without a tab of its own a step is on the page's first one.
+    function test_a_chart_of_two_tabs_data() {
+        return [
+            {
+                tag: "Meas vs calc",
+                mainTab: "mainArea.tab.measCalc",
+                home: "mainArea.tab.measCalc",
+                other: "mainArea.tab.pattern"
+            },
+            {
+                tag: "no tab named",
+                mainTab: "",
+                home: "mainArea.tab.pattern",
+                other: "mainArea.tab.measCalc"
+            }
+        ];
+    }
+    function test_a_chart_of_two_tabs(row) {
+        resize(Qt.size(1440, 900));
+        openExample("sc-neut-cwl_tb2ti2o7-heidi");
+        begin({
+            title: "One chart",
+            text: "Look at the points.",
+            page: "analysis",
+            target: "singleCrystal.points",
+            mainTab: row.mainTab
+        });
+        verify(panel.outlineBox.visible);
+        mouseClick(named(row.other)[0]);
+        settle();
+        verify(!panel.outlineBox.visible, "the frame is on the other tab");
+        mouseClick(named(row.home)[0]);
+        settle();
+        verify(panel.outlineBox.visible);
+        panel.stop();
+        openExample("pd-neut-cwl_lbco-hrpt");
     }
 
     function sizes() {
