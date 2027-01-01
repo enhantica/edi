@@ -3263,6 +3263,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     int one_way_question_ = 0;
     // Whether the edit may go on. Without a window to ask in, the call is itself the decision.
     bool agreedOneWay(OneWayAsk ask);
+    // Says which aliases and constraints a removal took along, unless its question has said it.
+    void tellRemovedNames(const edi::Edit& change);
+    QString told_removed_names_;
     bool asksOneWay() const;
     QByteArray measuredTarget(const std::vector<std::size_t>& blocks) const;
     QByteArray resultsTarget() const;

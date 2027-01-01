@@ -186,6 +186,13 @@ bool divides_bin_counts(const std::string& path, edi::BeamModeEnum beam_mode) {
 }
 
 // Replacing a banked dataset takes out all its blocks, even when the file has only one pattern (ADR-0134).
+// Before the experiment at `target` gives way to one named `name`: what names its parameters follows it, as after a
+// rename (edi ADR-0024).
+void names_follow(const edi::Project& next, std::size_t target, const std::string& name) {
+    const edi::ItemKey& held = next.experiments[target]->name;
+    if (held.owner() != nullptr && held.value() != name) held.owner()->rename_references(held, name);
+}
+
 std::vector<std::size_t> replace_banked_dataset(edi::Project& next, std::size_t target, edi::PlainDataLoad& load) {
     using ExperimentKey = edi::KeyTraits<edi::BraggPdExperiment>;
     const std::string replaced = ExperimentKey::canonical(next.experiments[target]->name);
@@ -245,6 +252,7 @@ std::vector<std::size_t> replace_banked_dataset(edi::Project& next, std::size_t 
             for (auto& bank : load.more) add_bank(bank);
         }
     }
+    if (!produced.empty()) names_follow(next, target, blocks[produced.front()]->name.value());
     next.experiments.assign(std::move(blocks));
     next.experiment_datasets.assign(std::move(membership));
     next.adopt_experiments();
@@ -5343,19 +5351,22 @@ bool ProjectViewModel::replaceScanByOneFile(const DatasetsLoad& run) {
         gsas.add(read, fileName(files.front()));
         if (const QString refusal = linkSource(read, files.front()); !refusal.isEmpty())
             return refuse(refusal);
-        produced = replace_banked_dataset(next, static_cast<std::size_t>(index), read);
-        if (produced.empty()) {
-            produced.push_back(static_cast<std::size_t>(index));
-            std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> held(next.experiments.begin(), next.experiments.end());
-            held[static_cast<std::size_t>(index)] = std::make_shared<edi::BraggPdExperiment>(std::move(read.experiment));
-            for (auto& more : read.more) {
-                uniqueName(more);
-                produced.push_back(held.size());
-                held.push_back(std::make_shared<edi::BraggPdExperiment>(std::move(more)));
+        (void)edi::remove_with_names(next, [&] {
+            produced = replace_banked_dataset(next, static_cast<std::size_t>(index), read);
+            if (produced.empty()) {
+                produced.push_back(static_cast<std::size_t>(index));
+                names_follow(next, static_cast<std::size_t>(index), read.experiment.name.value());
+                std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> held(next.experiments.begin(), next.experiments.end());
+                held[static_cast<std::size_t>(index)] = std::make_shared<edi::BraggPdExperiment>(std::move(read.experiment));
+                for (auto& more : read.more) {
+                    uniqueName(more);
+                    produced.push_back(held.size());
+                    held.push_back(std::make_shared<edi::BraggPdExperiment>(std::move(more)));
+                }
+                next.experiments.assign(std::move(held));
+                next.adopt_experiments();
             }
-            next.experiments.assign(std::move(held));
-            next.adopt_experiments();
-        }
+        });
         next.fitting_mode = "single";  // a single fit until the user switches (the owner, 2026-12-19)
     } catch (const std::exception& problem) {
         return refuse(tr("%1 could not be loaded: %2").arg(fileName(files.front()), QString::fromUtf8(problem.what())));
@@ -6560,6 +6571,7 @@ void ProjectViewModel::placeLoadedData(LoadPlan& plan, int index, edi::PlainData
     } else {
         std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> held(plan.next->experiments.begin(),
                                                                    plan.next->experiments.end());
+        names_follow(*plan.next, static_cast<std::size_t>(index), load.experiment.name.value());
         held[static_cast<std::size_t>(index)] = std::make_shared<edi::BraggPdExperiment>(load.experiment);
         plan.produced.push_back(static_cast<std::size_t>(index));
         if (!load.more.empty()) {
@@ -6696,7 +6708,9 @@ bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
     const bool fresh = loading_new_ > 0;  // an experiment more, so the project changes as a whole
     bool replace_project = fresh || !load.more.empty();
     try {
-        placeLoadedData(plan, index, load, project, experiment, replace_project, loaded_name);
+        (void)edi::remove_with_names(*plan.next, [&] {
+            placeLoadedData(plan, index, load, project, experiment, replace_project, loaded_name);
+        });
     } catch (const std::exception& refusal) {
         return refuse(QString::fromUtf8(refusal.what()));
     }
@@ -12567,12 +12581,28 @@ QByteArray ProjectViewModel::resultsTarget() const {
     return note;
 }
 
+void ProjectViewModel::tellRemovedNames(const edi::Edit& change) {
+    const edi::RemovedNames* const gone = change.removed_names();
+    if (gone == nullptr || gone->empty()) return;
+    const QString names = QString::fromStdString(gone->text());
+    if (std::exchange(told_removed_names_, {}) != names) emit information(tr("Removed with it: %1.").arg(names));
+}
+
 bool ProjectViewModel::mayRemove(const std::vector<std::size_t>& blocks, bool dataset, std::function<void()> retry) {
+    told_removed_names_.clear();
     if (!blocksHoldMeasuredData(blocks)) return true;
-    return agreedOneWay({dataset ? QStringLiteral("datasets.removeData") : QStringLiteral("experiments.removeData"),
+    const auto names = [this, blocks] {
+        return QString::fromStdString(edi::names_of_experiments(*project_, blocks).text());
+    };
+    const QString going = names();
+    const bool agreed = agreedOneWay({dataset ? QStringLiteral("datasets.removeData") : QStringLiteral("experiments.removeData"),
                          dataset ? tr("Remove the dataset") : tr("Remove the experiment"),
-                         tr("Its measured data are removed with it."),
-                         [this, blocks] { return measuredTarget(blocks); }, std::move(retry), {}});
+                         going.isEmpty() ? tr("Its measured data are removed with it.")
+                                         : tr("Its measured data are removed with it, and so are %1.").arg(going),
+                         [this, blocks, names] { return measuredTarget(blocks) + names().toUtf8(); },
+                         std::move(retry), {}});
+    if (agreed && asksOneWay()) told_removed_names_ = going;
+    return agreed;
 }
 
 bool ProjectViewModel::losesData(const ExperimentViewModel* experiment) const {
@@ -13209,8 +13239,9 @@ ProjectViewModel::EditOutcome ProjectViewModel::writeEdit(const edi::Edit& chang
     // An edit that leaves the aliases or constraints unable to hold (one names an atom a removed or replaced
     // structure no longer has) says so in a popup once; the calculation and the s.u. that need them refuse until
     // the relation is fixed or the edit undone.
-    const auto relations = qScopeGuard([self, &result, structural] {
+    const auto relations = qScopeGuard([self, &result, &change, structural] {
         if (self && structural && result.applied) self->announceBrokenRelations();
+        if (self && result.applied) self->tellRemovedNames(change);
     });
     pending_structural_ = structural;
     const auto relation_input = widget_input_executing_ ? widget_relation_input_ : nullptr;
@@ -14124,7 +14155,7 @@ QString ProjectViewModel::adoptFit(bool staged, bool accepted) {
             // The fit is not taken: the project goes back to what the fit found, and the result waits.
             edi::Project before(*fit_->starting_.before);
             keepSavedPlace(before);
-            edi::Edit::replace_project(*project_, std::move(before))();
+            edi::Edit::replace_project(*project_, std::move(before)).as_held()();
             scan_template_ = held->stash;
             unapplied_ = UnappliedFit{std::move(step), why, accepted};
             if (written == ScanSession::Written::Unsettled)
@@ -15538,7 +15569,7 @@ QString ProjectViewModel::applyTextRefusal(const QString& file, const QString& g
     }
     const std::vector<JoinedIntensities> joined = joined_intensities(*project_, *read);
     const StepRecorder step(*this, edi::Footprint::loaded(), extra);
-    QString error = apply(edi::Edit::replace_project(*project_, std::move(*read)), true);
+    QString error = apply(edi::Edit::replace_project(*project_, std::move(*read)).as_held(), true);
     if (!error.isEmpty()) {
         return error;
     }
@@ -15621,7 +15652,7 @@ QString ProjectViewModel::restoreProject(const edi::Project& accepted) {
             };
     }
     const QPointer<ProjectViewModel> self(this);
-    const auto result = applyEdit(edi::Edit::replace_project(*project_, std::move(restored)), true, true);
+    const auto result = applyEdit(edi::Edit::replace_project(*project_, std::move(restored)).as_held(), true, true);
     if (!self) return {};
     template_step_ = nullptr;
     QString error = result.applied ? QString{} : result.message;

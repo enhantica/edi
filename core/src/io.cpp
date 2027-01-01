@@ -8730,7 +8730,6 @@ const Parameter* ActiveView::resolve(const std::string& name) const {
 }
 
 // The aliases a constraint names, read by crysta's own grammar: its target and its right-hand references.
-namespace {
 std::vector<std::string> constraint_aliases(const std::string& expression) {
     try {
         return detail::constraint_names(expression);
@@ -8765,7 +8764,6 @@ std::vector<std::string> constraint_aliases(const std::string& expression) {
         return out;
     }
 }
-}  // namespace
 
 namespace {
 
