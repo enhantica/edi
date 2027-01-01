@@ -1048,17 +1048,16 @@ EaComponents.ApplicationWindow {
         }
     }
     onAssistantCurrentPageChanged: Qt.callLater(AppState.giveBackTyping)
-    // A press on one of the two buttons, before it closes the menu a value is typed into (ApplicationInfo): the text is
-    // kept, and given back if the press hides nothing.
+    // Every press, before it closes the menu a value is typed into (ApplicationInfo). On one of the two buttons the text
+    // is kept, and given back if the press hides nothing.
     function pressedAt(x: real, y: real): void {
         const over = button => button.visible && button.contains(button.mapFromItem(null, x, y));
-        AppState.pressed = over(sideBarToggle) || over(assistantToggle);
-        if (AppState.pressed)
+        AppState.pressed = true;
+        if (over(sideBarToggle) || over(assistantToggle))
             AppState.holdTyping(window.activeFocusItem);
     }
     function pressEnded(): void {
-        if (AppState.pressed || AppState.messageCut)
-            Qt.callLater(AppState.giveBackTyping);
+        Qt.callLater(AppState.giveBackTyping);
         AppState.pressed = false;
         AppState.messageCut = false;
     }

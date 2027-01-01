@@ -1752,7 +1752,11 @@ TestCase {
     function typesLength(data) {
         if (!ApplicationInfo.assistantBuilt || !ApplicationInfo.assistantAvailable)
             skip("the assistant is not available here");
-        openStructure();
+        // A project opened again just before builds the page anew.
+        tryVerify(() => {
+            openStructure();
+            return findChild(side, "group.cell") !== null;
+        }, 20000);
         window.requestActivate();
         tryVerify(() => window.active);
         resize(data.width);
@@ -1897,6 +1901,131 @@ TestCase {
         press(robot);
         assistantStands(false);
         length.value = before;
+    }
+    // By hand a tenth of a second lies between a press and its release.
+    function slowClick(item) {
+        tryVerify(() => !AppState.moving);
+        mousePress(item);
+        wait(150);
+        mouseRelease(item);
+    }
+    // A length held, the assistant closed again and the user in the occupancy's menu: the length's cell shows its value.
+    function typesOccupancy(data, typed) {
+        const editor = typesLength(data);
+        press(findChild(window, "assistant.toggle"));
+        assistantStands(true);
+        const other = textField.createObject(window.contentItem);
+        mouseClick(other);
+        tryVerify(() => other.activeFocus);
+        Preferences.assistantShown = false;
+        assistantStands(false);
+        const cell = sideField("group.atom_site", "atomSite.occupancy.3");
+        rests(cell);
+        mouseClick(cell);
+        tryVerify(() => window.activeFocusItem?.objectName === "atomSite.occupancy.3.popup.value");
+        other.visible = false;
+        other.destroy();
+        type(typed);
+        verify(!editor.activeFocus);
+        return editor;
+    }
+    function test_a_slow_press_on_save_data() {
+        return typedRows();
+    }
+    function test_a_slow_press_on_save(data) {
+        const copy = TestFiles.copyFolder(ApplicationInfo.localPath(Qt.resolvedUrl("../../../tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project/structures"))) + "-saved";
+        // The save waits while the pattern is calculated.
+        Session.saveAs(TestFiles.url(copy));
+        tryVerify(() => Session.project.path === copy && !Session.project.saving && !Session.project.modified, 20000);
+        const stored = () => TestFiles.readText(copy + "/structures/lbco.edi");
+        const editor = typesOccupancy(data, "0.4");
+        const length = Session.project.currentStructure.cell.lengthA;
+        const save = findChild(window, "appBar.button.save");
+        // Something to save already, so that the button answers the press.
+        Session.project.currentStructure.atomSites.setText(1, "label", "Ba9");
+        tryVerify(() => save.enabled);
+        slowClick(save);
+        tryVerify(() => !Session.project.saving && !Session.project.modified, 20000);
+        compare(length.value, 3.88);
+        verify(/^_cell\.length_a 3\.88\b/m.test(stored()), stored());
+        verify(/^Ba9 /m.test(stored()), stored());
+        isBack(editor, data.typed);
+        compare(length.value, 3.88);
+        keyClick(Qt.Key_Escape);
+        Session.project.currentStructure.atomSites.setText(1, "label", "Ba");
+    }
+    function test_a_slow_press_on_another_cell_data() {
+        return typedRows();
+    }
+    function test_a_slow_press_on_another_cell(data) {
+        const editor = typesOccupancy(data, "0.4");
+        const length = Session.project.currentStructure.cell.lengthA;
+        const before = length.value;
+        const first = findChild(side, "atomSite.occupancy.3").item;
+        const next = findChild(side, "atomSite.occupancy.0");
+        const values = [first.value, next.item.value];
+        slowClick(next);
+        tryVerify(() => window.activeFocusItem?.objectName === "atomSite.occupancy.0.popup.value");
+        wait(400);
+        type("0.6");
+        verify(!editor.activeFocus);
+        compare(length.value, before);
+        compare(first.value, 0.4);
+        keyClick(Qt.Key_Return);
+        tryCompare(next.item, "value", 0.6);
+        // Once that one is left.
+        isBack(editor, data.typed);
+        compare(length.value, before);
+        keyClick(Qt.Key_Escape);
+        first.value = values[0];
+        next.item.value = values[1];
+    }
+    // Released beside the button, or with a release that never comes, a press does nothing and the text is back.
+    function test_a_press_that_comes_to_nothing_data() {
+        const rows = [];
+        for (const width of [1400, 800])
+            for (const end of ["beside", "lost", "cancelled"])
+                rows.push({
+                    tag: `${end} at ${width}`,
+                    width: width,
+                    typed: "4.",
+                    end: end
+                });
+        return rows;
+    }
+    function test_a_press_that_comes_to_nothing(data) {
+        const editor = typesLength(data);
+        const length = Session.project.currentStructure.cell.lengthA;
+        const before = length.value;
+        const robot = findChild(window, "assistant.toggle");
+        tryVerify(() => !AppState.moving);
+        const finger = data.end === "cancelled" ? touchEvent(robot) : null;
+        if (finger)
+            finger.press(1, robot).commit();
+        else
+            mousePress(robot);
+        wait(300);
+        verify(!editor.activeFocus);
+        if (finger) {
+            verify(TestPress.cancelTouch(window));
+        } else {
+            mouseMove(window.contentItem, 200, window.height - 5, -1, Qt.LeftButton);
+            if (data.end === "lost")
+                TestPress.comeBackReleased(window, 205, window.height - 5);
+            else
+                mouseRelease(window.contentItem, 200, window.height - 5);
+        }
+        isBack(editor, data.typed);
+        verify(!window.assistantPanelShown);
+        compare(length.value, before);
+        // Qt's own test keeps what is down.
+        if (data.end === "lost")
+            mouseRelease(window.contentItem, 200, window.height - 5);
+        wait(50);
+        type("5");
+        compare(editor.text, "4.5");
+        keyClick(Qt.Key_Escape);
+        compare(length.value, before);
     }
     // The field that has the keyboard under the assistant: a save takes it as well, but not over another value.
     function test_a_save_under_the_assistant_data() {

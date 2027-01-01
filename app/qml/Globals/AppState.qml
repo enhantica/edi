@@ -354,7 +354,7 @@ QtObject {
     property Item heldInSide: null
     property Item heldInMain: null
     property var heldValues: ({})
-    // A press on the sidebar's button or the assistant's is not over yet.
+    // A mouse button or a finger is down: no text comes back before the release has done what it was for.
     property bool pressed: false
     // The assistant closed by itself while the user wrote to it: what the user types next is meant for it, so a held text
     // waits for a click.
