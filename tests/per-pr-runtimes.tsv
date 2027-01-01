@@ -2224,6 +2224,10 @@ UNMEASURED:not-produced-by-this-run	tests/integration/cpp/test_rank_selection.cp
 UNMEASURED:awaiting-ci	tests/integration/cpp/test_rank_selection.cpp::A reopened exact fit gives no advice for its unknown uncertainty
 0.028	tests/integration/cpp/test_rank_selection.cpp::An ordinary edit omits an untouched undetermined parameter from history
 UNMEASURED:awaiting-ci	tests/integration/cpp/test_rank_selection.cpp::Undo and Redo of a fit bring back the advice for undetermined values
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_removed_names.cpp::Undo of a removed experiment brings its names back in their order and Redo takes them again
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_removed_names.cpp::an alias that named nothing before a removal stays and is refused as before
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_removed_names.cpp::an edit that fails leaves every alias and constraint
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_removed_names.cpp::names of what stays follow an experiment that data of another name replace
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_rename_mode_rows.cpp::a renamed magnetic site keeps its modes and its pattern
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_rename_mode_rows.cpp::a renamed magnetic site keeps its modes through a save
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_rename_mode_rows.cpp::modes switched off come back unchanged after a site is renamed
@@ -237948,6 +237952,22 @@ UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_job_switche
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_job_switches.py::test_the_polarized_fraction_of_xrays_is_rpolarz[-2]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_job_switches.py::test_the_polarized_fraction_of_xrays_is_rpolarz[3]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_job_switches.py::test_time_of_flight_has_no_ilo
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_magnetic_phase_is_the_crystal_written_out[A]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_magnetic_phase_is_the_crystal_written_out[B]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_magnetic_phase_is_the_crystal_written_out[C]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_magnetic_phase_is_the_crystal_written_out[F]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_magnetic_phase_is_the_crystal_written_out[I]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_magnetic_phase_is_the_crystal_written_out[R]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_overlay_is_the_crystal_written_out[centred-crystal-operators]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_overlay_is_the_crystal_written_out[centred-crystal]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_overlay_is_the_crystal_written_out[primitive-crystal]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_lattice_that_is_not_read_is_refused[R -3:R]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_lattice_that_is_not_read_is_refused[X -1]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_symbol_in_another_spelling_names_the_same_lattice[F-f -1]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_symbol_in_another_spelling_names_the_same_lattice[P-2]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_an_overlay_its_crystal_cannot_hold_names_the_lattice
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_an_overlay_listing_what_its_lattice_repeats_is_refused[centred-crystal]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_an_overlay_listing_what_its_lattice_repeats_is_refused[primitive-crystal]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_measured_range.py::test_a_calculated_pattern_has_the_range_of_the_pcr
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_measured_range.py::test_a_chebyshev_background_spans_the_file
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_measured_range.py::test_a_chebyshev_interval_wider_than_the_file_keeps_its_curve
@@ -237996,22 +238016,6 @@ UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_size_model_lines_give_back_the_numbers_of_their_control_file[quadratic]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_size_model_lines_give_back_the_numbers_of_their_control_file[quadratic_cross]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_strain_lines_belong_to_every_pattern_of_a_phase_or_to_none
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_magnetic_phase_is_the_crystal_written_out[A]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_magnetic_phase_is_the_crystal_written_out[B]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_magnetic_phase_is_the_crystal_written_out[C]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_magnetic_phase_is_the_crystal_written_out[F]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_magnetic_phase_is_the_crystal_written_out[I]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_magnetic_phase_is_the_crystal_written_out[R]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_overlay_is_the_crystal_written_out[centred-crystal-operators]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_overlay_is_the_crystal_written_out[centred-crystal]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_overlay_is_the_crystal_written_out[primitive-crystal]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_lattice_that_is_not_read_is_refused[R -3:R]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_lattice_that_is_not_read_is_refused[X -1]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_symbol_in_another_spelling_names_the_same_lattice[F-f -1]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_symbol_in_another_spelling_names_the_same_lattice[P-2]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_an_overlay_listing_what_its_lattice_repeats_is_refused[centred-crystal]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_an_overlay_listing_what_its_lattice_repeats_is_refused[primitive-crystal]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_an_overlay_its_crystal_cannot_hold_names_the_lattice
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[absorption]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[angles]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[atom-model]
@@ -242591,6 +242595,37 @@ UNMEASURED:not-completed-in-this-run	tests/integration/py/test_release_reference
 0.020	tests/integration/py/test_removed_absorption_surfaces.py::test_removed_absorption_field_is_absent_from_every_public_surface[gui]
 0.000	tests/integration/py/test_removed_absorption_surfaces.py::test_removed_absorption_field_is_absent_from_every_public_surface[parameters]
 0.010	tests/integration/py/test_removed_absorption_surfaces.py::test_removed_absorption_field_is_absent_from_every_public_surface[python_surface]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_a_hundred_aliases_do_not_double_the_work_of_a_removal
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_a_refused_removal_leaves_every_name[a structure still linked]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_a_refused_removal_leaves_every_name[no such atom]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_a_refused_removal_leaves_every_name[no such background]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_a_refused_removal_leaves_every_name[no such experiment]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_a_refused_removal_leaves_every_name[no such peak profile]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_a_refused_removal_leaves_every_name[no such phase]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_a_refused_removal_leaves_every_name[no such structure]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_a_removal_after_a_rename_takes_the_aliases_under_the_new_names
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_a_removal_that_touches_no_name_says_nothing_about_names
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_a_removed_moment_takes_its_names_along
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_an_alias_is_still_found_when_one_structure_is_left
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_an_alias_never_reads_the_structure_that_replaced_its_own[full]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_an_alias_never_reads_the_structure_that_replaced_its_own[short]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_an_experiment_file_deleted_by_hand_names_what_to_delete
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_an_experiment_takes_its_names_in_either_spelling[long]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_an_experiment_takes_its_names_in_either_spelling[short]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_another_model_takes_the_names_only_the_old_one_had[absorption]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_another_model_takes_the_names_only_the_old_one_had[displacement type]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_another_model_takes_the_names_only_the_old_one_had[extinction]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_another_model_takes_the_names_only_the_old_one_had[peak profile]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_another_model_takes_the_names_only_the_old_one_had[surface roughness]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_d1a_goes_with_its_names_and_the_rest_calculates_fits_and_saves
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_two_constraints_with_one_expression_go_together
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_what_leaves_takes_its_names_and_leaves_the_others[atom site]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_what_leaves_takes_its_names_and_leaves_the_others[background type]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_what_leaves_takes_its_names_and_leaves_the_others[experiment replaced]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_what_leaves_takes_its_names_and_leaves_the_others[experiment]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_what_leaves_takes_its_names_and_leaves_the_others[phase]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_what_leaves_takes_its_names_and_leaves_the_others[structure]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_what_leaves_takes_its_names_and_leaves_the_others[texture row]
 0.020	tests/integration/py/test_rename_namespace.py::test_datablock_rename_preserves_namespace_and_category_tokens[absorption-False-aliases-sequential]
 0.020	tests/integration/py/test_rename_namespace.py::test_datablock_rename_preserves_namespace_and_category_tokens[absorption-False-aliases-single]
 0.020	tests/integration/py/test_rename_namespace.py::test_datablock_rename_preserves_namespace_and_category_tokens[absorption-False-correlations-sequential]
@@ -354270,10 +354305,10 @@ UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_nexus_unit_signs.cpp::anot
 0.000	tests/unit/cpp/test_online_link_protocol.cpp::Online ranges align interior and cross-block reads
 0.006	tests/unit/cpp/test_program_export_publication.cpp::Project export refuses unlisted files before publication
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_refused_phase_removal.cpp::a link refused its new structure for a texture row already there stays as it was
-UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_refused_phase_removal.cpp::a refused removal keeps the recorded fit start of the phase that stays
-UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_refused_phase_removal.cpp::a structure a later experiment holds back keeps the relations of an earlier one
+UNMEASURED:awaiting-ci	tests/unit/cpp/test_refused_phase_removal.cpp::a phase an alias holds back keeps its relations
+UNMEASURED:awaiting-ci	tests/unit/cpp/test_refused_phase_removal.cpp::a structure goes with its aliases in every experiment and its copies of the relation
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_refused_phase_removal.cpp::a switch refused for another relation keeps the rows it was to remove
-UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_refused_phase_removal.cpp::without the alias that holds it back the structure goes with its copies of the relation
+UNMEASURED:awaiting-ci	tests/unit/cpp/test_refused_phase_removal.cpp::the recorded fit start moves to the phase that stays only once the other is removed
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_rename_alias.cpp::a refused alias rename, or a name no expression can hold, leaves the constraints alone
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_rename_alias.cpp::a renamed alias is renamed in the constraints, whole names only
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_rename_alias.cpp::undo and redo of an alias rename bring the constraint along
