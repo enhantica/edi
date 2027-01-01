@@ -476,7 +476,36 @@ TestCase {
         tryVerify(() => !panel.opened);
         verify(!AppState.moving);
         moved();
+        tryVerify(() => panel.tutorial === null);
         openStructure();
+    }
+    // Stopped while its card changes, a tutorial with its own project gives the user's back and opens nothing after that.
+    function test_a_stopped_tutorial_opens_no_page() {
+        const mine = Session.project.name;
+        panel.start({
+            id: "fixture-stopped",
+            title: "Test a stopped tutorial",
+            project: "temporary",
+            start: "aside",
+            completion: ["discard", "keep"],
+            steps: ["home", "structure", "home"].map(page => ({
+                        page: page,
+                        target: "",
+                        files: false,
+                        text: page
+                    }))
+        });
+        tryVerify(() => panel.opened && !panel.settling && panel.opacity === 1, 10000);
+        panel.forward();
+        verify(panel.leaving);
+        panel.stop();
+        compare(Session.project.name, mine, "The user's project is back");
+        const page = AppState.pageNow;
+        tryVerify(() => panel.tutorial === null);
+        wait(50);
+        const after = AppState.pageNow;
+        openStructure();
+        compare(after, page, "The stopped tutorial's next step opens no page");
     }
     // A press from before the move ends as it began.
     function test_a_release_goes_where_its_press_went() {
@@ -699,6 +728,8 @@ TestCase {
         Preferences.sideBarBeside = false;
         resize(data.narrow ? wide - 1 : 1400);
         alone(main, side);
+        // The page opened before may still be sliding in.
+        tryVerify(() => main.mapToItem(window.contentItem, 0, 0).x === 0);
         verify(duration > 0, "The assistant's translation duration provides a positive timing reference");
         if (!animated)
             EaStyle.Times.translationChange = 0;
@@ -882,6 +913,7 @@ TestCase {
         ];
     }
     function test_text_being_typed_stays(data) {
+        openStructure();
         window.requestActivate();
         tryVerify(() => window.active);
         if (!data.wide) {
