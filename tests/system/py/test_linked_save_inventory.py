@@ -116,3 +116,8 @@ def test_one_linked_inventory_controls_save_default_and_plan(
         assert choices['all']['bytes'] - choices['linked']['bytes'] >= row['bytes'], (
             'Only the save that copies the frames counts their bytes as its own'
         )
+    if representation.startswith('separate') and boundary.startswith('count'):
+        # With one small file the data can add less than the link that they replace.
+        assert choices['all']['bytes'] > choices['linked']['bytes'], (
+            "A save that copies the data counts them in the experiments' own text"
+        )
