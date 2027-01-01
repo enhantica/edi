@@ -25,6 +25,9 @@
 .ed-wordmark--seasonal {
   overflow: visible;
 }
+.ed-wordmark--snow {
+  overflow: visible;
+}
 .ed-wordmark--seasonal .ed-wordmark__mark {
   /* The hat extends above the SVG's viewBox and the mark sits left of the lettering. */
   transform-box: view-box;
@@ -37,7 +40,7 @@
   padding-top: .35rem;
 }
 
-/* December snow over the header band (seasonal-wordmark.js): out of the layout and of the way of every click. */
+/* Snow over the header band (seasonal-wordmark.js): out of the layout and of the way of every click. */
 .ed-header-snow {
   position: absolute;
   inset: 0;

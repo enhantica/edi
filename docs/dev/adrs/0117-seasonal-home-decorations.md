@@ -70,6 +70,7 @@ The second season runs from January 1 through January 31, every year.
 - **Ambience: High Flakes**, the same as in December.
 - **Browser start page.** Every moment of the snow is drawn into a canvas before the intro starts, and the compositor
   steps from tile to tile while Wasm starts. The loading logo lies in the settled snow.
+- **Website.** The header and menu logos lie in the settled snow, a still picture in the page's light or dark colours.
 - **One recording.** The snow is simulated once, by `app/web/make_january_snow.mjs`, and recorded in
   `JanuarySnowFrames.js`: the heights of the two layers 40 times a second while they move, their heights at rest, and
   each flake's start. `JanuarySnow.js` draws any moment of it with the canvas calls that Qt Quick and a web page share.
