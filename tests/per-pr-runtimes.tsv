@@ -354906,7 +354906,7 @@ UNMEASURED:awaiting-ci	tests/test_fcj_table_interchange.py::test_fullprof_table_
 0.990	tests/test_fit_identity.py::test_a_fixed_value_changed_in_its_seventh_digit_is_a_change
 2.100	tests/test_fit_identity.py::test_a_real_fit_stays_current_through_saves[pd-neut-cwl_cosio-d20_2k]
 1.610	tests/test_fit_identity.py::test_a_real_fit_stays_current_through_saves[pd-neut-cwl_lbco-hrpt]
-5.300	tests/test_fit_identity.py::test_a_real_fit_stays_current_through_saves[pd-neut-xray-cwl_pbso4-d1a-lab]
+UNMEASURED:awaiting-ci	tests/test_fit_identity.py::test_a_real_fit_stays_current_through_saves[pd-neut-xray-cwl_pbso4-d1a-lab]
 1.110	tests/test_fit_identity.py::test_a_real_fit_stays_current_through_saves[sc-neut-cwl_tb2ti2o7-heidi_exclusions]
 1.480	tests/test_fit_identity.py::test_a_save_and_what_only_the_next_fit_reads_change_nothing
 2.430	tests/test_fit_identity.py::test_a_save_leaves_the_figures_of_a_fit_of_something_else[_gone-a part the fit used was removed-None]
