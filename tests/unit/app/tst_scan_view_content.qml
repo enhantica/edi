@@ -3360,11 +3360,15 @@ Rectangle {
             verify(waitForRendering(chart), "Actual zoom redraws dataset ticks at their new row coordinates");
             const colours = Approved.patternColours(SettingsProof, Preferences.colourScheme, rows.length, data.dark);
             checkDatasetTicks(rows, colours);
-            // Put the first and last rows exactly at the viewport boundaries.
-            chart.zoomY = [rows[0], rows[rows.length - 1]];
+            // Put the first and last ticks exactly at the viewport boundaries, each view on its own scale.
+            const last = rows.length - 1;
+            const ends = data.mode === "stacked" ? [stackedAt(0, rows.length, 0), stackedAt(last, rows.length, 0)] : [rows[0], rows[last]];
+            chart.zoomY = ends;
+            const rowsAxis = named("axes").axisY;
+            tryVerify(() => rowsAxis.min === ends[0] && rowsAxis.max === ends[1], 3000, "The axis arrives at the first and last ticks");
             surface.Window.window.update();
             verify(waitForRendering(chart), "The boundary viewport has a completed frame");
-            checkDatasetTicks(rows, colours);
+            checkDatasetTicks(rows, colours, true);
         }
         function test_dataset_ticks_survive_label_thinning_data() {
             return test_current_row_tracks_async_coordinates_data();
