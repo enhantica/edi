@@ -51,6 +51,8 @@ the app's emulated actions; the step scripts written now are what that player wi
   every folded group around it unfolded, and the group itself when the step is on a group; and its list scrolled only
   as far as needed, from the nearest edge. Only lists that scroll up and down are scrolled: setting a tab view's
   sideways list while it slid stopped it half way, leaving an emptied tab on screen under the new tab's name.
+  All of this waits until the page, and in a small window the sidebar, has stopped sliding, since a control still
+  outside the window cannot be opened. A page or tab the user chooses meanwhile stays.
 - No step lands on a disabled control in the loaded project unless the control is disabled by design there, and then its
   text says when it becomes enabled (Stacked and Map: when the experiment is a scan). A step on a sidebar tab with no
   controls yet says only "<Tab>: not used on this page yet."; a step on a tab with controls names them. Every group the
