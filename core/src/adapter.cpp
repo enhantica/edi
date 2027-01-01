@@ -14086,7 +14086,7 @@ std::string aliases_of_nothing(Project& project) {
         }
         readers += (count++ == 0 ? "'" : ", '") + constraint->id.value() + "'";
     }
-    text += ". On the Analysis page, ";
+    text += ". In analysis/analysis.edi, or on the app's Analysis page, ";
     if (count != 0) text += (count == 1 ? "delete the constraint " : "delete the constraints ") + readers + " and then ";
     return text + (gone.size() == 1 ? "delete this alias, or choose another parameter for it"
                                     : "delete these aliases, or choose other parameters for them");
