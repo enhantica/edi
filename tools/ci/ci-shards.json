@@ -113,7 +113,6 @@
       "functions": 77,
       "estimates": {
         "test_back_never_replays_an_already_satisfied_action": 840,
-        "test_every_page_tab_and_group_has_an_anchored_tour_step": 800,
         "test_field_has_an_explicit_group_and_tab_predecessor": 400,
         "test_status_strip_stays_fixed_and_drives_the_same_tutorial": 145
       },
@@ -153,7 +152,7 @@
     "tst_structure_bonds_and_types.qml",
     "tst_uncertainty_overflow.qml"
   ],
-  "night_about": "The Linux night parts from the times of run 52799493175 and of the full run of 1 January 2027, whose 77 parts were planned to 21 minutes each and 13 of them cut at 25 (ADR-0147). A part needs about 475 s before its first test and 100 s to collect its core tests (night_start). night_more is the number of general parts added to night_shards. scan_save took its night_seconds in the later run. The estimates of qt_function_limits are the seconds planned for functions that no run has finished; two of them had not ended after 771 and 836 s. The files of night_together build one set-up that all their tests read, 723 s and 557 s long, so each file stays in one part.",
+  "night_about": "The Linux night parts from the times of run 52799493175 and of the full run of 1 January 2027, whose 77 parts were planned to 21 minutes each and 13 of them cut at 25 (ADR-0147). A part needs about 475 s before its first test and 100 s to collect its core tests (night_start). night_more is the number of general parts added to night_shards. scan_save took its night_seconds in the later run. The estimates of qt_function_limits are the seconds planned for functions that no run has finished; one of them had not ended after 836 s. The files of night_together build one set-up that all their tests read, 723 s and 557 s long, so each file stays in one part.",
   "night_start": {"Linux": {"part": 475, "core": 100}},
   "night_more": {"Linux": 8},
   "night_together": {
