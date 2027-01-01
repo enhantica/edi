@@ -497,6 +497,8 @@ TestCase {
         }
         compare(facts[0].textWidth, facts[1].textWidth, "Ordinary and warning tooltips share one actual maximum text width");
         compare(facts[2].textWidth, facts[3].textWidth, "Ordinary and warning tooltips share their window-constrained maximum width");
+        // Below its smallest size the window shows only the notice to make it larger.
+        app.width = 1280;
         const label = lazyLabel.createObject(app.contentItem, {
             x: 120,
             y: 120
