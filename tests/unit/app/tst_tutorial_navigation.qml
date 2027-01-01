@@ -1401,7 +1401,7 @@ TestCase {
             tryCompare(tab, "checked", true, 2000, "The isolated card shows the actual Evolution view");
         }
         if (selectStep) {
-            settleCard();
+            settleStepCard(step);
             settleTour();
             verify(waitForPolish(app), "The isolated script step and its actual workflow page finish layout");
         }
@@ -1882,8 +1882,15 @@ TestCase {
     function loadWindowGone(target) {
         return /^(dataLoad|onlineLoad)\./.test(target) && panel.locate(target, false) === null;
     }
-    function jumpToStep(index) {
-        const lesson = panel.tutorial.id, step = scripts().find(entry => entry.id === lesson).steps[index];
+    // The question about a new constraint is asked once its row is filled in, and its card waits for it.
+    function settleStepCard(step) {
+        if (step.target === "entry.question.ok")
+            settleCardOrAbsent();
+        else
+            settleCard();
+    }
+    function jumpToStep(index, reopens = true) {
+        const lesson = panel.tutorial.id, steps = scripts().find(entry => entry.id === lesson).steps, step = steps[index];
         if (step.target === "createProject.name" && Session.project !== null) {
             // The learner has no project open here. With one, Next takes the step before for done.
             endLesson();
@@ -1899,7 +1906,10 @@ TestCase {
         if (panel.targetAbsent && panel.current.target.startsWith("fit.results.")) {
             // The dialog of the saved fit, opened as the placement of its steps opens it.
             discoverStepControl(panel.current);
-        } else if ((panel.targetAbsent || loadWindowGone(panel.current.target)) && index > 0) {
+        } else if (panel.targetAbsent && step.target.startsWith("dataLoad.") && steps.slice(0, index).some(card => card.target === "webAddress.ok")) {
+            // The lesson downloads its data here. The options of a local file are the same window.
+            discoverStepControl(panel.current);
+        } else if ((panel.targetAbsent || reopens && loadWindowGone(panel.current.target)) && index > 0) {
             // Only the step before opens this control, a menu's entry or a dialog: reached as the user reaches it.
             jumpToStep(index - 1);
             press(one(panel, "tutorial.next"), "Next opens the control of the following card", false, false);
@@ -1909,7 +1919,7 @@ TestCase {
                 return authoredStep === index;
             }, 60000, "Next goes on to the card of the opened control");
         }
-        settleCard();
+        settleStepCard(step);
     }
     function checkSidebarReturnRoutes(step, index, group, observe = () => {}) {
         if (index + panel.firstStep + 1 < panel.steps.length) {
@@ -1928,8 +1938,9 @@ TestCase {
             });
             observe("Back", reached);
         }
-        // Go elsewhere first, so even a jump from the last card is a step change.
-        jumpToStep(index > 0 ? index - 1 : index + 1);
+        // Go elsewhere first, so even a jump from the last card is a step change. A load made before this step is not
+        // made again: its window has closed, and over data in the row the app would ask to replace them.
+        jumpToStep(index > 0 ? index - 1 : index + 1, false);
         const reached = checkSidebarArrival(step, index, group, "jump", () => jumpToStep(index));
         observe("jump", reached);
     }
