@@ -14,6 +14,7 @@ import pytest
 from tests.fixtures.scan_app.build_probe import fingerprint
 from tests.fixtures.scan_timing.contract import source_hashes
 from tools.checks import cli_projects
+from tools.testing import live_example_guard
 from tools.testing.live_example_guard import LiveExampleAccessError
 from tools.testing.project_fixtures import (
     APP_DIR,
@@ -67,6 +68,13 @@ def _unmarked_native_sources(root):
                 yield path.relative_to(root).as_posix()
 
 
+@pytest.fixture
+def refusing_guard(monkeypatch):
+    """The guard as it is by default; a CI run may list the reads instead of refusing them."""
+    monkeypatch.setattr(live_example_guard, 'REPORT', False)
+
+
+@pytest.mark.usefixtures('refusing_guard')
 def test_fixed_snapshot_matches_its_manifest(tmp_path):
     assert not (sources := sorted(_unmarked_native_sources(ROOT))), (
         'Native test sources use the example resolver and declare each live release use: '
@@ -112,6 +120,7 @@ def test_a_source_fingerprint_passes_in_an_unmarked_test(reader):
     assert names, f'The source fingerprint covers the shipped examples in {live.as_posix()}'
 
 
+@pytest.mark.usefixtures('refusing_guard')
 def test_an_example_read_beside_a_fingerprint_is_refused(tmp_path):
     name = next(name for name in fingerprint(ROOT) if name.startswith(CLI_DIR.as_posix() + '/'))
     with pytest.raises(LiveExampleAccessError, match='live example open'):
