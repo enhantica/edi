@@ -306,14 +306,16 @@ CreateEveryTypeSession {
                     compare(field.placeholderText, ["Wavelength 2", "Intensity ratio 2/1"].includes(field.shortPrettyName) ? "optional" : "",
                             "Only the second line and its ratio are optional: " + field.shortPrettyName);
                 const texts = Render.texts(dialog.contentItem);
-                const top = text => {
-                    const item = texts.find(each => each.text === text);
-                    verify(item, "The dialog shows the text of the approved design: " + text);
+                // A section's title is bold, and what it is for stands after it.
+                const top = (title, hint = "") => {
+                    const item = texts.find(each => each.text.startsWith(`<b>${title}</b>`));
+                    verify(item, "The dialog shows the title of the approved design: " + title);
+                    compare(item.text.replace(/<[^>]*>/g, ""), title + (hint === "" ? "" : " · " + hint), "The title is followed by its hint and nothing else");
                     return item.mapToItem(dialog.contentItem, 0, 0).y;
                 };
-                const places = [top("Type"), top("Instrument"), top("Load an instrument file, or set the " + type.hint + " here."),
+                const places = [top("Type"), top("Instrument", "Load an instrument file, or set the " + type.hint + " here."),
                                 draftField(dialog, "instrument").mapToItem(dialog.contentItem, 0, 0).y,
-                                valueFields(dialog)[0].mapToItem(dialog.contentItem, 0, 0).y, top("Data")];
+                                valueFields(dialog)[0].mapToItem(dialog.contentItem, 0, 0).y, top("Data", "Load measured data, or leave empty to simulate the pattern.")];
                 verify(places.every((y, index) => index === 0 || y > places[index - 1]),
                        "The values stand under the instrument file and above Data: " + places);
             }
@@ -402,7 +404,7 @@ CreateEveryTypeSession {
                     const text = drawn.find(item => reason.test(item.text));
                     verify(text, "The dialog says why " + what + " is refused: " + JSON.stringify(drawn.map(item => item.text)));
                     const field = valueField(dialog, title);
-                    const heading = Render.texts(dialog.contentItem).find(item => item.text === "Data");
+                    const heading = Render.texts(dialog.contentItem).find(item => item.text.startsWith("<b>Data</b>"));
                     const y = item => item.mapToItem(dialog.contentItem, 0, 0).y;
                     tryVerify(() => { settle(); return y(text) >= y(field) + field.height - 1 && y(text) < y(heading); }, 3000,
                               "The reason stands under the fields");
@@ -469,6 +471,16 @@ CreateEveryTypeSession {
         }
     }
 
+    // Banks loaded together stand in order once: without an angle the larger conversion first (edi ADR-0134).
+    function banksHold(project, linear, message) {
+        const names = Object.keys(linear).sort((one, other) => linear[other] - linear[one]);
+        compare(project.bankLabels.map(label => /bank\d+$/.exec(label)?.[0] ?? label), names, "The banks stand by their conversion, the larger first");
+        names.forEach((name, bank) => {
+            project.currentBank = bank;
+            fuzzyCompare(project.currentExperiment.instrument.parameterNamed("calib_d_to_tof_linear").value, linear[name], 1e-6, message + ": " + name);
+        });
+    }
+
     function check_banks() {
         const ask = Preferences.askDataLoadOptions;
         try {
@@ -489,12 +501,7 @@ CreateEveryTypeSession {
             pressCreate(dialog);
             tryVerify(() => { settle(); return !dialog.visible; }, 14000, "Create closes the dialog");
             decided(project);
-            compare(project.bankLabels.length, 2, "Both banks are in the created experiment");
-            for (const [bank, linear] of [[0, 7200.5], [1, 9100.25]]) {
-                project.currentBank = bank;
-                fuzzyCompare(project.currentExperiment.instrument.parameterNamed("calib_d_to_tof_linear").value, linear, 1e-9,
-                             "Each bank has the value given for it");
-            }
+            banksHold(project, {bank3: 7200.5, bank7: 9100.25}, "Each bank has the value given for it");
             project.undo();
             unchanged(project, before, "After one Undo", ["Redo", "the number of Messages"]);
         } finally {
@@ -651,13 +658,8 @@ CreateEveryTypeSession {
             pressCreate(dialog);
             tryVerify(() => { settle(); return !dialog.visible; }, 14000, "Create closes the dialog");
             decided(project);
-            compare(project.bankLabels.length, 2, "Both banks of the new file are in the created experiment");
             // The file's ICONS records: 48235.19, 34622.11 and 13019.87 us/A.
-            for (const [bank, linear] of [[0, 13019.87], [1, 48235.19]]) {
-                project.currentBank = bank;
-                fuzzyCompare(project.currentExperiment.instrument.parameterNamed("calib_d_to_tof_linear").value, linear, 1e-6,
-                             "Each bank has the values matched to it last");
-            }
+            banksHold(project, {bank4: 13019.87, bank8: 48235.19}, "Each bank has the values matched to it last");
         } finally {
             closeEverything();
             Preferences.askDataLoadOptions = ask;
@@ -1166,13 +1168,7 @@ CreateEveryTypeSession {
             waitedFor(() => { settle(); return !dialog.visible || drawnReason(dialog).length > 0; }, 14000, "Create ends");
             compare(dialog.visible ? drawnReason(dialog).map(item => item.text) : [], [], "Create is not refused");
             decided(project);
-            compare(project.bankLabels.length, 2, "Both banks are in the created experiment");
-            const held = linear.map((_, bank) => {
-                project.currentBank = bank;
-                return project.currentExperiment.instrument.parameterNamed("calib_d_to_tof_linear").value;
-            });
-            verify(held.every((value, bank) => Math.abs(value - linear[bank]) < 1e-6),
-                   "A later instrument file gives each bank it states its value, and the others keep theirs: " + held + " for " + linear);
+            banksHold(project, {bank3: linear[0], bank7: linear[1]}, "A later instrument file gives each bank it states its value, and the others keep theirs");
         } finally {
             closeEverything();
             Preferences.askDataLoadOptions = ask;
