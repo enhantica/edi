@@ -2661,6 +2661,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     };
     // Applies a projection read for request `request`, unless a newer one was asked for since.
     void applyDatasetView(std::uint64_t request, int index, DatasetView view);
+    // Names the files of the scan's dataset `index`, just shown, that hold only zero counts: a scan skips them.
+    void tellZeroCounts(int index);
     // The values dataset `index` is shown with: its results row's, and a series point's per-experiment row's over them.
     edi::Edit::ScanValues pointValues(int index) const;
     // The extracted intensities dataset `index` is shown with, read from `from` (the template) and its results row
