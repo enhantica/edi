@@ -66,6 +66,12 @@ else
     while IFS= read -r file; do selector+=("$file"); done < <(python3 tools/ci/selector_files.py | tr -d '\r')
     EDI_OUTCOME_PART=selector run python -m pytest -p tools.ci.outcomes "${selector[@]}" -q --collect-only
   fi
+  # The verification notebooks, which their own job makes from these sources and runs.
+  if [ "$MODE" = full ] && cohort notebooks; then
+    run jupytext docs/dev/verification/*.py --from py:percent --to ipynb --quiet
+    EDI_OUTCOME_PART=notebooks run python -m pytest -p tools.ci.outcomes --nbmake docs/dev/verification -q --collect-only
+    rm -f docs/dev/verification/*.ipynb
+  fi
   # The night's performance job compares the times it measured itself.
   if [ "$MODE" = full ] && [ "$APP_PLATFORM" = Linux ] && [ "$CADENCE" = night ]; then
     performance=()

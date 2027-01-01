@@ -46,6 +46,9 @@ import qt_tier  # noqa: E402 - beside this script
 CADENCES = ('pr', 'push', 'night')
 # A platform's nightly and candidate parts: only what tests that platform's behaviour (ADR-0147).
 PLATFORM = 'platform'
+# The units that check whole projects and documents and record no test of their own. A part with
+# nothing else says so in its record, since Report refuses a test part without one.
+UNCOUNTED = {'cli_projects', 'replay', 'replay_lessons'}
 
 
 def table() -> dict:
@@ -317,6 +320,11 @@ def test_units(shard: dict) -> list[str]:
     return shard['units'] + (['app Python'] if shard['app_python'] else [])
 
 
+def counts_nothing(shard: dict) -> bool:
+    """Whether no step of this part records a test."""
+    return shard.get('core_shard') == 'none' and set(test_units(shard)) <= UNCOUNTED
+
+
 def show_steps(data: dict, platform: str, name: str, cadence: str) -> None:
     shards = plan(data, platform, cadence)
     mine = shards[shard_index(name, len(shards))]
@@ -329,6 +337,11 @@ def show_steps(data: dict, platform: str, name: str, cadence: str) -> None:
     print(f'unit_part={alike.index(shard_index(name, len(shards))) + 1}/{len(alike)}')
     print(f'long_app_node={mine.get("long_app_node", "")}')
     print(f'long_app_minutes={mine.get("long_app_minutes", 24)}')
+    if counts_nothing(mine):
+        import outcomes  # noqa: PLC0415 - crysta's plan reads this file and keeps no outcomes
+
+        if record := outcomes.writer(f'plan {name}'):
+            record.plan([])
     core = mine.get('core_shard', name)
     print(f'core_shard={core}')
     units = test_units(mine)
