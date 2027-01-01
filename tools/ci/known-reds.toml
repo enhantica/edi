@@ -593,24 +593,6 @@ error = "AssertionError tests/system/py/test_user_message_level.py:72"
 issue = "508"
 
 [[test]]
-nodeid = "tests/unit/app/tst_calculation_only_fitting.qml::CalculationOnlyFitting::test_values_still_recalculate"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_calculation_only_fitting.qml(293) () 'The editable calculation-only pattern retains a real OpenGL capture' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_e04_t10.qml::E04T10StructureView::test_nuclear_atom_choices"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t10.qml(226) () 'The nuclear asymmetric-unit choice draws a proper subset' returned FALSE. ()"
-issue = "508"
-
-[[test]]
 nodeid = "tests/unit/app/tst_e04_t2.qml::E04T2OwnerReview::test_cutoff_in_extras_peak"
 platforms = ["Linux"]
 owner = "slot D"
@@ -635,15 +617,6 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
 error = "tests/unit/app/tst_e04_t4.qml(243) () idea #: independently defined nontrivial axis steps determine inc"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_e04_t9.qml::E04T9PatternChart::test_zoom_requested_frame"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t9.qml(363) (D#) ' O# S# completion is the requested range in a synchronised swapped frame' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -791,51 +764,6 @@ error = "tests/unit/app/tst_status_accessibility.qml(49) () Accessibility does n
 issue = "508"
 
 [[test]]
-nodeid = "tests/unit/app/tst_structure_bonds_and_types.qml::StructureBondsAndTypes::test_active_probe_types_and_element_colour_regression_pin"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_structure_bonds_and_types.qml(80) (xray) 'The real Structure page renders every independently declared cubic atom' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_structure_bonds_and_types.qml::StructureBondsAndTypes::test_bond_cutoffs_change_displayed_cubic_distances_and_persist"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_structure_bonds_and_types.qml(80) () 'The real Structure page renders every independently declared cubic atom' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_structure_bonds_and_types.qml::StructureBondsAndTypes::test_default_neutron_offers_both_spellings_with_one_3d_colour_and_bonds"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_structure_bonds_and_types.qml(80) () 'The real Structure page renders every independently declared cubic atom' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_structure_bonds_and_types.qml::StructureBondsAndTypes::test_xray_text_apply_agrees_with_the_table_and_scene"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_structure_bonds_and_types.qml(80) () 'The real Structure page renders every independently declared cubic atom' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_uncertainty_overflow.qml::AnalysisNumericOverflow::test_free_success_colour"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_uncertainty_overflow.qml(740) (Dark) 'Both shared-green themes retain actual OpenGL captures' returned FALSE. ()"
-issue = "508"
-
-[[test]]
 nodeid = "tests/unit/app/tst_project_load_messages.qml::ProjectLoadMessages::test_all_routes"
 platforms = ["Linux"]
 owner = "slot A"
@@ -970,15 +898,6 @@ reason = "The outcome cell extends beyond the narrow Fit Results window. Fix for
 expires = 2027-01-15
 error = "tests/unit/app/tst_fit_table_polish.qml(201) () The narrow window contains the outcome cell's right edge"
 issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_fit_table_polish.qml::FitTablePolish::test_passive_tables"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-error = "tests/unit/app/tst_fit_table_polish.qml(92) (dark-agreement-click) 'Fit-table look checks retain an actual OpenGL capture' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_duplicate_blocks.qml::DuplicateBlocks::test_whole_duplicate"
