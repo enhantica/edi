@@ -4795,7 +4795,6 @@ struct AssistantViewModel::State {
         bool stays = false;    // the Undo of a trial could not be clicked: the trial stays on the project
         quint64 told_hold = 0;  // the last hold the chat spoke of, and its dialogs: it says once for each what the fit waits for
         QList<QPointer<QObject>> told_dialogs;
-        Object last_values;     // of the failed step that set several values: how many, and the fields it opened for them
         quint64 breaks = 0;     // shown_clock.changes() when the step under way, or its pointer, last set off
         QPointer<ProjectViewModel> project;  // holds Save until the sequence's last cleanup; notes its writes
         quint64 conversation = 0;  // the chat it was started in: a later one is told nothing of it
@@ -4831,7 +4830,6 @@ struct AssistantViewModel::State {
         bool parameter_applied = false, parameter_uncertain = false;
         // The values a shown Auto fit's next fit holds: the first field sets them all, the others then show theirs.
         bool together = false, together_set = false, next_fit = false;
-        QJsonArray opened_fields;
         bool parameter_group = false, fit_undo_visible = false;
         bool parameter_filter_pending = false;
         NativeCall call;
@@ -6710,7 +6708,6 @@ struct AssistantViewModel::State {
                         entry->parameter->isFree()==entry->free && entry->member->free.get()==entry->free);
                 const bool settled=actual && (run->together_set ? delivered : (input && input->consumed && input->outcome.applied && input->outcome.published));
                 run->together_set=run->together && (run->together_set || settled);
-                if(run->together && settled)run->opened_fields.append(entry->path);
                 run->parameter_uncertain = run->parameter_uncertain || (input && input->outcome.applied);
                 if(input && input->consumed && !input->outcome.applied && delivered)run->parameter_uncertain=false;
                 if(delivered && !settled)control_failure(run,ControlCause::Commit);
@@ -9291,7 +9288,6 @@ struct AssistantViewModel::State {
             const bool uncertain=run->parameter_uncertain || (run->input && run->input->outcome.applied);
             if(run->together)
                 return {{"status",applied?"edited":"refused"}, {"steps_completed",applied?1:0}, {"complete",complete}, {"atomic",true},
-                    {"values_set",applied?static_cast<qint64>(run->parameter_entries.size()):0}, {"fields_opened",run->opened_fields},
                     {"calculation_pending",run->project && run->project->calculating()}, {"message",bounded_error(message)}};
             return {{"status",uncertain?(applied?"applied_unconfirmed":"unconfirmed"):complete?(applied?"edited":"unchanged"):applied?"partial":"refused"},
                 {"steps_completed",static_cast<qint64>(run->completed_steps)}, {"complete",complete}, {"atomic",false},
@@ -12637,7 +12633,6 @@ struct AssistantViewModel::State {
             visible_sequence_restore_then(run, [this, run, record, reason, rejected](bool restored) {
                 try {
                     Object outcome{{"status", "refused"}, {"stages", run->stages}, {"restored", restored}};
-                    if (!run->last_values.isEmpty()) outcome["last_step"] = run->last_values;
                     visible_sequence_report_left(run, outcome);
                     if (!native_call || native_call->record != record) return;
                     auto said = reason.isEmpty() ? QStringLiteral("A visible step of Auto fit did not complete") : reason;
@@ -12858,8 +12853,6 @@ struct AssistantViewModel::State {
                 } catch (...) {}
             }
             const auto said = outcome.value("message").toString();
-            if (outcome.contains("fields_opened"))
-                run->last_values = {{"values_set", outcome.value("values_set")}, {"fields_opened", outcome.value("fields_opened")}};
             visible_sequence_fail(run, said);
             return;
         }
