@@ -147,15 +147,6 @@ error = "AssertionError tests/system/py/test_assistant_fit_fullprof.py:123"
 issue = "689"
 
 [[test]]
-nodeid = "tests/system/py/test_online_collection.py::test_examples_loads_collection_archive"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Examples omits a valid project from an enabled collection when its ID is absent from the bundled catalogue, and opening that ID is refused. ADR-0068 requires the row. The same fault exists in 26.20. Fix for 26.22."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_online_collection.py:57"
-issue = "pending-collection-examples"
-
-[[test]]
 nodeid = "app/tests/scan_save_tests.cpp::ScanSaveTests::magneticScaleFollowsAHeldNuclearScale"
 platforms = ["Linux"]
 owner = "edi"
