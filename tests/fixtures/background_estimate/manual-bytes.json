@@ -10,6 +10,13 @@
   "claim": "REGRESSION PIN: manual estimate settings serialization; no physics oracle",
   "command": "python -m tests.fixtures.background_estimate.manual_bytes --record",
   "crysta_commit": "9183e57974cfe07cb0c49a97f047088fdbd87b60",
+  "renewed": {
+    "reason": "17 parameter values stand as given in the input, as 169.0(), 10.0(), 0., 1. and 90. (ADR-0152 point 7); the former pin had altered them to 169(), 10(), 0, 1 and 90. No fit ran. Every other byte, the settings included, is that of the former pin.",
+    "saved_sha256": {
+      "experiments/hrpt.edi": "b814320131aa7c181ea9a6c599e98b064f33e4b813dfc1181881f821936d4087",
+      "structures/lbco.edi": "702e32cf8620b78793faccb22422c5843af6f9e12e2428626a9a05ca55941797"
+    }
+  },
   "repository": "https://github.com/enhantica/edi",
   "source_commit": "74d6311c74cdba65431dbe8cfe4c9be4e46233b4"
 }

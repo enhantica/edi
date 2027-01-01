@@ -17,8 +17,13 @@ These values are not in `expected.json`.
 
 edi's values are those of its own fit of the same model.
 
-`fit.pcr` is the input with every start value and `fit.sum` the result. `fit.dat` is not kept: it is six comment lines and
-the included points of the experiment file, angle, intensity and s.u.
+`fit.pcr` is the input with every start value and `fit.sum` the result. `fit.dat` is written from the example's experiment
+file: six comment lines and the included points, position, intensity and s.u. To repeat the run, from the repository's root:
+
+```
+python tests/fixtures/example_catalogue/present_model_inputs.py knowledge/fitting/fullprof/pd-xray-cwl_lam7o3-p021/present-model run
+cd run && printf 'fit\n\n' | fp2k
+```
 
 - experiment file `b23a0ae5767541d86cd4dafb6b68f95613ee8ec11fbab6fb97fab1df8be749cb`
 - `fit.dat` `ed8a9c0c8f0896e4cdbd1c27d1aa548e134d8f2ca37887ca920bf666424d2b54`

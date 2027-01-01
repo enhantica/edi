@@ -45,10 +45,10 @@
     "corpus:ncaf-wish-2bank-s3/project": {
       "after": {
         "analysis/analysis.edi": "35fde424299e692de62beec5db9456d0f6bb3f67dbad7306c738cddac4275eeb",
-        "experiments/wish_4_7.edi": "c338a32b3723bf77a19386f59d77058a70db10e1a09f5de25736d4cfc06a622d",
-        "experiments/wish_5_6.edi": "31f45c798135d1787e82d89b19c04d1ed3488344a7a9ab0cb48531c4de725e22",
+        "experiments/wish_4_7.edi": "1ec865aec8a795e981956332864996c446af614650de6f29951fbb7cbb4a5bc3",
+        "experiments/wish_5_6.edi": "3c31bce8dbd5eba6c72169640e5795ec0827a296ae74ddfcc66197fdd5795a01",
         "project.edi": "590840fd252201e593b765abc7877a9050dc029601344ff5423087903ec4030d",
-        "structures/ncaf.edi": "6428315de5973d31a3ad3da45931b373ec592a5859fa52978412f8357bc05f22"
+        "structures/ncaf.edi": "7b006fd4fd7a28cc80447fb39224b58a07107e8f0b9f29e00b711d5e123d2c9a"
       },
       "before": {
         "analysis/analysis.edi": "35fde424299e692de62beec5db9456d0f6bb3f67dbad7306c738cddac4275eeb",
@@ -131,10 +131,10 @@
     "repo:docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project": {
       "after": {
         "analysis/analysis.edi": "851f29e2e3958b19c31696ae78bd3e7c5e2c99cdc8ea265a5715f6d5de48ec49",
-        "experiments/wish_4_7.edi": "c338a32b3723bf77a19386f59d77058a70db10e1a09f5de25736d4cfc06a622d",
-        "experiments/wish_5_6.edi": "31f45c798135d1787e82d89b19c04d1ed3488344a7a9ab0cb48531c4de725e22",
+        "experiments/wish_4_7.edi": "1ec865aec8a795e981956332864996c446af614650de6f29951fbb7cbb4a5bc3",
+        "experiments/wish_5_6.edi": "3c31bce8dbd5eba6c72169640e5795ec0827a296ae74ddfcc66197fdd5795a01",
         "project.edi": "628721794bb5d68d050c7ee504cd2d4546e373a239879be6ba4439cf22acadcd",
-        "structures/ncaf.edi": "6428315de5973d31a3ad3da45931b373ec592a5859fa52978412f8357bc05f22"
+        "structures/ncaf.edi": "7b006fd4fd7a28cc80447fb39224b58a07107e8f0b9f29e00b711d5e123d2c9a"
       },
       "before": {
         "analysis/analysis.edi": "851f29e2e3958b19c31696ae78bd3e7c5e2c99cdc8ea265a5715f6d5de48ec49",
@@ -174,5 +174,17 @@
     }
   },
   "kind": "carried-result representation regression pins, not numeric truth",
-  "receipt_sha256": "8f09d8aa7e1a3cbf154959da57d2aa773cb3af8d6ab4237759d54ff7e348ab7e"
+  "receipt_sha256": "8f09d8aa7e1a3cbf154959da57d2aa773cb3af8d6ab4237759d54ff7e348ab7e",
+  "renewed": {
+    "cases": [
+      "corpus:ncaf-wish-2bank-s3/project",
+      "repo:docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project"
+    ],
+    "reason": "The cell nobody fitted keeps the digits it was given, a = 10.250256 (ADR-0152 point 7). The former pin held the cell rounded to 10.2503, and every spacing calculated from it. For a cubic cell d(200) = a/2 = 5.125128, so 5.12513 is right and the former 5.12515 was not.",
+    "replaced": {
+      "experiments/wish_4_7.edi": "c338a32b3723bf77a19386f59d77058a70db10e1a09f5de25736d4cfc06a622d",
+      "experiments/wish_5_6.edi": "31f45c798135d1787e82d89b19c04d1ed3488344a7a9ab0cb48531c4de725e22",
+      "structures/ncaf.edi": "6428315de5973d31a3ad3da45931b373ec592a5859fa52978412f8357bc05f22"
+    }
+  }
 }
