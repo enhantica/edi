@@ -203,9 +203,7 @@ TestCase {
         const popup = Ui.parameterPopup(test, control);
         const editor = Ui.parameterValue(test, control, popup);
         Ui.focusParameter(test, editor);
-        if (editor.text !== stored)
-            failures.push(control.objectName + ": reopened popup " + JSON.stringify(editor.text) +
-                          ", expected full stored text " + JSON.stringify(stored));
+        tryCompare(editor, "text", full, 2000, "Clicking the edited control shows every stored digit");
         popup.close();
         tryCompare(popup, "visible", false, 2000, "The precision check leaves the edited control's popup closed");
     }
