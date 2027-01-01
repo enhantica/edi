@@ -23,15 +23,16 @@ you arranged them.
 - If another program changed the project's files since you opened or last saved the project (you edited one by hand, or
   ran a fit on the same folder in a terminal), **Save** names them and asks: **Save as…** keeps both, **Overwrite** saves
   the project as you see it over them, **Cancel** changes nothing. To take the other changes over, open the project again.
-- Comments in the structure, experiment and analysis files, and items edi does not read, are not kept when edi saves the
-  project. A message says so when the project opens.
+- Comments in the structure, experiment and analysis files, and items edi does not read, such as a misspelt setting, are not
+  kept when edi saves the project. A message names them with their lines when the project opens.
 - Right after a project opens, its pages are prepared one after another; the status bar shows how many are ready, and a
   page's button in the top bar becomes available once its page is ready.
 - If the project has unsaved changes when you open another project, create one or quit, edi asks whether to save them.
 - **Save project as ▾** lists the formats, **As project folder…**, **As project zip…** and **As NeXus file…**, with
   the tick box **Stay in this project** (save a copy) under them, then asks where. A project saved as a zip archive or a NeXus file keeps that
   file as its location, and later saves rewrite it. A copy is written as the project stands now, and you keep working where you were.
-  In the desktop app neither of them replaces anything: choose a name that does not exist yet.
+  In the desktop app, a zip archive or NeXus file with the same name is replaced only after you confirm it, and the earlier file goes
+  to the system's trash. A folder is never replaced: choose a name that does not exist yet.
 - A NeXus file (**As NeXus file…** in the Save project as menu) holds the project folder's files unchanged (in
   `/entry/edi_project`), opens like a `.zip`, and other programs that read NeXus can plot its data. The edi command
   line, Python and the web app open and save it too.
