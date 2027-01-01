@@ -49,6 +49,9 @@ STAGES = ('build', 'test', 'static')
 # A platform job that only the full run has; its own `--ran` check misses it when it is gone.
 FULL_ONLY = 'two threads'
 FINAL = ('passed', 'failed', 'skipped')
+COUNTED = (*FINAL, 'not run')
+# GitHub takes one megabyte of summary. The log has every name.
+NAMED = 2000
 # The step that keeps a job's outcomes: a job with it is there to run tests.
 KEEPS = "Keep every test's outcome"
 CIF_PARTS = {'Linux': 20, 'macOS': 36}
@@ -602,6 +605,21 @@ def missing_cif_jobs(expected: list[dict], found: list[dict]) -> list[str]:
     return missing
 
 
+def not_run_list(rows: list[dict]) -> list[str]:
+    """The summary's lines for the tests that were planned and not run, by part."""
+    missed: dict[tuple[str, str], list[str]] = {}
+    for row in rows:
+        if row['outcome'] == 'not run':
+            missed.setdefault((row['platform'], row['part']), []).append(row['id'])
+    total = sum(map(len, missed.values()))
+    if not total:
+        return []
+    lines = ['', f'### {total} tests not run', '']
+    for (name, part), tests in sorted(missed.items()):
+        lines += [f'- {name} {part}: {len(tests)}', *(f'  - {cell(test)}' for test in tests)]
+    return [*lines[:NAMED], '- more in the log'] if len(lines) > NAMED else lines
+
+
 def report_outcomes(args: argparse.Namespace, found: list[dict], executions: list[dict]) -> int:
     """Compare the lists with the records, save every outcome, and show what does not add up."""
     folder, head = Path(args.outcomes), os.environ.get('GITHUB_SHA', '')
@@ -649,7 +667,7 @@ def report_outcomes(args: argparse.Namespace, found: list[dict], executions: lis
         Path(args.save).write_text(json.dumps(saved, ensure_ascii=False), encoding='utf-8')
     counts: dict[tuple[str, str], dict] = {}
     for row in rows:
-        held = counts.setdefault((row['platform'], row['part']), dict.fromkeys(FINAL, 0))
+        held = counts.setdefault((row['platform'], row['part']), dict.fromkeys(COUNTED, 0))
         held[row['outcome']] = held.get(row['outcome'], 0) + 1
         held['minutes'] = held.get('minutes', 0) + (row['duration'] or 0) / 60
     lines = [
@@ -658,12 +676,13 @@ def report_outcomes(args: argparse.Namespace, found: list[dict], executions: lis
         '',
         *(f'- {cell(problem)}' for problem in problems[:100]),
         '',
-        '| Platform | Part | Passed | Failed | Skipped | Minutes |',
-        '|---|---|---|---|---|---|',
+        '| Platform | Part | Passed | Failed | Skipped | Not run | Minutes |',
+        '|---|---|---|---|---|---|---|',
     ]
     for (name, part), held in sorted(counts.items()):
-        numbers = ' | '.join(str(held[key]) for key in FINAL)
+        numbers = ' | '.join(str(held[key]) for key in COUNTED)
         lines.append(f'| {name} | {part} | {numbers} | {held["minutes"]:.0f} |')
+    lines += not_run_list(rows)
     if args.summary:
         with Path(args.summary).open('a', encoding='utf-8') as target:
             target.write('\n'.join(lines) + '\n')
