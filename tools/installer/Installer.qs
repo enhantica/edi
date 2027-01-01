@@ -1471,7 +1471,9 @@ function settleDone(page) {
 var installedHere = false;
 
 // The page's text: the logo and "Install to" over the folder. An installation already in the folder is said as a
-// warning right above "Install to", from the moment the page opens with that folder.
+// warning right above "Install to", from the moment the page opens with that folder. A refusal follows in that warning:
+// the page has no room for a line of its own as well, which cut the first component row.
+var refusalText = "";
 var INSTALLED_HERE = "EasyDiffraction is already installed here. To update it, open its Maintenance Tool and choose "
     + "Update.";
 
@@ -1479,7 +1481,8 @@ function showIntro() {
     var intro = installPageField("MessageLabel");
     if (!intro)
         return;
-    var text = logo() + (installedHere ? PARA + warningSign() + INSTALLED_HERE + "</p>" + GROUP : PARA)
+    var text = logo() + (installedHere ? PARA + warningSign() + INSTALLED_HERE
+        + (refusalText !== "" ? " " + refusalText : "") + "</p>" + GROUP : PARA)
         + "Install to</p>";
     intro.textFormat = 1;  // Qt.RichText
     if (String(intro.text) !== text)
@@ -1496,10 +1499,12 @@ function showNotice() {
         lines.push("Accept the license to install EasyDiffraction.");
     if (refusal && String(refusal.text) !== "")
         lines.push(String(refusal.text));
+    refusalText = lines.join(" ");
     showIntro();
+    var below = refusalText !== "" && !installedHere;
     notice.textFormat = 1;  // Qt.RichText
-    notice.text = lines.length > 0 ? warningSign() + lines.join(" ") : "";
-    installPageField("NoticeBox").visible = lines.length > 0;
+    notice.text = below ? warningSign() + refusalText : "";
+    installPageField("NoticeBox").visible = below;
     settleSoon(gui.pageWidgetByObjectName("TargetDirectoryPage"));
 }
 
