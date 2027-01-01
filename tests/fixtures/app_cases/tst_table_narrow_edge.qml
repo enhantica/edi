@@ -363,9 +363,19 @@ Item {
             Session.closeProject();
         }
 
+        // A number keeps its font and gives up digits instead (ADR-0017 §21). Where no form of it fits it stays whole.
         function test_signed_exponent_fits_a_narrow_cell() {
-            tryCompare(exponentCell, "text", "-2.6×10⁻⁴");
-            verify(NumberText.renderedWidth(exponentCell.text, displayedNumber) <= exponentCell.width - exponentCell.leftPadding - exponentCell.rightPadding + 0.5);
+            const room = exponentCell.leftPadding + exponentCell.rightPadding;
+            const needs = text => Math.ceil(NumberText.renderedWidth(text, displayedNumber)) + room;
+            const font = exponentCell.font.pixelSize;
+            exponentCell.width = needs("-2.6×10⁻⁴");
+            tryCompare(exponentCell, "text", "-2.6×10⁻⁴", 5000, "The whole number is shown in a cell it fits");
+            exponentCell.width = needs("-2.6×10⁻⁴") - 2;
+            tryCompare(exponentCell, "text", "-0.0003", 5000, "A narrower cell shows the number with fewer digits");
+            verify(NumberText.renderedWidth(exponentCell.text, displayedNumber) <= exponentCell.width - room + 0.5, "The shorter form fits its cell");
+            exponentCell.width = 40;
+            tryCompare(exponentCell, "text", "-2.6×10⁻⁴", 5000, "A cell too narrow for every form keeps the whole number");
+            compare(exponentCell.font.pixelSize, font, "No width makes the digits smaller");
         }
     }
 }
