@@ -14,6 +14,10 @@ from tests.fixtures.scan_timing.contract import source_hashes
 from tools.testing.project_fixtures import APP_DIR, CLI_DIR, ROOT, published_example_ids
 
 ROOTS = tuple(os.path.normcase(str(ROOT / path)) for path in (CLI_DIR, APP_DIR))
+# `report` lets each refused read through and lists them all in one failure at the session's end.
+REPORT = os.environ.get('EDI_LIVE_EXAMPLE_READS') == 'report'
+# Read here, before tools/ci/outcomes.py takes it out of the environment.
+PART = os.environ.get('EDI_OUTCOME_PART', 'tests')
 PUBLISHED_IDS_READER = published_example_ids.__code__
 PUBLISHED_IDS_CALLERS = {
     str(ROOT / 'tests/integration/py/test_example_catalogue.py'),
@@ -52,6 +56,7 @@ class ExampleGuard:
         self.item: pytest.Item | None = None
         self.allowed = False
         self.patch = pytest.MonkeyPatch()
+        self.reads: dict[tuple[str, str], str] = {}  # the test and the path -> the event
 
     def audit(self, event: str, args: tuple) -> None:
         if not self.enabled:
@@ -61,8 +66,10 @@ class ExampleGuard:
             if reader.f_code is PUBLISHED_IDS_READER:
                 caller = reader.f_back
                 if caller is None or caller.f_code.co_filename not in PUBLISHED_IDS_CALLERS:
-                    raise LiveExampleAccessError(
-                        'Only the live catalogue checks read published IDs'
+                    self.refuse(
+                        'published ids',
+                        os.fsdecode(args[0]),
+                        'Only the live catalogue checks read published IDs',
                     )
                 return
         if self.allowed:
@@ -88,10 +95,19 @@ class ExampleGuard:
                 if fingerprints_sources(sys._getframe(1)):
                     return
                 owner = self.item.nodeid if self.item is not None else 'test collection or setup'
-                raise LiveExampleAccessError(
+                self.refuse(
+                    event,
+                    absolute,
                     f'{owner}: live example {event} {absolute}; use the fixed input '
-                    'or declare live_examples with a reason'
+                    'or declare live_examples with a reason',
                 )
+                return
+
+    def refuse(self, event: str, path: str, message: str) -> None:
+        if not REPORT:
+            raise LiveExampleAccessError(message)
+        owner = self.item.nodeid if self.item is not None else 'test collection or setup'
+        self.reads.setdefault((owner, os.path.relpath(path, ROOT)), event)
 
     def pytest_sessionstart(self, session: pytest.Session) -> None:  # noqa: ARG002
         sys.addaudithook(self.audit)
@@ -105,9 +121,25 @@ class ExampleGuard:
 
         self.patch.setattr(edi.Project, 'load', staticmethod(audited_load))
 
-    def pytest_sessionfinish(self, session: pytest.Session) -> None:  # noqa: ARG002
+    @pytest.hookimpl(tryfirst=True)
+    def pytest_sessionfinish(self, session: pytest.Session) -> None:
         self.enabled = False
         self.patch.undo()
+        if not self.reads or session.config.option.collectonly:
+            return
+        name = f'live example guard: {len(self.reads)} reads in {PART}'
+        lines = [f'{owner}: {event} {path}' for (owner, path), event in self.reads.items()]
+        hook = session.config.hook
+        location = (name, None, name)
+        hook.pytest_runtest_logstart(nodeid=name, location=location)
+        hook.pytest_runtest_logreport(
+            report=pytest.TestReport(
+                name, location, {}, 'failed', '\n'.join(lines), 'call', duration=0.0
+            )
+        )
+        hook.pytest_runtest_logfinish(nodeid=name, location=location)
+        if session.exitstatus in {pytest.ExitCode.OK, pytest.ExitCode.NO_TESTS_COLLECTED}:
+            session.exitstatus = pytest.ExitCode.TESTS_FAILED
 
     @pytest.hookimpl(wrapper=True, tryfirst=True)
     def pytest_runtest_protocol(self, item: pytest.Item, nextitem: pytest.Item | None) -> Iterator:  # noqa: ARG002

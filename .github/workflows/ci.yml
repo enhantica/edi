@@ -82,6 +82,8 @@ env:
   # jobs never started. Git ends a transfer below 0.5 MB/s for a minute, and the checkout step then tries again.
   GIT_HTTP_LOW_SPEED_LIMIT: 500000
   GIT_HTTP_LOW_SPEED_TIME: 60
+  # For finding the tests that still read the shipped examples; removed once the list is empty.
+  EDI_LIVE_EXAMPLE_READS: report
 
 permissions:
   contents: read
