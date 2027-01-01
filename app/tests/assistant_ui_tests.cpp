@@ -3319,6 +3319,166 @@ private slots:
         if (route == QLatin1String("report")) QVERIFY2(session->lastError().endsWith(QStringLiteral("Choose a new name.")), qPrintable(session->lastError()));
     }
 
+    // The chat opens by itself for an answer or a question. A cell value the user is typing then keeps the keyboard and is
+    // not entered half typed; with no field in use, or opened by the user, the chat takes the keyboard.
+    void chatLeavesTheKeyboard_data() {
+        QTest::addColumn<bool>("asks");
+        QTest::addColumn<QString>("use");
+        QTest::newRow("answer, a value half typed") << false << QString("typing");
+        QTest::newRow("question, a value half typed") << true << QString("typing");
+        QTest::newRow("question in the open chat, a value half typed") << true << QString("open");
+        QTest::newRow("question reached with Tab") << true << QString("tab");
+        QTest::newRow("a field the chat comes to cover") << false << QString("covered");
+        QTest::newRow("the chat hides by itself") << false << QString("hides");
+        QTest::newRow("answer, no field in use") << false << QString();
+        QTest::newRow("question, no field in use") << true << QString();
+        QTest::newRow("opened by the user") << false << QString("user");
+    }
+    void chatLeavesTheKeyboard() {
+        QFETCH(bool, asks);
+        QFETCH(QString, use);
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        const QJsonArray questions{QJsonObject{{"id", "probe"}, {"header", "Probe"}, {"question", "Which probe?"}, {"isOther", true},
+            {"isSecret", false}, {"options", QJsonArray{QJsonObject{{"label", "Neutrons"}, {"description", "Use neutrons."}}}}}};
+        const auto restore = offlinePeer(asks ? QJsonArray{QJsonObject{{"tool", "request_user_input"}, {"arguments", QJsonObject{{"questions", questions}}}}}
+                                              : QJsonArray{}, storage.filePath("instructions.txt"));
+        if (!asks) qputenv("EDI_UI_TURN_END", R"({"status":"completed","error":null})");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_TURN_END"); });
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        QQmlComponent component(&engine);
+        component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(window);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        const auto discardRecovery = discardUntitledRecoveryOnExit(*session);
+        QVERIFY(session->hasProject() || session->startUntitledProject());
+        auto* project = session->project();
+        QVERIFY(project->loadStructure(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/assistant_save_replay/lbco.cif"))));
+        QTRY_VERIFY_WITH_TIMEOUT(!project->calculating() && project->viewSettled(), 10000);
+        QVERIFY(openWorkflowTab(*window, "structure", true));
+        const auto click = [&](const QQuickItem* item) { QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneBox(*item).center().toPoint()); };
+        const auto type = [&](const char* text) { for (; *text; ++text) QTest::keyClick(window, *text); };
+        const auto named = [&](const char* name) { return namedItem(window->contentItem(), QString::fromLatin1(name)); };
+        const auto* popup = window->findChild<QObject*>("assistant.popup");
+        QVERIFY(popup);
+        const auto opened = [&] { return popup->property("opened").toBool(); };
+        const auto inChat = [&] {
+            const auto* panel = popup->property("contentItem").value<QQuickItem*>();
+            return window->activeFocusItem() && panel->isAncestorOf(window->activeFocusItem());
+        };
+        auto* assistant = session->assistant();
+        assistant->signIn();
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+        QQuickItem *group = nullptr, *field = nullptr, *toggle = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT(take(group, named("group.cell")) && group->isVisible(), 20000);
+        QVERIFY(group->setProperty("collapsed", false));
+        QRectF box;
+        const auto still = [&] {  // the group has unfolded
+            const auto last = std::exchange(box, sceneBox(*field));
+            return last == box && window->contentItem()->boundingRect().contains(box);
+        };
+        QTRY_VERIFY(take(field, named("cell.length_a")) && field->isVisible() && field->isEnabled() && !group->property("folding").toBool() && still());
+        QTRY_VERIFY(take(toggle, named("assistant.toggle")) && toggle->isVisible() && toggle->isEnabled());
+        QVERIFY(!opened());
+        const auto* length = project->parameterNamed("lbco.cell.length_a");
+        QVERIFY(length);
+        const double before = length->value();
+        if (!use.isEmpty()) {
+            click(field);  // it opens the value's editor, which has the keyboard
+            QTRY_VERIFY(take(field, window->activeFocusItem()) && field->property("cursorPosition").isValid());
+        }
+        if (use == "user") {
+            click(toggle);
+            QTRY_VERIFY(opened());
+            QTRY_VERIFY(inChat());
+            return;
+        }
+        const bool beside = use == "tab" || use == "covered" || use == "hides";
+        if (use == "open" || beside) {
+            click(toggle);
+            QTRY_VERIFY(opened() && inChat());
+            // The open chat covers the sidebar's fields, so this one lies beside it.
+            QQmlComponent text(&engine);
+            text.setData("import QtQuick\nTextInput { x: 300; y: 300; z: 1000; width: 100; height: 30 }", QUrl());
+            field = qobject_cast<QQuickItem*>(text.create());
+            QVERIFY2(field, qPrintable(text.errorString()));
+            field->setParent(window->contentItem());
+            field->setParentItem(beside ? window->property("assistantCurrentPage").value<QQuickItem*>() : window->contentItem());
+            const auto* panel = popup->property("contentItem").value<QQuickItem*>();
+            if (beside) field->setX(field->parentItem()->mapFromScene(sceneBox(*panel).topLeft()).x() - 110);
+            click(field);
+            QTRY_VERIFY(field->hasActiveFocus());
+        }
+        if (!use.isEmpty()) {
+            QVERIFY(QMetaObject::invokeMethod(field, "selectAll"));
+            type("4.");
+            QCOMPARE(field->property("text").toString(), QString("4."));
+        }
+        if (use == "covered" || use == "hides") {
+            if (use == "covered") {
+                window->resize(window->width() - 200, window->height());
+                QTRY_VERIFY(window->property("assistantHomeFocusCovered").toBool());
+            } else {
+                engine.singletonInstance<QObject*>("edi.app", "Preferences")->setProperty("assistantShown", false);
+                QTRY_VERIFY(!popup->property("visible").toBool());
+            }
+            QTest::qWait(300);
+            type("1");
+            QVERIFY(field->hasActiveFocus());
+            QCOMPARE(field->property("text").toString(), QString("4.1"));
+            return;
+        }
+        assistant->send("Look at the project.");
+        QTRY_VERIFY2_WITH_TIMEOUT(opened(), qPrintable(assistant->lastError()), 10000);
+        QQuickItem* answer = nullptr;
+        if (asks) QTRY_VERIFY(take(answer, named("assistant.question.answer")) && answer->isVisible());
+        QTest::qWait(300);  // the chat's own steps after it opened
+        if (use.isEmpty()) {
+            QVERIFY(inChat());
+            return;
+        }
+        QCOMPARE(length->value(), before);
+        type("1");
+        QCOMPARE(field->property("text").toString(), QString("4.1"));
+        if (use == "typing") {
+            QVERIFY(!asks || answer->isVisible());
+            QTest::keyClick(window, Qt::Key_Return);
+            QTRY_COMPARE(length->value(), 4.1);
+            return;  // a question about the project before this change is withdrawn
+        }
+        if (use == "tab") {
+            QQuickItem *option = nullptr, *message = nullptr;
+            QVERIFY(take(option, named("assistant.question.option.0")) && take(message, named("assistant.composer")));
+            toggle->forceActiveFocus(Qt::TabFocusReason);
+            const auto on = [&](const QQuickItem* item) { return window->activeFocusItem() == item; };
+            for (int i = 0; i < 6 && !on(option); ++i) QTest::keyClick(window, Qt::Key_Tab);
+            QVERIFY(on(option));
+            QTest::keyClick(window, Qt::Key_Tab);
+            QVERIFY(on(answer));
+            QTest::keyClick(window, Qt::Key_Tab);
+            QVERIFY(on(message));
+            QTest::keyClick(window, Qt::Key_Backtab, Qt::ShiftModifier);
+            QVERIFY(on(answer));
+            QTest::keyClick(window, Qt::Key_Backtab, Qt::ShiftModifier);
+            QVERIFY(on(option));
+            QTest::keyClick(window, Qt::Key_Backtab, Qt::ShiftModifier);
+            QVERIFY(!on(option) && inChat());
+            QCOMPARE(field->property("text").toString(), QString("4.1"));
+            return;
+        }
+        click(answer);
+        type("n");
+        QCOMPARE(answer->property("text").toString(), QString("n"));
+    }
+
     void questionsRequireCards() {
         const QString question = QStringLiteral("Which probe did the measurement use?");
         const QJsonArray choices{QJsonObject{{"label", "Neutrons"}, {"description", "Use the neutron probe."}},

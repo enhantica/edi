@@ -369,13 +369,15 @@ bool AssistantWidgetInput::coveredByToolTip() const {
     return false;
 }
 // Whether a popup that takes the focus is still opening or closing, as the assistant's panel is when a shown action starts.
+// The panel counts also when it leaves the focus to a field the user is in.
 bool AssistantWidgetInput::popupMovesFocus() const {
     if (!window_) return false;
     for (QQuickItem* layer : window_->contentItem()->childItems()) {
         if (!layer->inherits("QQuickOverlay")) continue;
         for (QQuickItem* item : layer->childItems()) {
             const QObject* popup = item->parent();
-            if (item->isVisible() && item->inherits("QQuickPopupItem") && popup && popup->property("focus").toBool() &&
+            if (item->isVisible() && item->inherits("QQuickPopupItem") && popup &&
+                (popup->property("focus").toBool() || popup->objectName() == QLatin1String("assistant.popup")) &&
                 !popup->property("opened").toBool())
                 return true;
         }
