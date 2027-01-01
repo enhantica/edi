@@ -1019,7 +1019,8 @@ def test_an_independent_fit_estimates_only_the_background_it_fits(powders):
     assert after[0] != points[0], 'The fitted pattern has its new estimate'
     residual, count = _misfit(fitted)
     held_residual, held_count = _misfit(held)
-    # The held pattern contributes points and residuals, but only the fitted scale is free.
+    # The held pattern adds its points and misfit as its model stands (ADR-0081, decision 3),
+    # but only the fitted scale is free.
     pooled = (residual + held_residual) / (count + held_count - 1)
     assert result.reduced_chi_square == pytest.approx(pooled, rel=1e-9), (
         'The independent record counts both measured experiments and subtracts one fitted scale'

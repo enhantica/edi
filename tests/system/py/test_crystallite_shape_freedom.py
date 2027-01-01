@@ -12,6 +12,7 @@ from tests.fixtures.shape_freedom.generate import (
     SHAPES,
     TERMS,
     WRITE_CASES,
+    WRITTEN_MODELS,
     fields,
     materialize,
 )
@@ -181,7 +182,7 @@ def test_cli_rejects_or_fixes_redundant_shape_flags(tmp_path, setting, shape, te
 def test_microstructure_writes_only_chosen_models(tmp_path, case_id, surface):
     source = materialize(tmp_path / case_id, case_id)
     saved = tmp_path / 'saved'
-    expected = WRITE_CASES[case_id]
+    expected = WRITTEN_MODELS[case_id]
     if surface == 'cli':
         result = _fit(cli(), source, saved)
         assert result.returncode == 0, (
@@ -191,6 +192,10 @@ def test_microstructure_writes_only_chosen_models(tmp_path, case_id, surface):
         project = edi.Project.load(source)
         project.save_as(saved)
     assert_written_model(saved, expected)
+    if any('value' in row for rows in expected.values() for row in rows):
+        assert re.search(
+            r'(?m)^_edi\.schema_version +8$', (saved / 'experiments/pattern.edi').read_text()
+        ), 'A file with coefficients in plain units says so in its version'
     reopened = edi.Project.load(saved)
     second_save = tmp_path / 'reopened'
     reopened.save_as(second_save)

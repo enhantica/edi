@@ -249,6 +249,20 @@ WRITE_CASES = {
         ],
     },
 }
+# The inputs above have the older file mark, with the coefficients in the units of that time.
+# A save writes plain units: K00 in 1/angstrom (times 1e-3), S_HKL as the variance of 1/d^2
+# (times 4e-12).
+WRITTEN_COEFFICIENTS = {'K00': '0.031', 'S400': '4.8e-11', 'S220': '1.2e-11'}
+WRITTEN_MODELS = {
+    case: {
+        category: [
+            {**row, 'value': WRITTEN_COEFFICIENTS[row['basis_label']]} if 'value' in row else row
+            for row in rows
+        ]
+        for category, rows in categories.items()
+    }
+    for case, categories in WRITE_CASES.items()
+}
 
 
 def _writing_project(case_id):

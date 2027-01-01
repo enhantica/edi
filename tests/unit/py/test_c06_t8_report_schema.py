@@ -120,11 +120,25 @@ def _restore_regeneration(name, data, regenerated, prior_digest):
     return restored
 
 
+def _with_recorded_folders(name, data):
+    """The header with the example folders of its capture; the tests read fixed copies now."""
+    if name != 'tests/fixtures/e05_t1/cli.hpp':
+        return data
+    include = b'#include "../projects/example_roots.hpp"\n\n'
+    fixed = b'EDI_TEST_FIXED_EXAMPLES_DIR "/'
+    assert data.count(include) == 1 and b'"docs/user/cli/' not in data, (
+        'The generated header names its example folders only through the shared root'
+    )
+    return data.replace(include, b'').replace(fixed, b'"docs/user/cli/')
+
+
 def _before_refit(name, later):
     """The capture as the format changes knew it: a later engine's refit replaced all of them."""
     data = _restore_regeneration(
         name,
-        project_stephens_units(name, (ROOT / name).read_bytes(), inverse=True),
+        project_stephens_units(
+            name, _with_recorded_folders(name, (ROOT / name).read_bytes()), inverse=True
+        ),
         later['wish_constraint_recapture']['sha256'],
         later['refit']['after_sha256'].get(name),
     )
