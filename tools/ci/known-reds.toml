@@ -746,33 +746,6 @@ error = "tests/unit/app/tst_uncertainty_overflow.qml(740) (Dark) 'Both shared-gr
 issue = "508"
 
 [[test]]
-nodeid = "tests/unit/app/tst_project_load_messages.qml::ProjectLoadMessages::test_all_routes"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "The part of the run stopped while this file ran."
-expires = 2027-01-15
-error = "tests/unit/app/tst_project_load_messages.qml(30) (zip) Uncaught exception: Cannot read property 'destroy' of undefined"
-issue = "498"
-
-[[test]]
-nodeid = "tests/unit/app/tst_project_load_messages.qml::ProjectLoadMessages::test_failed_archive_decoder_shows_each_real_message"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "The part of the run stopped while this file ran."
-expires = 2027-01-15
-error = "tests/unit/app/tst_project_load_messages.qml(30) () Uncaught exception: Cannot read property 'destroy' of undefined"
-issue = "498"
-
-[[test]]
-nodeid = "tests/unit/app/tst_project_load_messages.qml::ProjectLoadMessages::test_older_save_refusal"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "The part of the run stopped while this file ran."
-expires = 2027-01-15
-error = "tests/unit/app/tst_project_load_messages.qml(30) (chebyshev) Uncaught exception: Cannot read property 'destroy' of undefined"
-issue = "498"
-
-[[test]]
 nodeid = "tests/system/py/test_e09_t58_absorption_cli_canonicalization.py::test_both_clis_write_one_typed_none_absorption_tree[absent]"
 platforms = ["Linux"]
 owner = "slot D"
