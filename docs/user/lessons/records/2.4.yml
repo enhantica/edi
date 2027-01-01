@@ -213,7 +213,7 @@ steps:
     PY
   callouts:
   - title: Compare with an isotropic site
-    text: Y2 is **Uani**, so **Iso/eq** is empty. Set Y2's **Type** to **Biso** to compare it with La in LBCO (0.5 Å²).
+    text: Y2 is **Uani**, so **Iso/eq** is calculated from the tensor. Set Y2's **Type** to **Biso** to compare it with La in LBCO (0.5 Å²).
     page: structure
     target: atomSiteAdp.type.1
     tab: basic
