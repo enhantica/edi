@@ -1,0 +1,77 @@
+_minimizer.max_iterations 5
+_minimizer.chi_square_tolerance 0.001
+
+_fitting_mode.type single
+
+_edi.schema_version 3
+
+loop_
+_fit_parameter.id
+_fit_parameter.start_value
+_fit_parameter.start_uncertainty
+_fit_parameter.start_tied
+heidi.tb2ti2o7.scale 4.1744 . .
+heidi.domain_radius 10 . .
+heidi.mosaic_spread 101810.87303 . .
+
+_fit_result.result_kind deterministic
+_fit_result.success true
+_fit_result.message done
+_fit_result.iterations 4
+_fit_result.fitting_time 0.214507
+_fit_result.reduced_chi_square 74.9616
+_fit_result.objective_name chi_square
+_fit_result.objective_value 16266.7
+_fit_result.n_data_points 220
+_fit_result.n_parameters 38
+_fit_result.n_free_parameters 3
+_fit_result.degrees_of_freedom 217
+_fit_result.covariance_available true
+_fit_result.exit_reason done
+_fit_result.prof_r_factor 0.176386
+_fit_result.prof_wr_factor 0.220315
+_fit_result.prof_wr_expected 0.0254463
+_fit_result.prof_cr_factor 0.176386
+_fit_result.prof_cwr_factor 0.220315
+_fit_result.background_function line-segment
+_fit_result.descent fast_descent
+_fit_result.stopping_rule chi_square_change
+_fit_result.stopping_value 0.000766255
+_fit_result.last_shift_su 0.0502044
+_fit_result.scope single
+
+loop_
+_fit_result_bank.experiment_id
+_fit_result_bank.n_data_points
+_fit_result_bank.prof_wr_factor
+_fit_result_bank.chi_square
+_fit_result_bank.prof_r_factor
+_fit_result_bank.prof_wr_expected
+_fit_result_bank.prof_cr_factor
+_fit_result_bank.prof_cwr_factor
+heidi 220 0.220315 16266.7 0.176386 0.0254463 0.176386 0.220315
+
+loop_
+_fit_result_parameter.id
+_fit_result_parameter.value
+_fit_result_parameter.uncertainty
+heidi.linked_structure.tb2ti2o7.scale 3.74 0.11
+heidi.extinction.domain_radius 17.4 4.4
+heidi.extinction.mosaic_spread 1000000 24000000
+
+loop_
+_fit_start_state.id
+_fit_start_state.uncertainty
+heidi.tb2ti2o7.scale none
+heidi.domain_radius none
+heidi.mosaic_spread none
+
+loop_
+_fit_parameter_correlation.id
+_fit_parameter_correlation.source_kind
+_fit_parameter_correlation.parameter_unique_name_i
+_fit_parameter_correlation.parameter_unique_name_j
+_fit_parameter_correlation.correlation
+1 deterministic heidi.linked_structure.tb2ti2o7.scale heidi.extinction.domain_radius 0.47
+2 deterministic heidi.linked_structure.tb2ti2o7.scale heidi.extinction.mosaic_spread -0.038
+3 deterministic heidi.extinction.domain_radius heidi.extinction.mosaic_spread -0.85
