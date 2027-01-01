@@ -90,8 +90,17 @@
       "reduced_chi_square": 30.27114897
     },
     "pd-xray-cwl_latp-bm01_scan": {
+      "n_free": 59.0,
       "iterations": 2.0,
-      "reduced_chi_square": 142231384.1
+      "reduced_chi_square": 142231387.2
+    }
+  },
+  "tolerances": {
+    "pd-xray-cwl_latp-bm01_scan": {
+      "reduced_chi_square": {
+        "tol_rel": 1e-06,
+        "reason": "The example's 1e-6 is absolute and asks for 15 equal digits of a number of this size, more than are printed. Another build ends 2.2e-8 away, which is rounding. The bound is a hundred times tighter than the fit's stop rule of 1e-4, so an end that moved, as the 3.4e-5 of 25 December 2026, still shows."
+      }
     }
   }
 }
