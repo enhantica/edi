@@ -9112,12 +9112,11 @@ UndoFitOutcome undo_fit(Project& project) {
 
 namespace {
 // A shared group has one value, and the fit's start is kept only by the member it varied: the others take that one.
-// Returns the slot ids of those that had none of their own.
-std::vector<std::string> restore_shared_copies(Project& project, const std::set<const Parameter*>& restored) {
-    std::vector<std::string> followed;
+void restore_shared_copies(Project& project, const std::set<const Parameter*>& restored) {
     const auto marks = shared_marks(project);
-    if (marks.empty()) return followed;
-    for (const auto& [id, copy] : fit_state_slots(project)) {
+    if (marks.empty()) return;
+    for (const NamedSlot& slot : named_slots(project)) {
+        Parameter* const copy = slot.parameter;
         const auto mark = marks.find(copy);
         if (mark == marks.end()) continue;
         // The leader's own start, or the first member's where the fit varied another in the leader's place.
@@ -9131,9 +9130,7 @@ std::vector<std::string> restore_shared_copies(Project& project, const std::set<
         if (copy->value.get() == source->value.get()) continue;
         copy->value = source->value.get();
         copy->given = source->given;
-        if (!restored.contains(copy)) followed.push_back(id);
     }
-    return followed;
 }
 }  // namespace
 
@@ -9183,7 +9180,7 @@ UndoFitOutcome restore_fit_start(Project& project) {
     }
     outcome.was_no_op = outcome.restored_parameters.empty();
     if (!outcome.was_no_op) {
-        for (std::string& id : restore_shared_copies(project, restored)) outcome.restored_parameters.push_back(std::move(id));
+        restore_shared_copies(project, restored);
         // Review-7 F1 (edi half): a restored representative pulls its symmetry-tied dependents
         // back too. Review-9 F1: the snapshot may ride a non-representative free axis, so the
         // positional pass derives the basic back from the restored axis sign-correctly and
