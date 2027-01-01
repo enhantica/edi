@@ -986,8 +986,7 @@ private slots:
         return folder;
     }
     // Only an unquoted ? or . says that there is no value. A quoted one is a text: refused, naming the item, where a
-    // number, a named value or an operation belongs, and kept where a CIF being read keeps it too. A parent's number and
-    // symbol are the exception: versions up to 26.21 saved them so, and they are read as not given.
+    // number, a named value or an operation belongs, and kept where a CIF being read keeps it too.
     void aQuotedMarkIsNoUnknownValue_data() {
         QTest::addColumn<QString>("file");
         QTest::addColumn<QString>("line");
@@ -1052,35 +1051,72 @@ private slots:
         if (refused.isEmpty()) QCOMPARE(said, QString());
         else QVERIFY2(said.contains(refused), qPrintable(said));
     }
-    void aQuotedMarkOfTheParentIsNotGiven_data() {
-        QTest::addColumn<QString>("item");
-        QTest::addColumn<QString>("value");
-        QTest::addColumn<QString>("mark");
+    // A parent's number and symbol given as a quoted mark, as versions up to 26.21 saved them, are texts that name no
+    // parent. Before: they were read as not given and left out by a save. After: the project opens, the app shows no
+    // parent, or the one that the other item names where just one is a mark (P 1 is No. 1), and every save keeps the
+    // marks in their quotes (ADR-0016).
+    void aQuotedMarkOfTheParentIsKept_data() {
+        QTest::addColumn<QString>("number");
+        QTest::addColumn<QString>("symbol");
+        QTest::addColumn<bool>("named");
         for (const char* mark : {"'?'", "\"?\"", "'.'", "\".\""}) {
-            QTest::addRow("number %s", mark) << QStringLiteral("_parent_space_group.IT_number") << QStringLiteral("62") << QString::fromLatin1(mark);
-            QTest::addRow("symbol %s", mark) << QStringLiteral("_parent_space_group.name_H-M_alt") << QStringLiteral("Pnma") << QString::fromLatin1(mark);
+            const QString text = QString::fromLatin1(mark);
+            QTest::addRow("number %s", mark) << text << QStringLiteral("\"P 1\"") << true;
+            QTest::addRow("symbol %s", mark) << QStringLiteral("1") << text << true;
+            QTest::addRow("both %s", mark) << text << text << false;
         }
     }
-    void aQuotedMarkOfTheParentIsNotGiven() {
-        QFETCH(QString, item);
-        QFETCH(QString, value);
-        QFETCH(QString, mark);
-        QFile source(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/magnetic_pnma/magnetic.edi"));
-        QVERIFY(source.open(QIODevice::ReadOnly));
-        QString text = QString::fromUtf8(source.readAll());
-        const QString line = item + QLatin1Char(' ') + value + QLatin1Char('\n');
-        QCOMPARE(text.count(line), 1);
-        text.replace(line, item + QLatin1Char(' ') + mark + QLatin1Char('\n'));
-        edi::Project project;
-        project.structures.push_back(std::make_shared<edi::Structure>(edi::structure_from_edi_text(text.toStdString())));
-        const auto& parent = project.structures.back()->magnetic->parent;
-        const bool number = item.endsWith(QStringLiteral("IT_number"));
-        QCOMPARE(number ? parent.it_number : parent.name_h_m_alt, std::string());
-        QCOMPARE(number ? parent.name_h_m_alt : parent.it_number, std::string(number ? "Pnma" : "62"));
-        const QString saved = QString::fromStdString(
-            edi::block_edi_text(project, edi::BlockKind::STRUCTURE, project.structures.back()->name.value()));
-        QVERIFY2(!saved.contains(item), qPrintable(saved));
-        QVERIFY(saved.contains(number ? QStringLiteral("_parent_space_group.name_H-M_alt") : QStringLiteral("_parent_space_group.IT_number")));
+    void aQuotedMarkOfTheParentIsKept() {
+        QFETCH(QString, number);
+        QFETCH(QString, symbol);
+        QFETCH(bool, named);
+        const QString number_item = QStringLiteral("_parent_space_group.IT_number "),
+                      symbol_item = QStringLiteral("_parent_space_group.name_H-M_alt ");
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString given = root.filePath(QStringLiteral("given")), file = QStringLiteral("/structures/cosio.edi");
+        std::filesystem::copy(EDI_SOURCE_DIR "/tests/fixtures/magnetic_pnma/propagation-project", given.toStdString(),
+                              std::filesystem::copy_options::recursive);
+        const auto read = [](const QString& path) {
+            QFile source(path);
+            return source.open(QIODevice::ReadOnly) ? QString::fromUtf8(source.readAll()) : QString();
+        };
+        // What the file holds for an item, without its quotes; a mark without quotes stands for no text.
+        const auto held = [](const QString& text, const QString& item) {
+            for (const QString& line : text.split(u'\n')) {
+                if (!line.startsWith(item)) continue;
+                const QString token = line.mid(item.size()).trimmed();
+                const bool quoted = token.size() > 1 && (token.front() == u'\'' || token.front() == u'"') && token.back() == token.front();
+                if (quoted) return token.sliced(1, token.size() - 2);
+                return token == QLatin1String("?") || token == QLatin1String(".") ? QStringLiteral("no text") : token;
+            }
+            return QStringLiteral("no item");
+        };
+        {
+            Session session(nullptr);
+            QVERIFY2(session.openProject(QUrl::fromLocalFile(given)), qPrintable(session.lastError()));
+            QCOMPARE(session.project()->currentStructure()->parentGroup().name_h_m_alt, QStringLiteral("P 1"));
+        }
+        QString text = read(given + file);
+        const QString old_number = number_item + QStringLiteral("1\n"), old_symbol = symbol_item + QStringLiteral("\"P 1\"\n");
+        QCOMPARE(text.count(old_number), 1);
+        QCOMPARE(text.count(old_symbol), 1);
+        text.replace(old_number, number_item + number + u'\n').replace(old_symbol, symbol_item + symbol + u'\n');
+        QVERIFY(write(given + file, text.toUtf8()));
+        QString from = given;
+        for (const QString& name : {QStringLiteral("first"), QStringLiteral("second")}) {
+            Session session(nullptr);
+            QVERIFY2(session.openProject(QUrl::fromLocalFile(from)), qPrintable(session.lastError()));
+            const ParentGroupView parent = session.project()->currentStructure()->parentGroup();
+            QCOMPARE(parent.name_h_m_alt, named ? QStringLiteral("P 1") : QString());
+            QCOMPARE(parent.it_number, named ? QStringLiteral("1") : QString());
+            const QString saved = root.filePath(name);
+            QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(saved), false, false), qPrintable(session.lastError()));
+            const QString written = read(saved + file);
+            QCOMPARE(held(written, number_item), held(text, number_item));
+            QCOMPARE(held(written, symbol_item), held(text, symbol_item));
+            from = saved;
+        }
     }
 
     // A number with its unit (a scan's temperature) at rest and in a column made narrower and narrower: the unit stays, and
