@@ -237948,6 +237948,22 @@ UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_job_switche
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_job_switches.py::test_the_polarized_fraction_of_xrays_is_rpolarz[-2]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_job_switches.py::test_the_polarized_fraction_of_xrays_is_rpolarz[3]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_job_switches.py::test_time_of_flight_has_no_ilo
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_magnetic_phase_is_the_crystal_written_out[A]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_magnetic_phase_is_the_crystal_written_out[B]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_magnetic_phase_is_the_crystal_written_out[C]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_magnetic_phase_is_the_crystal_written_out[F]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_magnetic_phase_is_the_crystal_written_out[I]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_magnetic_phase_is_the_crystal_written_out[R]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_overlay_is_the_crystal_written_out[centred-crystal-operators]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_overlay_is_the_crystal_written_out[centred-crystal]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_overlay_is_the_crystal_written_out[primitive-crystal]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_lattice_that_is_not_read_is_refused[R -3:R]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_lattice_that_is_not_read_is_refused[X -1]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_symbol_in_another_spelling_names_the_same_lattice[F-f -1]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_symbol_in_another_spelling_names_the_same_lattice[P-2]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_an_overlay_its_crystal_cannot_hold_names_the_lattice
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_an_overlay_listing_what_its_lattice_repeats_is_refused[centred-crystal]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_an_overlay_listing_what_its_lattice_repeats_is_refused[primitive-crystal]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_measured_range.py::test_a_calculated_pattern_has_the_range_of_the_pcr
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_measured_range.py::test_a_chebyshev_background_spans_the_file
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_measured_range.py::test_a_chebyshev_interval_wider_than_the_file_keeps_its_curve
@@ -237996,22 +238012,6 @@ UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_size_model_lines_give_back_the_numbers_of_their_control_file[quadratic]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_size_model_lines_give_back_the_numbers_of_their_control_file[quadratic_cross]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_strain_lines_belong_to_every_pattern_of_a_phase_or_to_none
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_magnetic_phase_is_the_crystal_written_out[A]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_magnetic_phase_is_the_crystal_written_out[B]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_magnetic_phase_is_the_crystal_written_out[C]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_magnetic_phase_is_the_crystal_written_out[F]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_magnetic_phase_is_the_crystal_written_out[I]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_magnetic_phase_is_the_crystal_written_out[R]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_overlay_is_the_crystal_written_out[centred-crystal-operators]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_overlay_is_the_crystal_written_out[centred-crystal]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_overlay_is_the_crystal_written_out[primitive-crystal]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_lattice_that_is_not_read_is_refused[R -3:R]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_lattice_that_is_not_read_is_refused[X -1]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_symbol_in_another_spelling_names_the_same_lattice[F-f -1]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_symbol_in_another_spelling_names_the_same_lattice[P-2]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_an_overlay_listing_what_its_lattice_repeats_is_refused[centred-crystal]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_an_overlay_listing_what_its_lattice_repeats_is_refused[primitive-crystal]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_an_overlay_its_crystal_cannot_hold_names_the_lattice
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[absorption]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[angles]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[atom-model]
@@ -247559,8 +247559,8 @@ UNMEASURED:unlisted-threshold-breach	tests/system/app/test_report_and_parameter_
 3.200	tests/system/app/test_save_linked_scan.py::test_a_copying_save_reads_its_copies
 0.870	tests/system/app/test_save_linked_scan.py::test_a_file_that_changes_while_it_is_copied_is_never_saved_mixed[1]
 1.920	tests/system/app/test_save_linked_scan.py::test_a_file_that_changes_while_it_is_copied_is_never_saved_mixed[2]
-UNMEASURED:failed-in-this-run	tests/system/app/test_save_linked_scan.py::test_a_link_among_set_aside_folders_is_never_followed[inside-copy]
-UNMEASURED:failed-in-this-run	tests/system/app/test_save_linked_scan.py::test_a_link_among_set_aside_folders_is_never_followed[inside-link]
+1.180	tests/system/app/test_save_linked_scan.py::test_a_link_among_set_aside_folders_is_never_followed[inside-copy]
+1.220	tests/system/app/test_save_linked_scan.py::test_a_link_among_set_aside_folders_is_never_followed[inside-link]
 2.010	tests/system/app/test_save_linked_scan.py::test_a_link_among_set_aside_folders_is_never_followed[inside-save]
 UNMEASURED:failed-in-this-run	tests/system/app/test_save_linked_scan.py::test_a_link_among_set_aside_folders_is_never_followed[place-copy]
 UNMEASURED:failed-in-this-run	tests/system/app/test_save_linked_scan.py::test_a_link_among_set_aside_folders_is_never_followed[place-link]
@@ -247569,23 +247569,31 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_save_linked_scan.py::test_a_
 1.180	tests/system/app/test_save_linked_scan.py::test_a_result_held_only_in_a_set_aside_folder_is_in_the_saved_project[folder]
 1.560	tests/system/app/test_save_linked_scan.py::test_a_result_held_only_in_a_set_aside_folder_is_in_the_saved_project[save]
 1.250	tests/system/app/test_save_linked_scan.py::test_a_result_held_only_in_a_set_aside_folder_is_in_the_saved_project[zip]
-UNMEASURED:failed-in-this-run	tests/system/app/test_save_linked_scan.py::test_a_save_clears_old_set_aside_folders_of_its_own
+1.030	tests/system/app/test_save_linked_scan.py::test_a_save_clears_results_the_project_still_holds
 2.020	tests/system/app/test_save_linked_scan.py::test_a_save_keeps_the_results_files_byte_for_byte[link]
 2.080	tests/system/app/test_save_linked_scan.py::test_a_save_keeps_the_results_files_byte_for_byte[save]
+0.960	tests/system/app/test_save_linked_scan.py::test_a_save_leaves_the_run_record_of_an_undo_and_a_foreign_folder
 UNMEASURED:failed-in-this-run	tests/system/app/test_save_linked_scan.py::test_a_save_that_keeps_the_data_linked_opens_no_data_file[folder-10]
 UNMEASURED:failed-in-this-run	tests/system/app/test_save_linked_scan.py::test_a_save_that_keeps_the_data_linked_opens_no_data_file[folder-400]
 UNMEASURED:failed-in-this-run	tests/system/app/test_save_linked_scan.py::test_a_save_that_keeps_the_data_linked_opens_no_data_file[save-10]
 UNMEASURED:failed-in-this-run	tests/system/app/test_save_linked_scan.py::test_a_save_that_keeps_the_data_linked_opens_no_data_file[save-400]
 UNMEASURED:failed-in-this-run	tests/system/app/test_save_linked_scan.py::test_a_save_that_keeps_the_data_linked_opens_no_data_file[zip-10]
 UNMEASURED:failed-in-this-run	tests/system/app/test_save_linked_scan.py::test_a_save_that_keeps_the_data_linked_opens_no_data_file[zip-400]
+3.890	tests/system/app/test_save_linked_scan.py::test_an_edit_and_a_second_save_during_a_copying_save_change_nothing
 1.630	tests/system/app/test_save_linked_scan.py::test_older_results_give_way_to_the_projects_newer_ones
 1.420	tests/system/app/test_save_linked_scan.py::test_removed_results_stay_removed_after_save_as_and_undo
+1.220	tests/system/app/test_save_linked_scan.py::test_results_of_earlier_versions_go_only_when_the_project_has_as_many[replaced-as many]
+1.510	tests/system/app/test_save_linked_scan.py::test_results_of_earlier_versions_go_only_when_the_project_has_as_many[replaced-fewer]
+2.730	tests/system/app/test_save_linked_scan.py::test_results_of_earlier_versions_go_only_when_the_project_has_as_many[replaced-none]
+0.960	tests/system/app/test_save_linked_scan.py::test_results_of_earlier_versions_go_only_when_the_project_has_as_many[taken-as many]
+1.140	tests/system/app/test_save_linked_scan.py::test_results_of_earlier_versions_go_only_when_the_project_has_as_many[taken-fewer]
+0.910	tests/system/app/test_save_linked_scan.py::test_results_of_earlier_versions_go_only_when_the_project_has_as_many[taken-none]
 2.160	tests/system/app/test_save_linked_scan.py::test_save_as_at_another_depth_names_the_same_data[folder]
 1.220	tests/system/app/test_save_linked_scan.py::test_save_as_at_another_depth_names_the_same_data[zip]
-UNMEASURED:failed-in-this-run	tests/system/app/test_save_linked_scan.py::test_save_as_leaves_old_set_aside_folders_behind[copy]
-UNMEASURED:failed-in-this-run	tests/system/app/test_save_linked_scan.py::test_save_as_leaves_old_set_aside_folders_behind[folder]
+1.250	tests/system/app/test_save_linked_scan.py::test_save_as_leaves_old_set_aside_folders_behind[copy]
+1.170	tests/system/app/test_save_linked_scan.py::test_save_as_leaves_old_set_aside_folders_behind[folder]
 3.130	tests/system/app/test_save_linked_scan.py::test_save_as_leaves_old_set_aside_folders_behind[zip]
-UNMEASURED:failed-in-this-run	tests/system/app/test_save_linked_scan.py::test_stop_while_copying_leaves_the_old_project_and_no_half_folder
+2.180	tests/system/app/test_save_linked_scan.py::test_stop_while_copying_leaves_the_old_project_and_no_half_folder
 UNMEASURED:expected-red-on-dev	tests/system/app/test_scan_run_record.py::test_side_files_without_a_fit_row_keep_the_last_scan_record
 UNMEASURED:failed-in-this-run	tests/system/app/test_series_edit_history.py::test_moved_linked_series_keeps_the_link_after_template_undo
 UNMEASURED:failed-in-this-run	tests/system/app/test_series_edit_history.py::test_redo_first_series_requires_the_original_source_bytes
@@ -357890,7 +357898,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 17.026	tests/system/app/test_monoclinic_sidebar.py
 # module-cost: 12.650	tests/system/app/test_rendered_caption_capitalisation.py
 # module-cost: 84.777	tests/system/app/test_replaced_data_drawn.py
-# module-cost: 1.514	tests/system/app/test_save_linked_scan.py
+# module-cost: 1.397	tests/system/app/test_save_linked_scan.py
 # module-cost: 52.130	tests/system/app/test_shown_assistant_create_draft.py
 # module-cost: 1.215	tests/system/app/test_shown_press_hits.py
 # module-cost: 0.603	tests/system/app/test_stability_feedback.py
