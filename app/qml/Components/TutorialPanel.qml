@@ -286,6 +286,8 @@ Popup {
         panel.savedProjects = ({});
         panel.savedInstruments = ({});
         panel.clearWait();
+        // An earlier tutorial still fading out has not dropped the reason of its last card yet.
+        panel.leavingWait = "";
         panel.savingRequest = 0;
         panel.temporary = temporary;
         panel.tutorial = chosen;
