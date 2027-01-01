@@ -5181,6 +5181,10 @@ their existing id, version and SHA-256, and the tool schema becomes the tool nam
 retained in the project and its history are unchanged. Applied to the owner's 2026.11.22 report, the same rules take it
 from 7.4 MB to 1.9 MB.
 
+What stopped a connection before any work began, such as settings the runtime sent that edi could not read, stays in the
+report of the work that follows the new connection: its method, stage and class. A sign-out, a Clear and another project
+start a report without it.
+
 ## Limits of a shown step
 
 With Show actions on, a step whose own control has not answered for 10 s (its page, group, popup, place and value stay as
@@ -5195,6 +5199,11 @@ whole time and all its tries again, since nothing could be tried during it, and 
 back and made anew, also when the dialog closed before its release. Only a close of the window that happens ends the fit;
 one the user answers with Cancel does not touch it. One look adds at most 1 s to the 10 s, so a window that was at
 work does not count as a control that did not answer.
+
+A text field of a form is typed into character by character, for a few milliseconds at a time, so the window goes on
+answering and these limits hold while a long text is typed: one that takes longer than the 45 s, such as a very long
+project description, is entered without showing it. A user who closes the shown Create project window, by a press
+outside, Esc or any other way, cancels the request: no project is created and the reply says so.
 
 A shown press waits until a popup that takes the focus, such as the assistant's panel or a list with a search field, has
 finished opening or closing. The focus moves only then, and a button that loses the focus while it is pressed does not click.

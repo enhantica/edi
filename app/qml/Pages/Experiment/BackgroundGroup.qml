@@ -68,9 +68,12 @@ Column {
 
     // The type a choice names, applied now when nothing would be removed, else after the question.
     function chooseType(token: string) {
+        typeQuestion.asked = experiment;
         if (Session.project === null || Session.project.takesChanges())
             ApplicationInfo.chooseBackgroundType(token);
     }
+    onExperimentChanged: if (typeQuestion.asked !== experiment)
+        typeQuestion.close()
 
     spacing: AppSizes.groupContentSpacing
 
@@ -126,6 +129,8 @@ Column {
     AppDialog {
         id: typeQuestion
 
+        // The experiment asked about: the answer goes to no other.
+        property ExperimentViewModel asked: null
         property string token: ""
         property int rows: 0
 
@@ -142,7 +147,8 @@ Column {
             wrapMode: Text.Wrap
             text: !group.experiment ? "" : group.experiment.backgroundType === "line-segment" ? qsTr("A %1 background starts empty: the %2 background points are removed.").arg(typeQuestion.token).arg(typeQuestion.rows) : qsTr("A %1 background starts empty: the %2 %3 terms and their constants are removed.").arg(typeQuestion.token).arg(typeQuestion.rows).arg(group.experiment.backgroundType)
         }
-        onAccepted: group.experiment.backgroundType = token
+        onAccepted: if (asked !== null && asked === group.experiment)
+            asked.backgroundType = token
     }
 
     Loader {
