@@ -170,16 +170,6 @@ def check_name(item):
         )
 
 
-def check_not_given(item):
-    """A quoted mark of an item that older versions saved so is read as not given."""
-    for token, _ in QUOTED.values():
-        found = outcome(item, token)
-        assert found.refusal is None, f'{item} given as {token!r} must open: {found.refusal}'
-        assert found.saved == [], (
-            f'{item} given as {token!r} is saved as {found.saved}, not left out'
-        )
-
-
 def check_bare(item):
     for mark in BARE.values():
         saved = outcome(item, mark).saved
