@@ -106,16 +106,20 @@ load several files at once and to keep large data where it is. crysta now lets a
    size, modification time and change time, all from one stat call and unread), and a save started meanwhile makes its
    own. An HDF5 file the save copies must still have that place, size and both times after the copy and until the
    project is published, else the save refuses. The change time catches a file put in its place with the same size and
-   a copied modification time, since no program can set it. A file the project carries is linked into the save's stage,
-   which itself moves its change time, so for it the size and modification time are compared. On Windows the save
-   reads no change time, so there a same-size file with a copied write time is not noticed. A plain scan's frames
-   carried in the project are hashed
-   when the save begins. The writer links a frame into the stage, so the stage holds the project's own file: the stage
-   gets a copy of its own, which must have the hash the frame had when the save began, so a frame rewritten at any
-   point of the save is refused and one rewritten after that copy is not published. Frames copied in from a scan folder
-   outside the project, a project not saved yet included, are hashed when the save begins, and each copy must have
-   that hash; a frame the save did not hash is not copied. A scan linked online is checked against the file list the
-   project saved instead, as its files may still be downloading when the save begins. Both checks compare content, so they hold on Windows too.
+   a copied modification time, since no program can set it on Linux and macOS, and Windows keeps one on NTFS. A file
+   the project carries is linked into the save's stage, which itself moves its change time, so for it the size and
+   modification time are compared. A plain scan's frames carried in the project are hashed when the save begins. The
+   writer links a frame into the stage, so the stage holds the project's own file: the stage gets a copy of its own,
+   which must have the hash the frame had when the save began, so a frame rewritten at any point of the save is
+   refused and one rewritten after that copy is not published. A scan folder outside the project, a project not saved
+   yet included, costs a save that leaves it linked the same however many files it holds: none is opened or looked
+   at, and the save notices only that the folder leads elsewhere. What is in the files is no part of such a save; a
+   series of joint fits names the points whose files changed since their fit. A save that may copy the frames in, one
+   that asks included, notes each frame's place, size and both times when it begins and reads the frame once, as it
+   copies it. Once read, the frame must still be as noted, so one rewritten since the save began is refused, and so
+   is one the save did not note. The copy shows its progress in the status bar, with a Stop that leaves nothing
+   written. A scan linked online is checked against the file list the project saved instead, as its files may still
+   be downloading when the save begins.
    A save of a changed project is planned again, a copy or a download too, so it holds the project as it is when
    the user answers; bytes copied that differ from the receipt refuse the save. The
    assistant's save, unless it names untitled work, runs that second save once

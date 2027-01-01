@@ -603,7 +603,9 @@ class Session : public QObject {
         std::shared_ptr<const edi::Project> snapshot;
         quint64 revision = 0;
         QString inputs;
-        QJsonObject frames;  // the scan frames as the save started, by place (linkedInputsKey)
+        // The scan frames as the save started, by place: of a carried one its SHA-256 (linkedInputsKey), of a linked one
+        // that the save may copy its state (noteLinkedFrames).
+        QJsonObject frames;
         bool wholeTree = false;
         // The receipt covers every carried file (every save is staged whole).
         bool treeReceipt = true;
@@ -906,6 +908,7 @@ class Session : public QObject {
         QString folder;
         std::shared_ptr<edi::Project> project;  // the staged copy: what the open project takes once published
         ProjectViewModel::StagedScan scan;             // what a scan project reads there, read before publication
+        bool leaves_set_aside = false;  // a copy elsewhere: results set aside stay with the project they belong to
         QStringList written;  // what the save wrote itself into the stage (included data), not a carried file
     };
     // After a zip is written the project works on from its stage: moved to where an opened zip's folder is, so nothing of

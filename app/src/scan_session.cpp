@@ -611,6 +611,31 @@ void drop_set_aside(const fs::path& aside) {
     (void)crysta::output::remove(place, error);  // once nothing is set aside
 }
 
+// The rows of a results file under its header; none when it is no regular file.
+std::ptrdiff_t result_rows(const fs::path& results) {
+    std::error_code error;
+    if (fs::symlink_status(results, error).type() != fs::file_type::regular) return 0;
+    std::ifstream in(results, std::ios::binary);
+    std::ptrdiff_t lines = 0;
+    for (std::string line; std::getline(in, line);) lines += line.find(',') != std::string::npos ? 1 : 0;
+    return std::max<std::ptrdiff_t>(lines - 1, 0);
+}
+
+// What the versions up to 26.20 set aside for an Undo, and left behind when they ended: the results a Reset or a new run
+// took away ("taken-"), and those an Undo put others in place of ("replaced-").
+bool earlier_set_aside(const std::string& name) { return name.starts_with("taken-") || name.starts_with("replaced-"); }
+
+// Whether `aside` holds result files and nothing else: no link, no folder, no file edi did not put there.
+bool only_result_files(const fs::path& aside) {
+    for (const auto& each : fs::directory_iterator(aside)) {
+        const std::string name = each.path().filename().string();
+        if (fs::symlink_status(each.path()).type() != fs::file_type::regular ||
+            std::ranges::none_of(kResultFiles, [&name](const char* known) { return name == known; }))
+            return false;
+    }
+    return true;
+}
+
 // A parametric fit publishes the result files as one set: one it interrupted is settled first, and reading the files
 // holds its publication lock shared, so no fit swaps the set meanwhile. Clearing them (a fresh run, Reset fits)
 // changes the set, so it holds the lock alone: no reader or second Reset meets it.
@@ -670,6 +695,14 @@ void ScanSession::dropCleared(const Cleared& taken) {
     if (!taken.aside.empty()) drop_set_aside(fs::path(taken.aside));
 }
 
+void ScanSession::leaveSetAsideOut(const std::string& folder) {
+    const fs::path place = fs::path(folder) / setAsidePlace().toStdString();
+    if (!foreign_step({place.parent_path(), place}).empty()) return;
+    std::error_code error;
+    (void)crysta::output::remove_all(place, error);
+    if (error) throw fs::filesystem_error("cannot leave out the results set aside", place, error);
+}
+
 ScanSession::SetAside ScanSession::setAside(const edi::Project& project) const {
     SetAside answer;
     if (project.path.empty() && project.scan_data_root.empty()) return answer;
@@ -685,12 +718,29 @@ ScanSession::SetAside ScanSession::setAside(const edi::Project& project) const {
             foreign(step);
             return answer;
         }
-        std::vector<fs::path> left;
+        std::vector<fs::path> left, earlier;
         for (const auto& each : fs::directory_iterator(place)) {
-            if (!each.path().filename().string().starts_with("results-")) continue;
+            const std::string name = each.path().filename().string();
+            if (earlier_set_aside(name)) {
+                earlier.push_back(each.path());
+                continue;
+            }
+            if (!name.starts_with("results-")) continue;
             if (foreign_step({each.path()}).empty()) left.push_back(each.path());
             else foreign(each.path());
         }
+        // No Undo reaches these any more. They go when the project's own results have as many rows, or when they hold
+        // nothing; what else is there may be the only result of a file, so it stays and the app says where.
+        std::ranges::sort(earlier);
+        const std::ptrdiff_t rows = earlier.empty() ? 0 : result_rows(directory / "results.csv");
+        for (const fs::path& aside : earlier) {
+            if (foreign_step({aside}).empty() && (fs::is_empty(aside) || (rows > 0 && only_result_files(aside) &&
+                                                                    result_rows(aside / "results.csv") <= rows)))
+                drop_set_aside(aside);
+            else
+                answer.earlier.append(QDir::toNativeSeparators(QString::fromStdString(aside.string())));
+        }
+        if (!fs::exists(fs::symlink_status(place))) return answer;
         std::ranges::sort(left);  // the newest last
         for (auto aside = left.rbegin(); aside != left.rend(); ++aside) {
             // A result file there now is the run's own: it had started.

@@ -131,12 +131,17 @@ class ScanSession : public QObject {
     // is let go. `why` when results are set aside and cannot be taken: another app still has them, or they or their
     // folder cannot be read. `foreign`: what stands where set-aside results are kept but is no folder of the project's
     // own (a link, a file); it is neither read nor changed.
+    // `earlier`: results an earlier version set aside and never let go, kept because the project may hold no others.
     struct SetAside {
         std::optional<Cleared> results;
         QString why;
-        QStringList foreign;
+        QStringList foreign, earlier;
     };
     SetAside setAside(const edi::Project& project) const;
+    // Where results are set aside, from the project's folder; and that place, when it is a real folder, removed from a
+    // copy of the project at `folder`.
+    static QString setAsidePlace() { return QStringLiteral("analysis/.edi-set-aside"); }
+    static void leaveSetAsideOut(const std::string& folder);
     // Refused with files in `taken`: whether they are gone is not known, so `taken` is to be put back.
     QString clearFiles(const edi::Project& project, Cleared& taken, bool keep = true);
     // The same without a copy; `cleared`: there was a result file.

@@ -26,4 +26,5 @@
 - Opening a project while another loads no longer closes the app. `desktop` `web` <!-- interfaces: desktop,web -->
 - Pawley, time-of-flight and scan fits are faster. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Stop keeps your earlier values, and Save protects changes made outside the app. `desktop` `web` <!-- interfaces: desktop,web -->
+- Saving a large scan is fast when its data stay linked, and copying the data can be stopped. `desktop` <!-- interfaces: desktop -->
 - Tables fit narrow windows, and the window opens at its last size. `desktop` <!-- interfaces: desktop -->
