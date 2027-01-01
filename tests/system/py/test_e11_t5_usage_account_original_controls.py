@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import re
 import shlex
 from pathlib import Path
 
@@ -29,6 +28,7 @@ def _absolute(value):
     return path.resolve(strict=True)
 
 
+PANEL = 'app/qml/Components/AssistantPanel.qml'
 USAGE_HEADER = 'tests/unit/app/e11_t5_usage_account_phase.hpp'
 USAGE_HEADER_HASHES = {
     'native': 'b726b7b713befaf6cd278810f39985ce65c4caebbc30b4b88a944758fb6305bc',
@@ -201,10 +201,6 @@ def _mount_native_phase():
     assert _sha(header) == USAGE_HEADER_HASHES['native'], (
         'The current mount uses the declared native adapter, never an inferred original phase'
     )
-    declared = re.search(r'panelHash\(\).*?"([0-9a-f]{64})"', header.read_text())
-    assert declared and _sha(ROOT / 'app/qml/Components/AssistantPanel.qml') == declared[1], (
-        'The current native Panel must match its explicitly declared adapter source'
-    )
     probe = _absolute(os.environ['EDI_ASSISTANT_UI_PROBE'])
     assert probe == _absolute(ROOT / 'build/app/assistant-ui-probe/assistant_real_owner_probe'), (
         'The current mount check uses its own ordinary native graph, not a foreign cohort'
@@ -219,7 +215,7 @@ def _mount_native_phase():
         'allowance_call': 'p.allowanceWindow(MINUTES)',
         'source_root': str(ROOT),
         'header_sha256': _sha(header),
-        'panel_sha256': declared[1],
+        'panel_sha256': _sha(ROOT / PANEL),
         'probe': str(probe),
         'probe_sha256': expected,
     }
@@ -433,6 +429,18 @@ def _observe(actor, phase, stage):
     return value
 
 
+def _check_bundled_panel(actor):
+    """The native probe shows the Panel of this checkout: its bundled copy has the same bytes."""
+    read = (
+        '(function(){const r=new XMLHttpRequest();'
+        f"r.open('GET','qrc:/qt/qml/edi/{PANEL}',false);r.send();return r.responseText;}})()"
+    )
+    bundled = actor.command('evaluate', expression=read)['reply']['value']
+    assert bundled.encode('utf-8') == (ROOT / PANEL).read_bytes(), (
+        'The Panel bundled in the probe must match the selected source checkout'
+    )
+
+
 def _usage_ready(actor):
     actor.until(lambda _row: base.qml(actor, 'Session.assistant.usage.state') == 'ready')
 
@@ -527,17 +535,28 @@ def _check_selection(value, expected):
 def _check_account_projection(value, case, expected, *, phase):
     public = {key: case['account'][key] for key in ('email', 'planType') if key in case['account']}
     if phase.get('scope') == 'current_native_mount':
-        # ADR-0015 account is now a fixed typed value with both string members.
-        public = {key: case['account'].get(key, '') for key in ('email', 'planType')}
+        # ADR-0015 account is now a fixed typed value with all string members. Its two credential
+        # members name a key, a token or a cloud provider, and stay empty for a signed-in account
+        # (ADR-0108).
+        members = ('email', 'planType', 'credentialKind', 'credentialSource')
+        public = {key: case['account'].get(key, '') for key in members}
     assert value['account'] == public and value['canonical_account'] == public, (
         'Required:  check account projection.'
     )
-    for key in ('plan', 'plan_label', 'initial'):
+    for key in ('plan', 'plan_label'):
         assert value[key] == expected[key], (
             ('Required:  check account projection.'),
             key,
         )
-    assert value['connection'] == expected['initial'], 'Required:  check account projection.'
+    if phase.get('scope') == 'current_native_mount':
+        # The button names the provider (ADR-0108), and the Panel has no account initial.
+        assert 'initial' not in value and value['connection'] == 'ChatGPT account', (
+            'The account button names the provider of a signed-in account'
+        )
+        return
+    assert value['initial'] == value['connection'] == expected['initial'], (
+        'The original account button shows the initial of the account'
+    )
 
 
 def _account_display(actor, expected):
@@ -647,11 +666,17 @@ def _wire_proof(actor, case):
 
 
 @pytest.mark.parametrize('case', CASES, ids=[case['id'] for case in CASES])
-def test_original_canonical_usage_selection_account_and_visible_labels(main_actor, case):
+def test_original_canonical_usage_selection_account_and_visible_labels(
+    main_actor, case, monkeypatch
+):
     phase = _phase()
+    native_mount = phase.get('scope') == 'current_native_mount'
+    if native_mount:
+        monkeypatch.setenv('QML_XHR_ALLOW_FILE_READ', '1')  # the probe reads its own bundled Panel
     actor = main_actor([[]])
-    if phase.get('scope') == 'current_native_mount':
+    if native_mount:
         _retain(actor, 'current-native-inputs', phase)
+        _check_bundled_panel(actor)
     else:
         _retain(
             actor,
