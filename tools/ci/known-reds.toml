@@ -494,15 +494,6 @@ error = "tests/unit/app/tst_report_settings.qml(285) () The automatic setting di
 issue = "507"
 
 [[test]]
-nodeid = "tests/unit/app/tst_report_settings.qml::ReportSettings::test_preferences_share_columns_without_truncating_any_item"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_settings.qml(108) (dark) The actual Preferences tab button is found uniquely by its visible title Prompts"
-issue = "507"
-
-[[test]]
 nodeid = "tests/unit/app/tst_report_settings.qml::ReportSettings::test_recent_project_order_and_last_path_live_in_the_projects_store"
 platforms = ["Linux"]
 owner = "slot C"
@@ -527,15 +518,6 @@ owner = "slot C"
 reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
 expires = 2027-01-15
 error = "tests/unit/app/tst_report_settings.qml(620) (experiment) 'The chart retains its visible y-axis type selector on each pattern page' returned FALSE. ()"
-issue = "507"
-
-[[test]]
-nodeid = "tests/unit/app/tst_report_settings.qml::ReportSettings::test_store_uses_the_named_ini_inside_an_isolated_root"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_settings.qml(200) () The desktop store uses QSettings user scope under the EasyScience organization"
 issue = "507"
 
 [[test]]
@@ -1161,15 +1143,6 @@ owner = "slot B"
 reason = "The one-worker fits: the LBCO one-worker route does not complete. Dev's own night run of 2026-12-17 fails the same way."
 issue = "524"
 expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/system/py/test_project_output_source_boundary.py::test_project_output_sources_use_only_shared_output_helpers"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The undo of an assistant's trial, the copies into a scan and the assistant's work report write into the open project without the engine."
-issue = "526"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:129"
 
 [[test]]
 nodeid = "tests/system/slow/assistant_fit_fullprof.py::test_standard_fit_adopts_fullprof_parameter_population[pd-neut-tof_cecoal-polaris_chebyshev]"
