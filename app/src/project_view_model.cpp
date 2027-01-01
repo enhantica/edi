@@ -17384,9 +17384,26 @@ std::shared_ptr<const edi::Project> ProjectViewModel::reportSnapshot() const {
     return report_template_snapshot_;
 }
 
+namespace {
+// Whether `copy` reads its data where `live` does. A save that copies linked data in, or writes to another place, moves
+// them without a change of the model, so the work stamps do not tell.
+bool same_data_places(const edi::Project& live, const edi::Project& copy) {
+    const auto places = [](const edi::Project& each) {
+        return std::tie(each.path, each.scan_data_root, each.sequential_fit.data_dir, each.linked_scan_folder,
+                        each.linked_scan_demand, each.linked_series_file, each.linked_series_serving);
+    };
+    return places(live) == places(copy) &&
+           std::ranges::equal(live.experiments, copy.experiments, [](const auto& a, const auto& b) {
+               return std::tie(a->data_path, a->data_member, a->data_digest, a->data_url, a->collection_id) ==
+                      std::tie(b->data_path, b->data_member, b->data_digest, b->data_url, b->collection_id);
+           });
+}
+}  // namespace
+
 std::shared_ptr<const edi::Project> ProjectViewModel::templateSnapshot() const {
     if (!scan_template_) return nullptr;
-    if (!template_snapshot_ || !edi::unchanged_since(*scan_template_, template_snapshot_stamps_)) {
+    if (!template_snapshot_ || !edi::unchanged_since(*scan_template_, template_snapshot_stamps_) ||
+        !same_data_places(*scan_template_, *template_snapshot_)) {
         template_snapshot_ = std::make_shared<const edi::Project>(*scan_template_);
         template_snapshot_stamps_ = edi::work_stamps(*scan_template_);
     }
