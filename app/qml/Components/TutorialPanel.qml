@@ -2527,6 +2527,8 @@ Popup {
                 return qsTr("Choose %1 in the category filter above Parameters.").arg(value);
             if (subject === "parameters.datablock")
                 return qsTr("Choose %1 in the experiment filter above Parameters.").arg(value);
+            if (subject === "parameters.variability")
+                return qsTr("Choose %1 in the free/fixed filter above Parameters.").arg(value);
             if (subject === "chart.toolbar.xaxis") {
                 const box = panel.locate(subject, false) as T.ComboBox;
                 const index = box ? panel.optionIndex(box, value) : -1;
