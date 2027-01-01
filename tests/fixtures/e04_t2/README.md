@@ -5,9 +5,11 @@ witness projects. `loops.json` records source paths, SHA-256, columns and
 row counts. No app category API or Python edi package supplies that inventory.
 Regenerate with `python tests/fixtures/e04_t2/generate.py` at authoring time only.
 
-`reflections.py` counts with gemmi the reflections each `refln` table lists, because the files also
-hold the ones the space group makes absent. Run `python -m tests.fixtures.e04_t2.reflections` after
-`generate.py`; the checksums in `loops.json` show when a file has changed.
+`reflections.py` counts with gemmi the reflections each `refln` table lists. The files can hold
+more: the WISH ones have a reflection and its opposite as two rows, which the table lists as one,
+and the Co2SiO4 and silicon ones also have reflections the space group makes absent. Run
+`python -m tests.fixtures.e04_t2.reflections` after `generate.py`; the checksums in `loops.json`
+show when a file has changed.
 
 The look reference is easyscience/easydiffractionbeta `ec1d04ee`:
 `easyDiffractionApp/Gui/Components/Pages/Analysis/SideBarBasic.qml` makes the
