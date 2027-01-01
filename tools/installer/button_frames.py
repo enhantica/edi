@@ -13,9 +13,10 @@ Qt (6.9.3) and no installer:
 
     pip install PySide6-Essentials==6.9.3
     python tools/installer/button_frames.py [--pictures FOLDER] [--sheet OTHER.qss] [--mac-room]
+        [--font PX]
 
 --mac-room gives Linux or Windows the room macOS leaves around its own push buttons and its late
-Cancel button.
+Cancel button. --font draws the text at another size than the sheets' 14 px.
 """
 
 import argparse
@@ -315,7 +316,11 @@ def main() -> int:  # noqa: PLR0915 - one walk over every page
     parser.add_argument('--pictures', type=Path)
     parser.add_argument('--sheet', type=Path, default=HERE / 'InstallerChrome.qss')
     parser.add_argument('--mac-room', action='store_true')
+    parser.add_argument('--font', type=int, metavar='PX')
     options = parser.parse_args()
+    if options.font:
+        for theme in package.INSTALLER_THEMES.values():
+            theme.update(FONT_PX=str(options.font), HALF_FONT_PX=str(options.font // 2))
     if sys.platform.startswith('linux'):
         os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
     app = QApplication(sys.argv[:1])

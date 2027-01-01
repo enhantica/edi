@@ -311,6 +311,11 @@
        "!cancelled()"
       ]
      },
+     "The installer's buttons and lists stand in line, also with a larger font": {
+      "if": [
+       "!cancelled()"
+      ]
+     },
      "Check WebAssembly browser startup on the fast route": {
       "if": [
        "!cancelled() && needs.changes.outputs.mode == 'fast'"
