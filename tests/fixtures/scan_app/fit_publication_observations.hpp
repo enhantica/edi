@@ -109,24 +109,24 @@ class BatchStarts {
 QJsonObject sequential_batch_app(const std::string& path, const std::string& control,
                                  const std::string& chained) {
     // Main's run option governs its predecessor batches. The comparison input saves no width.
-    edi::set_cores_for_fitting(8);
+    edi::set_cores_for_fitting(4);
     BatchStarts starts;
     {
-        const crysta::threading::ScopedScanWorkers batches(8);
-        const crysta::threading::ScopedThreadCount threads(8);
+        const crysta::threading::ScopedScanWorkers batches(4);
+        const crysta::threading::ScopedThreadCount threads(4);
         auto project = crysta::load_project(control);
         crysta::fit_project(project);
     }
     const auto batch_starts = starts.take();
     {
         const crysta::threading::ScopedScanWorkers one(1);
-        const crysta::threading::ScopedThreadCount threads(8);
+        const crysta::threading::ScopedThreadCount threads(4);
         auto project = crysta::load_project(chained);
         crysta::fit_project(project);
     }
     const auto chain_starts = starts.take();
     auto view = load(path);
-    view->analysis()->setParallelFits(QStringLiteral("8"));
+    view->analysis()->setParallelFits(QStringLiteral("4"));
     const auto observed = run(*view, "app-batches", 0);
     return {{"run", observed},
             {"chosen", view->analysis()->parallelFits()},
