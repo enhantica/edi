@@ -154,9 +154,6 @@ def test_undo_of_a_released_fit_gives_its_start_back(version, name, tmp_path):
     project._undo_fit()
     found = [row for row in free_parameters(project) if row[0] != 'f_squared']
     expected = EXPECTED[version]['projects'][name]['start']
-    if name == 'fitted_two_phases_shared':
-        # The scales that the first dataset shares with the second are not asked yet.
-        found, expected = ([*rows[:2], *rows[4:]] for rows in (found, expected))
     # A release writes six digits of a value, and no file keeps an uncertainty of the start.
     assert [row[:2] for row in found] == [
         [parameter, pytest.approx(value, rel=5e-6, abs=0)] for parameter, value, _ in expected
