@@ -942,22 +942,22 @@ def test_app_parallel_fits_matches_the_main_batch_route(tmp_path, scan_app_harne
     available = (
         len(os.sched_getaffinity(0)) if hasattr(os, 'sched_getaffinity') else (os.cpu_count() or 1)
     )
-    if available < 8:
-        pytest.skip('exercising the app choice of eight needs eight admitted CPUs')
+    if available < 4:
+        pytest.skip('exercising the app choice of four needs four admitted CPUs')
     source = authored_batch_scan(tmp_path / 'inputs', mode='sequential', count=9)
     reference = shutil.copytree(source, tmp_path / 'main-batches')
     chained = shutil.copytree(source, tmp_path / 'pure-chain')
     observed = scan_app_harness.invoke(
         'sequential-batch-app', source, reference, chained, deadline=120
     )
-    assert observed['chosen'] == '8' and observed['run']['entered'], (
-        'The real app analysis setting selects eight simultaneous Sequential fits'
+    assert observed['chosen'] == '4' and observed['run']['entered'], (
+        'The real app analysis setting selects four simultaneous Sequential fits'
     )
     app_rows, main_rows, chain_rows = map(
         read_csv, (observed['app'], observed['reference'], observed['chain'])
     )
     assert len(app_rows) == len(main_rows) == len(chain_rows) == 9, (
-        'Both routes fit one complete eight-file batch and its one-file tail'
+        'Both routes fit two complete four-file batches and a one-file tail'
     )
     for rows in (app_rows, main_rows, chain_rows):
         for row in rows:
@@ -966,7 +966,7 @@ def test_app_parallel_fits_matches_the_main_batch_route(tmp_path, scan_app_harne
         'Both core controls report a real input value for every point'
     )
     assert observed['chainStarts'] != observed['batchStarts'], (
-        'The fixture distinguishes the eight-file predecessor rule from the pure chain'
+        'The fixture distinguishes the four-file predecessor rule from the pure chain'
     )
     assert observed['appStarts'] == observed['batchStarts'], (
         'The app-selected count reaches the engine starts governed by the main batch route'
