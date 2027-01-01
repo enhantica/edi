@@ -2,10 +2,16 @@
 
 import copy
 import json
+import sys
+from pathlib import Path
 
 import pytest
 
 from tools.ci import ci_shape
+
+sys.path.insert(0, str(Path(ci_shape.__file__).parent))
+
+import ci_shard
 
 WORKFLOWS = ci_shape.read_workflows(ci_shape.WORKFLOWS)
 SDK = WORKFLOWS['crysta-sdk.yml']
@@ -151,7 +157,7 @@ SYSTEMS = [
 
 def planned_ends(monkeypatch, cadence, part, minutes):
     """Plan one part of this cadence to end at that minute, and every other at once."""
-    plan = ci_shape.ci_shard.plan
+    plan = ci_shard.plan
 
     def ends(table, platform, asked):
         found = [0.0] * len(plan(table, platform, asked))
@@ -159,22 +165,22 @@ def planned_ends(monkeypatch, cadence, part, minutes):
             found[part] = minutes * 60
         return found
 
-    monkeypatch.setattr(ci_shape.ci_shard, 'ends', ends)
+    monkeypatch.setattr(ci_shard, 'ends', ends)
 
 
 def workflow_of(platform):
     """ci.yml with the test job of this platform alone, and the table to match."""
     name = f'test-{platform.lower()}'
-    table = ci_shape.ci_shard.table()
+    table = ci_shard.table()
     table['shards'] = {platform: table['shards'][platform]}
     return {'jobs': {name: copy.deepcopy(WORKFLOWS['ci.yml']['jobs'][name])}}, table
 
 
 def test_every_part_of_the_four_systems_ends_in_time():
-    assert set(ci_shape.CADENCES) == set(ci_shape.ci_shard.table()['shards']), (
+    assert set(ci_shape.CADENCES) == set(ci_shard.table()['shards']), (
         'Each system with test parts names the full runs that are checked'
     )
-    assert ci_shape.late_parts(WORKFLOWS['ci.yml'], ci_shape.ci_shard.table()) == [], (
+    assert ci_shape.late_parts(WORKFLOWS['ci.yml'], ci_shard.table()) == [], (
         'No part of the committed plan ends too near its stop'
     )
 
@@ -201,7 +207,7 @@ def test_a_part_that_ends_within_three_minutes_of_its_stop_is_refused(
 
 def test_a_part_with_a_single_case_has_the_three_minutes_of_grace(monkeypatch):
     workflow, table = workflow_of('Linux')
-    parts = ci_shape.ci_shard.plan(table, 'Linux', 'night')
+    parts = ci_shard.plan(table, 'Linux', 'night')
     single = [k for k, part in enumerate(parts) if part.get('long_app_node')]
     assert single == [108, 109], 'The two long app cases have the last parts of the night'
     for part in single:
@@ -275,11 +281,11 @@ def test_the_app_files_fill_the_parts_that_end_first(monkeypatch, counted, befor
         {'seconds': 20, 'app_python': False},
         {'seconds': 500 + 75, 'app_share': 75, 'app_python': True},
     ]
-    monkeypatch.setattr(ci_shape.ci_shard, 'plan', lambda *_: shards)
+    monkeypatch.setattr(ci_shard, 'plan', lambda *_: shards)
     data = {'set_up': {'Linux': 60}}
     if counted:
         data['night_start'] = {'Linux': {'part': 475, 'core': 100}}
-    ends = ci_shape.ci_shard.ends(data, 'Linux', 'night')
+    ends = ci_shard.ends(data, 'Linux', 'night')
     assert ends == pytest.approx([x + before for x in (350, 700, 350, 20, 500)]), (
         'The files go to the parts with the least, a part without them keeps its time, and the '
         'set-up is added once'
