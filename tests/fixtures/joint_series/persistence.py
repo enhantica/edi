@@ -86,7 +86,8 @@ def volume(cell):
 
 def adopted_fraction(values, errors, covariance, cells):
     seeds, marginal, rho, adopted = adopted_covariance(values, errors, covariance)
-    cells = np.array([[significant(v, 6) for v in cell] for cell in cells])
+    # A cell nobody fitted keeps the digits it was given (edi ADR-0152 point 7).
+    cells = np.array(cells, dtype=float)
     first, second = [volume(cell) for cell in cells]
     u, v, _t = seeds
     total = u * first + v * second
@@ -118,5 +119,5 @@ def check_adopted(project, parameters, reference):
         reference['cells'],
         rtol=0,
         atol=1e-13,
-        err_msg='Adopting Save must round fixed cells before Hill-Howard propagation',
+        err_msg='Adopting Save must keep every digit of a cell nobody fitted',
     )
