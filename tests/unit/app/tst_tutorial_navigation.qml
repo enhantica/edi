@@ -2630,7 +2630,8 @@ TestCase {
         const told = JSON.stringify(frames.map(frame => [frame.at - frames[0].at, Number(frame.fade.toFixed(2))]));
         const gone = frames.findIndex(frame => frame.fade === 0), back = frames.findIndex((frame, i) => i > gone && frame.fade > 0);
         const leaves = frames.findIndex(frame => frame.fade < 1), whole = frames.findIndex((frame, i) => i >= back && frame.fade === 1);
-        verify(leaves > 0 && gone > leaves && back > gone && whole > back, "The card fades out, is gone and fades in, frame by frame: " + told);
+        // The window can have no reason to paint before the click, so the first frame seen may already be a fading one.
+        verify(leaves >= 0 && gone > leaves && back > gone && whole > back, "The card fades out, is gone and fades in, frame by frame: " + told);
         const slowest = [];
         for (const [name, first, last] of [["out", leaves, gone], ["in", back, whole]]) {
             // The time before the first fading frame is not the fade's.
@@ -2726,7 +2727,12 @@ TestCase {
         const nextStep = entry.steps[authoredStep + 2];
         dialog.projectParentDirectory = String(SettingsProof.emptyDirectory());
         verify(SettingsProof.type(findChild(dialog, "createProject.name"), "dew"), "The learner enters a different valid name in the real dialog");
-        observeColdTutorialCard(nextStep, () => press(dialog.standardButton(Dialog.Ok), "Create dew manually"), data.lesson);
+        const hold = holdLastPage();
+        try {
+            observeColdTutorialCard(nextStep, () => press(dialog.standardButton(Dialog.Ok), "Create dew manually"), data.lesson);
+        } finally {
+            releaseLastPage(hold);
+        }
         verify(!dialog.visible && Session.project?.name === "dew", "The first actual Create action accepts the name and closes its dialog");
     }
 
@@ -2747,9 +2753,7 @@ TestCase {
         verify(index >= 0, "The tour has the Project card that offers the Structure tab");
         // Keep only the last page pending so the earlier tab receives a cold click
         // independently of how quickly a runner can incubate the rest of the workflow.
-        const report = app.pageLoaders[app.pageLoaders.length - 1];
-        const hold = pendingReport.createObject(test, {target: report});
-        verify(hold !== null, "The cold action can hold the production Report loader");
+        const report = app.pageLoaders[app.pageLoaders.length - 1], hold = holdLastPage();
         try {
             OnboardingProbe.startClock();
             observeColdTutorialCard(entry.steps[index], () => {
@@ -2786,15 +2790,29 @@ TestCase {
             verify(report.wanted && !report.active,
                    "Report is still wanted and held while the earlier Structure tab opens");
         } finally {
-            hold.when = false;
-            hold.destroy();
+            releaseLastPage(hold);
         }
     }
 
+    // Keeps the last page from being built, so a card or a click comes while a page is still wanted on any machine.
+    function holdLastPage() {
+        const report = app.pageLoaders[app.pageLoaders.length - 1], hold = pendingReport.createObject(test, {target: report});
+        verify(hold !== null, "The cold witness can hold the production Report loader");
+        return hold;
+    }
+    function releaseLastPage(hold) {
+        hold.when = false;
+        hold.destroy();
+    }
     function test_cold_tour_workflow_pointer() {
         const step = tourSteps("interface")[0];
         compare(step.target, "appBar.workflow", "The first Interface card points at Workflow");
-        observeColdTutorialCard(step, () => start("interface"), "interface-start");
+        const hold = holdLastPage();
+        try {
+            observeColdTutorialCard(step, () => start("interface"), "interface-start");
+        } finally {
+            releaseLastPage(hold);
+        }
     }
     function test_named_parameter_rows_survive_view_changes_data() {
         const rows = [];
@@ -6177,6 +6195,8 @@ TestCase {
         if (!toolbar)
             return control;
 
+        // The outline fades in with its card, so a picture taken at once can show none of it.
+        settleCard();
         const surface = panel.outlineBox;
         verify(Ui.rendered(surface) && surface.opacity > 0, "The whole-chart step has a visible outline: " + name);
         const scene = Ui.windowRoot(app);
