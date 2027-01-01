@@ -3403,6 +3403,75 @@ private slots:
         if (route == QLatin1String("report")) QVERIFY2(session->lastError().endsWith(QStringLiteral("Choose a new name.")), qPrintable(session->lastError()));
     }
 
+    void aClickIntoTheChatOutlastsADialog_data() {
+        QTest::addColumn<QString>("way");
+        for (const char* way : {"Escape", "OK", "Cancel", "cross", "outside"}) QTest::newRow(way) << QString(way);
+    }
+    // A dialog gave the focus back at the end of its fade, and what was typed into the chat from then on was lost.
+    void aClickIntoTheChatOutlastsADialog() {
+        QFETCH(QString, way);
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        const auto restore = offlinePeer(QJsonArray{}, storage.filePath("instructions.txt"));
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        QQmlComponent component(&engine);
+        component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(window);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        const auto discardRecovery = discardUntitledRecoveryOnExit(*session);
+        QVERIFY(session->hasProject() || session->startUntitledProject());
+        QVERIFY(openWorkflowTab(*window, "project", true));
+        auto* assistant = session->assistant();
+        assistant->signIn();
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+        const auto click = [&](const QQuickItem* item) { QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneBox(*item).center().toPoint()); };
+        const auto type = [&](const char* text) { for (; *text; ++text) QTest::keyClick(window, *text); };
+        const auto named = [&](const char* name) { return namedItem(window->contentItem(), QString::fromLatin1(name)); };
+        QQuickItem *toggle = nullptr, *message = nullptr;
+        QTRY_VERIFY(take(toggle, named("assistant.toggle")) && toggle->isVisible() && toggle->isEnabled());
+        click(toggle);
+        const auto* popup = window->findChild<QObject*>("assistant.popup");
+        QTRY_VERIFY(popup && popup->property("opened").toBool() && take(message, named("assistant.composer")) && message->isEnabled());
+        toggle->forceActiveFocus();  // opened from elsewhere in the window
+        QQmlComponent maker(&engine);
+        // Its fade is longer than edi's own, so that the typing surely starts within it.
+        maker.setData(R"(import QtQuick
+import QtQuick.Controls
+import edi.app
+AppDialog {
+    readonly property Item cross: closes
+    readonly property Item ok: opened ? standardButton(Dialog.Ok) : null
+    readonly property Item cancel: opened ? standardButton(Dialog.Cancel) : null
+    x: 50; width: 400; height: 250; focus: true
+    standardButtons: Dialog.Ok | Dialog.Cancel
+    exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: 1000 } }
+    Button { id: closes; onClicked: close() }
+})", QUrl());
+        QScopedPointer<QObject> dialog(maker.createWithInitialProperties({{"parent", QVariant::fromValue(window->contentItem())}}));
+        QVERIFY2(dialog, qPrintable(maker.errorString()));
+        QVERIFY(QMetaObject::invokeMethod(dialog.data(), "open"));
+        QTRY_VERIFY(dialog->property("opened").toBool() && dialog->property("activeFocus").toBool());
+        if (way == "Escape") QTest::keyClick(window, Qt::Key_Escape);
+        else if (way == "outside") QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, QPoint(5, window->height() / 2));
+        else click(dialog->property(way.toLower().toLatin1().constData()).value<QQuickItem*>());
+        QTRY_VERIFY(!dialog->property("opened").toBool());
+        click(message);
+        QVERIFY(message->hasActiveFocus());
+        type("ab");
+        QVERIFY(dialog->property("visible").toBool());
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QTest::qWait(50);
+        type("cd");
+        QCOMPARE(message->property("text").toString(), QString("abcd"));
+    }
     // The chat opens by itself for an answer or a question. A cell value the user is typing then keeps the keyboard and is
     // not entered half typed; with no field in use, or opened by the user, the chat takes the keyboard.
     void chatLeavesTheKeyboard_data() {
