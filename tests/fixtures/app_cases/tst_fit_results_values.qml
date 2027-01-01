@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import "../projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtTest
 
 import edi.app
+import ReportAcceptance 1.0
+import "../projects/ExampleRoots.js" as ExampleRoots
 
 // The fit results' agreement factors show whole, a single crystal's undefined one too (D1), which reads as a dash
 // (edi ADR-0095; it read "undefined" before 2026-12-11).
@@ -28,6 +29,11 @@ Item {
             tryVerify(() => !dialog.visible);
             Session.closeProject();
         }
+        // A fit writes its results beside the project, so each case fits a copy.
+        function openCopy() {
+            const copy = SettingsProof.copyProject(ExampleRoots.fixedUrl("sc-neut-cwl_tb2ti2o7-heidi_basic/project"));
+            verify(Session.openProject(copy), Session.lastError);
+        }
         function cells(item, found) {
             for (const child of item.children) {
                 if (child.objectName.startsWith("fit.results.agreement.value."))
@@ -37,7 +43,7 @@ Item {
             return found;
         }
         function test_every_value_shows_whole() {
-            verify(Session.openProject(ExampleRoots.fixedUrl("sc-neut-cwl_tb2ti2o7-heidi_basic/project")), Session.lastError);
+            openCopy();
             const fit = Session.project.fit;
             tryVerify(() => fit.available, 30000);
             fit.start();
@@ -61,7 +67,7 @@ Item {
                     }));
         }
         function test_a_narrow_window_keeps_the_outcome_in_its_cell(data) {
-            verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi_basic/project")), Session.lastError);
+            openCopy();
             const fit = Session.project.fit;
             tryVerify(() => fit.available, 30000);
             fit.start();

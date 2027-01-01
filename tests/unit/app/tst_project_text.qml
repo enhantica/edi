@@ -1,3 +1,4 @@
+// live_examples: The read-only case opens an example that the app itself ships.
 import "TooltipSettings.js" as TooltipSettings
 import QtQuick
 import QtQuick.Controls

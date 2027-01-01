@@ -36,6 +36,7 @@ from tests.fixtures.example_catalogue.current_selection import (
 ROOT = Path(__file__).resolve().parents[3]
 HERE = Path(__file__).resolve().parent
 HEAD = '// Made by example_table.py from the example projects. Never edit it by hand.\n'
+LISTED = '// live_examples: This table lists the examples the app ships.\n'
 CLI = Path('tests/fixtures/projects')
 LIVE = Path('docs/user/cli')
 CELL = ('length_a', 'length_b', 'length_c', 'angle_alpha', 'angle_beta', 'angle_gamma')
@@ -744,7 +745,7 @@ def list_text():
     ):
         rows = ',\n'.join(json.dumps(row, ensure_ascii=False) for row in values)
         lines.append(f'"{key}": [\n{rows}\n]')
-    return f'{HEAD}.pragma library\nvar live = {{' + ',\n'.join(lines) + '};\n'
+    return f'{HEAD}{LISTED}.pragma library\nvar live = {{' + ',\n'.join(lines) + '};\n'
 
 
 FILES = {
