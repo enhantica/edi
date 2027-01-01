@@ -36,7 +36,7 @@ without a separate code path per holiday.
 
 ### December
 
-The first season runs from December 1 through January 10, every year.
+The first season runs from December 1 through December 31, every year.
 
 - **Intro: Snowy Cuff Long.** The rolling mark wears a hat, with the Gentle Give roll, squash and recoil. The
   desktop intro and the browser start page share the roll and hat geometry in `DecemberIntro.js`; the browser draws
@@ -57,11 +57,28 @@ The first season runs from December 1 through January 10, every year.
 The intro's last frame, Home's resting hat and the web logos share one pose and contact shadow. Qt Quick draws the
 hat with its antialiased curve renderer where available, so its edges stay smooth on high-density displays.
 
+### January
+
+The second season runs from January 1 through January 31, every year.
+
+- **Intro: Snow Bank.** A short patch of snow lies around the logo's place. The mark rolls in as in December, without
+  the hat, pushes up a small bank on its right and stops. A few flakes fly up and fall back at once; there is no cloud
+  of dust. The patch has one straight lower edge, and the snow only rises from it.
+- **Resting picture.** Home's wordmark keeps the patch for the season, behind and in front of the mark. Its level never
+  changes once the snow has settled: nothing falls on it, and the idle spin turns the mark alone. About shows the same
+  wordmark without the snow.
+- **Ambience: High Flakes**, the same as in December.
+- **One recording.** The snow is simulated once, by `app/web/make_january_snow.mjs`, and recorded in
+  `JanuarySnowFrames.js`: the heights of the two layers 40 times a second while they move, their heights at rest, and
+  each flake's start. `JanuarySnow.js` draws any moment of it with the canvas calls that Qt Quick and a web page share.
+  Nothing is simulated while the intro plays, and every surface ends on the same picture. A wider window makes the roll
+  longer and faster; the recording is played faster with it, so the snow moves as the mark reaches it.
+
 ## Consequences
 
 - A season is a range and a few named components; nothing else in the app changes.
-- The hat's geometry lives in shared JavaScript that the desktop, the browser app and the website all load, so a
-  change to it shows everywhere at once.
+- The hat's and the snow's geometry live in shared JavaScript that the desktop, the browser app and the website all load, so a
+  change to them shows everywhere at once.
 - Every season costs drawing on Home while it is shown, and nothing while Home is hidden.
 
 ## Alternatives considered
@@ -69,4 +86,5 @@ hat with its antialiased curve renderer where available, so its edges stay smoot
 | Alternative | Verdict (why rejected / deferred) |
 |---|---|
 | The user's local calendar | Rejected: the website, the browser app and the desktop app would change on different days in different places. |
+| Simulating the snow while the intro plays | Rejected: the browser's main thread is busy starting the app, and each surface could end on a different picture. |
 | One switch per holiday in each surface | Rejected: every new season would touch the intro, Home and the website. |

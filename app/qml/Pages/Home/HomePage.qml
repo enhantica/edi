@@ -5,6 +5,8 @@ import QtQuick
 import QtQuick.Controls
 
 import "../../Components/HomeSeasons.js" as Holidays
+import "../../Components/JanuarySnow.js" as Snow
+import "../../Components/JanuarySnowFrames.js" as SnowFrames
 
 import EasyApplication.Gui.Globals as EaGlobals
 import EasyApplication.Gui.Elements as EaElements
@@ -32,9 +34,12 @@ Item {
         })
     readonly property Component ambienceComponent: ambienceComponents[ambience] || null
     readonly property var idleDecorations: ({
-            "cuff-flex": cuffFlex
+            "cuff-flex": cuffFlex,
+            "snow-bank": snowInFront
         })
     readonly property Component idleDecoration: idleDecorations[idleEffect] || null
+    readonly property Component backDecoration: idleEffect === "snow-bank" ? snowBehind : null
+    readonly property var januarySnow: Snow.januarySnow(SnowFrames.januarySnowFrames)
     property string ambience: ""
     property string idleEffect: ""
 
@@ -138,6 +143,26 @@ Item {
         }
     }
 
+    Component {
+        id: snowInFront
+
+        JanuarySnowLayer {
+            diameter: home.wordmark.markDiameter
+            snow: home.januarySnow
+            front: true
+        }
+    }
+
+    Component {
+        id: snowBehind
+
+        JanuarySnowLayer {
+            diameter: home.wordmark.markDiameter
+            snow: home.januarySnow
+            front: false
+        }
+    }
+
     Column {
         id: homeColumn
 
@@ -150,6 +175,7 @@ Item {
             versionObjectName: "home.version"
             // A decoration is part of the wordmark even as the page slides out of view.
             idleDecoration: home.idleDecoration
+            backDecoration: home.backDecoration
         }
 
         Item {

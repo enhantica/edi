@@ -19,6 +19,7 @@ Item {
     required property real markDiameter
     property string link: ""  // opened by a click on the mark, when set
     property Component idleDecoration: null
+    property Component backDecoration: null  // the part of it behind the mark and the name
     property real idleCycleElapsed: 0
     readonly property int idleCycleDuration: 2500
 
@@ -37,6 +38,14 @@ Item {
 
     implicitWidth: nameX + Math.max(prefix.implicitWidth, suffix.implicitWidth)
     implicitHeight: markDiameter
+
+    Loader {
+        width: wordmark.markDiameter
+        height: width
+        active: wordmark.backDecoration !== null && wordmark.opacity > 0
+        enabled: false
+        sourceComponent: wordmark.backDecoration
+    }
 
     Image {
         id: mark

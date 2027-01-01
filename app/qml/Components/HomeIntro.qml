@@ -5,6 +5,8 @@ import QtQuick
 
 import "HomeSeasons.js" as Holidays
 import "DecemberIntro.js" as Seasonal
+import "JanuarySnow.js" as Snow
+import "JanuarySnowFrames.js" as SnowFrames
 
 import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Elements as EaElements
@@ -30,8 +32,18 @@ Item {
                 motion: Seasonal.decemberIntro,
                 overlay: decemberHat,
                 holdForHandoff: true
+            },
+            "snow-bank": {
+                motion: Object.assign({}, Seasonal.decemberIntro, {
+                    duration: januarySnow.duration
+                }),
+                overlay: snowInFront,
+                underlay: snowBehind,
+                staysInPlace: true,
+                holdForHandoff: true
             }
         })
+    readonly property var januarySnow: Snow.januarySnow(SnowFrames.januarySnowFrames)
     property var seasonalEffect: null
 
     // Each phase's progress, 0 to 1; the items below are bound to them.
@@ -153,6 +165,15 @@ Item {
         onWheel: wheel => wheel.accepted = true
     }
 
+    Loader {
+        active: hat.active
+        visible: hat.visible
+        opacity: hat.opacity
+        x: hat.x
+        y: hat.y
+        sourceComponent: intro.seasonalEffect && intro.seasonalEffect.underlay || null
+    }
+
     // "easy" and "diffraction" in Baloo 2 SemiBold, the other words Regular, the very faces the Home logo uses
     // (Wordmark), so every frame and the hand-over match it on every platform. Nothing changes while the other words
     // fade; during the move "easy" cross-fades from SemiBold to the logo's Regular, "diffraction" staying SemiBold
@@ -249,8 +270,9 @@ Item {
         active: intro.seasonalEffect !== null && intro.running
         visible: rollingMark.visible && !(intro.skipping && intro.roll === 1 && intro.wordmark.idleDecoration)
         opacity: intro.seasonalEffect && intro.seasonalEffect.holdForHandoff && intro.wordmark.idleDecoration ? 1 : 1 - intro.reveal
-        x: rollingMark.x
-        y: intro.markEnd.y + (intro.seasonalWheel ? intro.seasonalWheel.top : 0)
+        readonly property bool follows: !(intro.seasonalEffect && intro.seasonalEffect.staysInPlace)
+        x: follows ? rollingMark.x : intro.markEnd.x
+        y: intro.markEnd.y + (follows && intro.seasonalWheel ? intro.seasonalWheel.top : 0)
 
         sourceComponent: intro.seasonalEffect ? intro.seasonalEffect.overlay : null
     }
@@ -261,6 +283,31 @@ Item {
         DecemberHat {
             diameter: intro.markSize
             pose: Seasonal.decemberIntro.hatPose(intro.seasonalElapsed)
+        }
+    }
+
+    // The snow fades in once the words have moved above it, and lies there before the mark arrives.
+    component SnowLayer: JanuarySnowLayer {
+        diameter: intro.markSize
+        snow: intro.januarySnow
+        time: snow.recordedTime(intro.seasonalElapsed, intro.seasonalDistance / intro.markSize)
+        markShift: intro.seasonalWheel ? intro.seasonalWheel.x / unit : 0
+        opacity: Math.max(0, Math.min(1, (intro.seasonalElapsed - 250) / 250))
+    }
+
+    Component {
+        id: snowInFront
+
+        SnowLayer {
+            front: true
+        }
+    }
+
+    Component {
+        id: snowBehind
+
+        SnowLayer {
+            front: false
         }
     }
 
