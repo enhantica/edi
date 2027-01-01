@@ -2375,6 +2375,77 @@ jobs:
   # At night, each system shard may take at most 1.2 times as long as the same shard in the newest earlier nightly
   # run with the same shards, all passed. The first night with no such run records "no baseline" and judges nothing.
   # Advisory: a slow night is reported, never blocking.
+  # The same scan in the last published release and in this run's app, by turns on one machine.
+  performance:
+    timeout-minutes: 30  # new; no green run yet
+    name: performance · Linux
+    if: ${{ !cancelled() && needs.build-linux.outputs.app_archive == 'success' && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && needs.changes.outputs.test_cadence == 'night' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
+    environment: crysta-source
+    needs: [changes, build-linux]
+    env:
+      APP_ATTEMPT: ${{ needs.build-linux.outputs.app_attempt }}
+      APP_PLATFORM: Linux
+      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
+      EDI_OUTCOMES: ${{ github.workspace }}/build/outcomes
+      EDI_OUTCOME_PART: performance
+      EDI_SCAN_PAIR_EVIDENCE: ${{ github.workspace }}/build/performance/scan.json
+      JOB_MINUTES: 30
+    defaults:
+      run:
+        shell: python3 tools/ci/public_log.py {0}
+    runs-on: *linux
+    steps:
+      - *machine
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - *job-clock
+      - uses: ./.github/actions/setup-pixi
+        with:
+          environments: default app
+      - uses: ./.github/actions/crysta-sdk
+        with:
+          platform: linux-64
+      - uses: ./.github/actions/edi-native
+        with:
+          platform: linux-64
+      - *crysta-source
+      - name: Restore this run's native build
+        run: pixi run core-build
+      - name: Fetch this run's app executable set
+        uses: actions/download-artifact@v4
+        with: *same-run-app-archive
+      - name: Verify the restored app executable set
+        run: *verify-same-run-app
+      - name: Fetch the last published release's app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: pixi run --skip-deps python tests/fixtures/scan_pair/release.py build/performance/release
+      - name: Time the scan in both apps
+        timeout-minutes: 20
+        run: >-
+          pixi run --skip-deps python -m tests.fixtures.scan_pair.measure
+          build/performance/release/app build/app/app/edi_app "$EDI_SCAN_PAIR_EVIDENCE"
+      - name: The performance checks
+        if: ${{ !cancelled() }}
+        run: |
+          mapfile -t files < <(python3 tools/ci/selector_files.py performance)
+          pixi run --skip-deps python -m pytest -p tools.ci.outcomes "${files[@]}" -q
+      - name: Keep the times
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/store
+        with:
+          artifact: performance-Linux-${{ github.run_attempt }}
+          path: build/performance/scan.json
+          if-no-files-found: ignore
+      - name: Keep every test's outcome
+        if: ${{ always() }}
+        uses: ./.github/actions/store
+        with:
+          artifact: outcomes-Linux-performance-1-${{ github.run_attempt }}
+          path: build/outcomes/*.jsonl
+          if-no-files-found: ignore
+
   system-time:
     timeout-minutes: 10  # runs at night, after green system parts only
     name: system time
@@ -3824,7 +3895,7 @@ jobs:
   report:
     timeout-minutes: 5
     name: Report
-    needs: [changes, crysta-sdk, lint, motif-check, native-linux, build-linux, app-inputs-linux, test-linux, two-threads-linux, static-linux, report-linux, native-macos, build-macos, test-macos, static-macos, report-macos, audit, system, builders, system-macos, cif-macos, selector-receipt, selector-receipt-desktop, selector, cif, system-time, system-durations, notebooks, cli-native, docs, native-windows, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly, replay-app, qualify-app-linux, portable, fast-gate, prune-caches]
+    needs: [changes, crysta-sdk, lint, motif-check, native-linux, build-linux, app-inputs-linux, test-linux, two-threads-linux, static-linux, report-linux, native-macos, build-macos, test-macos, static-macos, report-macos, audit, system, builders, system-macos, cif-macos, selector-receipt, selector-receipt-desktop, selector, performance, cif, system-time, system-durations, notebooks, cli-native, docs, native-windows, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly, replay-app, qualify-app-linux, portable, fast-gate, prune-caches]
     if: always()
     runs-on: ubuntu-24.04
     steps:

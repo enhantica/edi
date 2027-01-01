@@ -1,5 +1,10 @@
 # Scan timing baseline
 
+Retired on 2027-01-01. The source this record compares with, `a341b981`, is in no
+commit of this repository, whose history starts later, so nobody can measure it
+again. The night compares with the last published release instead
+(`../scan_pair/README.md`). The record itself is gone; what follows says what it was.
+
 The comparison measures the change from the branch’s fork point, including the
 engine build that fork point declares. It does not include earlier main changes
 in the candidate’s cost.

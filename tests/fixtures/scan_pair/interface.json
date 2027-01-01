@@ -1,14 +1,15 @@
 {
-  "schema": 1,
-  "action": ["--test-observer", "scan-cycle"],
-  "switch": "EDI_TEST_OBSERVERS",
-  "operations": ["resume"],
-  "performance_action": ["--demo", "--demo-only", "perf-162f"],
-  "baseline": {"edi": "2e04556f", "crysta": "fb153aeb"},
-  "pairs": 5,
-  "ratio_bound": 1.05,
-  "spread_bound": 0.03,
+  "schema": 2,
+  "release": "26.21",
+  "archives": {
+    "bin": "434676be60e0f06a3aeca84814f435a6a0d5ec5479824e0f349d4c725f9d43a3",
+    "content": "64fb729139140c28466feebbf7fc30f374bcdf9eea3bae439b8caeffd82acb12",
+    "lib": "b98bb927b01372bcceca1860d492aa1064bce3602e2876b88cb03a5fb8848e64",
+    "libexec": "6cc4d09cc9c83b25f435f2318ac9ced327282c3a77853ec53cd49e47d164081f",
+    "share": "28550132f00a9692922c1ba904e2ac2155f3a220f3d9e0f30313cd59534aa576"
+  },
+  "scenario": "perf-fit-adaptive-pattern",
+  "pairs": 3,
   "file_count": 162,
-  "mode": "adaptive",
   "timeout_seconds": 180
 }

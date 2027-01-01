@@ -1,4 +1,4 @@
-"""Verify the nightly paired adaptive scan's complete Start-through-Reset evidence."""
+"""The nightly comparison of a scan's fit time with the last published release."""
 
 import json
 import os
@@ -8,14 +8,9 @@ from tests.fixtures.scan_pair.measure import context
 from tests.fixtures.scan_pair.oracle import paired
 
 
-def test_adaptive_162_file_end_to_end_time_is_within_five_percent_of_c22_t26():
+def test_scan_fit_time_is_within_five_percent_of_the_last_release():
     location = os.environ.get('EDI_SCAN_PAIR_EVIDENCE')
-    assert location, (
-        'Nightly scan timing must supply the actually produced paired evidence artifact'
-    )
+    assert location, 'The performance job must name the times it measured'
     path = Path(location)
-    assert path.is_file(), (
-        'Missing paired timing evidence must fail instead of skipping performance'
-    )
-    document = json.loads(path.read_text(encoding='utf-8'))
-    paired(document, context())
+    assert path.is_file(), 'Missing times must fail instead of skipping the comparison'
+    paired(json.loads(path.read_text(encoding='utf-8')), context())
