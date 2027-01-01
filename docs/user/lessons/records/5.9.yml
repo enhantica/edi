@@ -1,7 +1,7 @@
 id: '5.9'
 section: 5
 title: Fit two arms of the Ho₂BaNiO₅ star
-summary: Fit magnetic modes and compare the same pattern with one arm held at zero
+summary: Fit magnetic modes with one arm held at zero, then free it and compare
 level: Advanced
 purpose:
 - fitting
@@ -25,13 +25,13 @@ interfaces:
 - app
 - python
 - cli
-interfaces_note: 'Use the Python package for the Command line commands. The one-arm trial uses the Python parameter handles to prepare a second project folder.'
+interfaces_note: 'Use the Python package for the Command line commands. The two-arm trial uses the Python parameter handles to prepare a second project folder.'
 learn:
 - Read two arms of one propagation-vector star.
-- Fit six magnetic mode amplitudes against one neutron powder pattern.
-- Hold the amplitudes of one arm at zero and judge the change in the residual.
+- Fit magnetic mode amplitudes against one neutron powder pattern, with the second arm held at zero.
+- Free the amplitudes of the second arm and judge the change in the residual.
 start:
-  note: Use FullProf's measured D1B Ho₂BaNiO₅ pattern and its starting Fourier coefficients converted to magnetic mode amplitudes.
+  note: Use FullProf's measured D1B Ho₂BaNiO₅ pattern, with magnetic mode amplitudes near those of its fit as the start.
   cases:
   - case: pd-neut-cwl_ho2banio5-d1b
     files:
@@ -120,24 +120,24 @@ steps:
     tab: basic
   - title: Read the symmetry modes
     text: '**Magnetic modes** shows amplitudes in μB, each for a whole mode over the supercell, not the moment of one atom.
-      Modes 1 and 4 carry the b components of Ho and Ni. The other four carry components in the ac plane.'
+      Modes 1 and 4 carry the b components of Ho and Ni. The other four carry components in the ac plane. Modes 1, 2 and 4 start at 0 and are fixed.'
     page: structure
     target: symmetryModes.list
     tab: basic
   explain: Both arms fit into a 2a × b × 2c magnetic cell, with magnetic space group P_a2_1/c (BNS 14.80).
 - id: step-03
-  action: Fit both arms.
+  action: Fit one arm.
   python: |-
-    fit_two = project.analysis.fit()
-    print(f'Two arms: Rwp {100 * fit_two.rwp:.2f}%')
+    fit_one = project.analysis.fit()
+    print(f'One arm: Rwp {100 * fit_one.rwp:.2f}%')
     print(f'Ho mode 3: {amplitudes[2].value:.2f} μB')
     project.display.fit.results()
   cli: |-
-    python -m edi fit ho2 --report machine --verbosity full > ho2-two.txt
-    grep -E '^(status|n_free|rwp|param\.iso_magneticmode\.3\.value\.value)=' ho2-two.txt
+    python -m edi fit ho2 --report machine --verbosity full > ho2-one.txt
+    grep -E '^(status|n_free|rwp|param\.iso_magneticmode\.3\.value\.value)=' ho2-one.txt
   callouts:
   - title: Open Analysis
-    text: Click **Analysis** to fit the six mode amplitudes already marked free.
+    text: Click **Analysis** to fit the three mode amplitudes already marked free.
     page: structure
     target: appBar.tab.analysis
     check: page:analysis
@@ -145,29 +145,31 @@ steps:
     text: The **Pattern** view in Analysis shows the calculated curve and the residual.
     page: analysis
     target: mainArea.tab.pattern
-  - title: Fit the two arms
+  - title: Fit one arm
     text: Press **Fit** in the status bar.
     page: analysis
     target: statusBar.fit.button
     check: fit-done
-  - title: Read the two-arm result
-    text: '**Overall status** shows **Success** and Rwp is about 5.49%. FullProf gives 5.52%. Close the results with **OK**.'
+  - title: Read the one-arm result
+    text: '**Overall status** shows **Success** and Rwp is about 5.52%, as in FullProf. Close the results with **OK**.'
     page: analysis
     target: fit.results.list
     check: results-closed
-    expectChi2: 45.60
-  explain: Ho mode 3 fits to about 25.45 μB in the normalized mode basis. FullProf gives 25.51(21) μB in the same basis. The corresponding Ho moment component along c is about 9 μB.
+    expectChi2: 45.78
+  explain: Ho mode 3 fits to about 25.41 μB in the normalized mode basis. FullProf gives 25.51(21) μB in the same basis. The corresponding Ho moment component along c is about 9 μB.
 - id: step-04
-  action: Set the two b-component amplitudes to zero and hold them.
+  action: Free the two b-component amplitudes of the second arm.
   python: |-
-    amplitudes[0].free = False
-    amplitudes[0].value = 0
-    amplitudes[3].free = False
-    amplitudes[3].value = 0
-    print(f'Ho My: {structure.atom_site_moment["HO"].crystalaxis_y.value:.0f} μB')
-    print(f'Ni My: {structure.atom_site_moment["NI"].crystalaxis_y.value:.0f} μB')
+    # Start away from zero: at zero, a small change of these amplitudes does not change the pattern.
+    amplitudes[0].free = True
+    amplitudes[0].value = -3
+    amplitudes[3].free = True
+    amplitudes[3].value = -1.5
+    print(f'Ho My: {structure.atom_site_moment["HO"].crystalaxis_y.value:.2f} μB')
+    print(f'Ni My: {structure.atom_site_moment["NI"].crystalaxis_y.value:.2f} μB')
   cli: |-
-    # Keep the two-arm fit in ho2. The parameter handles write consistent moments and amplitudes.
+    # Keep the one-arm fit in ho2. The parameter handles write consistent moments and amplitudes.
+    # Start away from zero: at zero, a small change of these amplitudes does not change the pattern.
     python - <<'PY'
     import easydiffraction as edi
 
@@ -178,10 +180,10 @@ steps:
         for parameter in structure.parameters
         if (parameter.name, parameter.units) == ('value', 'bohr_magnetons')
     ]
-    for mode in (amplitudes[0], amplitudes[3]):
-        mode.free = False
-        mode.value = 0
-    project.save_as('ho2-one-arm')
+    for mode, start in ((amplitudes[0], -3), (amplitudes[3], -1.5)):
+        mode.free = True
+        mode.value = start
+    project.save_as('ho2-two-arms')
     PY
   callouts:
   - title: Show the mode parameters
@@ -190,60 +192,64 @@ steps:
     target: parameters.category
     check: pick:parameters.category=Magnetic modes
     tab: basic
-  - title: Fix Ho mode 1
-    text: Clear **Free** on Ho's mR1+ amplitude (mode 1).
+  - title: Free Ho mode 1
+    text: Tick **Free** on Ho's mR1+ amplitude (mode 1).
     page: analysis
     target: parameters.free@iso_magneticmode.1.value
-    check: untick:iso_magneticmode.1.value
+    check: tick:iso_magneticmode.1.value
     tab: basic
-  - title: Zero Ho mode 1
-    text: Set the value of the Ho mR1+ amplitude to 0 μB.
+  - title: Start Ho mode 1 away from zero
+    text: Set the value of the Ho mR1+ amplitude to −3 μB. At zero, a small change would not change the pattern.
     page: analysis
     target: parameters.value@iso_magneticmode.1.value
-    check: value:iso_magneticmode.1.value=0
+    check: value:iso_magneticmode.1.value=-3
     tab: basic
-  - title: Fix Ni mode 4
-    text: Clear **Free** on Ni's mR1+ amplitude (mode 4).
+  - title: Free Ni mode 4
+    text: Tick **Free** on Ni's mR1+ amplitude (mode 4).
     page: analysis
     target: parameters.free@iso_magneticmode.4.value
-    check: untick:iso_magneticmode.4.value
+    check: tick:iso_magneticmode.4.value
     tab: basic
-  - title: Zero Ni mode 4
-    text: Set the value of the Ni mR1+ amplitude to 0 μB.
+  - title: Start Ni mode 4 away from zero
+    text: Set the value of the Ni mR1+ amplitude to −1.5 μB.
     page: analysis
     target: parameters.value@iso_magneticmode.4.value
-    check: value:iso_magneticmode.4.value=0
+    check: value:iso_magneticmode.4.value=-1.5
     tab: basic
-  explain: The site moments follow the amplitudes. Both b components are zero, leaving only the ac-plane order from the other arm in the same supercell.
+  explain: The site moments follow the amplitudes. Both moments now have a b component, which the second arm adds to the ac-plane order of the first in the same supercell.
 - id: step-05
   action: Refit and compare the residuals.
   python: |-
-    fit_one = project.analysis.fit()
-    print(f'One arm: Rwp {100 * fit_one.rwp:.2f}%')
+    fit_two = project.analysis.fit()
+    print(f'Two arms: Rwp {100 * fit_two.rwp:.2f}%')
+    print('Ho mode 1:', amplitudes[0])
+    print('Ni mode 4:', amplitudes[3])
     project.display.pattern('pattern')
   cli: |-
-    python -m edi fit ho2-one-arm --report machine --verbosity full > ho2-one.txt
-    grep -E '^(n_free|rwp)=' ho2-two.txt ho2-one.txt
+    python -m edi fit ho2-two-arms --report machine --verbosity full > ho2-two.txt
+    grep -E '^(n_free|rwp)=' ho2-one.txt ho2-two.txt
+    grep -E '^param\.iso_magneticmode\.[14]\.value\.' ho2-two.txt
   callouts:
   - title: Keep the Pattern view open
     text: The **Pattern** view shows the new curve over the same observations.
     page: analysis
     target: mainArea.tab.pattern
-  - title: Refit with one arm
-    text: Modes 1 and 4, the b components you set to zero, are what the second arm adds. Press **Fit** without them.
+  - title: Refit with both arms
+    text: Modes 1 and 4, the b components you freed, are what the second arm adds. Press **Fit** with them.
     page: analysis
     target: statusBar.fit.button
     check: fit-done
   - title: Compare the fits
-    text: 'Rwp is again about 5.49%, so these data do not need the second arm. Close the results with **OK**. Next: lesson **6.1. Two phases in one pattern**, in **Home › Tutorials**.'
+    text: 'Rwp is again about 5.52%, so these data do not need the second arm. Close the results with **OK**. Next: lesson **6.1. Two phases in one pattern**, in **Home › Tutorials**.'
     page: analysis
     target: fit.results.list
     check: results-closed
-    expectChi2: 45.37
-  explain: The difference in Rwp is too small to establish the b components from this pattern. The converted FullProf uncertainties for both b-component amplitudes also include zero.
+    expectChi2: 46.01
+  explain: Ho mode 1 fits to 1.0(30) μB and Ni mode 4 to 0.5(34) μB, in size; the pattern does not fix their signs. Both are zero within their uncertainty, and Rwp stays the same, so this pattern does not establish the b components. The converted FullProf uncertainties for both b-component amplitudes also include zero.
 results:
-- The two-arm fit uses six magnetic mode amplitudes and gives Rwp about 5.49%, against FullProf's 5.52%.
-- Setting Ho mode 1 and Ni mode 4 to zero leaves the other arm and gives Rwp about 5.49% again.
+- The one-arm fit uses three magnetic mode amplitudes and gives Rwp about 5.52%, as FullProf does with both arms.
+- Freeing Ho mode 1 and Ni mode 4 adds the second arm. Rwp is about 5.52% again, and both amplitudes are zero within their
+  uncertainty.
 data:
 - '[Measured D1B data, amplitudes and FullProf comparison](https://github.com/enhantica/edi/blob/main/docs/user/cli/pd-neut-cwl_ho2banio5-d1b/PROVENANCE.md)'
 next: '6.1'

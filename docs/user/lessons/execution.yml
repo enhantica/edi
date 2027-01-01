@@ -537,6 +537,7 @@
         - '^Co2\s+(?:0(?:\.0+)?\s+|<Mx = 0 [^>]+> <My = )3\.31\d'
 
 '5.9':
+  # The example holds modes 1, 2 and 4 at 0, so the lesson fits one arm first and then adds the other.
   app:
     checkpoints: [step-03, step-05]
   python:
@@ -544,24 +545,24 @@
       step-02:
         - '^6 magnetic amplitudes$'
       step-03:
-        - '^Two arms: Rwp 5\.49%$'
-        - '^Ho mode 3: 25\.4[45] μB$'
+        - '^One arm: Rwp 5\.52%$'
+        - '^Ho mode 3: 25\.4[012] μB$'
       step-04:
-        - '^Ho My: 0 μB$'
-        - '^Ni My: 0 μB$'
+        - '^Ho My: 1\.06 μB$'
+        - '^Ni My: 0\.75 μB$'
       step-05:
-        - '^One arm: Rwp 5\.49%$'
+        - '^Two arms: Rwp 5\.52%$'
   cli:
     commands: [step-01, step-02, step-03, step-04, step-05]
     result:
       step-03:
         - '^status=done$'
-        - '^n_free=16$'
-        - '^param\.iso_magneticmode\.3\.value\.value=25\.4[45]'
+        - '^n_free=13$'
+        - '^param\.iso_magneticmode\.3\.value\.value=25\.4[012]'
       step-05:
-        - '^ho2-two\.txt:rwp=0\.0549'
-        - '^ho2-one\.txt:n_free=14$'
-        - '^ho2-one\.txt:rwp=0\.0549'
+        - '^ho2-one\.txt:rwp=0\.0552'
+        - '^ho2-two\.txt:n_free=15$'
+        - '^ho2-two\.txt:rwp=0\.0552'
 
 '6.1':
   app:
