@@ -36,6 +36,9 @@ elif case in {'rounding-sign', 'rounding-second-line', 'rounding-hides-line'}:
     witness = write_rounding_crossing(
         Path(root), second_line=case == 'rounding-second-line',
         hides_line=case == 'rounding-hides-line', mode=route,
+        # A fit that frees the coefficient gives it an uncertainty, and a save rounds to that.
+        # A fixed value keeps the digits it was given.
+        edge_noise=0 if case == 'rounding-second-line' else 1.0 if route == 'joint' else 0.1,
     )
     print(json.dumps(witness))
 elif case in {'legacy-factors', 'parametric-factors'}:
@@ -79,7 +82,18 @@ def specimen(root, case, *, route='single', alternate=False):
     assert run.returncode == 0, 'The independent powder authoring script succeeds: ' + run.stderr
     if route == 'independent':
         _separate_reference_structure(root)
+    if case == 'rounding-second-line':
+        _keep_fitted_uncertainty(root / 'experiments/bank.edi')
     return json.loads(run.stdout)
+
+
+def _keep_fitted_uncertainty(bank):
+    # This project is saved without a fit, so its fixed coefficient brings the uncertainty of an
+    # earlier one, 0.000042, and a save rounds to that.
+    text = bank.read_text()
+    given = '_surface_roughness.pitschke_a 0.69296455\n'
+    assert text.count(given) == 1, 'The second-line specimen gives its coefficient once'
+    bank.write_text(text.replace(given, given.replace('\n', '(4200)\n')))
 
 
 def _separate_reference_structure(root):
