@@ -2103,25 +2103,38 @@ Rectangle {
                     errors.push(project.lastError);
             };
             const hearRefusal = text => shown.push(text);
+            let started = false, told = false;
+            const hearRun = () => {
+                started = started || fit.running;
+                told = fit.running && fit.scanProcessed === 5;
+            };
             project.oneWayAsked.connect(hearQuestion);
             project.lastErrorChanged.connect(hearError);
             project.refused.connect(hearRefusal);
+            fit.runningChanged.connect(hearRun);
+            fit.scanProcessedChanged.connect(hearRun);
             try {
                 fit.start();
                 tryVerify(() => questions.length > 0, 5000, "A repeated fit asks before it replaces the results (ADR-0149)");
                 project.answerOneWay(questions[0], true);
-                tryVerify(() => fit.running, 5000, "The repeated fit starts");
                 // The app replaces its own results while the user looks through the datasets.
+                // The run replaces the results before it tells of them. One choice in every turn of the event loop, from
+                // its start until it has told of all five datasets, meets that moment however fast the fit is.
                 let choices = 0;
-                tryVerify(() => {
-                    if (fit.running && choices < 200)
+                const giveUp = Date.now() + 15000;
+                while ((!started || fit.running) && Date.now() < giveUp) {
+                    if (fit.running && !told)
                         project.currentExperimentIndex = ++choices % 5;
-                    return !fit.running && fit.outcome !== "";
-                }, 15000, "The fit ends while datasets are chosen");
+                    wait(0);
+                }
+                verify(started && !fit.running, "The fit ends while datasets are chosen");
+                tryVerify(() => fit.outcome !== "", 5000, "The repeated fit has an outcome");
                 verify(choices > 5, "Every dataset is chosen during the fit");
                 compare(shown, [], "The user is told of no outside change: the app wrote the results itself");
                 compare(errors, [], "Every dataset chosen during the fit can be read");
             } finally {
+                fit.runningChanged.disconnect(hearRun);
+                fit.scanProcessedChanged.disconnect(hearRun);
                 project.oneWayAsked.disconnect(hearQuestion);
                 project.lastErrorChanged.disconnect(hearError);
                 project.refused.disconnect(hearRefusal);
