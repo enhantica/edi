@@ -103,7 +103,7 @@ SmallWindowSession {
                   "Switching panes preserves the actual nondefault sidebar scroll position");
     }
 
-    function test_draft_survives_f6_and_a_wide_to_narrow_resize() {
+    function test_draft_survives_a_wide_to_narrow_resize_and_the_keyboard() {
         start(1080);
         verify(shown(pane("sidebarHost")), "The draft begins on the visible wide sidebar");
         Ui.expandGroup(test, Probe, app, "group.cell");
@@ -120,10 +120,16 @@ SmallWindowSession {
         resize(800);
         panes(true, false);
         compare(value.item.value, initial, "Narrowing must leave the complete draft unapplied");
-        keyClick(Qt.Key_F6);
+        // The switch has no key of its own (ADR-0103, W7): Tab reaches the button that shows the sidebar again.
+        const toggle = button(sidebarButton);
+        tryCompare(popup, "visible", false, 2000, "The popup of the hidden field closes");
+        for (let tabs = 0; tabs < 12 && !toggle.activeFocus; ++tabs)
+            keyClick(Qt.Key_Tab);
+        verify(toggle.activeFocus, "Tab reaches the sidebar button");
+        keyClick(Qt.Key_Space);
         panes(false, true);
-        tryCompare(popup, "visible", true, 2000, "F6 restores the original numeric popup");
-        tryCompare(editor, "activeFocus", true, 2000, "F6 restores focus to the original numeric field");
+        tryCompare(popup, "visible", true, 2000, "The sidebar button restores the original numeric popup");
+        tryCompare(editor, "activeFocus", true, 2000, "The sidebar button restores focus to the original numeric field");
         compare(editor.text, "3.9", "The exact draft comes back after the width crossed the switch");
         compare(value.item.value, initial, "Restoring the editor does not submit its draft");
     }
