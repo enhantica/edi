@@ -26,7 +26,7 @@ QUOTED = {
 BARE = {'unknown': '?', 'inapplicable': '.'}
 REFUSALS = (ValueError, edi.IoError)
 ITEMS = json.loads((Path(__file__).parent / 'items.json').read_text())['items']
-# What the program does not do yet with a file written by hand, by the item.
+# What version 27.1 is not required to do with a file written by hand, by the item.
 LATER = json.loads((Path(__file__).parent / 'later.json').read_text())
 COSIO = ROOT / 'tests/fixtures/magnetic_pnma/cosio/cosio1.mcif'
 SMALL = ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project'
