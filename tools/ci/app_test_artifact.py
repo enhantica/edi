@@ -240,8 +240,17 @@ def restore(folder: Path, run: str, attempt: str, *, observer: bool) -> None:
     if not isinstance(has_observer, bool) or (observer and not has_observer):
         raise ValueError('app artifact does not carry the required observer')
     expected = identity(run, attempt) | {'digest': sha256(payload)}
-    if expected != record:
-        raise ValueError('app artifact inputs differ from the producer checkout, SDK or runtime')
+    # A release tag set after the build renames the same commit, so the name stays the producer's.
+    differences = sorted(
+        key
+        for key in (record.keys() | expected.keys()) - {'version'}
+        if record.get(key) != expected.get(key)
+    )
+    if differences:
+        raise ValueError(
+            'app artifact inputs differ from the producer checkout, SDK or runtime: '
+            + ', '.join(differences)
+        )
     data_files = RECEIPTS + fonts()
     required = set(PROGRAMS + data_files)
     if has_observer:

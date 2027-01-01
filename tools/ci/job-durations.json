@@ -47,7 +47,6 @@
     "dev-nightly.yml/dispatch": {"minutes": 0.17, "run": 48941065223, "job": 150525886032},
     "focused-replay.yml/replay": {"minutes": 14.87, "run": 47999637283, "job": 147251346542},
     "installers.yml/draft-preview-release": {"minutes": 7.73, "run": 49563868927, "job": 152670405844},
-    "installers.yml/installers": {"minutes": 83.65, "run": 49723412417, "job": 153227110101},
     "installers.yml/pin": {"minutes": 0.33, "run": 49472177686, "job": 152294977935},
     "installers.yml/preview-version": {"minutes": 0.5, "run": 48951535322, "job": 150559702771},
     "installers.yml/qualify-release": {"minutes": 0.38, "run": 49491405285, "job": 152387031767},
@@ -57,7 +56,6 @@
     "pages.yml/pin": {"minutes": 0.42, "run": 49548443520, "job": 152555947341},
     "pages.yml/publish-docs": {"minutes": 10.68, "run": 49967941754, "job": 154029570986},
     "pages.yml/publish-wasm": {"minutes": 9.92, "run": 49722935273, "job": 153186165052},
-    "pages.yml/wasm": {"minutes": 59.83, "run": 42984934463, "job": 130403955622},
     "release-plan.yml/plan": {"minutes": 1.37, "run": 49486818733, "job": 152343474766},
     "release-publish.yml/publish": {"minutes": 34.13, "run": 49963231232, "job": 154003329092},
     "release-publish.yml/publish-downloads": {"minutes": 0.13, "run": 49963231232, "job": 154019105683}
@@ -103,12 +101,16 @@
     "crysta.yml/portable": {"limit": 150, "why": "new; no green run yet"},
     "crysta.yml/wheels": {"limit": 120, "why": "started by hand; no recent run"},
     "dev-nightly.yml/download-host": {"limit": 5, "why": "no green run yet"},
+    "dev-webapp.yml/assemble": {"limit": 10, "why": "started by hand; no run yet"},
+    "dev-webapp.yml/deploy": {"limit": 10, "why": "started by hand; no run yet"},
     "installer-accessibility.yml/macos": {"limit": 20, "why": "no recent run"},
     "installers.yml/credentials": {"limit": 3, "why": "started by hand; no run yet"},
     "installers.yml/installer-pages": {"limit": 40, "why": "started by hand; no recent run"},
+    "installers.yml/installers": {"limit": 180, "why": "Windows was cut at 120 in run 52969388284, with nothing cached, 11 minutes after 100 minutes of compiling; it needed about 18 more"},
     "installers.yml/publish-installers": {"limit": 25, "why": "at 6 minutes it was cut on 29 December while checking the files, after 4.7 minutes of loading the two sources; 4.1 minutes before that"},
     "installers.yml/qualify-lessons": {"limit": 30, "why": "runs for a release; none since it was added"},
     "isodistort.yml/live": {"limit": 120, "why": "the comparison is red; the longest finished run took 18.5 minutes"},
+    "pages.yml/wasm": {"limit": 130, "why": "cut at 90 in run 52968878252, with nothing cached: 24 minutes for the toolchain and 62 of a build that had not finished"},
     "release-publish.yml/publish-docs": {"limit": 5, "why": "runs for a release; none since it was added"},
     "release-publish.yml/publish-webapp": {"limit": 15, "why": "runs for a release; none since it was added"}
   }

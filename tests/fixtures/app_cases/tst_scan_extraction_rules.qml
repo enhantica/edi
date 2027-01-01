@@ -206,9 +206,12 @@ Item {
                     if (index > 0)
                         verify(ink(heading(index - 1))[1] <= ink(title)[0], `${width}: ${heading(index - 1).text} runs into ${title.text}`);
                 }
-                if (width === 300)
-                    verify(cut >= 2, `${width}: ${cut} headings cut, ${table.valueWidth} px each`);
-                else if (width === 600 && names[2] === "Field")
+                // The columns do not narrow further: the table scrolls (ADR-0103), and only a long heading is cut.
+                if (width === 300) {
+                    verify(table.shares.scrolls, `${width}: the table scrolls`);
+                    compare(cut, names[2] === "Field" ? 0 : 1, `${width}: ${cut} headings cut, ${table.valueWidth} px each`);
+                }
+                if (width === 600 && names[2] === "Field")
                     compare(cut, 0, `${width}: ${cut} headings cut, ${table.valueWidth} px each`);
             }
         }

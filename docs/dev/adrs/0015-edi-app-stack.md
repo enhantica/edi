@@ -537,6 +537,9 @@ values a little later.
 This painter draws faster without them: over two replays each of two lessons, the median frame took 2.9 to 4.7 ms
 instead of 4.5 to 6.9 ms. OpenGL, Mesa's software OpenGL and the web build keep the layers.
 
+It may also leave rows of a folded group's table over the titles below, outside the group's clip. So a group that is
+folded and at rest does not draw its content, with any painter: the content has the opacity 0 and stays as it is.
+
 ## Tooltip levels in the base (2026-11-07)
 
 The base pin advances from c61bcb85 to 7e48926f, the `edi` branch. The base's globals hold the tooltip level (All,

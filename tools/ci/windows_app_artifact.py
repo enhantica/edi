@@ -102,9 +102,10 @@ def restore(artifact: Path, target: Path, sdk: Path, attempt: str, run: str | No
     expected |= {'programs': program_digests(artifact)}
     if not isinstance(recorded, dict):
         raise TypeError('The Windows app artifact manifest is not an object')
-    if recorded != expected:
-        differences = sorted(key for key in recorded.keys() | expected.keys()
-                             if recorded.get(key) != expected.get(key))  # fmt: skip
+    # A release tag set after the build renames the same commit, so the name stays the producer's.
+    differences = sorted(key for key in (recorded.keys() | expected.keys()) - {'version'}
+                         if recorded.get(key) != expected.get(key))  # fmt: skip
+    if differences:
         raise ValueError(f'The Windows app artifact disagrees on {", ".join(differences)}')
     target.mkdir(parents=True)
     copy_programs(artifact, target)

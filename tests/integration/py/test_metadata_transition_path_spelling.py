@@ -26,6 +26,7 @@ SEEDS = (
 )
 
 
+@pytest.mark.live_examples('The shipped records keep their reviewed bytes.')
 @pytest.mark.parametrize('seed', SEEDS)
 @pytest.mark.parametrize('spelling', ['posix', 'windows-path', 'windows-string'])
 def test_retained_seed_identity_and_byte_refusal_are_independent_of_host_paths(seed, spelling):

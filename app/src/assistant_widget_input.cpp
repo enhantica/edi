@@ -27,7 +27,8 @@
 namespace edi_app {
 namespace {
 // Actual matched RemotePointer/RemoteController prior art, not blocking waits.
-constexpr int move_ms = 500, press_ms = 100, click_relaxation_ms = 500, navigation_ms = 100;
+constexpr int move_ms = 500, press_ms = 100, click_relaxation_ms = 500, navigation_ms = 100,
+              typing_ms = 8;
 
 // The popup header may place the original editor inside a layout item.
 QQuickItem* uniqueSearchEditor(const QQuickItem& header) {
@@ -369,13 +370,15 @@ bool AssistantWidgetInput::coveredByToolTip() const {
     return false;
 }
 // Whether a popup that takes the focus is still opening or closing, as the assistant's panel is when a shown action starts.
+// The panel counts also when it leaves the focus to a field the user is in.
 bool AssistantWidgetInput::popupMovesFocus() const {
     if (!window_) return false;
     for (QQuickItem* layer : window_->contentItem()->childItems()) {
         if (!layer->inherits("QQuickOverlay")) continue;
         for (QQuickItem* item : layer->childItems()) {
             const QObject* popup = item->parent();
-            if (item->isVisible() && item->inherits("QQuickPopupItem") && popup && popup->property("focus").toBool() &&
+            if (item->isVisible() && item->inherits("QQuickPopupItem") && popup &&
+                (popup->property("focus").toBool() || popup->objectName() == QLatin1String("assistant.popup")) &&
                 !popup->property("opened").toBool())
                 return true;
         }
@@ -702,10 +705,23 @@ bool AssistantWidgetInput::conflictsWith(const QQuickItem* item) const noexcept 
 bool AssistantWidgetInput::clicksButton(const QQuickItem* item) const noexcept {
     return request_ && (request_->kind == Kind::Fit || request_->arm) && conflictsWith(item);
 }
+void AssistantWidgetInput::noteUserInput(const QQuickItem* item) noexcept {
+    if (request_ && request_->kind == Kind::SearchChoice && choice_content_ && item && choice_content_->isAncestorOf(item)) choice_taken_ = true;
+}
+bool AssistantWidgetInput::choiceTakenByUser() const {
+    if (!request_ || request_->kind != Kind::SearchChoice || !choice_popup_ || !choice_popup_->property("visible").toBool()) return false;
+    if (step_ == Step::ChoiceSettle) return false;
+    if (choice_taken_) return true;
+    // The list opens with an empty search, so any other text than the assistant's own is the user's.
+    const auto* list = choice_popup_->property("contentItem").value<QQuickItem*>();
+    const auto* header = list ? list->property("headerItem").value<QQuickItem*>() : nullptr;
+    const auto* editor = header ? uniqueSearchEditor(*header) : nullptr;
+    return editor && (editor->property("text").toString() != search_written_ || editor->property("inputMethodComposing").toBool());
+}
 void AssistantWidgetInput::unwatchChoicePopup() noexcept {
     for(const auto& connection:{choice_hiding_,choice_closed_connection_,choice_reopening_,choice_destroyed_})QObject::disconnect(connection);
     choice_hiding_={};choice_closed_connection_={};choice_reopening_={};choice_destroyed_={};
-    choice_observation_=0;choice_closing_=false;choice_closed_=false;
+    choice_observation_=0;choice_closing_=false;choice_closed_=false;choice_taken_=false;search_written_.clear();
 }
 bool AssistantWidgetInput::watchChoicePopup() {
     unwatchChoicePopup();
@@ -877,6 +893,10 @@ void AssistantWidgetInput::advance() noexcept {
     try {
         // cppcheck-suppress identicalConditionAfterEarlyExit ; the gate looks at the window, whose items can delete this
         if (!mayAct(request, id, step_ == Step::Move || step_ == Step::Press) || !self) return;
+        if (choiceTakenByUser()) {
+            fail(request, id, ControlCause::ManualInput, QT_TR_NOOP("Finish the current manual input first"), false);
+            return;
+        }
         const bool valid = current(id);
         // cppcheck-suppress identicalConditionAfterEarlyExit ; what it calls can delete this object
         if (!self) return;
@@ -1089,7 +1109,10 @@ void AssistantWidgetInput::advanceRelease(const std::shared_ptr<Request>& reques
         step_ = Step::ChoiceOpenWait; timer_.start(0); return;
     }
     if (request_->kind != Kind::ParameterFilter && request_->kind != Kind::StagedText && request_->kind != Kind::Choose && request_->kind != Kind::SearchChoice && request_->kind != Kind::FormText) { if(self)self->stop(request,id,true, {}, false); return; }
-    step_ = Step::Select; pace(click_relaxation_ms); return;
+    typed_ = 0;
+    step_ = Step::Select;
+    pace(click_relaxation_ms);
+    return;
 }
 void AssistantWidgetInput::advanceChoiceOpenWait(const std::shared_ptr<Request>& request, std::uint64_t id) {
     const QPointer<AssistantWidgetInput> self(this);
@@ -1256,19 +1279,33 @@ void AssistantWidgetInput::advanceSelect(const std::shared_ptr<Request>& request
     {
         const auto release = qScopeGuard([self,old] { if (self) self->injecting_ = old; });
         // A form field is typed into as a user types (owner record 2026-10-16): its text selected,
-        // then each character a real key event.
-        if (request->kind == Kind::FormText && editor->property("text").toString() != request->value) {
-            bool typed = key(Qt::Key_A, Qt::ControlModifier);
+        // then each character a real key event. For at most a frame at a time: the window stays
+        // alive while a long text is typed, and the limits of a shown step hold.
+        if (request->kind == Kind::FormText &&
+            (typed_ > 0 || editor->property("text").toString() != request->value)) {
+            if (typed_ > 0 && editor->property("length").toInt() != typed_length_) {
+                fail(request, id, ControlCause::Superseded,
+                     QT_TR_NOOP("The original draft owner or text changed"), true);
+                return;
+            }
+            QElapsedTimer frame;
+            frame.start();
+            bool typed = typed_ > 0 || key(Qt::Key_A, Qt::ControlModifier);
             if (typed && request->value.isEmpty()) typed = key(Qt::Key_Backspace);
-            for (const QChar character : request->value) {
-                if (!typed) break;
-                typed = key(0, Qt::NoModifier, QString(character));
+            while (typed && typed_ < request->value.size() && frame.elapsed() < typing_ms)
+                typed = key(0, Qt::NoModifier, QString(request->value.at(typed_++)));
+            if (typed && typed_ < request->value.size()) {
+                typed_length_ = editor->property("length").toInt();
+                emit inputProgress();
+                if (self && serial_ == id && request_ == request) timer_.start(0);
+                return;
             }
             if (!typed) {
                 if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Delivery, QT_TR_NOOP("The original form field did not receive its typing"), true);
                 return;
             }
         }
+        if (request->kind == Kind::SearchChoice) search_written_ = request->value;
         if (editor->property("text").toString() != request->value && !editor->setProperty("text", request->value)) {
             if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Commit, QT_TR_NOOP("The original draft refused its text"), true);
             return;
