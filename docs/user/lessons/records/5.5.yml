@@ -239,12 +239,12 @@ steps:
   callouts:
   - title: Read the tied moment
     text: 'The **Symmetry** column of the Ni moment reads **Mx,Mx,Mz**: Mx and My are always equal. The fit varies My; Mx
-      follows it, and Mz is held at −2 My. The moment starts at (0.5, 0.5, −1.0) μB, along (1, 1, −2).'
+      follows it, and Mz is held at −2 My. The moment starts at (0.6, 0.6, −1.2) μB, along (1, 1, −2).'
     page: structure
     target: atomSiteMoments.list
     tab: basic
   explain: The symmetry form, My,My,Mz in the file and Mx,Mx,Mz in the App, means Mx always equals
-    My, and the constraint moment_z = -2 * moment_y holds the direction, so only My is fitted. The moment starts at (0.5, 0.5, −1.0) μB.
+    My, and the constraint moment_z = -2 * moment_y holds the direction, so only My is fitted. The moment starts at (0.6, 0.6, −1.2) μB.
 - id: step-06
   action: Run the prepared fit.
   interfaces:
@@ -342,7 +342,7 @@ steps:
     page: structure
     target: atomSiteMoments.list
     tab: basic
-  explain: The fit converges after 5 iterations at reduced χ² 1.05 and Rwp 5.04 %. Compare the fitted scale 0.0998(3) and
+  explain: The fit converges after 4 iterations at reduced χ² 1.05 and Rwp 5.04 %. Compare the fitted scale 0.0998(3) and
     W 0.4093(7) degrees squared with the simulation’s 0.1000 and 0.4100. The fitted moment is (0.777(6), 0.777(6), −1.554(12))
     μB, compared with (0.78, 0.78, −1.56) μB in the simulation. Mx and Mz follow My. Parentheses give the standard uncertainty in
     the last digits.

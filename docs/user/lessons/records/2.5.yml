@@ -272,8 +272,8 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the fit result
-    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** reads **2.39**, down from
-      82.54 before the fit. Reduced χ² compares the misfit with the measurement uncertainties; a value near 1 means they agree.
+    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** reads **2.43**, down
+      from 168.24 before the fit. Reduced χ² compares the misfit with the measurement uncertainties; a value near 1 means they agree.
     page: analysis
     target: fit.results.list
   - title: Close the fit results
@@ -281,7 +281,7 @@ steps:
     page: analysis
     target: fit.results.ok
     check: results-closed
-  explain: Every interface fits the same 24 free parameters and reaches reduced χ² 2.39, down from 82.54. The remaining weighted
+  explain: Every interface fits the same 22 free parameters and reaches reduced χ² 2.43, down from 168.24. The remaining weighted
     residuals are larger than the measurement uncertainties predict.
 - id: step-07
   action: Check the sum of the paired occupancies.
@@ -306,11 +306,11 @@ steps:
     target: appBar.tab.structure
     check: page:structure
   - title: Check the paired occupancies
-    text: The **Occ** of Ni1 reads 0.0149 and the **Occ** of Li1 below it 0.9851. They add up to 1, as constraint 3 asks.
+    text: The **Occ** of Ni1 reads 0.0160 and the **Occ** of Li1 below it 0.9840. They add up to 1, as constraint 3 asks.
     page: structure
     target: atomSite.occupancy.1
     tab: basic
-  explain: 'Ni1 is 0.0149 and Li1 0.9851: they add to 1.0000, as constraint 3 asks.'
+  explain: 'Ni1 is 0.0160 and Li1 0.9840: they add to 1.0000, as constraint 3 asks.'
 - id: step-08
   action: Open the LaM₇O₃ example measured at P02.1.
   interfaces:
@@ -402,8 +402,8 @@ steps:
   explain: Each occupancy is fixed at 0.14286. Their sum is 1.00002 because the file rounds 1/7 to five decimal places. The
     model represents one full site. The fractions set its population and stay fixed during a fit.
 results:
-- 'Every interface: reduced χ² 2.39, with the Ni1 occupancy 0.0149(19) and the Li1 occupancy 0.9851(19), which add to 1.0000.'
-- 'Saved by the command line fit: `Ni1 Ni 0 0 0.5 b 3 0.0149(19) 1.47 Biso` and `Li1 Li 0 0 0.5 b 3 0.9851(19) 1.47(12)
+- 'Every interface: reduced χ² 2.43, with the Ni1 occupancy 0.0160(19) and the Li1 occupancy 0.9840(19), which add to 1.0000.'
+- 'Saved by the command line fit: `Ni1 Ni 0 0 0.5 b 3 0.0160(19) 1.47(12) Biso` and `Li1 Li 0 0 0.5 b 3 0.9840(19) 1.47(12)
   Biso`.'
 - Accept reduced χ² within ±0.01 and each occupancy within ±0.0001 of the values above; the two occupancies add to 1.0000
   exactly.
