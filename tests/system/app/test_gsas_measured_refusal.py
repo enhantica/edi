@@ -469,7 +469,8 @@ def test_plain_duplicate_fit_uses_only_the_measured_retained_rows(tmp_path):
     ]
     source = mailbox / 'held-rows.xye'
     source.write_text(''.join(f'{x} {y} {sigma}\n' for x, y, sigma in rows), encoding='ascii')
-    expected = [rows[i] for i in (0, 1, 4, 5, 7)]
+    # Of a repeated position the first row with an uncertainty is held, wherever it stands.
+    expected = [rows[i] for i in (0, 2, 4, 5, 7)]
     measured = [y for _, y, sigma in expected if sigma == 1]
     (mailbox / 'duplicate-fit.json').write_text(
         json.dumps({

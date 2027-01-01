@@ -2,6 +2,7 @@
 
 import codecs
 import gzip
+import math
 import pickle  # noqa: S403 - the committed fixture uses the restricted NumPy reader below
 import shutil
 from pathlib import Path
@@ -149,8 +150,11 @@ def source_for(directory, reader):
         return source, rows, 19, True
     if reader == 'nexus':
         source = ROOT / 'tests/fixtures/gsas_measured/held-duplicate.nxs'
-        rows = [(x, 1, 0 if x == 12010 else 1) for x in range(12000, 12021)]
-        return source, rows, 12010, False
+        # The file holds 12010 twice, first unmeasured: the measured row is the one held.
+        # Its measured rows all state 1, so each takes the square root of its count (ADR-0126).
+        rows = [(x, 1, 1) for x in range(12000, 12021)]
+        rows[10] = (12010, 19981, math.sqrt(19981))
+        return source, rows, None, False
     if reader == 'gsas':
         source = directory / 'small.gss'
         source.write_text(
