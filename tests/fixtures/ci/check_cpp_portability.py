@@ -39,8 +39,51 @@ REFUSED = {
     'builtin under a quoted Windows probe': (
         '#if __has_include("windows.h")\nint a = __builtin_popcount(3);\n#endif\n'
     ),
+    'variable a Windows header replaces': (
+        '#ifdef _WIN32\n#include "../core/src/windows_sdk.hpp"\n#endif\n'
+        'for (int small : {1, 2}) use(small);\n'
+    ),
+    'the name taken away only after its use': (
+        '#ifdef _WIN32\n#include <windows.h>\n#endif\nint small = 1;\n#undef small\n'
+    ),
+    'the name taken away in the other branch': (
+        '#ifdef _WIN32\n#include <windows.h>\n#else\n#undef small\n#endif\nint small = 1;\n'
+    ),
+    'ERROR before the header that takes it away': (
+        '#ifdef _WIN32\n#include <windows.h>\n#endif\nenum class Fit { ERROR };\n'
+        '#include "windows_sdk.hpp"\n'
+    ),
+    'capital name a Windows header replaces': (
+        '#ifdef _WIN32\n#include <windows.h>\n#endif\nenum class Change { DELETE };\n'
+    ),
 }
 ACCEPTED = {
+    'the name without a Windows header': 'double near = 1.0; bool small = near < 2.0;\n',
+    'the name before the header': (
+        'int small = 1;\n#ifdef _WIN32\n#include <windows.h>\n#endif\n'
+    ),
+    'the name after a header that is switched off': (
+        '#if 0\n#include <windows.h>\n#endif\nint near = 0;\n'
+    ),
+    'a test of the name': (
+        '#ifdef _WIN32\n#include <windows.h>\n#ifdef near\n#undef near\n#endif\n#endif\n'
+        'int near = 0;\n'
+    ),
+    'ERROR after the header that takes it away': (
+        '#include "windows_sdk.hpp"\nenum class Fit { ERROR };\n'
+    ),
+    'the name in a branch without Windows': (
+        '#ifdef _WIN32\n#include <windows.h>\n#else\nint small = 1;\n#endif\n'
+    ),
+    'the name taken away after the header': (
+        '#ifdef _WIN32\n#include <windows.h>\n#undef small\n#endif\nint small = 1;\n'
+    ),
+    'access right in the Windows branch': (
+        '#ifdef _WIN32\n#include <windows.h>\nDWORD right = DELETE;\n#endif\n'
+    ),
+    'the name in a comment or a text': (
+        '#ifdef _WIN32\n#include <windows.h>\n#endif\nauto a = "small";  // a small one\n'
+    ),
     'POSIX header in the else of Windows': (
         '#ifdef _WIN32\n#include <windows.h>\n#else\n#include <unistd.h>\n#endif\n'
     ),
