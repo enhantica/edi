@@ -18673,7 +18673,11 @@ private slots:
         QCOMPARE(page->childItems().value(0), kept.data());
         QVERIFY(build([&] { return page->property("status").toInt() == kReady; }));
         QCOMPARE(page->property("item").value<QObject*>(), static_cast<QObject*>(kept.data()));
-        QCOMPARE(loader()->property("status").toInt(), kReady);
+        // The page is there before its closed tabs, which are built once it is drawn (ADR-0052).
+        QVERIFY(build([&] {
+            QQuickItem* const at = loader();
+            return at != nullptr && at->property("status").toInt() == kReady;
+        }));
         int rows = 0;
         QList<QQuickItem*> items{loader()};
         while (!items.isEmpty()) {
