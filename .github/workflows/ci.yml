@@ -782,8 +782,11 @@ jobs:
       # a pull request's part that runs one long unit alone.
       - name: The steps this shard runs
         id: shard
+        env:
+          # A pull request that changes only lessons or the command line runs no core tests.
+          CORE: ${{ needs.changes.outputs.mode != 'fast' || needs.changes.outputs.fast_core == 'true' }}
         run: |
-          python3 tools/ci/ci_shard.py steps "$APP_PLATFORM" "$SHARD" "$CI_CADENCE" >> "$GITHUB_OUTPUT"
+          python3 tools/ci/ci_shard.py steps "$APP_PLATFORM" "$SHARD" "$CI_CADENCE" "$CORE" >> "$GITHUB_OUTPUT"
           echo "k=${SHARD%%/*}" >> "$GITHUB_OUTPUT"
       - name: Fetch this run's app executable set
         id: app-artifact

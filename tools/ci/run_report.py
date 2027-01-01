@@ -581,7 +581,9 @@ def gather(folder: Path) -> tuple[list[dict], list[dict]]:
 
     A record without its first line belongs to no part; `torn` names it.
     """
-    expected = [row for path in newest_lists(folder) for row in lines_of(path)[0]]
+    rows = [row for path in newest_lists(folder) for row in lines_of(path)[0]]
+    # A route without tests says so in one line, so its list is not taken for a lost one.
+    expected = [row for row in rows if 'none' not in row]
     parts = [outcomes.read(path) for path in newest_records(folder) if lines_of(path)[0]]
     return expand_files(expected), parts
 

@@ -97,6 +97,10 @@ else
     python3 tools/ci/qt_tier.py build/app/app/edi_app_tests --list "$EDI_TEST_LIST"
   fi
 fi
+# A pull request that changes only the app, the command line or notes lists no test. Any other empty list is a fault.
+if [ ! -s "$EDI_TEST_LIST" ] && [ "$MODE" = fast ] && [ "${FAST_CORE:-}" != true ] && [ "${FAST_LESSONS:-}" != true ]; then
+  echo '{"none": "this route lists no tests"}' > "$EDI_TEST_LIST"
+fi
 mkdir -p "$(dirname "$target")"
 mv "$EDI_TEST_LIST" "$target"
 echo "list-tests: $(wc -l < "$target") tests on $APP_PLATFORM"

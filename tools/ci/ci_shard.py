@@ -7,7 +7,8 @@
     ci_shard.py static PLATFORM             its static part count, 0 without static checks
     ci_shard.py static-matrix PLATFORM [apart]  the static part names, and `apart` if asked
     ci_shard.py crysta PLATFORM GROUP...    the full Crysta Python shard matrix
-    ci_shard.py steps PLATFORM K/N CADENCE  key=true|false lines for $GITHUB_OUTPUT
+    ci_shard.py steps PLATFORM K/N CADENCE [CORE]  key=true|false lines for $GITHUB_OUTPUT;
+                                        CORE is false on a route without core tests
     ci_shard.py plan PLATFORM CADENCE       every shard's steps and seconds
 
 tools/ci/ci-shards.json holds the shard count of each platform, a larger one where the full runs
@@ -325,7 +326,7 @@ def counts_nothing(shard: dict) -> bool:
     return shard.get('core_shard') == 'none' and set(test_units(shard)) <= UNCOUNTED
 
 
-def show_steps(data: dict, platform: str, name: str, cadence: str) -> None:
+def show_steps(data: dict, platform: str, name: str, cadence: str, core: str = 'true') -> None:
     shards = plan(data, platform, cadence)
     mine = shards[shard_index(name, len(shards))]
     for unit in sorted(data['units']):
@@ -337,16 +338,17 @@ def show_steps(data: dict, platform: str, name: str, cadence: str) -> None:
     print(f'unit_part={alike.index(shard_index(name, len(shards))) + 1}/{len(alike)}')
     print(f'long_app_node={mine.get("long_app_node", "")}')
     print(f'long_app_minutes={mine.get("long_app_minutes", 24)}')
-    if counts_nothing(mine):
+    # A route without core tests restores no app either, so none of its parts records a test.
+    if core == 'false' or counts_nothing(mine):
         import outcomes  # noqa: PLC0415 - crysta's plan reads this file and keeps no outcomes
 
         if record := outcomes.writer(f'plan {name}'):
             record.plan([])
-    core = mine.get('core_shard', name)
-    print(f'core_shard={core}')
+    share = mine.get('core_shard', name)
+    print(f'core_shard={share}')
     units = test_units(mine)
-    if core != 'none':
-        units = [f'core {core}', *units]
+    if share != 'none':
+        units = [f'core {share}', *units]
     print(
         f'ci-shard: {platform} {name} runs {", ".join(units)}, '
         f'about {mine["seconds"] / 60:.0f} min',
@@ -387,7 +389,7 @@ def main(argv: list[str]) -> int:
         nodes = long_app_nodes(*argv[1:]) if argv[1:] else long_app_group()['nodes']
         if nodes:
             print('\n'.join(nodes))
-    elif len(argv) == 4 and argv[0] == 'steps':
+    elif len(argv) in {4, 5} and argv[0] == 'steps' and argv[4:] in ([], ['true'], ['false']):
         show_steps(data, *argv[1:])
     elif len(argv) == 3 and argv[0] == 'plan':
         shards = plan(data, argv[1], argv[2])
