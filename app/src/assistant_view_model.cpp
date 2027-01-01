@@ -3182,6 +3182,7 @@ struct AssistantViewModel::State {
         QString kind,target,cursor,currentThread,email,name;
         quint64 binding=0,account=0,transport=0,epoch=0,operation=0;
         QPointer<ProjectViewModel> project;
+        QPointer<AssistantProvider> provider; // Whose request it is: another account's provider numbers its own from the start.
         Object account_reply,account_params;QString account_method;
         bool account_unwritten=false,account_issuing=false,current_thread_archived=false;
         bool operator==(const SessionRequest&) const = default;
@@ -3240,7 +3241,7 @@ struct AssistantViewModel::State {
     bool session_request_current(const SessionRequest& request) const {
         return publishing && generic_authenticated && !generic_retiring && (request.kind=="history" || request.epoch==sessions_epoch) &&
             request.binding==generation && request.account==usage_epoch && request.project==project &&
-            (request.kind=="name" || request.kind=="history" || request.operation==session_operation) && (request.currentThread==generic_thread || (request.kind=="archive" && request.current_thread_archived && generic_thread.isEmpty())) && agent && request.transport==agent->outputGeneration() &&
+            (request.kind=="name" || request.kind=="history" || request.operation==session_operation) && (request.currentThread==generic_thread || (request.current_thread_archived && generic_thread.isEmpty())) && agent && request.transport==agent->outputGeneration() &&
             request.email==generic_native.value("account").toObject().value("email").toString();
     }
     static QString session_caption(QString text) {
@@ -3403,7 +3404,7 @@ struct AssistantViewModel::State {
         SessionRequest request{.kind=kind,.target=target,.cursor=params.value("cursor").toString(),.currentThread=generic_thread,
             .email=generic_native.value("account").toObject().value("email").toString(),.name=params.value("name").toString(),
             .binding=generation,.account=usage_epoch,.transport=transport?transport->outputGeneration():0,.epoch=sessions_epoch,
-            .operation=session_operation,.project=project,.account_reply={},.account_params={},.account_method={},
+            .operation=session_operation,.project=project,.provider=transport,.account_reply={},.account_params={},.account_method={},
             .account_unwritten=false,.account_issuing=false,.current_thread_archived=false};
         const auto current=[&] {return receiver && receiver->state_.get()==this && transport && agent.get()==transport && session_request_current(request);};
         if(!current())return {};
@@ -3484,15 +3485,27 @@ struct AssistantViewModel::State {
         retire_session_history(id);
         if(session_history_explicit_target==id)session_history_explicit_target.clear();
         if(resume_checkpoint && resume_checkpoint->thread==id){resume_checkpoint.reset();generic_resuming=false;}
-        if(session_restore_target==id || session_selection_target==id) {
+        // Nothing waits any longer for the read of a conversation that was chosen and is now archived. Only a read that is
+        // still current ends the wait it began: one from before a reconnect is just removed.
+        bool read=false;
+        for(auto it=session_requests.begin();it!=session_requests.end();) {
+            if(it->kind!="select-read" || it->target!=id) {++it;continue;}
+            read=read || session_request_current(*it);
+            if(auto* codex=qobject_cast<CodexAgent*>(it->provider.data()))codex->letAnswerCome(it.key());
+            it=session_requests.erase(it);
+        }
+        // A conversation chosen while the account is confirmed stays chosen when the open one is archived.
+        const bool chosen=generic_thread==id && account_selection_wait && account_selection_wait->thread==id &&
+            account_selection_wait->target!=id && account_selection_wait->proof.input_current();
+        if(read || session_restore_target==id || session_selection_target==id) {
             fail_session_operation(session_operation,id,QObject::tr("This conversation was archived. Its project and history are kept."));
             if(!current())return false;
         }
         if(generic_thread!=id){release_reset_files();return current();}
         // Actual subtree notifications may retire the current child before the
-        // clicked parent's ACK. Preserve that original Archive correlation only.
+        // clicked parent's ACK. Preserve that original Archive correlation, and the choice of another conversation.
         for(auto it=session_requests.begin();it!=session_requests.end();++it)
-            if(it->kind=="archive" && it->currentThread==id && session_request_current(*it))it->current_thread_archived=true;
+            if((it->kind=="archive" || it->kind=="select-read") && it->currentThread==id && session_request_current(*it))it->current_thread_archived=true;
         const bool wasRetiring=generic_retiring;generic_retiring=true;
         const auto restoreRetirement=qScopeGuard([&]{if(current() && !generic_revoke_pending)generic_retiring=wasRetiring;});
         if(native_call && native_call->record->thread==id) {
@@ -3515,6 +3528,7 @@ struct AssistantViewModel::State {
         generic_items.clear();generic_item_rows.clear();generic_final_items.clear();generic_summary_parts.clear();
         release_reset_files();
         if(!current())return false;
+        if(chosen && account_selection_wait) {account_selection_wait->thread.clear();account_selection_wait->proof=file_projection();}
         generic_retiring=wasRetiring;transport->settleOperation();
         return current();
     }
