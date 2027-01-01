@@ -22,6 +22,7 @@ TestCase {
     property var reference
     property var originalTheme
     property string originalMeasuredStyle
+    property bool originalSideBar
     Component {
         id: application
         Main {}
@@ -32,6 +33,7 @@ TestCase {
     function init() {
         originalTheme = Style.Colors.theme;
         originalMeasuredStyle = Preferences.patternMeasuredStyle;
+        originalSideBar = Preferences.sideBarBeside;
         Preferences.experimentXAxis = "native";
         Preferences.experimentYScale = "linear";
         Preferences.analysisYScale = "linear";
@@ -46,6 +48,7 @@ TestCase {
         Session.closeProject();
         Style.Colors.theme = originalTheme;
         Preferences.patternMeasuredStyle = originalMeasuredStyle;
+        Preferences.sideBarBeside = originalSideBar; // The range checks close the sidebar, which the app remembers.
         if (appWindow)
             appWindow.destroy();
         appWindow = null;
