@@ -268,7 +268,7 @@ Item {
         id: hat
 
         active: intro.seasonalEffect !== null && intro.running
-        visible: rollingMark.visible && !(intro.skipping && intro.roll === 1 && intro.wordmark.idleDecoration)
+        visible: rollingMark.visible
         opacity: intro.seasonalEffect && intro.seasonalEffect.holdForHandoff && intro.wordmark.idleDecoration ? 1 : 1 - intro.reveal
         readonly property bool follows: !(intro.seasonalEffect && intro.seasonalEffect.staysInPlace)
         x: follows ? rollingMark.x : intro.markEnd.x
