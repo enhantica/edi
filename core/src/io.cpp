@@ -4776,7 +4776,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
     }
 
     read_data_range(block, experiment, resolved.mode, where);
-    if (experiment.data && !experiment.calculation_only) {
+    if (experiment.data && !experiment.calculation_only && !only_zero_counts(experiment.data->intensity_meas.get())) {
         const std::vector<double>& su = experiment.data->intensity_meas_su.get();
         const std::vector<PointExclusion> rows = point_exclusions(experiment);
         for (std::size_t i = 0; i < su.size(); ++i) {

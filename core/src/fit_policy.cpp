@@ -104,6 +104,10 @@ void validate_joint_request(const Project& project,
                                         detail::printable_id(name) +
                                         "' contains a reserved delimiter ('.', '[' or ']')");
         }
+        if (only_zero_counts(patterns[bank].intensity_meas.get())) {
+            throw std::invalid_argument("edi fit_joint: every count of '" + name +
+                                        "' is zero, so there is nothing to fit in it");
+        }
         if (const auto [it, inserted] = seen.emplace(name, bank); !inserted) {
             throw std::invalid_argument("edi fit_joint: duplicate experiment name '" +
                                         detail::printable_id(name) + "' (banks " +

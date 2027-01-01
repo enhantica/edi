@@ -7929,6 +7929,11 @@ NB_MODULE(_edi, m) {
                 out["skipped"] = report.skipped;
                 out["negative_points"] = report.negative_points;
                 out["refused"] = refused;
+                nb::list empty;
+                for (const std::string& file : report.empty) {
+                    empty.append(file);
+                }
+                out["empty"] = empty;
                 return out;
             },
             "Internal: the scan's skipped and refused files as its results index reads them (edi fit's "

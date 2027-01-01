@@ -1012,6 +1012,10 @@ def _skipped_line(project: edi.Project) -> str:
             f'Skipped: {files} file(s) with no intensity above zero or whose fit could not start, '
             f'{points} point(s) with a zero or negative intensity'
         )
+    empty = report.get('empty', [])
+    out.extend(f'  {name}: no intensity above zero' for name in empty[:10])
+    if len(empty) > 10:
+        out.append(f'  ... and {len(empty) - 10} more')
     if refused:
         out.append(f'Refused: {len(refused)} file(s), skipped or recorded as failed')
         out.extend(f'  {name}: {why}' for name, why in refused[:10])

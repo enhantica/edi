@@ -6928,6 +6928,28 @@ std::shared_ptr<const crysta::ScanPoints> demand_scan_points(const Project& proj
     return given_scan_points(datasets, ready_file);
 }
 
+bool only_zero_counts(const std::vector<double>& intensity) {
+    return !intensity.empty() && std::ranges::all_of(intensity, [](double y) { return y == 0.0; });
+}
+
+namespace {
+// A measurement with the beam off holds nothing but zeros. The readers leave out a point without counts, so they
+// refuse the whole file; it is shown all the same, every point without weight, so no fit takes one.
+// The rows of such a text file; nothing for any other, whose refusal stands.
+std::optional<crysta::PlainData> zero_counts_file(const std::string& path) {
+    try {
+        crysta::PlainData read = crysta::read_plain_data(path, false);
+        if (!only_zero_counts(read.y)) return std::nullopt;
+        read.sigma.assign(read.x.size(), 0.0);
+        return read;
+    } catch (const std::exception&) {
+        return std::nullopt;
+    }
+}
+
+constexpr const char* kZeroCountsNote = "every count is zero, so the points are shown and no fit uses them";
+}  // namespace
+
 namespace {
 // What crysta's scan reader finds wrong with the text file at `path`, said of the file by its name, or empty when it says
 // no more than that the file holds no row.
@@ -7123,13 +7145,24 @@ PdDataBase read_scan_dataset(const std::string& directory, const std::string& fi
                                                 "linked data again");
             }
             if (const std::string refusal = scan_file_refusal(member); !refusal.empty()) throw std::invalid_argument(refusal);
-            return crysta::read_sequential_scan_data(member, &axis_text);
+            try {
+                return crysta::read_sequential_scan_data(member, &axis_text);
+            } catch (const std::invalid_argument&) {
+                std::optional<crysta::PlainData> zeros = zero_counts_file(member);
+                if (!zeros) throw;
+                axis_text = std::move(zeros->x_text);
+                return crysta::PdDataBase(std::move(zeros->x), std::move(zeros->y), std::move(zeros->sigma));
+            }
         }
         // A point of an HDF5 series: `directory` is its file and `file` the point's key, read as the fit reads it.
         nexus::Layout layout = nexus::layout(directory);
         keep_saved_point_names(layout, directory, series_digest, file);
         nexus::Rows rows = nexus::read_rows(directory, layout, nexus::point_index(layout, file));
         to_experiment_axis(layout, known_calibration(nexus::metadata(directory, layout), known), mode, rows);
+        if (only_zero_counts(rows.y)) {
+            std::vector<double> unweighted(rows.x.size(), 0.0);
+            return crysta::PdDataBase(std::move(rows.x), std::move(rows.y), std::move(unweighted));
+        }
         return crysta::read_scan_point_data(
             {std::move(rows.x), std::move(rows.y), std::move(rows.sigma), layout.errors.empty()}, file);
     }();
@@ -7153,16 +7186,19 @@ PlainDataRows read_plain_data(const std::string& path) {
     try {
         read = crysta::read_plain_data(path, true);
     } catch (const std::exception& refusal) {
-        throw IoError(refusal.what());
+        std::optional<crysta::PlainData> zeros = zero_counts_file(path);
+        if (!zeros) throw IoError(refusal.what());
+        read = std::move(*zeros);
     }
+    const bool zeros = only_zero_counts(read.y);
     // The reader leaves a zero only beside points that were measured, and drops those of them without counts.
-    if (std::ranges::all_of(read.sigma, [](double sigma) { return sigma == 0.0; }))
+    if (!zeros && std::ranges::all_of(read.sigma, [](double sigma) { return sigma == 0.0; }))
         throw IoError("data file '" + path + "' holds no data rows");
     PlainDataRows rows{std::move(read.x),     std::move(read.y),       std::move(read.sigma),
                        read.counts.skipped,   read.counts.nonpositive, read.counts.duplicates,
                        read.counts.reordered, read.counts.derived,     InstrumentPreset{}};
     rows.x_text = std::move(read.x_text);
-    rows.uncertainties = crysta::uncertainties_note(read.counts, rows.x.size());
+    rows.uncertainties = zeros ? kZeroCountsNote : crysta::uncertainties_note(read.counts, rows.x.size());
     return rows;
 }
 
@@ -7277,9 +7313,15 @@ PlainDataRows plain_rows_of(nexus::Rows rows, const std::string& path,
         finite.sigma.push_back(supplied ? rows.sigma[i] : std::numeric_limits<double>::quiet_NaN());
         origins.push_back(own.empty() ? origin : own[i]);
     }
+    const bool zeros = only_zero_counts(finite.y);
+    // Not judged, so none is left out for its missing counts: each is a point its file leaves out of the fit.
+    if (zeros) {
+        finite.sigma.assign(finite.x.size(), 0.0);
+        origins.assign(finite.x.size(), crysta::UncertaintyOrigin::Exact);
+    }
     crysta::JudgedPoints judged = crysta::judge_points(finite.x, finite.y, finite.sigma, origins);
     // Points that were not measured are no data by themselves: read again from a copy, their zeros would say nothing.
-    if (std::ranges::all_of(judged.sigma, [](double sigma) { return sigma == 0.0; })) throw IoError(path + " holds no data rows");
+    if (!zeros && std::ranges::all_of(judged.sigma, [](double sigma) { return sigma == 0.0; })) throw IoError(path + " holds no data rows");
     for (const std::size_t i : judged.kept) {
         out.x.push_back(finite.x[i]);
         out.y.push_back(finite.y[i]);
@@ -7290,7 +7332,7 @@ PlainDataRows plain_rows_of(nexus::Rows rows, const std::string& path,
     out.duplicates = judged.counts.duplicates;
     out.reordered = judged.counts.reordered;
     out.derived = judged.counts.derived;
-    out.uncertainties = crysta::uncertainties_note(judged.counts, out.x.size());
+    out.uncertainties = zeros ? kZeroCountsNote : crysta::uncertainties_note(judged.counts, out.x.size());
     return out;
 }
 
@@ -8891,6 +8933,8 @@ ScanNotesReport scan_notes_report(const Project& project) {
             report.refused.emplace_back(datasets.files[place], row.refusal);
         } else if (row.offset >= 0) {
             ++report.fitted;
+        } else if (row.skipped) {
+            report.empty.push_back(datasets.files[place]);
         }
     }
     return report;
@@ -15176,18 +15220,40 @@ void note_start_adjustment(const std::string& code, const std::string& message) 
     }
 }
 
-void print_engine_diagnostics() {
-    crysta::set_diagnostic_handler(
-        [](const std::string& severity, const std::string& code, const std::string& message) {
-            note_start_adjustment(code, message);
-            if (!log_shows(severity)) return;
-            // A relation Auto fit sets for one fit, which the user does not have.
-            if (code == "crysta.domain.constraint_range" && message.starts_with("constraint 'touching_")) return;
-            const std::lock_guard<std::mutex> lock(printed_mutex);
-            if (printed.insert(std::to_string(messages_of) + '\n' + code + '\n' + message).second) {
-                std::cerr << severity << ' ' << code << ": " << message << '\n';
-            }
-        });
+void print_diagnostic(const std::string& severity, const std::string& code, const std::string& message) {
+    note_start_adjustment(code, message);
+    if (!log_shows(severity)) return;
+    // A relation Auto fit sets for one fit, which the user does not have.
+    if (code == "crysta.domain.constraint_range" && message.starts_with("constraint 'touching_")) return;
+    const std::lock_guard<std::mutex> lock(printed_mutex);
+    if (printed.insert(std::to_string(messages_of) + '\n' + code + '\n' + message).second) {
+        std::cerr << severity << ' ' << code << ": " << message << '\n';
+    }
+}
+
+void print_engine_diagnostics() { crysta::set_diagnostic_handler(print_diagnostic); }
+
+void collect_diagnostic(const std::string& severity, const std::string& code, const std::string& message) {
+    note_start_adjustment(code, message);
+    if (!log_shows(severity)) return;
+    if (code == "crysta.domain.adp_not_positive_definite" || code == "crysta.domain.constraint_range") {
+        return;
+    }
+    if (engine_warnings_read != nullptr) {
+        if (std::ranges::find(*engine_warnings_read, message) == engine_warnings_read->end()) engine_warnings_read->push_back(message);
+        return;
+    }
+    EngineWarning warning{messages_here != 0 ? messages_here : messages_of.load(), message};
+    const std::lock_guard<std::mutex> lock(engine_warnings_mutex);
+    if (warning.scope >= engine_warnings_from && std::ranges::find(engine_warnings, warning) == engine_warnings.end()) {
+        engine_warnings.push_back(std::move(warning));
+    }
+}
+
+// A warning of edi's own, said where the engine's go.
+void say_warning(const std::string& code, const std::string& message) {
+    const auto say = engine_collected ? collect_diagnostic : print_diagnostic;
+    say("warning", code, message);
 }
 }  // namespace
 
@@ -15212,22 +15278,7 @@ bool log_shows(const std::string& severity) {
 
 void collect_engine_warnings() {
     engine_collected = true;
-    crysta::set_diagnostic_handler([](const std::string& severity, const std::string& code, const std::string& message) {
-        note_start_adjustment(code, message);
-        if (!log_shows(severity)) return;
-        if (code == "crysta.domain.adp_not_positive_definite" || code == "crysta.domain.constraint_range") {
-            return;
-        }
-        if (engine_warnings_read != nullptr) {
-            if (std::ranges::find(*engine_warnings_read, message) == engine_warnings_read->end()) engine_warnings_read->push_back(message);
-            return;
-        }
-        EngineWarning warning{messages_here != 0 ? messages_here : messages_of.load(), message};
-        const std::lock_guard<std::mutex> lock(engine_warnings_mutex);
-        if (warning.scope >= engine_warnings_from && std::ranges::find(engine_warnings, warning) == engine_warnings.end()) {
-            engine_warnings.push_back(std::move(warning));
-        }
-    });
+    crysta::set_diagnostic_handler(collect_diagnostic);
 }
 
 std::vector<std::string> take_engine_warnings() {
@@ -15452,6 +15503,10 @@ namespace {
 // an incomplete instrument).
 std::optional<crysta::CommonScaleEstimate> common_scale_estimate_of(const Project& project, std::size_t experiment) {
     if (experiment >= project.experiments.size()) {
+        return std::nullopt;
+    }
+    // A scale fitted to zeros would be zero.
+    if (const auto& data = project.experiments[experiment]->data; data && only_zero_counts(data->intensity_meas.get())) {
         return std::nullopt;
     }
     const BuiltExperiments banks = calculation_banks(project.experiments);
@@ -18504,6 +18559,13 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
     const bool single_crystal = experiments.size() == 1 && experiment().reflections.has_value();
     if (!single_crystal) {
         detail::validate_fit_request(grid, observed, sigma, *this);
+        if (only_zero_counts(observed) && !experiments.empty()) {
+            throw std::invalid_argument("edi fit: every count of '" + experiment().name.value() +
+                                        "' is zero, so there is nothing to fit");
+        }
+    } else if (const auto& measured = experiment().reflections; measured && only_zero_counts(measured->intensity_meas.get())) {
+        throw std::invalid_argument("edi fit: every intensity of '" + experiment().name.value() +
+                                    "' is zero, so there is nothing to fit");
     }
     if (!experiments.empty() && !single_crystal) {
         require_auto_background_for(experiment(), grid, observed);  // the one experiment a single fit fits
@@ -19857,6 +19919,12 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
             throw std::invalid_argument(
                 "edi fit_joint: single crystals fit over one structure, each linking it once and enabled");
         }
+        for (const auto& experiment : experiments) {
+            if (experiment->reflections && only_zero_counts(experiment->reflections->intensity_meas.get())) {
+                throw std::invalid_argument("edi fit_joint: every intensity of '" + experiment->name.value() +
+                                            "' is zero, so there is nothing to fit in it");
+            }
+        }
         crysta::Project project = [&]() -> crysta::Project {
             if (phases) {
                 return crysta::Project(to_crysta_structures(*this), experiment_list(built));
@@ -20645,6 +20713,9 @@ std::optional<std::pair<double, double>> used_data_ends(const ExperimentBase& ex
 }
 
 BackgroundEstimate estimate_background(const ExperimentBase& experiment, const BackgroundEstimateOptions& options) {
+    if (experiment.data && only_zero_counts(experiment.data->intensity_meas.get())) {
+        throw std::invalid_argument("the background cannot be estimated: every count is zero");
+    }
     const crysta::BackgroundEstimateInput input = engine_estimate_input(experiment, options.use_model);
     if (experiment.background_type != "line-segment") {
         // A polynomial about its origin, a Chebyshev series over its domain: the declared ones,
@@ -20745,7 +20816,9 @@ bool edited_by_hand(const ExperimentBase& experiment) {
            experiment.background_estimate_points != points_digest(experiment);
 }
 
+// Zeros alone are nothing to estimate from: the background of the other files of a scan stays.
 bool has_included_points(const ExperimentBase& experiment) {
+    if (experiment.data && only_zero_counts(experiment.data->intensity_meas.get())) return false;
     return !engine_estimate_input(experiment, "ignore").x.empty();
 }
 
@@ -20948,7 +21021,33 @@ bool background_estimates_due(const Project& project) {
                        [](const auto& experiment) { return background_estimate_due(*experiment); });
 }
 
+namespace {
+// An automatic background of data with only zero counts stays as it was. Said once for each such data of a project,
+// where the engine's own warnings go, and not at every calculation.
+void warn_of_zero_counts(const Project& project) {
+    static std::mutex mutex;
+    static std::set<std::tuple<std::uint64_t, std::string, std::size_t, double, double>> told;
+    for (const auto& experiment : project.experiments) {
+        if (!declares_auto(*experiment) || !experiment->data) continue;
+        if (!only_zero_counts(experiment->data->intensity_meas.get())) continue;
+        // Recorded as the estimate for these data: a load has said why it has none.
+        if (experiment->background_estimate_inputs == inputs_digest(*experiment, background_estimate_options(*experiment))) continue;
+        const std::vector<double>& x = experiment->data->axis();
+        const std::string name = experiment->name.value();
+        {
+            const std::lock_guard<std::mutex> lock(mutex);
+            const double first = x.empty() ? 0.0 : x.front();
+            const double last = x.empty() ? 0.0 : x.back();
+            if (!told.emplace(project.message_scope, name, x.size(), first, last).second) continue;
+        }
+        messages_of = messages_here = project.message_scope;
+        say_warning("edi.background.zero_counts", "the background of '" + name + "' cannot be estimated: every count is zero");
+    }
+}
+}  // namespace
+
 bool refresh_background_estimates(Project& project, std::vector<std::pair<std::string, std::string>>* reasons) {
+    warn_of_zero_counts(project);
     if (!background_estimates_due(project)) {
         return false;
     }

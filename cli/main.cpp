@@ -278,6 +278,9 @@ std::string skipped_lines(const edi::Project& project) {
         out += "Skipped: " + std::to_string(report.skipped) +
                " file(s) with no intensity above zero or whose fit could not start, " +
                std::to_string(report.negative_points) + " point(s) with a zero or negative intensity\n";
+    const std::size_t empty = report.empty.size(), shown = std::min<std::size_t>(empty, 10);
+    for (std::size_t at = 0; at < shown; ++at) out += "  " + report.empty[at] + ": no intensity above zero\n";
+    if (empty > shown) out += "  ... and " + std::to_string(empty - shown) + " more\n";
     const std::size_t refused = report.refused.size(), named = std::min<std::size_t>(refused, 10);
     if (refused > 0)
         out += "Refused: " + std::to_string(refused) + " file(s), skipped or recorded as failed\n";
