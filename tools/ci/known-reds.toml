@@ -47,33 +47,6 @@ error = "AssertionError tests/system/py/test_e04_t11_wasm_fit.py:39"
 issue = "532"
 
 [[test]]
-nodeid = "tests/unit/app/tst_scan_table_widths.qml::ScanTableWidths::test_redo_restores_dataset_column_widths"
-platforms = ["macOS"]
-owner = "edi"
-reason = "Redo restores the dataset names with a Name column too narrow to show them. Fix for 26.22."
-expires = 2027-01-15
-error = "tests/unit/app/tst_scan_table_widths.qml(328) () Redo restores the dataset Name columns to their freshly measured widths"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_scan_table_widths.qml::ScanTableWidths::test_redo_restores_data_file_column_widths"
-platforms = ["macOS"]
-owner = "edi"
-reason = "Redo leaves the Data file column at 56 pixels. Fix for 26.22."
-expires = 2027-01-15
-error = "tests/unit/app/tst_scan_table_widths.qml(342) () Redo restores the dataset Data file columns to their freshly measured widths"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_scan_table_widths.qml::ScanTableWidths::test_scan_changes_publish_bounded_rows_and_width_work"
-platforms = ["macOS"]
-owner = "edi"
-reason = "Replacing a scan repeats the three bounded Name and Data file width calculations. Fix for 26.22."
-expires = 2027-01-15
-error = "tests/unit/app/tst_scan_table_widths.qml(308) () Undo and replacement measure each Name and Data file width once"
-issue = "506"
-
-[[test]]
 nodeid = "tests/system/py/test_e09_t58_absorption_cli_canonicalization.py::test_both_clis_write_one_typed_none_absorption_tree[absent]"
 platforms = ["Linux"]
 owner = "slot D"
