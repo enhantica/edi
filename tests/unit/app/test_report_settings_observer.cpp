@@ -1019,9 +1019,11 @@ public:
         directories_.push_back(std::move(directory));
         return result;
     }
-    Q_INVOKABLE QUrl copyProject(const QUrl& input) {
+    // A kept copy lies beside the test program: the app treats one in the temporary folder as its own working copy.
+    Q_INVOKABLE QUrl copyProject(const QUrl& input, bool kept = false) {
         if (!absoluteLocalFileUrl(input)) return {};
-        auto directory = std::make_unique<QTemporaryDir>(QDir::tempPath() + "/edi-settings-XXXXXX");
+        const auto parent = kept ? QCoreApplication::applicationDirPath() : QDir::tempPath();
+        auto directory = std::make_unique<QTemporaryDir>(parent + "/edi-settings-XXXXXX");
         if (!directory->isValid()) return {};
         QDir source(input.toLocalFile());
         if (!source.exists()) return {};
@@ -1277,7 +1279,7 @@ public:
     Q_INVOKABLE QUrl legacy(const QUrl& location) const {
         if (!absoluteLocalFileUrl(location)) return {};
         QDir root = QFileInfo(location.toLocalFile()).absoluteDir();
-        if (root.dirName() == "EasyScience") root.cdUp();
+        if (root.dirName() == "EasyDiffraction") root.cdUp();
         return QUrl::fromLocalFile(root.filePath("settings.ini"));
     }
     Q_INVOKABLE void erase(const QUrl& location, const QString& group, const QString& key) const {
