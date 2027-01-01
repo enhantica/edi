@@ -260,18 +260,90 @@ def test_project_preparations_have_a_visible_shown_fit_refusal_before_work():
         'A write preparation must reach shown-fit admission before work or asking the user: '
         + ', '.join(missing)
     )
-    for entry, writer in {
-        'removeExperiment': 'eraseExperiment',
-        'removeExperimentGroup': 'removeExperimentBlocks',
-        'removeDataset': 'removeExperimentBlocks',
-    }.items():
-        assert any(
-            re.search(r'if\s*\(mayRemove\(.*?\)\)\s*' + writer + r'\(', body, re.DOTALL)
-            for body in bodies.get(entry, ())
-        ), f'{entry} must ask the removal owner before it calls its writer'
-    assert any('return agreedOneWay(' in body for body in bodies.get('mayRemove', ())), (
-        'Removal of measured data must ask through the shared refusal and consent boundary'
+    assert not _unasked_removals(bodies), (
+        'Every removal of measured data must wait for the answer to the one shared question: '
+        + '; '.join(_unasked_removals(bodies))
     )
+
+
+REMOVAL_WRITERS = ('eraseExperiment', 'removeExperimentBlocks')
+
+
+def _unasked_removals(bodies):
+    """Say where a removal goes on without the answer of agreedOneWay."""
+    wrong = []
+    # Each public removal calls its writer only under mayRemove, and nobody else calls a writer.
+    removals = {'removeExperiment', 'removeExperimentGroup', 'removeDataset'}
+    writers = r'\b(?:' + '|'.join(REMOVAL_WRITERS) + r')\('
+    guarded = r'\bif\s*\(mayRemove\((?:[^{}]|\{[^{}]*\})*?\)\)\s*' + writers
+    for name, methods in bodies.items():
+        calls = sum(len(re.findall(writers, body)) for body in methods)
+        asked = sum(len(re.findall(guarded, body)) for body in methods)
+        if name in removals and not asked:
+            wrong.append(f'{name} does not ask mayRemove before its writer')
+        if name not in REMOVAL_WRITERS and calls != asked:
+            wrong.append(f'{name} calls a removal without asking mayRemove')
+    # mayRemove gives the answer of the shared question; only an experiment without measured
+    # data goes past it.
+    for body in bodies.get('mayRemove', ['']):
+        kept = re.findall(r'\bconst\s+(?:bool|auto)\s+(\w+)\s*=\s*agreedOneWay\(', body)
+        answers = len(re.findall(r'\bagreedOneWay\(', body))
+        # A return of a lambda inside the question is no answer of mayRemove.
+        outside = re.sub(r'\[[^][]*\]\s*\{[^{}]*\}', '', body)
+        returned = [value.strip() for value in re.findall(r'\breturn\b([^;]*);', outside)]
+        free = re.findall(
+            r'if\s*\(!blocksHoldMeasuredData\(blocks\)\)\s*return\s+true\s*;', outside
+        )
+        rest = [value for value in returned if value != 'true']
+        if answers != 1:
+            wrong.append('mayRemove does not ask the shared question exactly once')
+        if returned.count('true') != len(free) or len(free) > 1:
+            wrong.append('mayRemove agrees by itself for measured data')
+        if len(rest) != 1 or not (rest[0].startswith('agreedOneWay(') or rest[0] in kept):
+            wrong.append('mayRemove does not return the answer of the shared question')
+    return wrong
+
+
+def test_a_removal_without_the_answer_is_found():
+    ask = 'agreedOneWay({name, [this, blocks] { return measured(blocks); }, std::move(retry), {}})'
+    free = 'if (!blocksHoldMeasuredData(blocks)) return true;'
+    good = {
+        'removeExperiment': [
+            'if (mayRemove({index}, false, [this] { retry(); })) eraseExperiment(index);'
+        ],
+        'removeExperimentGroup': [
+            'if (mayRemove(blocks, false, [this] { retry(); })) removeExperimentBlocks(blocks);'
+        ],
+        'removeDataset': [
+            'if (mayRemove(blocks, true, [this] { retry(); })) removeExperimentBlocks(blocks);'
+        ],
+        'removeExperimentBlocks': ['eraseExperiment(0);'],
+    }
+    for body in (
+        f'{free} return {ask};',
+        f'{free} const bool agreed = {ask}; note(); return agreed;',
+    ):
+        assert not _unasked_removals(good | {'mayRemove': [body]}), (
+            'The answer may be returned at once or kept first: ' + body
+        )
+    for body in (
+        f'{free} const bool agreed = {ask}; return true;',
+        f'{free} (void){ask}; return !agreed;',
+        f'return true; return {ask};',
+        f'{free} return true;',
+    ):
+        assert _unasked_removals(good | {'mayRemove': [body]}), (
+            'A removal that does not wait for the answer must be found: ' + body
+        )
+    kept = {'mayRemove': [f'{free} return {ask};']}
+    for name, body in (
+        ('removeExperiment', 'eraseExperiment(index);'),
+        ('removeDataset', good['removeDataset'][0] + ' removeExperimentBlocks(others);'),
+        ('clearAll', 'removeExperimentBlocks(all);'),
+    ):
+        assert _unasked_removals(good | kept | {name: [body]}), (
+            'A removal beside the question must be found in ' + name
+        )
 
 
 def test_synchronous_public_edits_reach_an_announcing_project_writer():

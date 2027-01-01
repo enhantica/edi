@@ -1102,7 +1102,9 @@ Rectangle {
                 mouseClick(toggle, toggle.width / 2, toggle.height / 2);
             const bounds = data.near ? [95, 105, 555, 1005] : [-345, 545, 995, 1005];
             // Only datasets visible after zoom set the range (ADR-0102 rule 6).
-            const [low, high] = data.near ? [0, 128] : [128, 255];
+            const [low, high] = data.near ? [1, 128] : [128, 255];
+            tryCompare(named("layer"), "displayMin", data.near ? 0 : 1, 2000, "With every dataset in view the lowest of all sets the Map's floor");
+            tryCompare(named("layer"), "displayMax", 255, 2000, "With every dataset in view the highest of all sets the Map's ceiling");
             chart.setZoom([30, 60], data.near ? [95, 235] : [860, 1005]);
             const layer = named("layer"), axes = named("axes");
             tryVerify(() => axes.axisX.min === 30 && axes.axisX.max === 60 &&
@@ -1119,7 +1121,7 @@ Rectangle {
             for (const y of witnesses) {
                 const point = layer.mapToItem(chart, layer.width / 2, (axes.axisY.max - y) / dy);
                 const actual = frame.pixel(Math.round(point.x), Math.round(point.y));
-                const candidates = [-2, -1, 0, 1, 2].map(offset => edgeValue(y + offset * dy, 45, bounds, [0, 128, 255], [[10, 112.4], [10, 112.4], [10, 112.4]], data.smooth)).map(value => rgb(colours[Math.max(0, Math.min(255, Math.round(255 * (value - low) / (high - low))))]));
+                const candidates = [-2, -1, 0, 1, 2].map(offset => edgeValue(y + offset * dy, 45, bounds, [1, 128, 255], [[10, 112.4], [10, 112.4], [10, 112.4]], data.smooth)).map(value => rgb(colours[Math.max(0, Math.min(255, Math.round(255 * (value - low) / (high - low))))]));
                 verify(candidates.some(value => ["r", "g", "b"].every(channel => Math.abs(value[channel] - actual[channel]) <= 2 / 255)), "Actual Map blending follows edge-zone ownership through the middle row centre to its quarter-band endpoint; y=" + y + " smooth=" + data.smooth + " actual=" + actual);
             }
         }

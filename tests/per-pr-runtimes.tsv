@@ -357720,6 +357720,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_e05_t1_input_declaration
 0.010	tests/unit/py/test_e09_t53_runtime_cadence.py::test_banked_measurement_does_not_expire_when_collection_is_unchanged
 0.000	tests/unit/py/test_e09_t53_runtime_cadence.py::test_changed_collection_measures_only_new_nodes_and_rejects_a_new_breach
 0.010	tests/unit/py/test_e09_t53_runtime_cadence.py::test_owner_cadence_has_only_quick_and_full_entry_points
+UNMEASURED:awaiting-ci	tests/unit/py/test_e09_t53_runtime_cadence.py::test_the_cases_on_the_data_of_a_user_are_named_once_and_exist
 0.000	tests/unit/py/test_e09_t53_runtime_cadence.py::test_unchanged_collection_keeps_banked_measurement_without_reading_evidence
 0.050	tests/unit/py/test_e09_t55_adapter_classification.py::test_e09_t55_adapter_mapping_logic_measurement_is_total_and_anchored
 0.000	tests/unit/py/test_e09_t55_python_api_coverage.py::test_cli_human_and_machine_channels_preserve_public_output_contract
@@ -357959,6 +357960,7 @@ UNMEASURED:awaiting-candidate-run	tests/unit/py/test_lesson_standalone_commands.
 0.000	tests/unit/py/test_online_host_failure_boundary.py::test_unavailable_host_refuses_before_a_new_request_or_wait[send-False-0]
 0.000	tests/unit/py/test_online_host_failure_boundary.py::test_unavailable_host_refuses_before_a_new_request_or_wait[send-False-7]
 0.000	tests/unit/py/test_online_host_failure_boundary.py::test_unavailable_host_refuses_before_a_new_request_or_wait[send-True-None]
+UNMEASURED:awaiting-ci	tests/unit/py/test_operation_entry_census.py::test_a_removal_without_the_answer_is_found
 0.000	tests/unit/py/test_operation_entry_census.py::test_project_entry_census_requires_a_shown_fit_disposition
 0.040	tests/unit/py/test_operation_entry_census.py::test_project_preparations_have_a_visible_shown_fit_refusal_before_work
 0.000	tests/unit/py/test_operation_entry_census.py::test_public_entries_cannot_appear_outside_the_ownership_inventory[FitViewModel]
