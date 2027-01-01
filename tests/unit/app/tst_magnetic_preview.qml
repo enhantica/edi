@@ -1729,11 +1729,11 @@ TestCase {
                        hkl + ": displayed " + cell.full + ", reference " + value);
                 if (column === 3) {
                     if (full !== 0 && (Math.abs(full) < .001 || Math.abs(full) >= 1000)) {
-                        compare(cell.number, Ui.shorterThreeDigitNumber(full),
+                        compare(cell.number, Ui.threeDigitDisplay(full),
                                 "ADR-0017 preserves three significant digits for the outlying magnetic factor at " + hkl);
                     } else {
-                        verify(/^-?\d+\.\d{3}$/.test(cell.number) && Math.abs(Number(cell.number) - full) <= .00050001,
-                               "The magnetic squared factor uses three decimal places for " + hkl);
+                        compare(cell.number, Ui.threeDecimals(full),
+                                "The magnetic squared factor has up to three decimals and no zeros at the end for " + hkl);
                     }
                 }
             }
@@ -2336,6 +2336,9 @@ TestCase {
 
     function test_compact_sidebar_ion_can_be_selected() {
         Ui.inCompactWindow(test, appWindow, () => {
+            click("appBar.tab.structure");
+            Ui.showSidebar(test, Probe, appWindow);
+            tryCompare(AppState, "sideMoving", false, 2000, "The sidebar has finished moving");
             groups("structure", "basic");
             Ui.expandGroup(test, Probe, appWindow, "group.atom_site_moment");
             const table = findChild(Ui.page(appWindow), "atomSiteMoments.list");

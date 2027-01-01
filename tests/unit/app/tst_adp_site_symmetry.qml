@@ -210,7 +210,7 @@ Item {
         function checkGeneralBetaWidening(atom, value) {
             const name = "atomSiteAdp.ani23." + atom;
             const cell = control(name);
-            const expected = "0.000440";
+            const expected = "0.00044";
             const naturalWidth = cell.width;
             const fontSize = cell.font.pixelSize;
             const two = "4.4×10⁻¹²", one = "4×10⁻¹²";
@@ -236,7 +236,7 @@ Item {
             tryVerify(() => cell.width > narrowWidth &&
                           cell.width - cell.leftPadding - cell.rightPadding >= cell.fullMetrics.advanceWidth(expected),
                       2000, "The wider beta column has room for all three significant digits");
-            tryCompare(cell, "text", expected, 2000, "The wider field restores the complete three-digit token");
+            tryCompare(cell, "text", expected, 2000, "The wider field restores the complete number");
             compare(cell.font.pixelSize, fontSize, "The complete token uses the same fixed font size");
             close(cell.item.value, value, "Narrowing and widening preserve the independently authored beta value");
             binding.when = false;

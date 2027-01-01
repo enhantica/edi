@@ -290,7 +290,19 @@ TestCase {
             verify(index >= 0, "gate 3: fixture block is selectable by its file identity");
             Session.project[data.page === "structure" ? "currentStructureIndex" : "currentExperimentIndex"] = index;
         }
-        const tiers = groupedWish && ["data", "refln"].includes(data.category) ? ["info"] : ["basic", "extras"];
+        // Measured data, reflections and start values are listed on Info (ADR-0118); the weights of a joint fit only for one.
+        const onInfo = ["data", "refln", "fit_parameter"].includes(data.category);
+        const tiers = onInfo ? ["info"] : ["basic", "extras"];
+        if (data.category === "joint_fit" &&
+            !/^_fitting_mode\.type\s+joint\s*$/m.test(Probe.readFile(ExampleRoots.fixedArchivePath(data.file)))) {
+            for (const tier of tiers) {
+                pane(data.page, tier);
+                verify(!Ui.groupNames(Ui.page(appWindow)).includes(data.category),
+                       "A fit that is not joint shows no weights of one in " + tier);
+            }
+            verify(Ui.groupNames(Ui.page(appWindow)).includes("minimizer"), "Extra lists its other groups, the minimizer among them");
+            return;
+        }
         let box = null;
         for (const tier of tiers) {
             pane(data.page, tier);
@@ -299,9 +311,9 @@ TestCase {
             }
         }
         verify(box !== null, "gate 3: the fixture loop appears in " + tiers.join(" or ") + ": " + data.category);
-        if (groupedWish)
+        if (groupedWish || onInfo)
             tryVerify(() => Review.tableProblem(box, data.rows) === "", 5000,
-                      "The selected WISH bank finishes displaying the authored loop");
+                      "The selected dataset finishes displaying the authored loop");
         compare(Review.tableProblem(box, data.rows), "", "gate 3: loop renders as a populated table: " + data.tag);
     }
     function test_theme_system_seam() {

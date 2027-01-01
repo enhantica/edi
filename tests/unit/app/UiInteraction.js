@@ -113,6 +113,21 @@ function inCompactWindow(testCase, window, testBody, timeLeft = ms => ms) {
     }
 }
 
+// A narrow window shows the main view or the sidebar; its app bar button brings the sidebar back (ADR-0103).
+function showSidebar(testCase, probe, window) {
+    const button = control(probe, window, "appBar.button.sideBar");
+    testCase.verify(button && button.enabled, "The app bar offers its sidebar button");
+    if (!button.shows)
+        click(testCase, probe, window, "appBar.button.sideBar");
+    testCase.tryCompare(button, "shows", true, 2000, "The sidebar button opens the sidebar");
+    testCase.verify(testCase.waitForPolish(window.contentItem), "The opened sidebar finishes its layout");
+}
+
+// Three decimals as a table at rest shows a value without an uncertainty: no zeros at the end (ADR-0017).
+function threeDecimals(number) {
+    return number.toFixed(3).replace(/\.?0+$/, "");
+}
+
 // Wheel over a scrollable viewport, leaving its clipping and overlay rules active.
 function compactClickPoint(testCase, item) {
     for (let viewport = item.parent; viewport; viewport = viewport.parent) {
