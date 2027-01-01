@@ -236,6 +236,8 @@ COMMITTED_SOURCE_PINS = {
         '2e9d5b17d919fece1ef78faac2c16c288523d1672a1ce02f857368984c9082f3',
     'repo:docs/user/cli/pd-xray-cwl_latp_scan-4f/project':
         'a722b2c4c42d05a040b85807bda6c7c8152ea56f1c830364c9544f70ecb1c2c4',
+    'repo:app/examples/pd-xray-cwl_lif/project':
+        '68b529afee29ac23e64b99107a7fa02d1748aae07ffe29f87488756b0bc5a1f8',
     'repo:docs/user/cli/pd-xray-cwl_lif_single/project':
         'cc20a3813aa92779f670f944dcad0501b059ae8a573ee72893c19148f55188fd',
     'repo:docs/user/cli/pd-xray-cwl_pbso4-lab/project':
@@ -1050,7 +1052,8 @@ def raw_source_hashes(case, source):
             (f'../scan/{member.name}', latp_scan.digest(member.read_bytes()))
             for member in latp_scan.members()
         )
-        hashes['../data/bm01.xye'] = latp_scan.digest((ROOT / latp_scan.TEMPLATE).read_bytes())
+        template = ROOT / fixed_source_path(latp_scan.TEMPLATE)
+        hashes['../data/bm01.xye'] = latp_scan.digest(template.read_bytes())
     return hashes
 
 
