@@ -32,6 +32,7 @@ std::vector<OperationFetch> operationFetches;
 }  // namespace
 // Only references from copied app objects are redirected; these delegate to real Qt.
 extern "C" bool operation_file_open(QFile* file, QIODeviceBase::OpenMode mode) {
+    if (mode.testFlag(QIODeviceBase::WriteOnly)) sealBeforeWrite(file->fileName());
     if (observingCanceledWrite && mode.testFlag(QIODeviceBase::WriteOnly))
         recordOperationWrite(file);
     return file->QFile::open(mode);

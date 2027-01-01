@@ -101,6 +101,7 @@ bool boundaryDownload = false;
 QByteArray downloadedArchive;  // the last archive handed to the browser as a download
 void sealAfterCore(const QString&);
 void sealBeforeCopy(const QString&, const QString&);
+void sealBeforeWrite(const QString&);
 void sealAfterCopy(const QString&);
 bool sealBeforeRename(const QString&, const QString&);
 void sealAfterRename(const QString&, bool);
