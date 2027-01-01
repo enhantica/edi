@@ -122,7 +122,11 @@ a value outside its documented range.
    single crystal is not judged on opening: its fit keeps the reflections it began with, and a cell it moved can take
    one over a limit, so the numbers can differ after a fit that is not outdated. While a fit is outdated, by a value,
    its points or a part that is gone (`fit_outdated`), a save leaves its record as it was, beside the fit's files
-   (`analysis/results.csv`, `analysis/results_experiments.csv`), which no save changes (ADR-0026). The
+   (`analysis/results.csv`, `analysis/results_experiments.csv`). A save is no new fit: it calculates nothing for these
+   two files and keeps them byte for byte, but for two changes of form. A file of an older version gets the present
+   names and units, where a number changes only by the exact factor between the units; the project's own files change
+   units only when you save ([ADR-0129](0129-crystallite-size-and-strain-per-phase.md) point 10). And when a scan
+   whose data lie outside the project is saved in another place, its rows name those files from there. The
    tutorials' "open the saved result" and the assistant's `fit_result_current` ask the same condition. Other measured
    data end the fit instead: its result is cleared, so there are no numbers and nothing to call outdated.
    In a scan the result that is shown is judged: the scan's by its template, one dataset's own fit by its own values and
