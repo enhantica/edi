@@ -100,7 +100,9 @@ def test_project_of_a_release_is_the_same_after_a_save(version, name, tmp_path):
 
 
 @pytest.mark.parametrize('version', sorted(EXPECTED))
-def test_save_leaves_out_a_quoted_mark_of_the_parent(version, tmp_path):
+def test_saves_keep_a_quoted_mark_of_the_parent(version, tmp_path):
+    # Before: the marks were read as not given and left out by the save. After: they are text that
+    # names no parent, kept by every save (ADR-0016).
     released = copied(version, 'parent_marks', tmp_path)
     before = parent_tokens(released)
     assert {name.split('_', 1)[1] for name in before} == set(PARENTS), (
@@ -109,17 +111,18 @@ def test_save_leaves_out_a_quoted_mark_of_the_parent(version, tmp_path):
     assert all(MARKS & set(tokens) for tokens in before.values()), (
         'Every structure of the release holds a mark in quotes'
     )
-    project = edi.Project.load(str(released))
-    for structure in project.structures:
+    first, second = tmp_path / 'first', tmp_path / 'second'
+    edi.Project.load(str(released)).save_as(str(first))
+    assert parent_tokens(first) == before, 'The first save keeps every mark in its quotes'
+    again = edi.Project.load(str(first))
+    for structure in again.structures:
         parent = structure.parent_space_group
-        assert not {'?', '.'} & {parent['name_h_m_alt'], parent['it_number']}, (
-            f'{structure.name} reads a quoted mark of its parent as not given'
+        given = [gemmi.cif.as_string(token) for token in before[structure.name]]
+        assert [parent['name_h_m_alt'], parent['it_number']] == given, (
+            f'{structure.name} gives the marks as the text they are'
         )
-    saved = tmp_path / 'saved'
-    project.save_as(str(saved))
-    assert parent_tokens(saved) == {
-        name: [token for token in tokens if token not in MARKS] for name, tokens in before.items()
-    }, 'The next save leaves the marks out and keeps what the file really gives'
+    again.save_as(str(second))
+    assert parent_tokens(second) == before, 'A save after the second opening keeps them too'
 
 
 def displacements(folder):
