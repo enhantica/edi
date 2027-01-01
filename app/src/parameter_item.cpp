@@ -247,6 +247,7 @@ void ParameterItem::refreshFileText() {
         const edi::FileText text = edi::file_text(*parameter_, su_rule_, exact_);
         const double number = parameter_->value.get();
         const crysta::Uncertainty& uncertainty = parameter_->uncertainty.get();
+        const double table_su = tableUncertainty();
         const bool mode_amplitude = category_.startsWith(QLatin1String("iso_")) &&
                                     category_.endsWith(QLatin1String("mode"));
         // An editor starts from the stored number, also where the file spells it with fewer digits.
@@ -254,15 +255,17 @@ void ParameterItem::refreshFileText() {
         const bool as_given = uncertainty.value_or(0.0) == 0.0 && edi::holds_given(*parameter_);
         edit = QString::fromStdString(as_given ? parameter_->given : edi::edit_text(number));
         saved = edit;
-        if (uncertainty.is_known() && *uncertainty != 0.0) {
+        if (table_su != 0.0) {
             // A value the save writes with every digit (a cell that rounded would not load) still reads rounded by
             // its s.u., as every other fitted value does; the save keeps the exact text.
-            const edi::FileText rounded = exact_ ? edi::file_text(*parameter_, su_rule_) : text;
+            edi::FileText rounded = exact_ ? edi::file_text(*parameter_, su_rule_) : text;
+            // The file gives a fixed value no s.u.; the table shows that of the fit that varied it.
+            if (rounded.su.empty()) rounded = edi::fitted_text(uid_.toStdString(), number, table_su, su_rule_);
             const auto [shown, shown_su] = edi::table_value_su(number, rounded.value, rounded.su, true, su_rule_);
             // The field shows the file's text only when the file spells the value as the field shows it; the exact
             // save keeps more digits than the rounded display, so an assistant told "the file's text" would read a
             // spelling the file does not hold.
-            if (exact_) shows_file_text = text.value == shown && text.su == shown_su;
+            if (exact_ || text.su.empty()) shows_file_text = text.value == shown && text.su == shown_su;
             // A size or strain coefficient's field has the power of ten its file has.
             const crysta::FileNumbers numbers(isCoefficient());
             saved = QString::fromStdString(edi::file_text(*parameter_, su_rule_, exact_).value);
@@ -372,6 +375,19 @@ const FitSays& fit_says(const edi::Project& project) {
 }
 }  // namespace
 
+// The s.u. a table shows, 0 for none: the value's own, or for one saved fixed after its fit, which the file writes
+// without, that of the fit's list while it has the fitted value (edi ADR-0152).
+double ParameterItem::tableUncertainty() const {
+    const crysta::Uncertainty& own = parameter_->uncertainty.get();
+    if (!own.is_none()) return own.value_or(0.0);
+    const edi::Project* project = own_ == nullptr ? editor_.currentProject() : nullptr;
+    if (project == nullptr || parameter_->free.get() || !project->fit_result.shown_fitted_names.empty()) return 0.0;
+    const std::string name = full_name_.toStdString();
+    const edi::FittedParameter* member = project->fit_result.member(name);
+    if (member == nullptr || !fit_says(*project).varied.contains(name)) return 0.0;
+    return member->uncertainty.get().value_or(0.0);
+}
+
 void ParameterItem::refreshStart() {
     // The report's fit table cells (report_model.cpp): the start in the item's display format, the change in % of it
     // with its direction apart, so the percentages align on their last digit and the arrow is drawn as an icon.
@@ -389,13 +405,12 @@ void ParameterItem::refreshStart() {
     }
     // The s.u.'s red and its reasons, for a parameter the fit varied, whatever is free for the next one.
     QStringList reasons;
-    if (const crysta::Uncertainty& su = parameter_->uncertainty.get();
-        own_ == nullptr && parameter_->spec != nullptr && su.is_known() && *su != 0.0) {
+    if (const double su = tableUncertainty(); own_ == nullptr && parameter_->spec != nullptr && su != 0.0) {
         if (const edi::Project* project = editor_.currentProject(); project != nullptr) {
             const FitSays& says = fit_says(*project);
             const crysta::DictionaryItem* item = crysta::find_dictionary_item(uid_.toStdString());
             if (parameter_->dependence == edi::Dependence::Independent && item != nullptr && !item->near_zero &&
-                std::fabs(*su) > std::fabs(parameter_->value.get()) &&
+                std::fabs(su) > std::fabs(parameter_->value.get()) &&
                 says.varied.contains(full_name_.toStdString())) {
                 reasons << QString::fromStdString(edi::su_poor_text());
             }
