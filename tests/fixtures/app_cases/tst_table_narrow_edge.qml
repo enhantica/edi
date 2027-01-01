@@ -178,8 +178,8 @@ Item {
         id: exponentCell
 
         y: table.height
-        width: 40
-        number: "-2.6×10⁻⁴"
+        width: 60
+        number: "-2.61×10⁻⁵"
     }
 
     FontMetrics {
@@ -364,8 +364,9 @@ Item {
         }
 
         function test_signed_exponent_fits_a_narrow_cell() {
-            tryCompare(exponentCell, "text", "-2.6×10⁻⁴");
-            verify(NumberText.renderedWidth(exponentCell.text, displayedNumber) <= exponentCell.width - exponentCell.leftPadding - exponentCell.rightPadding + 0.5);
+            tryCompare(exponentCell, "text", "-2.6×10⁻⁵", 5000, "A small number with a power of ten loses a digit to fit its cell");
+            verify(NumberText.renderedWidth(exponentCell.text, displayedNumber) <= exponentCell.width - exponentCell.leftPadding - exponentCell.rightPadding + 0.5,
+                "The signed exponent is drawn whole inside its cell");
         }
     }
 }
