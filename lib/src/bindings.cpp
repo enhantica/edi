@@ -605,7 +605,10 @@ static void assign_optional_parameter_slot(edi::OptionalParameter& field,
     }
     const bool absent = !field;
     // NOLINTNEXTLINE(bugprone-unchecked-optional-access): a value came in
-    if (absent) field = edi::Parameter(*incoming_value(incoming));
+    if (absent) {
+        field = edi::Parameter(*incoming_value(incoming));
+        field->given = edi::shortest_text(field->value.get());
+    }
     field->spec = &spec;
     try {
         assign_parameter_slot(*field, row, *incoming, name);
@@ -3895,6 +3898,7 @@ NB_MODULE(_edi, m) {
         // apart: "unknown" (a fit could not give one) and "none" (no fit gave one).
         .def("__init__", [](edi::Parameter* self, double value, std::optional<double> uncertainty, bool free) {
                  new (self) edi::Parameter(value, given_uncertainty(uncertainty), free);
+                 if (!uncertainty) self->given = edi::shortest_text(value);  // somebody gave it: a save keeps every digit
              }, "value"_a, "uncertainty"_a = nb::none(), "free"_a = false)
         .def_prop_rw(
             "value", [](const edi::Parameter& p) { return p.value.get(); },

@@ -8886,6 +8886,12 @@ std::vector<const LinkedStructure*> ActiveView::links_of(const BraggPdExperiment
     return out;
 }
 
+bool ActiveView::links_of(const BraggPdExperiment& experiment, const std::string& id) {
+    return std::ranges::any_of(links_of(experiment), [&](const LinkedStructure* link) {
+        return links_structure(experiment, *link, id);
+    });
+}
+
 bool ActiveView::admits(const std::string& expression) const {
     for (const std::string& alias : constraint_aliases(expression))
         if (hidden_aliases_.contains(alias)) return false;
