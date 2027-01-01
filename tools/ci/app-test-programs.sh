@@ -5,7 +5,7 @@
 # In CI the build job made them (tools/ci/app_test_artifact.py); a local run builds them beside the app.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
-programs=(edi_time_left_tests edi_scan_refresh_tests edi_chart_hover_tests edi_chart_area_tests
+programs=(edi_first_use_tests edi_time_left_tests edi_scan_refresh_tests edi_chart_hover_tests edi_chart_area_tests
           edi_linked_structure_calculation_tests edi_desktop_update_tests)
 home="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/edi-app-programs.XXXXXX")"
 trap 'rm -rf "$home"' EXIT
