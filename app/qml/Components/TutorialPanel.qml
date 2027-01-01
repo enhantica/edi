@@ -295,6 +295,7 @@ Popup {
         panel.anchored = false;
         panel.fade = 0;
         panel.arrivedForward = false;
+        panel.foundUpTo = -1;
         panel.step = panel.firstStep;
         panel.shownStep = panel.firstStep;
         panel.asked = [];
@@ -3099,6 +3100,16 @@ Popup {
         return shown(opener) ? opener : null;
     }
 
+    // The step names a control its page does not have, or keeps hidden: no card until it appears (ADR-0064). The card
+    // stays for what the user can bring back (another page or tab, a folded group, a closed menu, a filtered row) and
+    // while it says why Next waits.
+    function isAbsent(window, target) {
+        const control = panel.locate(target, false) ?? ItemLocator.findAnywhere(window, target);
+        if (control === null)
+            return panel.step > panel.foundUpTo;
+        return !control.visible && panel.onCurrentTabs(control) && !panel.ancestors(control).some(ancestor => ancestor instanceof SideBarGroup && ancestor.collapsed);
+    }
+
     function pageLabel(window, page) {
         return (ItemLocator.findAnywhere(window, `appBar.tab.${page}`) as T.AbstractButton)?.text ?? "";
     }
@@ -3833,6 +3844,9 @@ Popup {
     property bool needsRoom: false
     // The step's control is not on screen; the walk of the lessons stops there (DemoDriver).
     property bool targetMissing: false
+    property bool targetAbsent: false
+    // The furthest step of this run whose control was on screen.
+    property int foundUpTo: -1
     // The card lies over controls this step does not use, so that it can point at its target.
     property bool yielded: false
     // It also lies over other rows of the target's table or over its dialog.
@@ -3976,11 +3990,14 @@ Popup {
         if (target && !item && panel.revealing)
             return;
         panel.placedTarget = item;
+        if (item)
+            panel.foundUpTo = Math.max(panel.foundUpTo, panel.step);
         const page = panel.current.page;
         const label = target && !item ? panel.pageLabel(window, page) : "";
         panel.needsRoom = item !== null && panel.lacksRoom(item);
         panel.targetHelp = panel.needsRoom ? qsTr("Make the window larger to see this.") : !target || item ? "" : label && EaGlobals.Vars.appBarCurrentIndex !== panel.pages[page] ? qsTr("Open the %1 page to find this control.").arg(label) : "";
         panel.targetMissing = !!target && !item;
+        panel.targetAbsent = panel.targetMissing && panel.targetHelp === "" && !panel.waiting && panel.isAbsent(window, target);
         panel.hideOutline();
 
         const geometry = item ? panel.targetGeometry(item) : {
@@ -4294,7 +4311,7 @@ Popup {
             panel.place();
     }
     // `fade` is read always: Qt gives a closed card its last opacity back, which the next one's first fade (0) undoes.
-    opacity: fade * uncovered * (anchored && !starting && !inspectionCardHidden && !panel.intersects(panel.placedTargetRect, Qt.rect(x, y, width, height)) ? 1 : 0)
+    opacity: fade * uncovered * (anchored && !targetAbsent && !starting && !inspectionCardHidden && !panel.intersects(panel.placedTargetRect, Qt.rect(x, y, width, height)) ? 1 : 0)
     // In the window's coordinates, as the control's rectangle is.
     parent: Overlay.overlay
     // The introduction dims the page as a dialog does and keeps it from input until Start or Close; the steps leave
