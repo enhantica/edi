@@ -6,8 +6,6 @@ import ReportAcceptance 1.0
 import "UiInteraction.js" as Ui
 
 OnlineLoadSession {
-    asksInStatusBar: true  // the small window shows the app's own status bar, which holds Stop
-
     function input() {
         const record = SettingsProof.fileObservation(mailbox, "save.json");
         verify(record.exists, "The save names its project and place");
@@ -139,6 +137,9 @@ OnlineLoadSession {
     }
 
     function check_interrupt() {
+        // The app's own status bar holds Stop. Elsewhere it stays away: with it, Reset fits asks first.
+        asksInStatusBar = true;
+        settle();
         shownBefore = stops();
         stopPressed = false;
         watcher.start();
@@ -148,6 +149,7 @@ OnlineLoadSession {
         verify(SettingsProof.fileObservation(mailbox, "receipt").exists, "The save had begun to read the files");
         verify(stopPressed, "A save that copies many files offers Stop while it copies");
         tryVerify(() => settled(), 15000, "The stopped save ends");
+        asksInStatusBar = false;
         record();
     }
 }
