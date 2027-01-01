@@ -36,6 +36,7 @@
 #include "edi/online_link.hpp"
 #include "edi/selectors.hpp"
 #include "crysta/background_estimate.hpp"
+#include "crysta/su_format.hpp"
 #include "edi/symmetry.hpp"
 #include "edi/worker.hpp"
 #include "assistant_project_io.hpp"
@@ -3735,6 +3736,16 @@ static std::optional<std::string> listed_instrument_value(const Block& block, co
     return std::nullopt;
 }
 
+// Whether reading the instrument file worked out the number its record lists for `term`, rather than copying the
+// file's own (Bank::computed). The record does not say so itself. An edi file or a CIF gives its own numbers.
+static bool record_works_out(const Block& block, const ParameterSpec& term) {
+    const std::string* format = block.find("_instrument_file.format");
+    if (format == nullptr || *format == "edi" || *format == "cif") return false;
+    return &term == &spec::instrument_monochromator_twotheta || &term == &spec::instrument_polarization_coefficient ||
+           &term == &spec::instrument_sample_transparency ||
+           (&term == &spec::instrument_wavelength_2_to_1_ratio && *format == "maud");
+}
+
 // The zero-default terms the block's record lists and the block leaves out.
 static std::set<std::string> unstated_listed_terms(const Block& block) {
     std::set<std::string> unstated;
@@ -3816,6 +3827,11 @@ void read_cwl_items(const Block& block, BraggPdExperiment& experiment, const std
         if (!listed) return std::nullopt;
         Parameter parameter = parse_parameter(*listed, where);
         parameter.spec = &term;
+        if (record_works_out(block, term)) {
+            // Six significant digits, as a save gives a computed value (ADR-0152): 26.57, not 26.569999999999997.
+            parameter.value = crysta::round_plain(parameter.value);
+            parameter.given.clear();
+        }
         if (listed_term_messages != nullptr) {
             const std::string shown = display_text(uid_of(term), static_cast<double>(parameter.value));
             const std::string* file = block.find("_instrument_file.name");
