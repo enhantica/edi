@@ -68,7 +68,9 @@ steps:
 
     project = edi.Project.load(path)
 
-    # Leave the neutron pattern out: this lesson uses the X-ray one
+    # Leave the neutron pattern out: this lesson uses the X-ray one.
+
+    # The names and the constraint of its asymmetry terms go with it, and a warning lists them
 
     project.experiments.remove(''d1a'')
 
@@ -81,7 +83,11 @@ steps:
 
     # Leave the neutron pattern out: this lesson uses the X-ray one
 
-    rm lab/experiments/d1a.edi'
+    rm lab/experiments/d1a.edi
+
+    # Its asymmetry terms have names and a constraint in the analysis file: delete those lines too
+
+    perl -ni -e ''print unless /d1a\.|n_d_l = n_s_l/'' lab/analysis/analysis.edi'
   callouts:
   - title: Start on the Project page
     text: 'Before this: lessons 3.1 and 3.6. This lesson opens the PbSO₄ example, so it needs nothing saved from them.
@@ -277,8 +283,7 @@ steps:
     page: analysis
     target: statusBar.fit.button
     check: fit-done
-  explain: Before the fit, the residual (measured minus calculated) on the fitted points runs from about −17,700 to +13,300
-    counts. Excluded points have no calculated value.
+  explain: Before the fit, the residual (measured minus calculated) on the fitted points runs from about −10,100 to +11,200 counts. Excluded points have no calculated value.
 - id: step-07
   action: Read the result.
   interfaces:
@@ -309,7 +314,7 @@ steps:
     python -m edi report lab --offline --output lab-report.html'
   callouts:
   - title: Read the fit result
-    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.98.
+    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.60.
     page: analysis
     target: fit.results.list
   - title: Close the fit results
@@ -319,19 +324,17 @@ steps:
     check: results-closed
   - title: Compare the fitted pattern
     text: 'The calculated pattern now follows the measured one, each peak drawn as its Kα₁ and Kα₂ pair. The residual below
-      shrinks from about −17,700 to +13,300 counts before the fit to about ±1,000 after it, and the status bar shows reduced
-      χ² 2.98. The pair is resolved only at high angle: the Kα₁ peak at 100.7° has a lower Kα₂ partner about 0.35° higher.
+      shrinks from about −10,100 to +11,200 counts before the fit to about ±1,000 after it, and the status bar shows reduced χ² 2.60. The pair is resolved only at high angle: the Kα₁ peak at 100.7° has a lower Kα₂ partner about 0.35° higher.
       The tutorial cannot zoom the chart for you; zoom in there with the mouse wheel to see it. Next: lesson **3.11.       Le Bail and Pawley fitting**, in **Home › Tutorials**.'
     page: analysis
     target: chart.view.main
-  explain: 'After the fit the residual runs from about −960 to +990 counts and reduced χ² is 2.98. The Kα doublet is resolved
-    only at high angle. In the rows from 100.6° to 101.2°, the calculated intensity has a maximum of 454 counts near 100.73°,
-    from Kα₁, and a second, lower maximum of 321 counts near 101.08°, from Kα₂. The background there is about 134 counts.
+  explain: 'After the fit the residual runs from about −1,020 to +870 counts and reduced χ² is 2.60. The Kα doublet is resolved
+    only at high angle. In the rows from 100.6° to 101.2°, the calculated intensity has a maximum of 447 counts near 100.73°,
+    from Kα₁, and a second, lower maximum of 321 counts near 101.05°, from Kα₂. The background there is about 129 counts.
     Each calculated value is the sum of both lines and the background, so the two maxima do not give the 0.5 ratio. In Python
     the charts are HTML: open the notebook in JupyterLab or another front end that shows HTML output.'
 results:
-- The fit ends with **Success**, reduced χ² 2.98 and Rwp 8.40 %. The residual on the fitted points runs from about −960 to
-  +990 counts, against about −17,700 to +13,300 before the fit.
+- The fit ends with **Success**, reduced χ² 2.60 and Rwp 7.85 %. The residual on the fitted points runs from about −1,020 to +870 counts, against about −10,100 to +11,200 before the fit.
 - Check the saved wavelengths in Å, intensity ratio and polarization coefficient.
 - '`_instrument.setup_wavelength 1.54056` from the example''s `experiments/lab.edi`.'
 - '`_instrument.setup_polarization_coefficient 0.5` from the example''s `experiments/lab.edi`.'
