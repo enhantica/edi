@@ -95,13 +95,15 @@ def _project_actor(tmp_path, monkeypatch, show_actions):
         f'easydiffraction={(sources / "easydiffraction").as_uri()}/',
     )
     project = tmp_path / 'project'
-    shutil.copytree(ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project', project)
+    shutil.copytree(ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project', project)
     analysis = project / 'analysis/analysis.edi'
-    analysis.write_text(
-        analysis.read_text().replace(
-            '_minimizer.max_iterations 1000', '_minimizer.max_iterations 2'
-        )
+    text = analysis.read_text()
+    minimizer = '_minimizer.type crysta\n'
+    assert text.count(minimizer) == 1 and '_minimizer.max_iterations' not in text, (
+        'The example leaves the number of fit iterations to its default'
     )
+    # The flags are checked after short fits.
+    analysis.write_text(text.replace(minimizer, minimizer + '_minimizer.max_iterations 2\n'))
     binary = ROOT / 'build/app/assistant-ui-probe/assistant_real_owner_probe'
     actor = DRIVER.MainActor(binary, tmp_path, {'turns': [[]]}, show_actions)
     try:

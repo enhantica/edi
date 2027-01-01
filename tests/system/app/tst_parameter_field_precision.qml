@@ -335,6 +335,7 @@ TestCase {
                    block.replace(authored, row + data.token) + (end < 0 ? "" : original.slice(end))),
                "Only the named bank receives the authored token in its actual loop category");
         const projectFile = SettingsProof.text(location, "project.edi");
+        compare(projectFile.split("_su_format.rule iucr_99").length, 2, "The example names its uncertainty rule once");
         verify(SettingsProof.write(location, "project.edi", projectFile.replace("_su_format.rule iucr_99", "_su_format.rule iucr_19")),
                "The fixture declares the uncertainty rule used by the expected text");
         verify(Session.openProject(location), "The authored loop opens in the real WISH project: " + Session.lastError);

@@ -12,16 +12,23 @@ import easydiffraction as edi
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
-SOURCE = ROOT / 'docs/user/cli/sc-neut-cwl_cosio-heidi/project/structures/cosio_2k5.edi'
+# A fixed copy: the start values of the shipped example may change.
+SOURCE = ROOT / 'tests/fixtures/projects/sc-neut-cwl_cosio-heidi/project/structures/cosio_2k5.edi'
 COMPONENTS = ('11', '22', '33', '12', '13', '23')
 VALUES = (0.003, 0.006, 0.009, 0.001, 0.002, 0.004)
+
+
+def replaced(text, old, new):
+    assert text.count(old) == 1, f'The structure has one line to change: {old.strip()}'
+    return text.replace(old, new)
 
 
 def magnetic_text(declaration=''):
     text = SOURCE.read_text(encoding='utf-8')
     text = '\n'.join(line for line in text.splitlines() if not line.startswith('_space_group.'))
-    text = text.replace('data_cosio_2k5\n', 'data_cosio_2k5\n' + declaration)
-    return text.replace(
+    text = replaced(text, 'data_cosio_2k5\n', 'data_cosio_2k5\n' + declaration)
+    return replaced(
+        text,
         'Co1 0.003() 0.003() 0.003() 0() 0() 0()',
         'Co1 0.003() 0.006() 0.009() 0.001() 0.002() 0.004()',
     )
@@ -56,7 +63,7 @@ def test_legacy_without_bns_keeps_matching_declared_family():
 
 def test_missing_tensor_uses_resolved_family():
     text = magnetic_text('_space_group.name_h_m "P 1"\n')
-    text = text.replace('Co1 0.003() 0.006() 0.009() 0.001() 0.002() 0.004()', '')
+    text = replaced(text, 'Co1 0.003() 0.006() 0.009() 0.001() 0.002() 0.004()', '')
     structure = edi.StructureFactory.from_cif_str(text)
     tensor = next(t for t in structure.atom_site_aniso if t.id == 'Co1')
     assert tuple(getattr(tensor, 'adp_' + c).value for c in COMPONENTS) == pytest.approx(
@@ -88,7 +95,8 @@ def test_legacy_project_calculates_and_round_trips(tmp_path):
     source = tmp_path / 'legacy'
     shutil.copytree(SOURCE.parents[1], source)
     (source / 'structures' / SOURCE.name).write_text(
-        magnetic_text('_space_group.name_h_m "P 1"\n').replace(
+        replaced(
+            magnetic_text('_space_group.name_h_m "P 1"\n'),
             'Co1 0.003() 0.006() 0.009() 0.001() 0.002() 0.004()',
             'Co1 0.003() 0.003() 0.003() 0() 0() 0()',
         ),
