@@ -269,15 +269,6 @@ error = "AssertionError tests/system/py/test_background_fitted_baseline_action.p
 issue = "533"
 
 [[test]]
-nodeid = "tests/system/py/test_beer_multiphase.py::test_beer_two_phases_and_independent_bank_scales_survive_two_save_cycles"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "A saved scale has its rounded digits (471.57); the test wants all of them. Not run in the night of 24 December."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_beer_multiphase.py:71"
-issue = "533"
-
-[[test]]
 nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[app-pd-neut-cwl_cosio-d20_scan-213f]"
 platforms = ["Linux"]
 owner = "slot D"
