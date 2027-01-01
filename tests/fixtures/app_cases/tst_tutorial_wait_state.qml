@@ -316,6 +316,25 @@ TestCase {
         verify(!panel.waiting);
     }
 
+    // Stopped and begun again at once: the first card is still on its way out.
+    function test_a_new_tutorial_drops_the_reason_of_the_one_before() {
+        const reason = "lemans.irf could not be fetched: Host not found";
+        beginLesson("instrument-file:lemans.irf");
+        const label = findChild(window, "tutorial.waiting");
+        tryVerify(() => !panel.settling);
+        panel.afterStaging = stagingRequest(202);
+        Session.tutorialFilesFailed(202, reason);
+        verify(label.visible);
+        panel.back();
+        compare(panel.leavingWait, reason);
+        panel.stop();
+        verify(panel.visible && !panel.opened, "the card still fades");
+
+        beginLesson("files-saved");
+        compare(panel.leavingWait, "");
+        verify(!label.visible);
+    }
+
     // The link Save tutorial files, and Next in the browser, save the files themselves (saveFiles). The folder cannot be
     // made, so nothing is written.
     function test_the_card_says_why_its_files_were_not_saved_data() {

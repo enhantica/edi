@@ -286,6 +286,8 @@ Popup {
         panel.savedProjects = ({});
         panel.savedInstruments = ({});
         panel.clearWait();
+        // An earlier tutorial still fading out has not dropped the reason of its last card yet.
+        panel.leavingWait = "";
         panel.savingRequest = 0;
         panel.temporary = temporary;
         panel.tutorial = chosen;
@@ -295,6 +297,7 @@ Popup {
         panel.anchored = false;
         panel.fade = 0;
         panel.arrivedForward = false;
+        panel.foundUpTo = -1;
         panel.step = panel.firstStep;
         panel.shownStep = panel.firstStep;
         panel.asked = [];
@@ -2524,6 +2527,8 @@ Popup {
                 return qsTr("Choose %1 in the category filter above Parameters.").arg(value);
             if (subject === "parameters.datablock")
                 return qsTr("Choose %1 in the experiment filter above Parameters.").arg(value);
+            if (subject === "parameters.variability")
+                return qsTr("Choose %1 in the free/fixed filter above Parameters.").arg(value);
             if (subject === "chart.toolbar.xaxis") {
                 const box = panel.locate(subject, false) as T.ComboBox;
                 const index = box ? panel.optionIndex(box, value) : -1;
@@ -3105,11 +3110,37 @@ Popup {
             panel.revealedInPopup = false;
             return held;
         }
+        // Folded away by the user: the header of the nearest group holding it, which unfolds it again (ADR-0064).
+        const folded = panel.ancestors(again ?? panel.revealed).reverse().find(ancestor => ancestor instanceof SideBarGroup && ancestor.collapsed && shown(ancestor));
+        if (folded)
+            return folded;
         // An entry of the Free menu once the menu has closed (chosen by hand, or closed): the menu's header, which
         // opens it again, so the step keeps its callout. The same for a toolbar's More chart options.
         const via = panel.current.via || (panel.current.target.startsWith("parameters.freeHeader.") ? "parameters.freeHeader" : panel.moreOf(panel.current.target));
         const opener = via ? ItemLocator.find(window, via) : null;
         return shown(opener) ? opener : null;
+    }
+
+    // Whether `item` is in the side of its page that is not drawn: a small window shows one at a time, and the sidebar can
+    // be closed in any.
+    function behindOtherSide(item) {
+        const chain = panel.ancestors(item);
+        if (chain.some(ancestor => /^workflow\..+\.sidebarHost$/.test(ancestor.objectName)))
+            return !AppState.sideDrawn;
+        return !AppState.mainDrawn && (chain.includes(AppState.mainView) || chain.some(ancestor => /^workflow\..+\.mainContent$/.test(ancestor.objectName)));
+    }
+    // A button that the app bar of a small window leaves out (ADR-0103 decision 2).
+    function leftOutOfAppBar(window, target) {
+        return AppSizes.compact && target.startsWith("appBar.") && ItemLocator.findAnywhere(window, target)?.visible === false;
+    }
+    // The step names a control its page does not have, or keeps hidden: no card until it appears (ADR-0064). The card
+    // stays for what the user can bring back (another page, tab or side, a closed menu, a filtered row, a folded group)
+    // and while it says why Next waits.
+    function isAbsent(window, target) {
+        const control = panel.locate(target, false) ?? ItemLocator.findAnywhere(window, target);
+        if (control === null)
+            return panel.step > panel.foundUpTo && !(target.startsWith("parameters.") && panel.parameterNamed(target.split("@")[1] ?? "") !== null);
+        return !control.visible && panel.onCurrentTabs(control) && !panel.behindOtherSide(control) && !panel.ancestors(control).some(ancestor => ancestor instanceof SideBarGroup && ancestor.collapsed);
     }
 
     function pageLabel(window, page) {
@@ -3851,6 +3882,9 @@ Popup {
     property bool needsRoom: false
     // The step's control is not on screen; the walk of the lessons stops there (DemoDriver).
     property bool targetMissing: false
+    property bool targetAbsent: false
+    // The furthest step of this run whose control was on screen.
+    property int foundUpTo: -1
     // The card lies over controls this step does not use, so that it can point at its target.
     property bool yielded: false
     // It also lies over other rows of the target's table or over its dialog.
@@ -4004,13 +4038,16 @@ Popup {
         if (target && !item && panel.revealing)
             return;
         panel.placedTarget = item;
+        if (item)
+            panel.foundUpTo = Math.max(panel.foundUpTo, panel.step);
         const page = panel.current.page;
         const label = target && !item ? panel.pageLabel(window, page) : "";
         // Worked out here and after the search, and given to the card once: its height follows them.
-        let needsRoom = item !== null && panel.lacksRoom(item);
+        let needsRoom = item !== null ? panel.lacksRoom(item) : panel.leftOutOfAppBar(window, target);
         const larger = qsTr("Make the window larger to see this.");
         const pageHelp = !target || item ? "" : label && EaGlobals.Vars.appBarCurrentIndex !== panel.pages[page] ? qsTr("Open the %1 page to find this control.").arg(label) : "";
         panel.targetMissing = !!target && !item;
+        panel.targetAbsent = panel.targetMissing && pageHelp === "" && !needsRoom && !panel.waiting && panel.isAbsent(window, target);
         panel.hideOutline();
 
         const geometry = item ? panel.targetGeometry(item) : {
@@ -4270,7 +4307,9 @@ Popup {
     }
 
     objectName: "tutorial"
-    x: panel.cardOrigin.x
+    // A popup keeps the presses inside it from what lies beneath, also undrawn: without its control the card stands
+    // outside the window.
+    x: panel.targetAbsent ? -panel.width - 1 : panel.cardOrigin.x
     y: panel.cardOrigin.y
     // The card stays above menus and below modal dialogs, and gives way to a dialog that covers its control.
     z: panel.uncovered > 0 ? 1000 : -1
@@ -4354,7 +4393,9 @@ Popup {
             panel.place();
     }
     // `fade` is read always: Qt gives a closed card its last opacity back, which the next one's first fade (0) undoes.
-    opacity: fade * uncovered * (anchored && !starting && !inspectionCardHidden && !panel.intersects(panel.placedTargetRect, Qt.rect(x, y, width, height)) ? 1 : 0)
+    opacity: fade * uncovered * (anchored && !targetAbsent && !starting && !inspectionCardHidden && !panel.intersects(panel.placedTargetRect, Qt.rect(x, y, width, height)) ? 1 : 0)
+    // Without its control the card takes no input either.
+    enabled: !targetAbsent
     // In the window's coordinates, as the control's rectangle is.
     parent: Overlay.overlay
     // The introduction dims the page as a dialog does and keeps it from input until Start or Close; the steps leave
