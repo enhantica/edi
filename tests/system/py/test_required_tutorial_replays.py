@@ -23,6 +23,9 @@ from tests.system.py.test_tutorial_case_ownership import (
 )
 from tests.system.py.test_visible_tutorial_actions import scripts
 
+pytestmark = pytest.mark.live_examples(
+    'The lessons are walked on the example files they are written for.'
+)
 AUXILIARY = TOURS
 APP_CASES = learning_path()
 REQUIRED = [*AUXILIARY, *(lesson for lesson in APP_CASES if not lesson.startswith('lesson-7.'))]
@@ -87,7 +90,7 @@ def replay_host(tmp_path_factory):
     binaries = [Path(os.environ.get('EDI_APP_TEST_RUNNER', ROOT / 'build/app/app/edi_app_tests'))]
     binaries.append(ROOT / 'build/app/edi_app_tests')
     folder = tmp_path_factory.mktemp('tutorial-replay-inputs')
-    collection = local_collection(folder / 'collection')
+    collection = local_collection(folder / 'collection', fixed=False)
     env = {
         **os.environ,
         'QT_QPA_PLATFORM': 'offscreen',

@@ -8,6 +8,9 @@ from tests.system.py.test_tutorial_navigation import (
     analysis_field_case,
 )
 
+pytestmark = pytest.mark.live_examples(
+    'The lessons are walked on the example files they are written for.'
+)
 CASES = [case for case in ALL_CASES if analysis_field_case(case, 'lesson-6.4')]
 
 

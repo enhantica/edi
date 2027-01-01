@@ -20,6 +20,9 @@ from tests.system.py.test_required_tutorial_replays import (
     walk_name,
 )
 
+pytestmark = pytest.mark.live_examples(
+    'The lessons are walked on the example files they are written for.'
+)
 ROOT = Path(__file__).resolve().parents[3]
 TUTORIALS = ROOT / 'app/tutorials'
 replay_host = replay_support.replay_host
@@ -386,7 +389,7 @@ def actor_for_cases(request, tmp_path_factory, cases, selected_cases=None, share
     ):
         collection = shared_collection if shared_collection is not None else folder / 'collection'
         if not collection.exists():
-            local_collection(collection)
+            local_collection(collection, fixed=False)
         env['EDI_ONLINE_SOURCES'] = 'easydiffraction=' + collection.as_uri()
     with environment(env):
         actor = NativeActor(folder, 'tst_tutorial_navigation.qml', selected, **step_windows.TIME)
