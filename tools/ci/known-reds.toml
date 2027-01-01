@@ -791,15 +791,6 @@ error = "AssertionError tests/system/py/test_e09_t58_absorption_cli_canonicaliza
 issue = "499"
 
 [[test]]
-nodeid = "tests/system/py/test_magnetic_token_consumer_inventory.py::test_quoted_question_mark_is_no_parent_number"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "A quoted '?' given for the number of the parent space group is kept as its text, where ADR-0108 of the engine refuses it."
-expires = 2027-01-15
-error = "Failed tests/system/py/test_magnetic_token_consumer_inventory.py:129"
-issue = "499"
-
-[[test]]
 nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[invisible_target_has_an_explained_panel_fallback]"
 platforms = ["Linux"]
 owner = "slot A"
