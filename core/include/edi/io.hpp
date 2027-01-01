@@ -740,6 +740,8 @@ inline constexpr const char* kMixedDisplacementCode = "crysta.domain.constraint_
 // Every problem the same check reports, each as crysta renders it (a conversion failure as one): what Add compares
 // as a multiset, so a new problem behind a retained one is still seen.
 std::vector<std::string> relation_problems(const Project& project);
+/// The ids a constraint's expression uses, also of one that cannot be parsed.
+std::vector<std::string> constraint_aliases(const std::string& expression);
 // The problems of `after` that `before` does not hold, each occurrence counted: what a change adds. A problem held
 // before is the user's to repair and does not refuse the change.
 std::vector<std::string> added_problems(std::vector<std::string> before, const std::vector<std::string>& after);

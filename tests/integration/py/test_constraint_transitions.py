@@ -141,7 +141,17 @@ def test_invalid_alias_save_refuses_before_disk_publication(tmp_path, invalid, h
     if invalid == 'reserved':
         project.analysis.aliases['a'].id = 'sin'
     else:
-        project.structure.atom_sites.remove('A')
+        # A removal takes its names along, so they are put back by hand.
+        alias = project.analysis.aliases['a']
+        constraints = list(project.analysis.constraints.values())
+        with pytest.warns(UserWarning, match='the alias a'):
+            project.structure.atom_sites.remove('A')
+        project.analysis.aliases.add(alias)
+        for constraint in constraints:
+            project.analysis.constraints.add(constraint)
+        assert alias.parameter_unique_name == 'phase.atom_site.A.adp_iso', (
+            'The alias names the atom that is no longer there'
+        )
     destination = tmp_path / 'output'
     destination.mkdir()
     sentinel = destination / 'keep.txt'

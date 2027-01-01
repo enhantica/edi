@@ -3140,11 +3140,44 @@ Item {
         }
     }
 
-    // Removing an atom an alias names leaves relations that cannot hold: the edit says so in one popup (a refusal
-    // carrying no file), and the moment table, read from a binding, shows undetermined s.u. instead of ending the app.
-    void brokenRelationsArePoppedUpNotFatal() {
+    // An atom removed takes the alias that names it and the constraint using that alias along, and says so without a
+    // refusal. The constraint went, so nothing of the relations is left that cannot hold.
+    void aRemovedAtomTakesItsNamesAlong() {
         Session session(nullptr);
         QVERIFY(session.openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/magnetic_stall/frame"))));
+        ProjectViewModel* project = session.project();
+        QVERIFY(project && !project->structureModels().isEmpty());
+        QStringList refusals, told;
+        QObject::connect(project, &ProjectViewModel::refused, project, [&](const QString& message) { refusals.append(message); });
+        QObject::connect(project, &ProjectViewModel::information, project, [&](const QString& message) {
+            if (message.contains(QStringLiteral("biso_Co2"))) told.append(message);
+        });
+        project->structureModels().constFirst()->atomSites()->remove(1);  // Co2, named by alias biso_Co2
+        QCOMPARE(refusals, QStringList());
+        QCOMPARE(told.size(), 1);
+        QCOMPARE(project->project().aliases.size(), std::size_t(1));
+        QCOMPARE(project->project().aliases.front()->id.value(), std::string("biso_Co1"));
+        QVERIFY(project->project().constraints.empty());
+    }
+
+    // A file edited by hand can name an atom that is not there. An edit that changes what is wrong says so in one popup (a
+    // refusal carrying no file), and the moment table, read from a binding, shows undetermined s.u. instead of ending the
+    // app.
+    void brokenRelationsArePoppedUpNotFatal() {
+        const QTemporaryDir copy;
+        const QString folder = copy.filePath(QStringLiteral("frame"));
+        std::filesystem::copy(EDI_SOURCE_DIR "/tests/fixtures/magnetic_stall/frame", folder.toStdString(),
+                              std::filesystem::copy_options::recursive);
+        QFile analysis(folder + QStringLiteral("/analysis/analysis.edi"));
+        QVERIFY(analysis.open(QIODevice::ReadOnly));
+        QByteArray text = analysis.readAll();
+        analysis.close();
+        QCOMPARE(text.count("cosio.atom_site.Co1.adp_iso"), 1);
+        text.replace("cosio.atom_site.Co1.adp_iso", "cosio.atom_site.Gone.adp_iso");
+        QVERIFY(analysis.open(QIODevice::WriteOnly) && analysis.write(text) == text.size());
+        analysis.close();
+        Session session(nullptr);
+        QVERIFY(session.openProject(QUrl::fromLocalFile(folder)));
         ProjectViewModel* project = session.project();
         QVERIFY(project && !project->structureModels().isEmpty());
         StructureViewModel* structure = project->structureModels().constFirst();
@@ -3153,10 +3186,11 @@ Item {
             refusals.append(message);
             files.append(project->takeRefusedFile(message));
         });
-        structure->atomSites()->remove(1);  // Co2, named by alias biso_Co2
+        // The alias that names nothing goes, and the constraint that uses it is what does not hold now.
+        QCOMPARE(project->analysis()->aliases()->remove(0), QString());
         QCOMPARE(refusals.size(), 1);
         QVERIFY2(refusals.constFirst().contains(QStringLiteral("no longer hold")), qPrintable(refusals.constFirst()));
-        QVERIFY2(refusals.constFirst().contains(QStringLiteral("Co2")), qPrintable(refusals.constFirst()));
+        QVERIFY2(refusals.constFirst().contains(QStringLiteral("biso_Co1")), qPrintable(refusals.constFirst()));
         QCOMPARE(files, QStringList{QString()});
         const QList<double> components = structure->atomSiteMoments()->components(0, QStringLiteral("crystal"));
         QVERIFY(components.size() >= 6);

@@ -312,6 +312,26 @@ static edi::ViewWindow view_window(
     return window;
 }
 
+// The project that holds a model object or a view's experiment; null for an object of its own.
+template <typename T>
+static edi::Project* project_around(T& object) {
+    if constexpr (std::is_base_of_v<edi::ExperimentBase, T>) {
+        return object.background.host();
+    } else if constexpr (std::is_same_v<T, edi::Structure>) {
+        return object.atom_sites.host();
+    } else if constexpr (std::is_same_v<T, edi::SpaceGroup>) {
+        return object.holder.structure != nullptr ? object.holder.structure->atom_sites.host() : nullptr;
+    } else if constexpr (requires { object.experiment->background; }) {
+        return object.experiment != nullptr ? object.experiment->background.host() : nullptr;
+    } else if constexpr (requires { object.row.record(); }) {
+        const edi::detail::Membership* const record = object.row.record();
+        return record != nullptr && record->owner != nullptr ? record->owner->host() : nullptr;
+    } else {
+        return nullptr;
+    }
+}
+static void change_with_names(edi::Project* project, const std::function<void()>& change);
+
 // A write to an input attribute of a model object is a write whatever value it leaves. It renews the
 // identity the computed categories it feeds were calculated
 // against (`renew`, a detail::Epoch), so exactly those categories go stale — another bank's are
@@ -320,9 +340,14 @@ template <typename T, typename Renew>
 static auto renewing_setattr(std::vector<std::string> non_inputs, Renew renew) {
     return [non_inputs = std::move(non_inputs), renew](nb::handle self, const nb::str& name,
                                                        nb::handle value) {
-        if (PyObject_GenericSetAttr(self.ptr(), name.ptr(), value.ptr()) != 0) {
-            throw nb::python_error();
-        }
+        const auto set = [&] {
+            if (PyObject_GenericSetAttr(self.ptr(), name.ptr(), value.ptr()) != 0) throw nb::python_error();
+        };
+        // A type, a model or a list set here can take parameters out of the model, and their names with them (edi
+        // ADR-0024); a number cannot.
+        const bool number = PyFloat_Check(value.ptr()) != 0 || PyLong_CheckExact(value.ptr()) != 0;
+        edi::Project* const project = number ? nullptr : project_around(nb::cast<T&>(self));
+        change_with_names(project, set);
         if (std::find(non_inputs.begin(), non_inputs.end(), name.c_str()) == non_inputs.end()) {
             renew(nb::cast<T&>(self));
         }
@@ -1661,6 +1686,30 @@ static void relations_changed(edi::Project& project) {
     warn_dependents(project);
 }
 
+// Runs a change that can take parameters out of the model, and says which aliases and constraints went with them (edi
+// ADR-0024). A change inside another one is the outer one's to tell.
+static void change_with_names(edi::Project* project, const std::function<void()>& change) {
+    static bool inside = false;  // under the GIL
+    if (project == nullptr || inside) {
+        change();
+        return;
+    }
+    edi::RemovedNames gone;
+    {
+        inside = true;
+        const std::unique_ptr<bool, void (*)(bool*)> leave(&inside, [](bool* flag) { *flag = false; });
+        gone = edi::remove_with_names(*project, change);
+    }
+    if (gone.empty()) return;
+    try {
+        relations_changed(*project);
+    } catch (const nb::python_error&) {
+        throw;  // a warning the caller made an error
+    } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the change is made, the next calculation refuses
+    }
+    warn_text("removed with it: " + gone.text());
+}
+
 // The project a parameter handle belongs to, through the row it is attached to (X12); null for one no
 // project holds. The row's collection names the project that adopted it, which may have been destroyed
 // (the link then reads none) or may no longer hold the row (removed, replaced or moved to another
@@ -1934,7 +1983,7 @@ static void set_background_type(edi::ExperimentBase& experiment, const std::stri
         if (old != "chebyshev" && experiment.background_x_min) gone.emplace_back("background_x_min");
         if (old != "chebyshev" && experiment.background_x_max) gone.emplace_back("background_x_max");
     }
-    edi::select_background_type(experiment, token);
+    change_with_names(experiment.background.host(), [&] { edi::select_background_type(experiment, token); });
     if (gone.empty()) return;
     std::string names;
     for (std::size_t index = 0; index < gone.size(); ++index) {
@@ -2043,7 +2092,7 @@ static void change_collection_membership(View& view, const Change& change) {
                                         after[i]->structure_id.value());
                 }
                 for (std::size_t i = before.size(); i-- > 0;) {
-                    if (!retargeted(i) && !holds(after, before[i])) edi::remove_phase(target, experiment, i);
+                    if (!retargeted(i) && !holds(after, before[i])) edi::remove_phase(target, experiment, i, false);
                 }
                 for (std::size_t i = 0; i < after.size(); ++i) {
                     if (!retargeted(i) && !holds(before, after[i])) edi::append_phase(target, experiment, *after[i]);
@@ -2061,20 +2110,28 @@ static void change_collection_membership(View& view, const Change& change) {
                 copied[i] = std::make_shared<edi::LinkedStructure>(*before[i]);
                 links.assign(std::move(copied));
             }
-            try {
-                replay(*project, *view.owner);
-            } catch (...) {
-                links.assign(before);
-                throw;
-            }
-            // The caller's own link objects, in the verb's order: their phases' rows are keyed by structure.
-            links.assign(after);
-            after_change(view);
+            change_with_names(project, [&] {
+                try {
+                    replay(*project, *view.owner);
+                } catch (...) {
+                    links.assign(before);
+                    throw;
+                }
+                // The caller's own link objects, in the verb's order: their phases' rows are keyed by structure.
+                links.assign(after);
+                after_change(view);
+            });
             return;
         }
     }
-    change(view, std::false_type{});
-    after_change(view);
+    const auto change_all = [&] {
+        change(view, std::false_type{});
+        after_change(view);
+    };
+    // What leaves takes the aliases of its parameters with it, and the constraints that use them (edi ADR-0024).
+    edi::Project* const project = static_cast<const edi::detail::KeyedBase&>(view.vec()).host();
+    if (project == nullptr) return change_all();
+    change_with_names(project, change_all);
 }
 
 // An experiment added from Python: proven on a copy of the project first, then its membership rows settled and the
@@ -2956,7 +3013,7 @@ static void def_collection_views(nb::module_& m) {
                 }
                 const bool line_segment = experiment.background_type == "line-segment";
                 const bool replacing = line_segment ? !experiment.background.empty() : !experiment.background_terms.empty();
-                edi::apply_background_estimate(experiment, estimate, options);
+                change_with_names(experiment.background.host(), [&] { edi::apply_background_estimate(experiment, estimate, options); });
                 const nb::object log = nb::module_::import_("logging").attr("getLogger")("edi");
                 if (replacing) {
                     log.attr("info")(line_segment ? "Replacing existing background points with a new estimate."
@@ -3315,7 +3372,8 @@ void def_magnetic_analysis(nb::module_& m) {
             nb::dict result;
             result["added"] = names;
             result["without_intensity"] = quiet;
-            edi::Edit::add_magnetic_candidates(project, std::move(prepared))();
+            const edi::Edit add = edi::Edit::add_magnetic_candidates(project, std::move(prepared));
+            change_with_names(&project, [&add] { add(); });
             return result;
         },
         "project"_a, "parent"_a, "graph"_a, "nodes"_a, "start_moments"_a = true,
@@ -4636,7 +4694,7 @@ NB_MODULE(_edi, m) {
                     return out;
                 };
                 const edi::MagneticDescription before = self.magnetic;
-                edi::set_magnetic_symmetry(self, rows(operations), rows(centerings));
+                change_with_names(self.atom_sites.host(), [&] { edi::set_magnetic_symmetry(self, rows(operations), rows(centerings)); });
                 if (const std::string text = edi::replaced_magnetic_parent(before, self); !text.empty()) warn_text(text);
             },
             nb::arg("operations"), nb::arg("centerings") = nb::none(),
@@ -4646,7 +4704,7 @@ NB_MODULE(_edi, m) {
             "set_magnetic_space_group",
             [](edi::Structure& self, const std::string& number_bns) {
                 const edi::MagneticDescription before = self.magnetic;
-                edi::set_magnetic_space_group(self, number_bns);
+                change_with_names(self.atom_sites.host(), [&] { edi::set_magnetic_space_group(self, number_bns); });
                 if (const std::string text = edi::replaced_magnetic_parent(before, self); !text.empty()) warn_text(text);
             },
             nb::arg("number_bns"),
@@ -4958,7 +5016,7 @@ NB_MODULE(_edi, m) {
                 if (node.experiment && type.*member != value && edi::has_instrument_calibration(*node.experiment)) {
                     throw std::invalid_argument(edi::experiment_type_refusal(*node.experiment));
                 }
-                type.*member = value;
+                change_with_names(node.experiment ? node.experiment->background.host() : nullptr, [&] { type.*member = value; });
                 renew_epoch(type);
             });
     };
@@ -5590,6 +5648,8 @@ NB_MODULE(_edi, m) {
     // A single crystal's isotropic Becker-Coppens extinction: its type, mosaic distribution, domain
     // radius, mosaic spread and crystal radius; a type's setter keeps that type's items alone (edi ADR-0049).
     nb::class_<edi::views::ExtinctionNode> extinction(m, "BeckerCoppensExtinction");
+    extinction.def("__setattr__", renewing_setattr<edi::views::ExtinctionNode>({}, [](edi::views::ExtinctionNode&) {}),
+                   nb::arg("name"), nb::arg("value").none());
     extinction.def_prop_rw(
         "type", [](edi::views::ExtinctionNode& self) { return self.storage().type.value_or("none"); },
         [](edi::views::ExtinctionNode& self, const std::string& token) {
