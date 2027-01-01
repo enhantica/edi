@@ -227,11 +227,14 @@ TestCase {
         // No entire token can fit in one pixel. A plain integer can drop only
         // the fractional zeros beyond its first two significant digits.
         const plain = Math.abs(integer) < 10 && token.includes(".") ? integer.toFixed(1) : String(integer);
+        // Where two digits would be cut the cell shows one (ADR-0017, 21); here only if that drops nothing but a zero.
+        const one = integer.toExponential(0);
+        const single = Number(one) === integer ? Ui.scientificText(one) : scientific;
         if (token.includes("×"))
             compare(cell.text, scientific, "A narrowed scientific integer keeps at most two significant digits and its exponent");
         else
-            verify(cell.text === plain || cell.text === scientific,
-                   "A narrowed plain integer retains its whole digits or uses two-digit scientific notation");
+            verify([plain, scientific, single].includes(cell.text),
+                   "A narrowed plain integer keeps its whole digits or is written with a power of ten: " + cell.text);
         verify(!cell.text.includes("…"), "Unavoidably narrow numeric text never substitutes an ellipsis");
         cell.width = 300;
         compare(cell.font.pixelSize, wideSize, "Widening retains the same table font");
