@@ -66,7 +66,8 @@ and two nightlies a day waited for each other.
   counts them, with the dedicated parts of `night_apart`: the walkthroughs, the lesson results, seven parts of ordinary
   assistant interface cases, four of the slow shown fits, four of the shown fit sequences and two of the project-load
   cases. The report requires each of these parts. The planner adds one part for each of the two cases in the
-  `app-long` group in `tests/test-groups.json`.
+  `app-long` group in `tests/test-groups.json`, and `night_more` adds eight general parts. That makes 77
+  parts: 67, 8 and 2.
 - `tools/ci/assistant_split.py` fills the assistant's night parts by the times in `assistant-seconds.json`: at most 15
   minutes of tests each, since the set-up takes up to 9. A long function is cut into its data rows. A part that
   reaches its time limit ends the program and records every case it did not reach as not run.
