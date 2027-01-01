@@ -280,6 +280,8 @@ FileResult writeProjectCopy(const ReportMirror& mirror,const QByteArray& bytes,c
         crysta::output::replace_file(mirror.root.toStdString(),path.toStdString(),bytes.toStdString());
         written=true;
         QFile file(path);
+        // Private, as the app's own report is (ADR-0057). A disk without permissions keeps the copy all the same.
+        file.setPermissions(QFile::ReadOwner|QFile::WriteOwner);
         if(!file.open(QIODevice::ReadOnly) || QCryptographicHash::hash(file.readAll(),QCryptographicHash::Sha256).toHex()!=digest || !current())
             throw std::runtime_error("Work report copy changed");
         result.disposition="saved";
