@@ -340,7 +340,7 @@ Item {
             tryCompare(inspection, "visible", false, 2000, "The read-only popup is gone before the next click");
 
             control.readOnly = false;
-            const popup = Ui.parameterPopup(this, control, data.tag === "table-cell" ? Qt.RightButton : Qt.LeftButton);
+            const popup = Ui.parameterPopup(this, control);
             const fit = inspect(popup);
             verify(Ui.text(popup.contentItem).split(/\s+/).includes("Free"), "The applicable toggle has its Free heading");
             verify(fit && Ui.exposed(fit) && fit.enabled, "An applicable free parameter exposes its editable popup toggle");

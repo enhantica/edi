@@ -454,15 +454,6 @@ error = "tests/unit/app/tst_report_settings.qml(200) () The desktop store uses Q
 issue = "507"
 
 [[test]]
-nodeid = "tests/system/py/test_simulation_parameter_filters.py::test_analysis_filter_availability_and_real_selection[simulation]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_simulation_parameter_filters.py:53"
-issue = "508"
-
-[[test]]
 nodeid = "tests/unit/app/tst_e04_t9_visible_refresh.qml::E04T9VisibleRefresh::test_silicon_sepd_visible_refresh"
 platforms = ["Linux"]
 owner = "edi"
@@ -561,15 +552,6 @@ reason = "The status bar does not show the page count while pages build, or the 
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_project_page_readiness.py:122"
 issue = "533"
-
-[[test]]
-nodeid = "tests/unit/app/tst_table_interactions.qml::TableInteractions::test_parameter_menus"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-error = "tests/unit/app/tst_table_interactions.qml(310) (parameter-field) Uncaught exception: test is not defined"
 
 [[test]]
 nodeid = "tests/integration/py/test_app_fixture_host_isolation.py::test_app_fixture_prepares_only_the_requested_host[browser-receipt-screen]"
