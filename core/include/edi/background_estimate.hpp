@@ -174,9 +174,12 @@ void restore_background(ExperimentBase& experiment, const BackgroundState& state
 
 /// The positions and intensities of the points, or the orders and coefficients of the terms.
 std::vector<double> background_values(const BackgroundState& state);
-/// The background of every experiment, by name, that holds a value a fit gave it: only a fit gives an uncertainty.
-/// Its points or terms can be fixed again since.
+/// The background of every experiment, by name, that holds a value a fit gave it: one with an uncertainty, or one the
+/// fit's list names with the value it has now, as a fixed one is saved without its uncertainty.
 std::map<std::string, std::vector<double>> fitted_backgrounds(const Project& project);
+/// Those of them the next estimate takes the place of.
+std::map<std::string, std::vector<double>> due_backgrounds(std::map<std::string, std::vector<double>> fitted,
+                                                           const Project& project);
 /// Of those, in the project's order, the experiments whose background has other values now.
 std::vector<std::string> replaced_backgrounds(const std::map<std::string, std::vector<double>>& fitted,
                                               const Project& project);

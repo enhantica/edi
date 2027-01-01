@@ -3892,6 +3892,8 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
     syncFitMessages();  // the last project's fit messages leave with it
     syncTextMessages();
     if(!current() || project_!=target)return false;
+    if (project_ != nullptr) project_->noteOpenedBackgrounds();
+    if(!current() || project_!=target)return false;
     setLastError({});
     if(!current() || project_!=target)return false;
     if ((previous != nullptr) != (project_ != nullptr)) {

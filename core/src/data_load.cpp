@@ -8,14 +8,17 @@
 #include <limits>
 #include <memory>
 #include <map>
+#include <set>
 #include <numeric>
 #include <stdexcept>
 
 #include "edi/ascii_text.hpp"
 #include "edi/background_estimate.hpp"
 #include "edi/calculation.hpp"
+#include "edi/categories.hpp"
 #include "edi/display.hpp"
 #include "edi/io.hpp"
+#include "edi/symmetry.hpp"
 
 namespace edi {
 
@@ -616,7 +619,7 @@ void replace_excluded_regions(ExperimentBase& experiment, const DataLoadOptions&
 
 // One background estimate for the data now held, made on a copy of the project.
 void estimate_loaded_background(const Project& project, std::size_t index, ExperimentBase& experiment,
-                                DataLoadOutcome& outcome) {
+                                const std::map<std::string, std::vector<double>>& fitted, DataLoadOutcome& outcome) {
     // The whole state as it was: an estimate that is refused, or that has nothing to estimate from, gives it back,
     // the mode and the record included, so the live project is not left with a stale record that the next edit's
     // refresh would retry on the GUI thread.
@@ -640,6 +643,9 @@ void estimate_loaded_background(const Project& project, std::size_t index, Exper
             outcome.background_estimated = true;
             const std::vector<double> before = background_values(kept);
             outcome.background_replaced = !before.empty() && before != background_values(estimated);
+            outcome.fitted_background_replaced =
+                outcome.background_replaced &&
+                std::ranges::any_of(fitted, [&before](const auto& one) { return one.second == before; });
         } else {
             // Nothing to estimate from (every point excluded): the background stays as it was, retained against
             // the data now held (the unchecked step's rule), and the line says why.
@@ -668,16 +674,49 @@ std::vector<double> background_values(const BackgroundState& state) {
     return values;
 }
 
+namespace {
+bool given_by_fit(const Parameter& value) { return !value.uncertainty.get().is_none(); }
+
+// The background values without an uncertainty that the fit's list still speaks for: a fixed one is saved without.
+std::set<const Parameter*> listed_background_values(const Project& project) {
+    std::set<const Parameter*> waiting;
+    for (const auto& experiment : project.experiments) {
+        for (const auto& point : experiment->background)
+            if (!given_by_fit(point->intensity)) waiting.insert(&point->intensity);
+        for (const auto& term : experiment->background_terms)
+            if (!given_by_fit(term->coef)) waiting.insert(&term->coef);
+    }
+    std::set<const Parameter*> listed;
+    if (waiting.empty()) return listed;
+    std::set<std::string> names;
+    for (const auto& row : project.fit_result.members)
+        if (row->unique_name.value().find("background") != std::string::npos) names.insert(row->unique_name.value());
+    if (names.empty()) return listed;
+    for (const std::string& changed : changed_since_fit(project)) names.erase(changed);
+    for (const NamedSlot& slot : named_slots(const_cast<Project&>(project)))  // only read
+        if (waiting.contains(slot.parameter) && names.contains(slot.unique_name)) listed.insert(slot.parameter);
+    return listed;
+}
+}  // namespace
+
 std::map<std::string, std::vector<double>> fitted_backgrounds(const Project& project) {
     std::map<std::string, std::vector<double>> fitted;
-    for (const auto& experiment : project.experiments) {
-        const bool any =
-            std::ranges::any_of(experiment->background,
-                                [](const auto& point) { return !point->intensity.uncertainty.get().is_none(); }) ||
-            std::ranges::any_of(experiment->background_terms,
-                                [](const auto& term) { return !term->coef.uncertainty.get().is_none(); });
-        if (any) fitted.emplace(experiment->name.value(), background_values(capture_background(*experiment)));
-    }
+    const std::set<const Parameter*> listed = listed_background_values(project);
+    const auto by_fit = [&listed](const Parameter& value) { return given_by_fit(value) || listed.contains(&value); };
+    for (const auto& experiment : project.experiments)
+        // Asked before every edit, a drag's steps included: only a fitted background is copied.
+        if (std::ranges::any_of(experiment->background, [&by_fit](const auto& point) { return by_fit(point->intensity); }) ||
+            std::ranges::any_of(experiment->background_terms, [&by_fit](const auto& term) { return by_fit(term->coef); }))
+            fitted.emplace(experiment->name.value(), background_values(capture_background(*experiment)));
+    return fitted;
+}
+
+std::map<std::string, std::vector<double>> due_backgrounds(std::map<std::string, std::vector<double>> fitted,
+                                                           const Project& project) {
+    for (const auto& experiment : project.experiments)
+        if (const auto own = fitted.find(experiment->name.value());
+            own != fitted.end() && !background_estimate_due(*experiment))
+            fitted.erase(own);
     return fitted;
 }
 
@@ -693,6 +732,11 @@ std::vector<std::string> replaced_backgrounds(const std::map<std::string, std::v
 }
 
 DataLoadOutcome apply_load_options(Project& project, std::size_t index, const DataLoadOptions& options) {
+    return apply_load_options(project, index, options, fitted_backgrounds(project));
+}
+
+DataLoadOutcome apply_load_options(Project& project, std::size_t index, const DataLoadOptions& options,
+                                   const std::map<std::string, std::vector<double>>& fitted) {
     if (index >= project.experiments.size()) throw std::out_of_range("the experiment is not in the project");
     ExperimentBase& experiment = *project.experiments[index];
     DataLoadOutcome outcome;
@@ -722,7 +766,7 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
     // points or terms come back, as plain values. The mode stays as it was: a manual experiment stays manual (the
     // owner, 2026-12-10).
     if (options.background && pattern) {
-        estimate_loaded_background(project, index, experiment, outcome);
+        estimate_loaded_background(project, index, experiment, fitted, outcome);
     } else if (options.background && powder) {
         outcome.background_note = "the background is not estimated for reflections";
     } else if (background_estimate_mode(experiment) == "auto") {

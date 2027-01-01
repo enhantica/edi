@@ -550,10 +550,13 @@ bool fill_from_file(edi::BraggPdExperiment& experiment, const QString& file) {
     }
 }
 
-std::unique_ptr<edi::Project> opened(edi::Project project) {
+// `replaced`: the experiments whose fitted background a due estimate took the place of.
+std::unique_ptr<edi::Project> opened(edi::Project project, std::vector<std::string>& replaced) {
     auto out = std::make_unique<edi::Project>(std::move(project));
+    const auto fitted = edi::due_backgrounds(edi::fitted_backgrounds(*out), *out);
     try {
         edi::refresh_background_estimates(*out);
+        replaced = edi::replaced_backgrounds(fitted, *out);
     } catch (const std::exception&) {
     }
     return out;
@@ -563,7 +566,7 @@ std::unique_ptr<edi::Project> opened(edi::Project project) {
 
 ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const QString& colourScheme)
     : QObject(parent),
-      project_(opened(std::move(project))),
+      project_(opened(std::move(project), replaced_on_opening_)),
       registry_(new ParameterRegistry(*this, this)),
       structure_list_(new StructureListModel(this)),
       experiment_list_(new ExperimentListModel(this)),
@@ -1480,7 +1483,9 @@ void ProjectViewModel::noteLoaded(const QString& name, const edi::DataLoadOutcom
                                  ? tr("The point of %1 at %2 was not measured: no fit takes it").arg(name, from)
                                  : tr("The points of %1 from %2 to %3 were not measured: no fit takes them").arg(name, from, to));
     }
-    if (outcome.background_replaced) {
+    if (outcome.background_replaced && outcome.fitted_background_replaced) {
+        emit information(fittedBackgroundReplaced(name, QString::fromStdString(outcome.background_note)));
+    } else if (outcome.background_replaced) {
         emit information(outcome.background_note.empty()
                              ? tr("Loading new data replaced the background for %1.").arg(name)
                              : tr("Loading new data replaced the background for %1 (%2).")
@@ -7518,11 +7523,13 @@ edi::DataLoadOptions ProjectViewModel::optionsFor(const std::optional<LoadChoice
 }
 
 // The estimates of the background and the scale calculate the whole project: not while another experiment lacks its data.
-static edi::DataLoadOutcome apply_load(edi::Project& project, std::size_t at, edi::DataLoadOptions options) {
+// `fitted` are the fitted backgrounds before the load.
+static edi::DataLoadOutcome apply_load(edi::Project& project, std::size_t at, edi::DataLoadOptions options,
+                                       const std::map<std::string, std::vector<double>>& fitted) {
     const bool waits = (options.background || options.scale) && !uncalculated_notice(project).isEmpty();
     const bool background = options.background;
     if (waits) options.background = options.scale = false;
-    edi::DataLoadOutcome outcome = edi::apply_load_options(project, at, options);
+    edi::DataLoadOutcome outcome = edi::apply_load_options(project, at, options, fitted);
     if (waits && !background) outcome.scaled.emplace();
     if (waits && background) {
         outcome.background_kept = false;
@@ -7560,7 +7567,8 @@ void ProjectViewModel::prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::
     const QPointer<ProjectViewModel> self(this);
     run_in_background([self, id, cancelled, next, produced = std::move(produced), patterns = std::move(patterns),
                        choices = std::move(choices), linked, origin, places, rereads = std::move(rereads),
-                       files = std::move(files)] {
+                       files = std::move(files),
+                       fitted = edi::fitted_backgrounds(*project_)] {
         LoadNotes notes;
         QString error;
         try {
@@ -7574,7 +7582,7 @@ void ProjectViewModel::prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::
                 edi::DataLoadOptions options = optionsFor(choices, patterns[k], bank);
                 if (choices)
                     options.essentials = takeNewFields(*next->experiments[at], *choices, patterns[k], std::move(options.essentials));
-                notes.emplace_back(bank.name.value(), apply_load(*next, at, options));
+                notes.emplace_back(bank.name.value(), apply_load(*next, at, options, fitted));
                 // ADR-0130: the storage choice. Linked, the experiment keeps its data in this session and saves the
                 // collection entry or web address with the digest of the bytes received.
                 // A local file is linked by its path, as Load N datasets as links a folder's files.
@@ -7685,6 +7693,7 @@ bool ProjectViewModel::completePlanNow(const LoadPlan& plan) {
     LoadNotes notes;
     try {
         edi::check_new_scan_files(*plan.next);
+        const auto fitted = edi::fitted_backgrounds(*project_);
         for (const std::size_t at : plan.produced) {
             if (at >= plan.next->experiments.size()) continue;
             const edi::BraggPdExperiment& bank = *plan.next->experiments[at];
@@ -7693,7 +7702,7 @@ bool ProjectViewModel::completePlanNow(const LoadPlan& plan) {
                 options.background = widget_file_input_->background;
                 options.excluded_regions = widget_file_input_->excluded_regions;
             }
-            notes.emplace_back(bank.name.value(), apply_load(*plan.next, at, options));
+            notes.emplace_back(bank.name.value(), apply_load(*plan.next, at, options, fitted));
         }
     } catch (const std::exception& refusal) {
         if (self && !retired_) {
@@ -13105,6 +13114,7 @@ void copy_project_settings(edi::Project& to, const edi::Project& from) {
 void ProjectViewModel::refreshBackgroundEstimates(edi::Edit::AppliedResult* applied_result,
                                                   const std::map<std::string, std::vector<double>>& fitted) {
     std::vector<std::pair<std::string, std::string>> reasons;
+    const auto due = edi::due_backgrounds(fitted, *project_);
     std::vector<std::string> replaced;  // a fitted background the new estimate took the place of (ADR-0040)
     try {
         edi::Edit::AppliedResult followup;
@@ -13114,17 +13124,30 @@ void ProjectViewModel::refreshBackgroundEstimates(edi::Edit::AppliedResult* appl
                 applied_result->editor_after=followup.editor_after;applied_result->editor_after_epoch=followup.editor_after_epoch;
             }else applied_result->editor_after.reset(); // An intervening external edit cannot join the original chain.
         }
-        replaced = edi::replaced_backgrounds(fitted, *project_);
+        replaced = edi::replaced_backgrounds(due, *project_);
     } catch (const std::exception& refusal) {
         emit message(QString::fromUtf8(refusal.what()));
     }
     for (const auto& [name, reason] : reasons) {
         postAutoModelReason(name, reason);
     }
-    for (const std::string& name : replaced)
-        emit information(tr("%1: the measured data or the estimate settings changed, so the background was "
-                            "estimated again and its fitted values were replaced.")
-                             .arg(QString::fromStdString(name)));
+    for (const std::string& name : replaced) emit information(fittedBackgroundReplaced(QString::fromStdString(name)));
+}
+
+// The one line for it, whether an edit, a load or opening the project estimated again.
+QString ProjectViewModel::fittedBackgroundReplaced(const QString& name, const QString& note) {
+    return note.isEmpty() ? tr("%1: the measured data or the estimate settings changed, so the background was "
+                               "estimated again and its fitted values were replaced.").arg(name)
+                          : tr("%1: the measured data or the estimate settings changed, so the background was "
+                               "estimated again and its fitted values were replaced (%2).").arg(name, note);
+}
+
+void ProjectViewModel::noteOpenedBackgrounds() {
+    const QPointer<ProjectViewModel> self(this);
+    for (const std::string& name : std::exchange(replaced_on_opening_, {})) {
+        emit information(fittedBackgroundReplaced(QString::fromStdString(name)));
+        if (!self) return;
+    }
 }
 
 void ProjectViewModel::settleAppliedEdit(int load) {
