@@ -632,7 +632,7 @@ void estimate_loaded_background(const Project& project, std::size_t index, Exper
             if (i != index) retain_background_estimate(*probe.experiments[i]);
         std::vector<std::pair<std::string, std::string>> reasons;
         std::string reason;
-        const bool zeros = only_zero_counts(experiment.data->intensity_meas.get());
+        const bool zeros = experiment.data && only_zero_counts(experiment.data->intensity_meas.get());
         if (!zeros && refresh_background_estimates(probe, &reasons)) {
             BackgroundState estimated = capture_background(*probe.experiments[index]);
             if (kept.mode != std::optional<std::string>("auto")) {

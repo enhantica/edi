@@ -18429,7 +18429,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
             throw std::invalid_argument("edi fit: every count of '" + experiment().name.value() +
                                         "' is zero, so there is nothing to fit");
         }
-    } else if (only_zero_counts(experiment().reflections->intensity_meas.get())) {
+    } else if (const auto& measured = experiment().reflections; measured && only_zero_counts(measured->intensity_meas.get())) {
         throw std::invalid_argument("edi fit: every intensity of '" + experiment().name.value() +
                                     "' is zero, so there is nothing to fit");
     }
