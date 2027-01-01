@@ -151,7 +151,7 @@ CHANGES = {
         'EDI_OUTCOME_PART': {
             'browser site',
             'browser survey',
-            'assistant controls 4/77',
+            'assistant controls 4/110',
         },  # OUTCOMES
         'PYTEST_ADDOPTS': {'-p tools.ci.outcomes'},  # OUTCOMES
         'JOB_MINUTES': {'30', '40', '60', '90'},  # OUTCOMES: tests stop five minutes earlier
@@ -193,6 +193,14 @@ CHANGES = {
                 )
             ],
             'if': [(" && steps.build.outcome == 'success'", '')],
+        },
+        # OUTCOMES: the notebooks keep their results and name every test over a second.
+        ('notebooks', 'Execute the verification notebooks'): {
+            'settings': {
+                'EDI_OUTCOMES': '/fixture/edi/build/outcomes',
+                'EDI_OUTCOME_PART': 'notebooks',
+                'PYTEST_ADDOPTS': '-p tools.ci.outcomes --durations=0 --durations-min=1',
+            },
         },
         # ROUTES: the static checks run on Linux only.
         ('build-linux', 'List the files the static checks take from this build'): {
@@ -454,7 +462,7 @@ OWN_STEPS = [
         'Fast replay of the built-in App lessons',
         (
             'pixi run -e app --skip-deps python tools/docs/replay_plans.py '
-            'build/docs-replay --lesson-results-only'
+            'build/docs-replay --lesson-results-only --part "$LESSONS_PART"'
         ),
     ),
     (

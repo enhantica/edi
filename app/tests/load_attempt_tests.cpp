@@ -3363,6 +3363,69 @@ Item {
         }
         QCOMPARE(forms, 7);
     }
+    // The measured points stay in their table while another page shows: they are not made again at every visit.
+    void aHiddenPageKeepsItsMeasuredRows() {
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project"))), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\nimport QtQuick.Controls\nimport edi.app\nApplicationWindow { width: 1000; height: 800; visible: true\n"
+                          "Item { objectName: 'page'; anchors.fill: parent; MeasuredRangeGroup { width: 480; experiment: Session.project.currentExperiment } } }", QUrl());
+        QScopedPointer<QObject> owner(component.create());
+        QVERIFY2(owner, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(owner.data());
+        QQuickItem* table = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT([&] { table = item_named(window, QStringLiteral("data.list")); return table != nullptr; }(), 20000);
+        QQuickItem* page = item_named(window, QStringLiteral("page"));
+        QVERIFY(page && table->property("sourceModel").value<QObject*>());
+        QSignalSpy changed(table, SIGNAL(sourceModelChanged()));
+        QVERIFY(changed.isValid());
+        page->setVisible(false);
+        QTest::qWait(50);
+        page->setVisible(true);
+        QTest::qWait(50);
+        QCOMPARE(changed.size(), 0);
+    }
+    // A project in the temporary folder is never recent, whether the list is first read before or after it is opened.
+    void aTemporaryProjectIsNeverRecent_data() {
+        QTest::addColumn<bool>("temporary");
+        QTest::addColumn<bool>("readFirst");
+        QTest::newRow("temporary, the list read first") << true << true;
+        QTest::newRow("temporary, the list read after") << true << false;
+        QTest::newRow("kept, the list read first") << false << true;
+        QTest::newRow("kept, the list read after") << false << false;
+    }
+    void aTemporaryProjectIsNeverRecent() {
+        QFETCH(const bool, temporary);
+        QFETCH(const bool, readFirst);
+        QTemporaryDir root;
+        QVERIFY(root.isValid() && QDir(root.path()).mkpath(QStringLiteral("temporary")));
+        const QByteArray before = qgetenv("TMPDIR");
+        const bool had = qEnvironmentVariableIsSet("TMPDIR");
+        const auto restore = qScopeGuard([&] { had ? qputenv("TMPDIR", before) : qunsetenv("TMPDIR"); });
+        qputenv("TMPDIR", root.filePath(QStringLiteral("temporary")).toLocal8Bit());
+        if (!QDir::tempPath().startsWith(root.path())) QSKIP("the temporary folder is not set by TMPDIR here");
+        const QString copy = root.filePath(temporary ? QStringLiteral("temporary/project") : QStringLiteral("project"));
+        std::filesystem::copy(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project", copy.toStdString(), std::filesystem::copy_options::recursive);
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\nimport edi.app\nQtObject { function row(path) { return RecentProjects.rowOf(path) }\nfunction forget(path) { RecentProjects.forget(row(path)) } }", QUrl());
+        QScopedPointer<QObject> reader(component.create());
+        QVERIFY2(reader, qPrintable(component.errorString()));
+        const auto row = [&] {
+            QVariant at;
+            QMetaObject::invokeMethod(reader.data(), "row", Q_RETURN_ARG(QVariant, at), Q_ARG(QVariant, QVariant(copy)));
+            return at.toInt();
+        };
+        if (readFirst) QCOMPARE(row(), -1);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(copy)), qPrintable(session->lastError()));
+        QCOMPARE(row(), temporary ? -1 : 0);
+        if (!temporary) QMetaObject::invokeMethod(reader.data(), "forget", Q_ARG(QVariant, QVariant(copy)));
+    }
     // Each table that drops columns, and the one a header moved in: at every width, a pixel at a time and longer around the
     // width where a column goes or comes, the columns are decided once and then stay.
     void tablesComeToRest_data() {

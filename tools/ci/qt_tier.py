@@ -474,7 +474,7 @@ def execute_with_row_progress(
 
 
 def native_environment(case: Path, folder: Path) -> dict[str, str]:
-    environment = os.environ | screens(case)
+    environment = os.environ | screens(case) | {outcomes.STACKS: str(folder)}
     if case.name == 'tst_post_release_stability.qml':
         if not environment.get('EDI_ACCEPTANCE_REFERENCE'):
             from tests.fixtures.post_release_stability.inputs import (  # noqa: PLC0415 - only the stability case needs these fixtures
@@ -484,7 +484,23 @@ def native_environment(case: Path, folder: Path) -> dict[str, str]:
             environment['EDI_ACCEPTANCE_REFERENCE'] = str(generate(folder / 'stability'))
         source = (ROOT / 'tests/fixtures/online_sources/easydiffraction').as_uri()
         environment.setdefault('EDI_ONLINE_SOURCES', f'cod={source};easydiffraction={source}')
+    if case.name == 'tst_e04_t1_projects.qml' and not environment.get('EDI_ONLINE_SOURCES'):
+        # Without this the app fetches the examples of the last release, not those of this tree.
+        from tests.fixtures.e04_t1.project_actor import (  # noqa: PLC0415 - only this case opens the examples
+            PROJECT_CASES,
+            project_collection,
+        )
+
+        collection = folder / 'collection'
+        collection.mkdir()
+        source = project_collection(collection, PROJECT_CASES, published=True).as_uri()
+        environment['EDI_ONLINE_SOURCES'] = f'cod={source};easydiffraction={source}'
     return environment
+
+
+def data_row(batch: list[str]) -> str:
+    """The one data row these functions name, or nothing."""
+    return batch[0] if len(batch) == 1 and ':' in batch[0].partition('::')[2] else ''
 
 
 def execute(
@@ -528,10 +544,10 @@ def execute(
                 status = None
                 out_of_time = stop == left
         text = log.read_text(encoding='utf-8', errors='replace') if log.exists() else ''
-    selected = batch[0] if len(batch) == 1 and ':' in batch[0].partition('::')[2] else ''
-    done, ended = parse(text, selected)
+        stacks = outcomes.crash_stacks(folder)
+    done, ended = parse(text, data_row(batch))
     if not ended:
-        done = without_cut(text, done, selected)
+        done = without_cut(text, done, data_row(batch))
     if status is None and not out_of_time:
         why = 'without a completed data row' if aggregate else 'for this file'
         done = still_running(done, batch[0], f'still running after the {limit:g} s limit {why}\n')
@@ -544,6 +560,7 @@ def execute(
     )
     if not ended:  # what the program does after its last function may not have run
         why = f"the program ended without Qt's closing totals: {' '.join(batch) or 'whole file'}\n"
+        why += f'{stacks}\n' if stacks else ''
         done |= {f'{case.stem}::totals': ('failed', why)}
     return {function: (*result, each) for function, result in done.items()}, out_of_time, crashed
 
@@ -556,6 +573,14 @@ def record(target: outcomes.Writer, case: Path, done: dict[str, tuple[str, str, 
         where = known_reds.qml_identity(message) if outcome == 'failed' else None
         phase = 'call' if where else ''
         target.end(name(case, function), outcome, each, message, phase=phase, error=where or '')
+
+
+def note_running(
+    target: outcomes.Writer | None, case: Path, batch: list[str], found: dict
+) -> None:
+    """Record the function a cut run was in, the first without a result, as started."""
+    if target and (waiting := [function for function in batch if function not in found]):
+        target.start(name(case, waiting[0]))
 
 
 def all_listed(case: Path, found: dict[str, tuple[str, str, float]], known: dict) -> bool:
@@ -620,6 +645,7 @@ def run(
             record(target, case, done)
         found |= done
         if out_of_time:
+            note_running(target, case, batch or expected, found)
             break
         # A crash ends the program. The function it came in is the last one begun or the next, so
         # the first without a result runs alone, and the others go on after it.
@@ -713,6 +739,8 @@ def main() -> int:
         ran += count
         if not good:
             failed.append(shown(unit))
+    if target and target.rest() and not failed:
+        failed.append('tests not run')
     print(f'qt-tier: {ran} functions, {len(failed)} files not well: {", ".join(failed) or "none"}')
     return 1 if failed or not ran else 0
 

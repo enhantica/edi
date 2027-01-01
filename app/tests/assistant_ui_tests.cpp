@@ -540,6 +540,13 @@ void closeFitResults(QQuickWindow& window) {
     QTRY_VERIFY2_WITH_TIMEOUT(!results || !results->property("visible").toBool(), "OK closes the results", 5000);
 }
 
+// While the sidebar or the chat slides, no press is taken (ADR-0103 W7): a user waits until it stands.
+bool takesPresses(QQuickWindow& window) {
+    auto* engine = qmlEngine(&window);
+    auto* state = engine ? engine->singletonInstance<QObject*>("edi.app", "AppState") : nullptr;
+    return state && !state->property("moving").toBool() && !state->property("sideMoving").toBool() && !state->property("sheetMoving").toBool();
+}
+
 // Answer the open question `name` as a user does, with a click on its OK or Cancel button, once `after` ms have passed.
 void answerWithAClick(QQuickWindow& window, const QString& name, bool yes, QObject* scope, int after = 0,
                       const std::function<void()>& answered = {}) {
@@ -7797,8 +7804,8 @@ private slots:
             edi::Edit::create_experiment(project, std::move(loaded.experiment))();
             for (edi::NamedSlot& slot : edi::named_slots(project)) slot.parameter->free = false;
             for (auto& entry : edi::parameter_entries(project))
-                if (entry.category == "iso_magneticmode" && entry.parameter) entry.parameter->value = 0.0;
-                else if (entry.path.ends_with(".broad_lorentz_y") && entry.parameter) entry.parameter->value = 0.0;
+                if (entry.parameter && (entry.category == "iso_magneticmode" || entry.path.ends_with(".broad_lorentz_y")))
+                    entry.parameter->value = 0.0;
             edi::save_project_as(project, dir);
         }
         // The FCJ profile, S/L and D/L at 0, as the project file spells it.
@@ -8527,6 +8534,7 @@ private slots:
                 };
                 QVERIFY(!reportPage());
                 std::optional<QPointF> at;
+                QTRY_VERIFY2(takesPresses(window), "The chat has slid back before the user presses");
                 QTRY_VERIFY([&] { at = linkPoint(); return at.has_value(); }());
                 QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, at->toPoint());
                 QTRY_VERIFY(reportPage());
@@ -13843,8 +13851,8 @@ private slots:
         QVERIFY2(tied, "The project's own tie is on for the fit");
         QVERIFY2(after == before, qPrintable(stagedDifference(before, after)));
     }
-    // A relation that is all a shown sequence has to do is added in the Constraints table and kept; no Fit is clicked.
-    void visibleFitSequenceKeepsARelationAlone() {
+    // With nothing else to fit, a magnetic scale is not tied to its nuclear phase and nothing runs (ADR-0171 rule 8).
+    void visibleFitSequenceTiesNothingAlone() {
         QTemporaryDir storage;
         QVERIFY(storage.isValid());
         qputenv("EDI_UI_RECORD_RESULTS", "1");
@@ -13870,9 +13878,11 @@ private slots:
         int fitClicks = 0;
         std::size_t before = 0, after = 0;
         bool follows = false;
+        QStringList opened, left;
         QObject observer;
         const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
             before = session.project()->assistantProject()->constraints.size();
+            opened = stagedState(*session.project()->assistantProject());
             connect(session.assistant(), &edi_app::AssistantViewModel::actionPointerMoved, &observer, [&](const QPointF& point) { pointer = point; });
             connect(session.assistant(), &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&, contentItem = window.contentItem()] {
                 auto* button = namedItem(contentItem, "statusBar.fit.button");
@@ -13883,6 +13893,7 @@ private slots:
             auto* model = session.project();
             QTRY_VERIFY_WITH_TIMEOUT(!model->fit()->running() && !model->calculating(), 30000);
             after = model->assistantProject()->constraints.size();
+            left = stagedState(*model->assistantProject());
             for (const auto& entry : edi::parameter_entries(*model->assistantProject()))
                 if (entry.parameter && QString::fromStdString(entry.path) == subset.at(0).toString())
                     follows = entry.parameter->dependence == edi::Dependence::Constrained;
@@ -13892,10 +13903,19 @@ private slots:
         if (QTest::currentTestFailed()) return;
         QCOMPARE(out.size(), 1);
         qInfo().noquote() << QJsonDocument(out.at(0)).toJson(QJsonDocument::Compact).left(600);
-        QCOMPARE(out.at(0).value("report").toObject().value("reason").toString(), QString("relation_only"));
-        QCOMPARE(out.at(0).value("status").toString(), QString("done"));
-        QCOMPARE(after, before + 1);
-        QVERIFY(follows);
+        const auto report = out.at(0).value("report").toObject();
+        QCOMPARE(report.value("status").toString(), QString("refused"));
+        QCOMPARE(report.value("reason").toString(), QString("no_eligible_parameter"));
+        // The moments depend on a magnetic scale that is neither tied nor fitted, so the report names it.
+        QCOMPARE(subset.size(), 1);
+        const auto held = report.value("held").toArray();
+        QVERIFY(std::any_of(held.begin(), held.end(), [&](const auto& row) {
+            return row.toObject().value("path") == subset.at(0) &&
+                   row.toObject().value("rule").toString() == "structure.scale:magnetic_scale_relation_alone";
+        }));
+        QCOMPARE(after, before);
+        QVERIFY(!follows);
+        QVERIFY2(left == opened, qPrintable(stagedDifference(opened, left)));
         QCOMPARE(fitClicks, 0);
     }
     // A box the user ticks after the sequence starts and before the assistant's own click on it is the user's: the
@@ -14102,8 +14122,10 @@ private slots:
             QTRY_VERIFY_WITH_TIMEOUT(!fit->running() && !session.project()->calculating(), 30000);
             QQuickItem *tab = nullptr, *button = nullptr;
             QTRY_VERIFY(take(tab, namedItem(window.contentItem(), "appBar.tab.analysis")) && tab->isEnabled());
+            QTRY_VERIFY2(takesPresses(window), "The chat has slid back before the user presses");
             QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, sceneBox(*tab).center().toPoint());
             QTRY_VERIFY(take(button, namedItem(window.contentItem(), "statusBar.fit.button")) && button->isVisible() && button->isEnabled());
+            QTRY_VERIFY2(takesPresses(window), "The page stands before the user presses");
             QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, sceneBox(*button).center().toPoint());
             QTRY_VERIFY(fit->running());
             // A connection made after this ends each turn without a tool call.

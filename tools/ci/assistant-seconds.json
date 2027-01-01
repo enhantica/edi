@@ -336,7 +336,7 @@
       "refusal dialog pauses playback": 445
     },
     "visibleFitSequenceStopSwitchesAReusedTieOff": 13,
-    "visibleFitSequenceKeepsARelationAlone": 38,
+    "visibleFitSequenceTiesNothingAlone": 38,
     "visibleFitSequenceKeepsAFlagTheUserTicked": 3.9,
     "visibleFitSequenceKeepsAValueButNotItsTick": 41,
     "visibleFitSequenceIsOneUndoStep": 192,

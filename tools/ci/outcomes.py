@@ -10,8 +10,8 @@
 
 A part writes one JSON line when a test starts and one when it ends, to a file of its own under
 $EDI_OUTCOMES. Report compares those files with the list the platform's build job made. A Python or
-Qt part first writes the names of the tests it is going to run; Report gives each name without an
-outcome the outcome `not run`, whatever stopped the part.
+Qt part first writes the names of the tests it is going to run. One that is stopped writes each
+test it did not reach as `not run`; Report does so for a part that could not.
 pytest loads this file as a plugin (`-p tools.ci.outcomes`); the Qt, C++, lesson and browser
 drivers write the same lines. With EDI_TEST_LIST the plugin lists the collected tests instead.
 
@@ -29,6 +29,7 @@ import re
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import types
@@ -36,6 +37,8 @@ from pathlib import Path
 
 # A failed test's text is cut to its end, where the error is.
 MESSAGE = 4000
+# Where a test program that a signal ends leaves its stack (app/tests/crash_stack.cpp).
+STACKS = 'EDI_CRASH_STACKS'
 # Minutes left for the uploads after the tests stop, and for the running test to end by itself.
 RESERVE = 5
 GRACE = 3
@@ -104,6 +107,7 @@ class Writer:
 
     def __init__(self, folder: str | Path, part: str, *, resume: bool = False) -> None:
         self.lock, self.known = threading.Lock(), source()
+        self.waiting: dict[str, None] = {}  # planned, and neither started nor ended yet
         path = self.path = Path(folder) / f'{re.sub(r"[^A-Za-z0-9]+", "-", part)}.jsonl'
         path.parent.mkdir(parents=True, exist_ok=True)
         if resume and path.is_file():
@@ -131,6 +135,7 @@ class Writer:
             self.file.flush()
 
     def start(self, test: str) -> None:
+        self.waiting.pop(test, None)
         self.write({'start': test})
 
     def end(
@@ -144,6 +149,7 @@ class Writer:
         error: str = '',
     ) -> None:
         """Record an outcome; a failure names its phase and what it raised, for the known reds."""
+        self.waiting.pop(test, None)
         message = self.shown(message.strip()[-MESSAGE:])
         row = {'id': test, 'outcome': outcome, 'duration': round(duration, 3), 'message': message}
         if phase:
@@ -154,7 +160,27 @@ class Writer:
 
     def plan(self, tests: list[str]) -> None:
         """Name the tests this part is going to run, before it runs any."""
+        self.waiting = dict.fromkeys(tests)
         self.write({'plan': tests})
+
+    def rest(self) -> list[str]:
+        """Record each planned test that was not reached as `not run`, print and return them."""
+        left = seconds_left()
+        late = left is not None and left <= 0
+        why = 'the job reached its time limit' if late else 'its part ended'
+        tests, self.waiting = list(self.waiting), {}
+        for test in tests:
+            self.write(not_run(test, why))
+            print(f'not run: {test}')
+        if tests:
+            print(f'outcomes: {len(tests)} tests not run, {why} before them', flush=True)
+        return tests
+
+
+def not_run(test: str, why: str) -> dict:
+    """The record of a test that its part did not reach."""
+    message = f'not run: {why} before this test'
+    return {'id': test, 'outcome': 'not run', 'duration': None, 'message': message}
 
 
 def writer(part: str) -> Writer | None:
@@ -374,6 +400,24 @@ def limit(minutes: float, what: str) -> None:
     signal.setitimer(signal.ITIMER_REAL, max(min(minutes * 60, left + GRACE * 60), 1))
 
 
+def crash_stacks(folder: str | Path) -> str:
+    """The stacks that crashed test programs left in this folder, which this empties.
+
+    The innermost frames come first and say the most, so each stack is cut at its end.
+    """
+    stacks = []
+    for file in sorted(Path(folder).glob('crash-*.txt')):
+        text = file.read_text(encoding='utf-8', errors='replace')
+        file.unlink()
+        # The bare addresses are for a program that ended before it had written the names.
+        bare, _, names = text.partition('\nNamed:\n')
+        if names.endswith('End of the stack\n'):
+            text = f'{bare.partition("\n#0 ")[0]}\n{names}'
+        shown = ''.join(f'{line[:200]}\n' for line in text.splitlines() if line)
+        stacks.append(shown[: MESSAGE // 2].rpartition('\n')[0])
+    return '\n'.join(stacks)
+
+
 class Recorder:
     """Write each test's start and outcome, print a failure at once, and stop in time."""
 
@@ -383,6 +427,8 @@ class Recorder:
         self.errors: dict[tuple[str, str], str] = {}
         self.timers: list[threading.Timer] = []
         self.late = False
+        self.stacks = tempfile.TemporaryDirectory(prefix='edi-crash-stacks-')
+        os.environ[STACKS] = self.stacks.name
 
     def pytest_runtest_makereport(self, item, call) -> None:
         if call.excinfo is not None:
@@ -403,6 +449,7 @@ class Recorder:
         def leave() -> None:
             import faulthandler  # noqa: PLC0415
 
+            self.target.rest()
             # os._exit skips Python's buffers and pytest's capture: hand back the job's own output
             # and write out what the running test printed, or the log loses all of it.
             capture = self.config.pluginmanager.getplugin('capturemanager')
@@ -444,10 +491,10 @@ class Recorder:
             session.items.clear()
 
     def pytest_sessionfinish(self, session) -> None:
-        if self.late:
-            session.exitstatus = 2
         for timer in self.timers:
             timer.cancel()
+        if self.target.rest() or self.late:
+            session.exitstatus = 2
 
     def pytest_runtest_logstart(self, nodeid: str) -> None:
         self.reports[nodeid] = []
@@ -468,6 +515,11 @@ class Recorder:
             signal.setitimer(signal.ITIMER_REAL, 0)
         reports = self.reports.pop(nodeid, [])
         outcome, message = verdict(reports)
+        stacks = crash_stacks(self.stacks.name)
+        if stacks and outcome == 'failed':
+            message = f'{message}\n{stacks}'
+            if terminal := self.config.pluginmanager.get_plugin('terminalreporter'):
+                terminal.write_line(f'\nthe stack of a program that crashed in {nodeid}\n{stacks}')
         first = next((r for r in reports if r.failed), None)
         phase = first.when if first else ''
         error = self.errors.get((nodeid, phase), '') if first else ''
@@ -646,12 +698,11 @@ def record_cut(target: Writer, waiting: list[str], running: str) -> None:
     """Name each case the stopped program did not end. The next one of `running` had started."""
     print('outcomes: the job is about to reach its time limit', flush=True)
     started = next((case for case in waiting if case.partition('[')[0] == running), None)
-    message = 'not run: the job reached its time limit before this test'
     for case in waiting:
         if case == started:
             target.start(case)
         else:
-            target.write({'id': case, 'outcome': 'not run', 'duration': None, 'message': message})
+            target.write(not_run(case, 'the job reached its time limit'))
 
 
 def qt_run(binary: str, arguments: list[str]) -> int:

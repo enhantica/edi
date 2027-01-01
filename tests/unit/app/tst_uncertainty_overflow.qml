@@ -167,11 +167,17 @@ TestCase {
         const minimum = scientific ? 2 : Math.max(2, integerDigits);
         const longer = digits > 1 ? [text] : [];
         const powered = kept => Ui.scientificText(number.toExponential(kept - 1));
+        // From 0.0001 to 1, as the shortened number reads, a power of ten is never drawn (ADR-0017).
+        const mayPower = kept => {
+            const rounded = Math.abs(Number(number.toExponential(kept - 1)));
+            return rounded < 0.0001 || rounded > 1;
+        };
         for (let kept = digits - 1; kept >= minimum; --kept)
             longer.push(scientific ? powered(kept) : plainRounded(number, kept));
-        if (!scientific && digits > 1)
+        if (!scientific && digits > 1 && mayPower(2))
             longer.push(powered(2));
-        const single = !scientific && Math.abs(number) < 10 ? [plainRounded(number, 1), powered(1)] : [powered(1)];
+        const single = scientific || Math.abs(number) >= 10 ? [powered(1)] :
+            [plainRounded(number, 1)].concat(mayPower(1) ? [powered(1)] : []);
         if (digits === 1 && !scientific)
             single.unshift(text);
         return {longer, single};
@@ -408,6 +414,12 @@ TestCase {
         }
         compare(faults, [], "The controlled width draws a whole one-digit form for Value and s.u.");
     }
+    // A table keeps its own number of digits (ADR-0017 §21): the Report gives a value without an uncertainty the five
+    // significant digits the dictionary has for these items, as 26.21 does. The saved file keeps every digit.
+    function reported(ref) {
+        const plain = Math.abs(ref.value) >= 0.001 && Math.abs(ref.value) < 1000;
+        return ref.su === null && plain ? String(Number(ref.value.toPrecision(5))) : chosen(ref, "value");
+    }
     function reportTexts() {
         Ui.click(test, Probe, appWindow, "appBar.tab.report");
         tryVerify(() => Math.abs(Ui.page(appWindow).mapToItem(appWindow.contentItem, 0, 0).x) < 1,
@@ -428,15 +440,14 @@ TestCase {
             // The unsplit text uses the item's precision inside the decimal range.
             if (ref.su === null) {
                 compare(row.su, null, "A parameter without a saved uncertainty has no uncertainty in the Report model");
-                const shown = chosen(ref, "value");
-                compare(row.text, shown, "The unsplit Report text uses display precision and the fixed notation boundary");
+                compare(row.text, reported(ref), "The unsplit Report text uses the Report's own precision and the fixed notation boundary");
             } else {
                 const bracket = ref.saved.slice(ref.value_text.length);
                 const exponentForm = ref.value_scientific.replace("e", bracket + "e");
                 compare(row.text, Ui.roundedDisplay(ref.saved, exponentForm),
                         "The unsplit Report text keeps the independently rounded bracketed uncertainty");
             }
-            compare(row.value_cell, chosen(ref, "value"), "The Report shows the independently rounded value in the required notation");
+            compare(row.value_cell, reported(ref), "The Report shows the independently rounded value in the required notation");
             compare(row.su_cell ?? "", chosen(ref, "su"), "The Report shows the independently rounded uncertainty or leaves it blank");
             texts.push([row.text, row.value_cell, row.su_cell ?? ""]);
         }
@@ -698,6 +709,8 @@ TestCase {
         assertAlignedColumns(adp);
         compare(wide.length, 10, "Atomic displacement shows row number, ID, type, Iso/eq and six tensor components");
         settleWindowWidth(960);
+        Ui.showSidebar(test, Probe, appWindow);
+        tryCompare(AppState, "sideMoving", false, 2000, "The sidebar has finished moving");
         adp.forceLayout();
         const narrow = shownColumns(adp.headerItem);
         compare(narrow.map(item => item.text), wide, "Atomic displacement keeps all headings and rows when space shrinks");

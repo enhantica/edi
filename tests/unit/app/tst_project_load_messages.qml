@@ -64,7 +64,9 @@ TestCase {
                    "The live chooser submits the malformed folder or unsupported archive");
         } else if (route.tag === "recent") {
             const path = SettingsProof.localPath(bad);
-            RecentProjects.remember(path);
+            // This folder is a temporary one, which the app itself keeps out of the list.
+            RecentProjects.settings.recent = [path].concat(RecentProjects.settings.recent);
+            RecentProjects.refresh();
             Ui.expandGroup(test, Probe, appWindow, "group.recentProjects");
             const table = Ui.control(Probe, appWindow, "recentProjects.list");
             verify(table !== null, "The Recent projects table is visible");

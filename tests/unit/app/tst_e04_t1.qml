@@ -145,7 +145,7 @@ TestCase {
             });
             categories(project.analysis.categories, [["minimizer", "Extras"], ["fitting_mode", "Extras"], ["alias", "Extras"], ["constraint", "Extras"]]);
             // ADR-0053: Analysis lists every numerical input, and says of each whether a fit can free it.
-            const corpus = Oracle.frozen.corpus.find(entry => entry.project.split("/").at(-2) === expected.id);
+            const corpus = Oracle.frozen.corpus.find(entry => entry.project.split("/").slice(-2)[0] === expected.id);
             const listed = rows(project.parameters);
             ordered(listed.map(row => row.path).sort(), analysisPaths(expected, corpus).sort(), "I15: Analysis lists exactly the project's numerical inputs: " + expected.id);
             // Those symmetry sets are supplied independently by crysta.
@@ -510,9 +510,15 @@ TestCase {
                 compare(pattern[point].intensityCalc, reference.calculated[point], "I9: every calculated sample equals the unchanged Python surface");
             }
             const expected = Oracle.frozen.examples[index];
-            compare(ExperimentText.structureProblem(project.currentStructure.text.text, reference.texts["structures/" + expected.structure + ".edi"]), "", "I8: structure Text keeps exact writer fields and tolerant calculated columns");
-            const frozenExperiment = reference.texts["experiments/" + expected.experiment + ".edi"];
-            compare(ExperimentText.problem(experiment.text.text, frozenExperiment), "", " experiment Text equals Python writer bytes without identity masking");
+            const plain = ExperimentText.withoutEndPoints;
+            const given = file => Probe.readFile(ExampleRoots.fixed(expected.id + "/project/" + file));
+            const structureFile = "structures/" + expected.structure + ".edi", experimentFile = "experiments/" + expected.experiment + ".edi";
+            const structureText = project.currentStructure.text.text;
+            compare(ExperimentText.lostEndPoints(structureText, given(structureFile), reference.texts[structureFile]).join("; "), "", "A given 90. stays as typed in the structure Text");
+            compare(ExperimentText.structureProblem(plain(structureText), plain(reference.texts[structureFile])), "", "I8: structure Text keeps exact writer fields and tolerant calculated columns");
+            const frozenExperiment = reference.texts[experimentFile];
+            compare(ExperimentText.lostEndPoints(experiment.text.text, given(experimentFile), frozenExperiment).join("; "), "", "A given 0. stays as typed in the experiment Text");
+            compare(ExperimentText.problem(plain(experiment.text.text), plain(frozenExperiment)), "", " experiment Text equals Python writer bytes without identity masking");
             const frozenAnalysis = reference.texts["analysis/analysis.edi"];
             verify(frozenAnalysis.includes("_fitting_mode.type single") && !frozenAnalysis.includes("_joint_fit."), "A single fit's analysis text has no weights of a joint fit");
             compare(project.analysis.text.text, frozenAnalysis, "Analysis Text equals the Python writer's bytes");
@@ -567,7 +573,7 @@ TestCase {
         const groups = project.experimentGroups.count;
         const current = project.currentExperiment;
         const wish = ExampleRoots.fixedUrl("pd-neut-tof_ncaf-wish-3bank_start-5/project/experiments/wish.edi");
-        const banks = ["wish_2_9", "wish_4_7", "wish_5_6"];
+        const banks = ["wish_5_6", "wish_4_7", "wish_2_9"];
         ["d20.cif", "d20.edi"].forEach(file => {
             const watch = Probe.watch(project.experiments);
             verify(!project.loadExperiments([wish, Probe.referenceUrl(file)]), "I18: wrong extension or classic CIF content refuses the entire .edi batch");
@@ -581,7 +587,7 @@ TestCase {
         const sessionWatch = Probe.watch(Session);
         const modelWatch = Probe.watch(project.experiments);
         verify(project.loadExperiments([wish]), "I18: the valid grouped NCAF file loads through the GUI view-model: " + Session.lastError);
-        ordered(rows(project.experiments).map(r => r.name), before.concat(banks), "Seam 19: all three imported WISH bank IDs follow the existing BEER banks");
+        ordered(rows(project.experiments).map(r => r.name), before.concat(banks), "Seam 19: all three imported WISH bank IDs follow the existing BEER banks, the highest angle first");
         compare(project.experimentGroups.count, groups + 1, "The single WISH file adds one experiment group");
         verify(banks.includes(project.currentExperiment.name), "A bank from the imported WISH experiment becomes current");
         compare(project.currentExperiment.beamModeToken, "time-of-flight", "I18: loaded type is unchanged");
@@ -611,7 +617,7 @@ TestCase {
         });
         verify(project.loadExperiments([complete]), "I18: the fully declared NCAF file is the positive control: " + Session.lastError);
         compare(project.experimentGroups.count, groups + 1, "I18: the valid declared file appends exactly one experiment group");
-        ordered(rows(project.experiments).map(r => r.name), before.concat(["wish_2_9", "wish_4_7", "wish_5_6"]), "I18: the complete type preserves all three imported bank IDs");
+        ordered(rows(project.experiments).map(r => r.name), before.concat(["wish_5_6", "wish_4_7", "wish_2_9"]), "I18: the complete type preserves all three imported bank IDs, the highest angle first");
         const legacy = open(ExampleRoots.fixed("pd-neut-tof_diamond-dream_basic/project"));
         compare(legacy.currentExperiment.beamModeToken, "time-of-flight", "I18 boundary: whole-project loading retains prior loader-derived type behavior");
     }

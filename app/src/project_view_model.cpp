@@ -8389,7 +8389,7 @@ bool ProjectViewModel::estimateBackground() { return estimateBackgroundFor(nullp
 
 ProjectViewModel::EditOutcome ProjectViewModel::estimateBackgroundOutcome(EditOutcome* receipt) { return estimateBackgroundFor(nullptr,receipt); }
 
-ProjectViewModel::EditOutcome ProjectViewModel::estimateBackgroundFor(const edi::ExperimentBase* expected,EditOutcome* receipt,bool announce) {
+ProjectViewModel::EditOutcome ProjectViewModel::estimateBackgroundFor(const edi::ExperimentBase* expected,EditOutcome* receipt,bool announce,bool measured_alone) {
     const PublicationScope publication(*this);
     const QPointer<ProjectViewModel> self(this);
     EditOutcome local;
@@ -8420,7 +8420,9 @@ ProjectViewModel::EditOutcome ProjectViewModel::estimateBackgroundFor(const edi:
         const auto current=[&]{return self && !retired_ && revision_==revision && current_experiment_>=0 &&
             current_experiment_<static_cast<int>(project_->experiments.size()) && project_->experiments[static_cast<std::size_t>(current_experiment_)]==member;};
         const auto options=edi::background_estimate_options(*member);
-        auto estimate=edi::estimate_background(*member,options);
+        auto source=options;
+        if(measured_alone)source.use_model="ignore";
+        auto estimate=edi::estimate_background(*member,source);
         const auto summary=QString::fromStdString(estimate.summary);
         const auto reason=options.use_model=="auto"?estimate.model_reason:std::string();
         for(const auto& warning:estimate.warnings){emit message(QString::fromStdString(warning));if(!current())return result;}

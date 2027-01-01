@@ -2667,6 +2667,12 @@ Rectangle {
             }
             const tab = Array.from(page.mainTabs).find(item => item.text === (mode === "map" ? "Map" : "Stacked"));
             verify(tab !== undefined && tab.enabled, "Experiment and Analysis both offer enabled Stacked/Map tabs for scans and every joint fit");
+            // A page can start to slide a moment after it opens, so one still look is not the end of it.
+            let still = 0;
+            tryVerify(() => {
+                still = Ui.moving(applicationWindow.contentItem) || !Ui.exposed(tab) ? 0 : still + 1;
+                return still >= 5;
+            }, 5000, "The page stays still and shows the tab before the click");
             if (!tab.checked)
                 mouseClick(tab, tab.width / 2, tab.height / 2);
             tryCompare(tab, "checked", true, 1000, "Actual pointer input chooses the requested Stacked or Map tab");

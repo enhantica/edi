@@ -707,6 +707,10 @@ if(NOT EMSCRIPTEN)
     if(TARGET edi_assistant_native)
         target_link_libraries(edi_linked_structure_calculation_tests PRIVATE edi_assistant_native)
     endif()
+    if(UNIX)
+        add_executable(edi_first_use_tests EXCLUDE_FROM_ALL tests/first_use_tests.cpp)
+        target_link_libraries(edi_first_use_tests PRIVATE edi_core)
+    endif()
     qt_add_executable(edi_time_left_tests EXCLUDE_FROM_ALL tests/time_left_tests.cpp)
     target_link_libraries(edi_time_left_tests PRIVATE Qt6::Core Qt6::Test)
     target_include_directories(edi_time_left_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -1158,5 +1162,16 @@ set_property(GLOBAL APPEND PROPERTY JOB_POOLS edi_large_tests=1)
 foreach(name edi_load_attempt_tests edi_assistant_ui_tests edi_scan_save_tests edi_trial_lock_tests)
     if(TARGET ${name})
         set_property(TARGET ${name} PROPERTY JOB_POOL_COMPILE edi_large_tests)
+    endif()
+endforeach()
+
+# A test program that a signal ends says where it was (tests/crash_stack.cpp).
+foreach(name edi_app_tests edi_assistant_lifetime_host edi_assistant_ui_tests edi_audio_capture_tests edi_chart_area_tests
+        edi_chart_hover_tests edi_desktop_update_tests edi_linked_structure_calculation_tests edi_load_attempt_tests
+        edi_online_search_tests edi_scan_refresh_tests edi_scan_save_tests edi_time_left_tests edi_trial_lock_tests
+        edi_voice_input_tests)
+    if(TARGET ${name} AND NOT EMSCRIPTEN)
+        target_sources(${name} PRIVATE tests/crash_stack.cpp)
+        target_link_libraries(${name} PRIVATE ${CMAKE_DL_LIBS})
     endif()
 endforeach()

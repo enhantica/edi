@@ -1,5 +1,5 @@
 {
-  "provenance": "Regression census of edi 2d35f36d2 and crysta 51a2bad66: the report prints the moments and form factors as they are stored, a test looks up parameters by name, and the reader of one atom site asks the shared reader about its marks. No field is new or gone. The published IN5078 GSAS CIF qualifies legacy signed operations and moment columns. ADR-0108 section 12 and the fixed native moment companions qualify the admitted values on their declared routes.",
+  "provenance": "Regression census of edi f7e911b13 and crysta 51a2bad66: functions moved and joined, and no field is new or gone. The published IN5078 GSAS CIF qualifies legacy signed operations and moment columns. ADR-0108 section 12 and the fixed native moment companions qualify the admitted values on their declared routes.",
   "aliases": {
     "_parent_space_group.name_H-M": "_parent_space_group.name_H-M_alt",
     "_edi_magnetic_form_factor.type_symbol": "_magnetic_form_factor.type_symbol",

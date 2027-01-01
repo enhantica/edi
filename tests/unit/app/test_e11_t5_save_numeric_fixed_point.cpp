@@ -285,19 +285,14 @@ public:
         Checks check;
         const auto* reportedSource=crysta::build_commit();
         const std::string nativeSource=reportedSource?reportedSource:"";
-        // Both current local and declared CI SDK interface headers are byte-identical
-        // to the original approved source; the fixture records each comparison.
-        const bool parserCompatible=
-            nativeSource=="79010b0c73ddec01abf80ce00037d138ec7c1b8d" ||
-            nativeSource=="c815d994d132fc31d10e26aaf4ac8385a965e518" ||
-            nativeSource=="97818d18ec74cb6ead16f607845b06b446d8eac1" ||
-            nativeSource=="8ba9537cc90857afeedf768693f70635f607ee36" ||
-            nativeSource=="baeb5984b282e727b2366cbddc0938f1ddb88cb9";
+        // The recorded headers are this commit's: EdiBlock and EdiDocument have gained members since the
+        // earlier ones, so a document of another layout is never read through them.
+        const bool parserCompatible=nativeSource=="51a2bad668907ce20b7b3e29c2a7cbcc1409f5ff";
         fact(QStringLiteral("native_parser_abi"),{{"linked_source",QString::fromStdString(nativeSource)},
             {"linked_version",QString::fromLatin1(crysta::version())},{"compatible",parserCompatible},
-            {"interface_reference_source","c815d994d132fc31d10e26aaf4ac8385a965e518"},
-            {"snapshot_header_sha256","063a933fe307fc84e2837de6effde831e435939b0b5de915cafdd1b5d0e86a78"},
-            {"original_header_sha256","fee5a54128a7359ba7dd98e675ba5957958ec46f17ed8733257ec03d8aaba29a"}});
+            {"interface_reference_source","51a2bad668907ce20b7b3e29c2a7cbcc1409f5ff"},
+            {"snapshot_header_sha256","3ff31950a5aa8f87f26de022c92b495794bb83f1154edefb6e03389b668da2dd"},
+            {"original_header_sha256","e1426dc24098ae92aa2f2af127f6283b1b331d1cf3444902450cbd3cba2ea48d"}});
         check.require(parserCompatible,QStringLiteral("UNREACHED: linked native revision has no proved compatible FIRST document-header snapshot"));
         if(!parserCompatible)return check.result();
         struct Input {const char* name;const char* token;double value,su;const char* rule;};

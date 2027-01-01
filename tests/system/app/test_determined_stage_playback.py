@@ -73,8 +73,8 @@ def test_the_undetermined_width_is_held_at_zero_and_retried_without_undo(profile
     trace, ui = profile_playbacks['zero']
     clicks = trace['clicks']
     trial = next((i for i, row in enumerate(clicks) if X in row['free']), None)
-    assert trial is not None and trial + 4 < len(clicks), (
-        'The X trial needs its held retry, scale check, second attempt and final scale fit'
+    assert trial is not None and trial + 5 < len(clicks), (
+        'X needs its held retry, scale check, second attempt, scale fit and last question'
     )
     retry = clicks[trial + 1]
     assert retry['visible'] and retry['pointer'] and SCALE in retry['free'], (
@@ -99,7 +99,7 @@ def test_the_undetermined_width_is_held_at_zero_and_retried_without_undo(profile
     )
     events = [i for i, row in enumerate(ui) if control_name(row) == FIT_CONTROL]
     retry_event = 2 * trial + 2
-    assert len(events) >= 2 * (trial + 5) and visible_pair([
+    assert len(events) >= 2 * (trial + 6) and visible_pair([
         ui[i] for i in events[retry_event : retry_event + 2]
     ]), 'The follow-up Fit needs its visible delivered attempt and completion'
     before_retry = ui[events[retry_event - 1] + 1 : events[retry_event]]
@@ -123,7 +123,8 @@ def test_the_undetermined_width_is_held_at_zero_and_retried_without_undo(profile
     for offset, terms, purpose in (
         (2, [SCALE], 'The restart first checks the scale alone'),
         (3, sorted([SCALE, X]), 'The second attempt releases X and scale together'),
-        (4, [SCALE], 'The final fit confirms the restored scale with X held'),
+        (4, [SCALE], 'The next fit confirms the restored scale with X held'),
+        (5, sorted([SCALE, X]), 'The held X is asked once more at the end'),
     ):
         click = clicks[trial + offset]
         assert click['visible'] and click['pointer'] and click['free'] == terms, purpose
@@ -144,23 +145,31 @@ def test_the_undetermined_width_is_held_at_zero_and_retried_without_undo(profile
 
 
 def check_width_undos(trace, ui, events, trial):
-    # ADR-0124: restarting from the project and restoring the kept fit are separate steps.
+    # Restarting from the project and restoring the kept fit are separate steps. At the end the
+    # held term is asked once more (ADR-0171 rule 12), and that fit is taken back as well.
     undos = trace['undoClicks']
     assert [(undo['afterFits'], undo['pointer']) for undo in undos] == [
         (trial + 2, True),
         (trial + 4, True),
-    ], 'Exactly two toolbar Undo clicks restore the starting values and then the kept result'
+        (trial + 6, True),
+    ], 'Three toolbar Undo clicks restore the starting values and then the kept result twice'
     opening = trace['openingValues']
     kept = trace['results'].get(str(trial + 2))
     assert kept and kept['values'][X] == 0 and kept['values'][SCALE] != opening[SCALE], (
         'The held retry publishes a kept state distinct from the opening model'
     )
+    confirmed = trace['results'].get(str(trial + 5))
+    assert confirmed and confirmed['values'][X] == 0, (
+        'The scale fit before the last question is kept'
+    )
     for undo, expected, purpose in (
         (undos[0], opening, 'The restart Undo restores the opening values before fitting scale'),
         (undos[1], kept['values'], 'The second Undo restores the first kept fit before refitting'),
+        (undos[2], confirmed['values'], 'The third Undo takes the last question back'),
     ):
         after_fits = undo['afterFits']
-        gap = ui[events[2 * after_fits - 1] + 1 : events[2 * after_fits]]
+        following = events[2 * after_fits] if 2 * after_fits < len(events) else None
+        gap = ui[events[2 * after_fits - 1] + 1 : following]
         reported = [row for row in gap if control_name(row) == UNDO_CONTROL]
         assert visible_pair(reported, enabled_at_start=False), purpose
         assert undo['values'] == expected, purpose

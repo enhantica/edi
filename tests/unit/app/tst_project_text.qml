@@ -220,8 +220,9 @@ Item {
                 {tag: "calculated-widths", example: "pd-neut-cwl_lbco-hrpt", block: "experiments/hrpt.edi", records: ["instrument_profile_table"], extra: "\n_instrument_profile.kind table\n\nloop_\n_instrument_profile_table.two_theta\n_instrument_profile_table.broad_gauss_fwhm\n_instrument_profile_table.broad_lorentz_fwhm\n5 0.3 0.1\n90 0.25 0.1\n170 0.6 0.2\n"},
                 {tag: "crystal-identity", example: "pd-neut-cwl_lbco-hrpt", block: "structures/lbco.edi", records: ["edi_crystal_identity"], extra: "\n_edi_crystal_identity.preserve yes\n"},
                 {tag: "parent-identity", example: "pd-neut-tof_y2cugamn4o12-wish_scan-32p", block: "structures/y2cugamn4o12_137_513.edi", records: ["edi_parent_identity"]},
-                {tag: "cif2-quoted-item-name", example: "pd-xray-cwl_ceo2-round-robin", block: "experiments/standard.edi", records: ["extracted_intensity"], cif2: true},
-                {tag: "cif2-quote-without-record", example: "pd-xray-cwl_ceo2-round-robin", block: "experiments/standard.edi", records: ["extracted_intensity"], cif2: true, quoteOnly: true}
+                // A calculated pattern of two structures lists them, so its save keeps the CIF 2.0 heading.
+                {tag: "cif2-quoted-item-name", example: "pd-neut-cwl_yalo3-al2o3-spodi", block: "experiments/spodi.edi", records: ["calculator"], extra: "\n_calculator.type crysta\n", cif2: true},
+                {tag: "cif2-quote-without-record", example: "pd-neut-cwl_yalo3-al2o3-spodi", block: "experiments/spodi.edi", records: ["calculator"], extra: "\n_calculator.type crysta\n", cif2: true, quoteOnly: true}
             ];
         }
         function recordedRows(text, category) {
@@ -259,7 +260,9 @@ Item {
                 compare(recordedRows(initial, category), "", "Editable omits the program record: " + category);
             }
             choose(show, 0);
-            const edited = data.cif2 ? initial + "\n_instrument.name '''O' _extracted_intensity.f_squared is literal text'''\n" :
+            if (data.cif2)
+                tryVerify(() => !Session.project.calculating, 25000, "The calculation that lists the structures has ended");
+            const edited = data.cif2 ? initial.replace(/^(_instrument\.name\s+)[^\n]+/m, "$1'''O' _calculator.type is literal text'''") :
                 data.block === "project.edi" ? initial.replace(/^_metadata\.title[^\n]+/m, '_metadata.title "Text record witness"') :
                 data.block.startsWith("structures/") ? initial.replace(/^(_cell\.length_a\s+)\S+/m, "$1" + "8.3941") :
                 initial.replace(/^(_peak_profile\.cutoff_widths\s+)\S+/m, "$1" + "27");

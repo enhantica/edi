@@ -12028,6 +12028,8 @@ void ApplicationInfo::recentRefresh() const {
 }
 void ApplicationInfo::recentRemember(const QJSValue& path) const {
     const auto f = panelUsageEngine(this); if (!panelUsageTruth(path) || panelUsageTruth(assistantContextField(f, "WebFiles", "available"))) return;
+    // A downloaded example or a working copy in the temporary folder is never a recent project (the owner, 2026-11-16).
+    if (panelUsageTruth(panelUsageDeferredMemberCall(f, panelUsageContextRead(f, "Session"), "isTemporaryPath", [&] { return QJSValueList({path}); }))) { panelUsageGlobalCall(f, "refresh"); return; }
     const auto paths = panelUsageGlobalCall(f, "paths"), saved = panelUsageDeferredMemberCall(f, paths, "filter", [&] { return QJSValueList({panelUsageClosure(f, 322, {path}, 1)}); });
     panelUsageDeferredMemberCall(f, saved, "unshift", [&] { return QJSValueList({path}); }); projectWrite(f, "recentSettings", "recent", saved); projectWrite(f, "recentSettings", "last", path); panelUsageGlobalCall(f, "refresh");
 }

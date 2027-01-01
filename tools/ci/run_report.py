@@ -32,6 +32,7 @@ import os
 import sys
 import urllib.request
 from collections import Counter
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -49,6 +50,9 @@ STAGES = ('build', 'test', 'static')
 # A platform job that only the full run has; its own `--ran` check misses it when it is gone.
 FULL_ONLY = 'two threads'
 FINAL = ('passed', 'failed', 'skipped')
+COUNTED = (*FINAL, 'not run')
+# GitHub takes one megabyte of summary. The log has every name.
+NAMED = 2000
 # The step that keeps a job's outcomes: a job with it is there to run tests.
 KEEPS = "Keep every test's outcome"
 CIF_PARTS = {'Linux': 20, 'macOS': 36}
@@ -58,6 +62,13 @@ def on_platform(name: str, platform: str) -> bool:
     """Whether a job builds or checks the named platform."""
     parts = name.split(' · ')
     return len(parts) >= 2 and parts[0] in {*STAGES, FULL_ONLY} and parts[1] == platform
+
+
+def on(found: list[dict], platform: str) -> list[dict]:
+    """The jobs of one platform, or all of them when none is named."""
+    if not platform:
+        return found
+    return [job for job in found if on_platform(job.get('name', ''), platform)]
 
 
 def jobs(repo: str, run: str, attempt: str, token: str) -> list[dict]:
@@ -76,6 +87,39 @@ def jobs(repo: str, run: str, attempt: str, token: str) -> list[dict]:
         )
     last = [job for job in found if int(job.get('run_attempt') or 1) == top[job.get('name', '')]]
     return [executed(job, found) for job in last]
+
+
+def kept_jobs(path: Path, run: str, attempt: str) -> list[dict] | None:
+    """The jobs an earlier step kept for this attempt, or None."""
+    try:
+        kept = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    same = isinstance(kept, dict) and [kept.get('run'), kept.get('attempt')] == [run, attempt]
+    return kept.get('jobs') if same else None
+
+
+def ran_step(args: argparse.Namespace, read: Callable[[], list[dict]], shards: tuple) -> int:
+    """Check one test step, from the kept job list when there is one.
+
+    A platform's report checks about twenty steps, and a full run has more than a hundred jobs, so
+    EDI_REPORT_JOBS names a file that keeps the list between the steps. A step that is not green
+    in the kept list is looked up again: GitHub may have been late with a job's last steps.
+    """
+    path = os.environ.get('EDI_REPORT_JOBS', '')
+    found = kept_jobs(Path(path), args.run, args.attempt) if path else None
+    why = 'no kept list'
+    if found is not None:
+        why = ran(on(found, args.platform), args.ran, app=args.app, test_shards=shards)
+    if why:
+        found = read()
+        if path:
+            Path(path).parent.mkdir(parents=True, exist_ok=True)
+            kept = {'run': args.run, 'attempt': args.attempt, 'jobs': found}
+            Path(path).write_text(json.dumps(kept), encoding='utf-8')
+        why = ran(on(found, args.platform), args.ran, app=args.app, test_shards=shards)
+    print(f'run-report: {why}' if why else f'run-report: {args.ran!r} ran green')
+    return 1 if why else 0
 
 
 def copied(old: dict, new: dict) -> bool:
@@ -602,6 +646,21 @@ def missing_cif_jobs(expected: list[dict], found: list[dict]) -> list[str]:
     return missing
 
 
+def not_run_list(rows: list[dict]) -> list[str]:
+    """The summary's lines for the tests that were planned and not run, by part."""
+    missed: dict[tuple[str, str], list[str]] = {}
+    for row in rows:
+        if row['outcome'] == 'not run':
+            missed.setdefault((row['platform'], row['part']), []).append(row['id'])
+    total = sum(map(len, missed.values()))
+    if not total:
+        return []
+    lines = ['', f'### {total} tests not run', '']
+    for (name, part), tests in sorted(missed.items()):
+        lines += [f'- {name} {part}: {len(tests)}', *(f'  - {cell(test)}' for test in tests)]
+    return [*lines[:NAMED], '- more in the log'] if len(lines) > NAMED else lines
+
+
 def report_outcomes(args: argparse.Namespace, found: list[dict], executions: list[dict]) -> int:
     """Compare the lists with the records, save every outcome, and show what does not add up."""
     folder, head = Path(args.outcomes), os.environ.get('GITHUB_SHA', '')
@@ -649,7 +708,7 @@ def report_outcomes(args: argparse.Namespace, found: list[dict], executions: lis
         Path(args.save).write_text(json.dumps(saved, ensure_ascii=False), encoding='utf-8')
     counts: dict[tuple[str, str], dict] = {}
     for row in rows:
-        held = counts.setdefault((row['platform'], row['part']), dict.fromkeys(FINAL, 0))
+        held = counts.setdefault((row['platform'], row['part']), dict.fromkeys(COUNTED, 0))
         held[row['outcome']] = held.get(row['outcome'], 0) + 1
         held['minutes'] = held.get('minutes', 0) + (row['duration'] or 0) / 60
     lines = [
@@ -658,12 +717,13 @@ def report_outcomes(args: argparse.Namespace, found: list[dict], executions: lis
         '',
         *(f'- {cell(problem)}' for problem in problems[:100]),
         '',
-        '| Platform | Part | Passed | Failed | Skipped | Minutes |',
-        '|---|---|---|---|---|---|',
+        '| Platform | Part | Passed | Failed | Skipped | Not run | Minutes |',
+        '|---|---|---|---|---|---|---|',
     ]
     for (name, part), held in sorted(counts.items()):
-        numbers = ' | '.join(str(held[key]) for key in FINAL)
+        numbers = ' | '.join(str(held[key]) for key in COUNTED)
         lines.append(f'| {name} | {part} | {numbers} | {held["minutes"]:.0f} |')
+    lines += not_run_list(rows)
     if args.summary:
         with Path(args.summary).open('a', encoding='utf-8') as target:
             target.write('\n'.join(lines) + '\n')
@@ -784,16 +844,13 @@ def main() -> int:
     if not (repo and args.run and token):
         print('run-report: needs GITHUB_REPOSITORY, a run id and GITHUB_TOKEN', file=sys.stderr)
         return 2
+    shards = tuple(f'test · {args.platform} · {name}' for name in args.test_shards or [])
+    if args.ran and not args.outcomes:
+        return ran_step(args, lambda: jobs(repo, args.run, args.attempt, token), shards)
     found = jobs(repo, args.run, args.attempt, token)
     if args.outcomes:
         return report_outcomes(args, found, every_job(repo, args.run, token))
-    if args.platform:
-        found = [job for job in found if on_platform(job.get('name', ''), args.platform)]
-    shards = tuple(f'test · {args.platform} · {name}' for name in args.test_shards or [])
-    if args.ran:
-        why = ran(found, args.ran, app=args.app, test_shards=shards)
-        print(f'run-report: {why}' if why else f'run-report: {args.ran!r} ran green')
-        return 1 if why else 0
+    found = on(found, args.platform)
     allowed_skips = None
     if args.platform:
         # A platform with no static parts (Windows, macOS) always skips its static job.

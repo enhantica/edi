@@ -24,10 +24,8 @@ QtObject {
     readonly property string last: recentSettings.last
     property Connections sessionConnection: Connections {
         target: Session
-        // A downloaded example or a working copy in the temporary folder is never a recent project.
         function onProjectDirectoryUsed(path) {
-            if (!Session.isTemporaryPath(path))
-                recentProjects.remember(path);
+            recentProjects.remember(path);
         }
     }
     // The web app lists the places the browser keeps (edi ADR-0052 §9): first the unsaved changes kept for a project,

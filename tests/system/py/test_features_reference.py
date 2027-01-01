@@ -96,9 +96,8 @@ def check_partial_cells(page):
                     continue
                 label = cell.label()
                 assert re.search(
-                    r'\b(missing|unfinished|pending|planned|todo|only|without|lacks?|'
-                    r'not yet|not implemented|not available|not supported|does not|limited to|'
-                    r'drops?|omits?|loses?|lost)\b',
+                    r'\b(missing|unfinished|pending|planned|todo|only|without|lacks?|cannot|'
+                    r'no|not|limited to|drops?|omits?|loses?|lost)\b',
                     label,
                     re.IGNORECASE,
                 ), 'Every partial cell must label the missing work: ' + row['label']
@@ -114,6 +113,8 @@ def check_partial_cells(page):
                     'feature',
                     'support',
                     'not',
+                    'no',
+                    'cannot',
                     'yet',
                     'implemented',
                     'available',

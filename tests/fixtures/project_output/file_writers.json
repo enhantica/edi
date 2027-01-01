@@ -259,6 +259,7 @@
   {"source": "app/src/desktop_updates.hpp", "function": "", "calls": {"open": 1}},
   {"source": "app/src/evolution_view_model.cpp", "function": "", "calls": {"QIODevice::WriteOnly": 1}},
   {"source": "app/src/evolution_view_model.cpp", "function": "EvolutionViewModel::traceSource", "calls": {"QIODevice::WriteOnly": 1}},
+  {"source": "app/src/file_state.cpp", "function": "file_state", "calls": {"state.remove": 1}},
   {"source": "app/src/fit_view_model.cpp", "function": "FitViewModel::savedMarkdown", "calls": {"cell.captured().remove": 1}},
   {"source": "app/src/fit_view_model.cpp", "function": "FitViewModel::savedTables", "calls": {"line.mid().remove": 1, "reason.remove": 1}},
   {"source": "app/src/fit_view_model.cpp", "function": "FitViewModel::start", "calls": {"open": 3}},

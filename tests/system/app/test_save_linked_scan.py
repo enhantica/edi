@@ -345,12 +345,14 @@ def test_save_as_leaves_old_set_aside_folders_behind(saver, tmp_path, action):
 
 def check_kept_beside_the_results(saver, tmp_path, action, folders):
     """ADR-0017 section 19: whose results a project holds is not known, so both stay, and the app
-    says where the earlier ones are.
+    says where the earlier ones are. Opening the project names their folder kept-... for
+    results-..., so that no later opening puts them back.
     """
     project = tmp_path / 'project'
     analysis = project / 'analysis'
     results = {name: (analysis / name).read_bytes() for name in RESULTS}
-    earlier = {folder: tree(folder) for folder in folders}
+    place = analysis / '.edi-set-aside'
+    earlier = {'kept-' + folder.name.removeprefix('results-'): tree(folder) for folder in folders}
     destination = tmp_path / ('saved.zip' if action == 'zip' else 'saved')
     saver.open(project, COUNTS[0], destination)
     outcome = saver.run(action if action in {'save', 'copy'} else 'link')
@@ -358,10 +360,15 @@ def check_kept_beside_the_results(saver, tmp_path, action, folders):
     assert {name: (analysis / name).read_bytes() for name in RESULTS} == results, (
         'The results of the project stay as they were'
     )
-    assert {folder: tree(folder) for folder in folders if folder.is_dir()} == earlier, (
-        'The earlier results stay whole in their own folder'
+
+    def set_aside():
+        found = [path for path in place.iterdir() if path.name != OWN_RUN]
+        return {path.name: tree(path) for path in found}
+
+    assert set_aside() == earlier, (
+        'The earlier results stay whole, each in its own renamed folder and in no other'
     )
-    for folder in folders:
+    for folder in map(place.joinpath, earlier):
         opened = [text for text in outcome['opened'] if str(folder) in text]
         assert len(opened) == 1, f'The opened project says once where they are: {outcome}'
         after = [text for text in outcome['messages'] if str(folder) in text]
@@ -371,6 +378,14 @@ def check_kept_beside_the_results(saver, tmp_path, action, folders):
         assert 'analysis/results.csv' in held, 'The results of the scan go with the project'
         assert not [name for name in held if '.edi-set-aside' in name], (
             'The earlier results are not carried along to the new project'
+        )
+        return
+    saver.open(project, COUNTS[0])
+    outcome = saver.run('save')
+    assert set_aside() == earlier, 'Opening the project again leaves the earlier results there'
+    for folder in map(place.joinpath, earlier):
+        assert len([text for text in outcome['opened'] if str(folder) in text]) == 1, (
+            f'The project opened again still says where the earlier results are: {outcome}'
         )
 
 

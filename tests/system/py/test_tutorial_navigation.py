@@ -344,9 +344,10 @@ def check_replayed_view(receipt, row):
             )
 
 
-# The controls with an input of their own. The pointer to each of them must be measured.
+# The controls with an input of their own. The pointer to each of them must be measured. A card on
+# a whole table points at the table, which has many.
 INPUTS = re.compile(
-    r'^('
+    r'^(?!.*\.list$)('
     r'(atomSite(?!\.(typeSymbol|wyckoffText))|atomSite(Adp|Moment)|absorption|background'
     r'|cell|excludedRegion|extinction|instrument|instrument_profile|linkedStructure|magneticSpaceGroup'
     r'|microstructure|peak_profile|propagationVector|scatteringSource'

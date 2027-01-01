@@ -106,7 +106,7 @@ owner = "slot A"
 reason = "The tutorial still displays its card after the authored app-bar target disappears."
 issue = "493"
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_navigation.py:459"
+error = "AssertionError tests/system/py/test_tutorial_navigation.py:460"
 message_contains = "A missing app-bar target leaves no visible card or stale outline"
 
 [[test]]

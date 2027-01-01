@@ -315,6 +315,7 @@ def test_ci_job_names_state_area_and_platform_and_share_matrices():
             'app inputs · Linux · watchdog',
             'two threads · Linux',
             'motif · Linux',
+            'performance · Linux',
             'compile · Linux',
             'compile · Windows',
             'Fast gate',
@@ -939,6 +940,19 @@ def test_full_sequence_builds_once_before_checks(tmp_path, name):
     )
 
 
+def assert_core_choice(job, shard_step):
+    core = "needs.changes.outputs.mode != 'fast' || needs.changes.outputs.fast_core == 'true'"
+    assert shard_step['env'] == {'CORE': '${{ ' + core + ' }}'}, (
+        'The planner hears whether this run has core tests'
+    )
+    core_steps = [
+        step for step in job['steps'] if str(step.get('run', '')).endswith(' core-tests')
+    ]
+    assert [step['if'] for step in core_steps] == [
+        '${{ (' + core + ") && !cancelled() && steps.build.outcome == 'success' }}"
+    ], 'The core tests run exactly when the planner hears that they do'
+
+
 def app_shard_outputs(jobs, job, platform, event, route, full):
     settings = job['env']
     assert settings['APP_PLATFORM'] == platform and settings['SHARD'] == '${{ matrix.shard }}', (
@@ -958,13 +972,14 @@ def app_shard_outputs(jobs, job, platform, event, route, full):
     ), 'The changes job emits a matrix from the committed planner for each platform'
     shard_step = next(step for step in job['steps'] if step.get('id') == 'shard')
     planner_command = (
-        'python3 tools/ci/ci_shard.py steps "$APP_PLATFORM" "$SHARD" "$CI_CADENCE" '
+        'python3 tools/ci/ci_shard.py steps "$APP_PLATFORM" "$SHARD" "$CI_CADENCE" "$CORE" '
         '>> "$GITHUB_OUTPUT"'
     )
     assert shard_step['run'].splitlines() == [
         planner_command,
         'echo "k=${SHARD%%/*}" >> "$GITHUB_OUTPUT"',
-    ], 'The shard calls the planner with the workflow platform, matrix row and cadence'
+    ], 'The shard calls the planner with the workflow platform, row, cadence and core choice'
+    assert_core_choice(job, shard_step)
     cadence = expression_value(settings['CI_CADENCE'], event, **route)
     assert cadence == (('platform' if platform == 'macOS' else 'night') if full else 'pr'), (
         'The workflow passes full or fast cadence to the actual shard planner'
@@ -980,14 +995,14 @@ def app_shard_outputs(jobs, job, platform, event, route, full):
     linux_night = full and platform == 'Linux'
     assistant_parts = {'assistant_ui': {'1/6'}} if platform == 'Linux' else {}
     if linux_night:
-        assert matrix == [f'{part}/77' for part in range(1, 78)], (
-            'Linux night has all 75 base parts and two final app hand-backs in order'
+        assert matrix == [f'{part}/110' for part in range(1, 111)], (
+            'Linux night has all 108 base parts and two final app hand-backs in order'
         )
-        # ADR-0147: seven parts of ordinary cases, four of slow shown fits, four of fit sequences.
+        # ADR-0147: nine parts of ordinary cases, four of slow shown fits, five of fit sequences.
         assistant_parts = {
-            unit: {f'{part}/77' for part in parts}
+            unit: {f'{part}/110' for part in parts}
             for unit, parts in zip(
-                ASSISTANT_PARTS, (range(59, 66), range(66, 70), range(70, 74)), strict=True
+                ASSISTANT_PARTS, (range(89, 98), range(98, 102), range(102, 107)), strict=True
             )
         }
     observed_long_nodes = []

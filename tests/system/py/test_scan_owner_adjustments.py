@@ -16,6 +16,24 @@ from tests.integration.py.test_scan_app_contract import (
 from tests.integration.py.test_scan_extended_contract import assert_evolution_axis_animation
 
 
+def fit_action():
+    """The word of the fit's next action, as the model chooses it, for a state of the stand-in."""
+    model = source('src/fit_view_model.cpp')
+    choice = re.search(
+        r'void FitViewModel::syncAction\(\) \{\s*const QString action = ([^;]+);', model
+    )
+    assert choice, 'One expression of the model chooses what the Fit button does next'
+    words = re.sub(r'QStringLiteral\(("\w+")\)', r'\1', choice[1])
+    for member, state in {
+        'running_': 'running',
+        'waiting_for_data_': 'waitingForData',
+        'out_of_date_': 'outOfDate',
+        'continuable_': 'continuable',
+    }.items():
+        words = re.sub(rf'\b{member}(?!\w)', f'state.{state}', words)
+    return words
+
+
 def fit_button_states(text):
     properties = set(
         re.findall(r'\bfit\.([A-Za-z_]\w*)\b(?!\s*\()', lexical_mask(text, strings=True))
@@ -25,7 +43,7 @@ def fit_button_states(text):
         '{running:true,continuable:true,outOfDate:true},{available:true,outOfDate:true},'
         '{available:true,continuable:true,outOfDate:true},'
         '{waitingForData:true},{running:true},{waitingForData:true}]'
-        '.map((state,index)=>{const fit=state===null?null:{...idleFit,...state};'
+        '.map((state,index)=>{const fit=state===null?null:shown({...idle,...state});'
         'const loading=index>=8;const running=('
         + property_value(text, 'running')
         + ');return [fit===null?null:Object.keys(fit),'
@@ -36,9 +54,15 @@ def fit_button_states(text):
         + property_value(text, 'operation')
         + '];})',
         'const qsTr=s=>s;'
-        'const idleFit={running:false,waitingForData:false,available:false,continuable:false,'
+        'const idle={running:false,waitingForData:false,available:false,continuable:false,'
         'outOfDate:false,nothingSelected:false,userFitLocked:false,autoFitOffered:false,'
-        'unavailableReason:""};',
+        'unavailableReason:""};'
+        # The button reads the action; what the model makes it from stays in the model.
+        'const shown=({running,continuable,outOfDate,...read})=>({...read,action:'
+        + re.sub(r'\bstate\.(\w+)', r'(\1)', fit_action()).replace(
+            '(waitingForData)', 'read.waitingForData'
+        )
+        + '});',
     )
     for keys, *_ in result:
         if keys is not None:
@@ -313,7 +337,7 @@ def test_owner_observers_reject_live_disconnected_or_constant_consumers(channel)
         'button': (
             'qml/Components/StatusBarFitButton.qml',
             fit_button_states,
-            'fit.continuable',
+            'fit.action === "continue"',
             'false',
         ),
         'reset': (

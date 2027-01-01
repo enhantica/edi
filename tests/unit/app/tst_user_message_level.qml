@@ -44,6 +44,8 @@ Item {
             tryCompare(dialog, "opened", true, 1000, "The actual Preferences dialog finishes opening");
             const tab = findChild(dialog, "preferences.tab.advanced");
             verify(tab !== null, "The logging control retains its actual Advanced tab");
+            // The bar puts its last tab on screen only when it is laid out, which can follow the opening.
+            tryVerify(() => tab.Window.window !== null && tab.width > 0, 2000, "The Advanced tab stands in the window before it is clicked");
             mouseClick(tab, tab.width / 2, tab.height / 2);
             verify(waitForPolish(dialog.contentItem), "The real level selector completes its layout");
             const choice = findChild(dialog, "preferences.loggingLevel");
@@ -56,6 +58,7 @@ Item {
                 const path = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/message_levels/project"));
                 verify(Session.openProject(path), "The app loads the independent h00 longitudinal-moment fixture");
                 tryCompare(Session.project, "calculating", false, 10000, "The actual measured fixture is ready before fitting");
+                verify(choice.Window.window !== null, "The opened project leaves the Preferences dialog and its selector on screen");
                 mouseClick(choice, choice.width / 2, choice.height / 2);
                 keyClick(Qt.Key_Home);
                 for (let step = 0; step < index; ++step)
