@@ -929,6 +929,7 @@ EaComponents.ApplicationWindow {
     TutorialPanel {
         id: tutorialPanel
         objectName: "tutorialPanel"
+        pagesSlide: window.pagesSlide
     }
 
     // Below the supported minimum, which only the browser's page can reach (the owner, 2026-10-25): the empty view's

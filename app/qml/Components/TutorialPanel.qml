@@ -203,8 +203,18 @@ Popup {
     // The step the callout and the status bar's strip show: the step until the callout fades in with it.
     property int shownStep: 0
     readonly property var shown: shownStep >= 0 && shownStep < steps.length ? steps[shownStep] : null
-    // How often the reveal has waited for the step's page to be shown.
+    // How often the reveal has waited for the step's page to be shown and to rest.
     property int revealTries: 0
+    // The pages are on their way to another one: a control of the page that comes can still be outside the window.
+    property bool pagesSlide: false
+    onPagesSlideChanged: if (!panel.pagesSlide && revealLater.running)
+        Qt.callLater(panel.reveal)
+    // The workflow page the step has opened; another one is the user's choice.
+    property int pageOpened: -1
+    // The step's own control is still to be opened (`open`), once it is in sight.
+    property bool toOpen: false
+    // The tab bars of the step's page with the tab each had when the step came, `{bar, index}`.
+    property var tabsFound: []
     readonly property var pages: ({
             "home": AppState.Page.Home,
             "project": AppState.Page.Project,
@@ -2009,6 +2019,8 @@ Popup {
         panel.settling = true;
         panel.revealing = true;
         settled.stop();
+        revealLater.stop();
+        panel.toOpen = false;
         fadeOut.leave();
     }
     // A step left again before its card has gone (never by the user, whose buttons are off): it begins at once.
@@ -2095,6 +2107,8 @@ Popup {
         if (panel.current && panel.current.page in panel.pages)
             AppState.open(panel.pages[panel.current.page]);
         AppState.stepOpensPage = false;
+        panel.pageOpened = AppState.pageNow;
+        panel.tabsFound = [];
         Qt.callLater(panel.reveal);
     }
     // A step that asks for an action goes on by itself once the action is done (the owner, 2026-11-02); one that only
@@ -2164,33 +2178,74 @@ Popup {
             panel.place();
             return;
         }
-        // A page is built in the background the first time it opens and shows only once it is ready; until then
-        // nothing of it can be revealed, and the page still shown must not be touched.
-        if (!["mainContent", "sidebarHost"].some(side => ItemLocator.find(window, `workflow.${panel.current.page}.${side}`))) {
-            if (++panel.revealTries < 40) {
-                revealLater.restart();
-            } else {
-                panel.present("");
-                panel.revealing = false;
-                settled.since = Date.now();
-                settled.last = "";
-                settled.start();
-            }
+        // A page is built in the background the first time it opens and shows only once it is ready, and then it slides
+        // in; until it rests nothing of it can be revealed, and the page still shown must not be touched.
+        const there = ["mainContent", "sidebarHost"].some(side => ItemLocator.find(window, `workflow.${panel.current.page}.${side}`));
+        const item = panel.locate(panel.current.target, false);
+        panel.noteTabs(window, item);
+        // The user has gone to another page meanwhile: nothing is opened on the step's.
+        const away = AppState.pageNow !== panel.pageOpened;
+        if (!away && (!there || panel.pagesSlide) && ++panel.revealTries < 40) {
+            revealLater.restart();
+            return;
+        }
+        revealLater.stop();
+        if (!there || away) {
+            panel.present("");
+            panel.revealing = false;
+            settled.since = Date.now();
+            settled.last = "";
+            settled.start();
             return;
         }
         panel.revealTries = 0;
         panel.present(panel.sideOfStep(window));
-        const item = panel.locate(panel.current.target, false);
         panel.openTabs(window, item);
         panel.askConstraint();
-        if (item && panel.current.open && ItemLocator.shown(item))
-            (item as T.AbstractButton)?.click();
+        panel.toOpen = panel.current.open === true;
+        panel.openControl();
         panel.revealing = false;
         // Wait for the named page or tab to settle before looking for the target again.
         settled.since = Date.now();
         settled.last = "";
         settled.start();
         panel.place();
+    }
+
+    // The step's own control (`open`), opened once: in a small window the sidebar that holds it can still be sliding in.
+    function openControl() {
+        if (!panel.toOpen || AppState.sideMoving)
+            return;
+        const item = panel.locate(panel.current.target, false);
+        if (!item || !ItemLocator.shown(item))
+            return;
+        panel.toOpen = false;
+        panel.openTab(item as T.AbstractButton);
+    }
+    // A tab, or another button, opened for the step, unless the user has chosen a tab in its bar since the step came.
+    function openTab(button) {
+        const bar = button?.TabBar.tabBar ?? null;
+        const found = bar ? panel.tabsFound.find(one => one.bar === bar) : undefined;
+        if (!button || found && found.index !== bar.currentIndex)
+            return;
+        button.click();
+        if (found)
+            found.index = bar.currentIndex;
+    }
+    function noteTabs(window, item) {
+        const side = ItemLocator.findAnywhere(window, `workflow.${panel.current.page}.sidebarHost`)?.parent ?? null;
+        const tab = side ? ItemLocator.findUnder(side, panel.sidebarTabs[0]) : null;
+        const view = AppState.mainView as MainView;
+        const main = view && view.pageKey === panel.current.page ? view.bar : null;
+        for (const bar of [(tab as T.AbstractButton)?.TabBar.tabBar, (item as T.AbstractButton)?.TabBar.tabBar, main]) {
+            if (bar && !panel.tabsFound.some(one => one.bar === bar))
+                panel.tabsFound = panel.tabsFound.concat([
+                    {
+                        bar: bar,
+                        index: bar.currentIndex
+                    }
+                ]);
+        }
     }
 
     // A step about the question a new constraint asks: reached by Next, nobody has left the row yet, so it is left here,
@@ -2255,7 +2310,7 @@ Popup {
             const bar = button?.TabBar.tabBar ?? null;
             const side = ItemLocator.findAnywhere(window, `workflow.${page}.${tab === sidebarTab ? "sidebarHost" : "mainContent"}`);
             if (bar && button.enabled && there(button, side) && bar.currentIndex !== button.TabBar.index)
-                button.click();
+                panel.openTab(button);
         }
     }
 
@@ -4981,8 +5036,10 @@ Popup {
                 stop();
                 return;
             }
-            if (panel.stepTarget())
+            if (panel.stepTarget()) {
+                panel.openControl();
                 panel.revealControl();
+            }
             const now = panel.placeOf(panel.revealed);
             const missing = now === "none" && panel.stepTarget(), elapsed = Date.now() - since;
             if (now !== last) {
@@ -4994,6 +5051,7 @@ Popup {
             if ((!rests || missing) && elapsed < (missing ? 3000 : 6000))
                 return;
             stop();
+            panel.toOpen = false;
             if (panel.shownStep !== panel.step && panel.tutorial !== null)
                 RunLog.note(`tutorial ${panel.tutorial.id}: step ${panel.step + 1 - panel.firstStep} of ${panel.stepCount}`);
             panel.shownStep = panel.step;
