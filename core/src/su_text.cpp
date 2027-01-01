@@ -73,6 +73,19 @@ std::string value_su_text(double value, double su, const std::string& rule) {
     return text.value + "(" + text.bracket + ")";
 }
 
+double plain_value(double value) {
+#ifdef EDI_CRYSTA_SU_FORMAT
+    return crysta::round_plain(value);
+#else
+    if (!std::isfinite(value)) {
+        throw std::invalid_argument("a value without an s.u. must be finite");
+    }
+    char buffer[40];
+    const auto result = std::to_chars(buffer, buffer + sizeof(buffer), value, std::chars_format::general, 6);
+    return std::stod(std::string(buffer, result.ptr));
+#endif
+}
+
 std::string correlation_text(double coefficient) {
 #ifdef EDI_CRYSTA_SU_FORMAT
     return crysta::iucr_correlation(coefficient);

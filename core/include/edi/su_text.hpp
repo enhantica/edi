@@ -23,6 +23,10 @@ SuText su_text(double value, double su, const std::string& rule);
 /// "value(bracket)", e.g. "2.164(5)", under the same conditions as su_text.
 std::string value_su_text(double value, double su, const std::string& rule);
 
+/// A finite value without an s.u., rounded as a save writes it: six significant digits.
+/// Throws std::invalid_argument for a non-finite value.
+double plain_value(double value);
+
 /// A correlation coefficient with two significant figures, three from a magnitude of 0.95.
 /// Throws std::invalid_argument for a non-finite coefficient.
 std::string correlation_text(double coefficient);
