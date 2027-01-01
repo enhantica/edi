@@ -728,20 +728,24 @@ if(WIN32)
     target_sources(edi_app PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/edi-app-icon.rc")
     target_sources(edi_app PRIVATE windows_title_bar.cpp)
 endif()
-# ADR-0023: the browser build's stacks. A fit runs crysta on the calculation worker's thread, which Emscripten sizes
+# How a program of the browser build is linked: the app's, and the chart font check's page (tests/fixtures/chart_fonts).
+# ADR-0023: its stacks. A fit runs crysta on the calculation worker's thread, which Emscripten sizes
 # at 64 KiB by default, or, in the single-thread build, on the main thread, which Qt sizes at 5 MiB; both get 8 MiB.
 # Qt's own STACK_SIZE is an interface link option, placed after the target's, and Emscripten takes the last value:
 # so the main stack goes with the libraries, which the link line places after every option.
-if(EMSCRIPTEN)
-    target_link_libraries(edi_app PRIVATE "-sSTACK_SIZE=8MB")
+# ADR-0030: the page's files live in WasmFS, so a worker reads and writes them on its own thread instead of
+# waiting for the page's. FORCE_FILESYSTEM keeps the JavaScript FS calls the folder upload uses (mkdirTree,
+# writeFile); the stubs stand in for the socket library a WasmFS link leaves out.
+function(edi_link_for_browser target)
+    target_link_libraries(${target} PRIVATE "-sSTACK_SIZE=8MB")
     if(QT_FEATURE_thread)
-        target_link_options(edi_app PRIVATE -sDEFAULT_PTHREAD_STACK_SIZE=8MB)
+        target_link_options(${target} PRIVATE -sDEFAULT_PTHREAD_STACK_SIZE=8MB)
     endif()
-    # ADR-0030: the page's files live in WasmFS, so a worker reads and writes them on its own thread instead of
-    # waiting for the page's. FORCE_FILESYSTEM keeps the JavaScript FS calls the folder upload uses (mkdirTree,
-    # writeFile); the stubs stand in for the socket library a WasmFS link leaves out.
-    target_sources(edi_app PRIVATE src/wasmfs_socket_stubs.cpp)
-    target_link_options(edi_app PRIVATE -sWASMFS -sFORCE_FILESYSTEM)
+    target_sources(${target} PRIVATE ${PROJECT_SOURCE_DIR}/app/src/wasmfs_socket_stubs.cpp)
+    target_link_options(${target} PRIVATE -sWASMFS -sFORCE_FILESYSTEM)
+endfunction()
+if(EMSCRIPTEN)
+    edi_link_for_browser(edi_app)
     # The web app leaves out the parts of Qt it never uses. The QML debugger's plugins:
     qt_import_plugins(edi_app EXCLUDE_BY_TYPE qmltooling)
     # And the control styles that no page imports. The app uses Material and Basic.

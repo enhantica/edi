@@ -9,7 +9,7 @@ Window {
     id: window
     visible: true; width: 1280; height: 900
     ChartFontProbe { id: probe }
-    FontLoader { id: alternate; source: "qrc:/qt/qml/EasyApplication/Gui/Resources/Fonts/Noto_Sans/NotoSans-Regular.ttf" }
+    FontLoader { id: alternate; source: "qrc:/chart-fonts/app/resources/fonts/Noto_Sans/NotoSans-Regular.ttf" }
     Item { id: surface; anchors.fill: parent }
     Component { id: powder; PatternChart { anchors.fill: parent; shown: true } }
     Component { id: single; SingleCrystalChart { anchors.fill: parent; shown: true } }
