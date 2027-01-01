@@ -46,10 +46,11 @@ TestCase {
         return Array.from(settlements.signalArguments, args => Array.from(args));
     }
 
-    function openWindow() {
-        app = Ui.createTestWindow(application, 1280, 900);
+    function openWindow(width = 1280, height = 900) {
+        app = Ui.createTestWindow(application, width, height);
         verify(app, "The file tests use the application window");
-        tryCompare(app.contentItem, "width", 1280, 3000, "The file fixtures begin with their wide layout after restore");
+        tryCompare(app.contentItem, "width", width, 3000, "The file fixtures begin with their requested width after restore");
+        tryCompare(app.contentItem, "height", height, 3000, "The file fixtures begin with their requested height after restore");
         verify(waitForRendering(app.contentItem), "The file tests use the rendered application window");
     }
 
@@ -59,7 +60,11 @@ TestCase {
             item.Accessible.role === Accessible.ProgressBar && item.Accessible.name.includes(file));
     }
 
-    function test_file_chooser_leaves_the_gui_live_during_load() {
+    function test_file_chooser_leaves_the_gui_live_during_load_data() {
+        return [{tag: "usual", width: 1280, height: 900}, {tag: "low", width: 800, height: 800}];
+    }
+
+    function test_file_chooser_leaves_the_gui_live_during_load(data) {
         const directory = "tests/fixtures/ui_responsiveness/scan/44k_data/";
         const fileName = "scan-0514_pilatus_integrated_0000.xy";
         const relative = directory + fileName;
@@ -70,7 +75,7 @@ TestCase {
             .filter(row => row[1] > 0);
         verify(expected.length > 0, "The committed scan member supplies positive Bragg observations");
 
-        openWindow();
+        openWindow(data.width, data.height);
         const input = Probe.repoUrl("tests/fixtures/loop_parameter_ids/line-segment");
         verify(Session.openProject(SettingsProof.copyProject(input)), "The GUI opens the existing powder project");
         tryCompare(Session.project, "calculating", false, 15000, "The starting calculation settles before the probe");
@@ -86,10 +91,31 @@ TestCase {
         Ui.click(test, Probe, app, "sideBar.tab.basic");
         Ui.expandGroup(test, Probe, app, "group.experiments");
         const loadName = "experiments.loadData." + project.currentExperimentGroup;
-        let load;
-        tryVerify(() => (load = Ui.find(Ui.page(app), loadName, true)) !== null, 3000,
+        let loadCell;
+        tryVerify(() => (loadCell = Ui.find(Ui.page(app), loadName, true)) !== null, 3000,
                   "The selected experiment has its own Load button");
-        Ui.clickDrawn(test, app, load);
+        const loadButton = loadCell.children.find(item => typeof item.pressed === "boolean");
+        let sidebar = loadCell.parent;
+        while (sidebar && typeof sidebar.coveredBelow !== "number")
+            sidebar = sidebar.parent;
+        verify(loadButton && sidebar, "The Load data button belongs to the scrolling sidebar");
+        tryCompare(sidebar, "underway", false, 2000, "The sidebar finishes placing its folded groups");
+        const buttonRect = () => loadButton.mapToItem(sidebar, 0, 0, loadButton.width, loadButton.height);
+        const fullyVisible = () => {
+            const rect = buttonRect();
+            return rect.y >= sidebar.coveredAbove
+                && rect.y + rect.height <= sidebar.height - sidebar.coveredBelow;
+        };
+        for (let turn = 0; turn < 6 && !fullyVisible(); ++turn) {
+            const previousY = sidebar.contentY;
+            const y = (sidebar.coveredAbove + sidebar.height - sidebar.coveredBelow) / 2;
+            const delta = buttonRect().y < sidebar.coveredAbove ? 120 : -120;
+            mouseWheel(sidebar, sidebar.width - 4, y, 0, delta);
+            tryVerify(() => Math.abs(sidebar.contentY - previousY) >= 1 && !sidebar.underway && !sidebar.moving,
+                      2000, "A real wheel turn moves the sidebar and settles");
+        }
+        verify(fullyVisible(), "The whole Load data button is clear of the folded groups");
+        Ui.clickDrawn(test, app, loadButton);
         // Before: the Text columns format action. After: the common local-files source.
         let menu;
         tryVerify(() => {
