@@ -219,8 +219,8 @@ def typical_share(rows):
 def measured_points(file):
     """The rows [x, intensity, uncertainty] a scan takes from a pattern file."""
     rows = [row for line in file.read_text(encoding='utf-8').split('\n') if (row := numbers(line))]
-    # A negative intensity stays beside an uncertainty of its own, also a zero one: that bin was not
-    # measured (ADR-0126, ADR-0136).
+    # A negative intensity stays beside an uncertainty of its own, also a zero one: that bin was
+    # not measured (ADR-0126, ADR-0136).
     rows = [row for row in rows if row[1] >= 0 or len(row) == 3]
     if any(len(row) != len(rows[0]) for row in rows):
         raise ValueError(f'{file} mixes rows with and without an uncertainty')
