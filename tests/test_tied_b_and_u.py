@@ -1,0 +1,196 @@
+# SPDX-FileCopyrightText: 2026 EasyDiffraction contributors <https://github.com/easyscience/edi>
+# SPDX-License-Identifier: BSD-3-Clause
+"""A saved project whose constraint ties a B to a U opens in Python and the command line.
+
+Versions before 27.1 saved such a project, so it opens with its values and a warning that names the
+constraint. Nothing is calculated, fitted or saved until the constraint is changed, switched off or
+removed, and no value is converted (edi ADR-0024 point 10).
+"""
+
+import hashlib
+import shutil
+import subprocess
+from importlib.util import find_spec
+from pathlib import Path
+
+import edi
+import pytest
+
+EXAMPLE = (
+    Path(__file__).resolve().parents[1] / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project'
+)
+CODE = 'crysta.domain.constraint_displacement'
+NAMED = "constraint 'biso_Ba' mixes"
+
+
+def files(folder):
+    return {
+        str(path.relative_to(folder)): hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in sorted(folder.rglob('*'))
+        if path.is_file()
+    }
+
+
+@pytest.fixture
+def saved(tmp_path):
+    """The example, which ties Ba's B to La's, with Ba's value read as a U of 0.006."""
+    folder = tmp_path / 'project'
+    shutil.copytree(EXAMPLE, folder)
+    structure = folder / 'structures/lbco.edi'
+    text = structure.read_text(encoding='utf-8')
+    b_row = 'Ba Ba 0 0 0 a 0.5 0.5 Biso'
+    assert text.count(b_row) == 1
+    structure.write_text(text.replace(b_row, 'Ba Ba 0 0 0 a 0.5 0.006 Uiso'), encoding='utf-8')
+    return folder
+
+
+@pytest.fixture
+def opened(saved):
+    with pytest.warns(UserWarning, match=CODE) as told:
+        project = edi.Project.load(saved)
+    [message] = [str(warning.message) for warning in told if CODE in str(warning.message)]
+    assert NAMED in message
+    assert 'changed, switched off or removed' in message
+    return project
+
+
+def ba(project):
+    return project.structures['lbco'].atom_sites['Ba']
+
+
+def assert_held(action):
+    with pytest.raises((edi.ValidationError, ValueError), match=NAMED):
+        action()
+
+
+def test_it_opens_with_its_values_as_saved(opened):
+    assert ba(opened).adp_type == 'Uiso'
+    assert ba(opened).adp_iso.value == pytest.approx(0.006)
+    assert opened.structures['lbco'].atom_sites['La'].adp_iso.value == pytest.approx(0.5)
+    assert opened.analysis.constraints['biso_Ba'].enabled
+
+
+@pytest.mark.parametrize('action', ['calculate', 'fit', 'save', 'save_as'])
+def test_it_refuses_by_the_constraints_name(opened, saved, tmp_path, action):
+    before = files(saved)
+    target = tmp_path / 'copy'
+    actions = {
+        'calculate': opened.analysis.calculate,
+        'fit': opened.analysis.fit,
+        'save': opened.save,
+        'save_as': lambda: opened.save_as(str(target)),
+    }
+    assert_held(actions[action])
+    assert files(saved) == before
+    assert not target.exists()
+    assert ba(opened).adp_iso.value == pytest.approx(0.006)
+
+
+def remove(project):
+    project.analysis.constraints.remove('biso_Ba')
+
+
+def switch_off(project):
+    project.analysis.constraints['biso_Ba'].enabled = False
+
+
+def change(project):
+    project.analysis.constraints['biso_Ba'].expression = 'biso_Ba = 0.007'
+
+
+def same_kind(project):
+    ba(project).adp_type = 'Biso'
+
+
+@pytest.mark.parametrize(
+    ('repair', 'value'),
+    [(remove, 0.006), (switch_off, 0.006), (change, 0.007), (same_kind, 0.5)],
+    ids=['removed', 'switched off', 'changed', 'one kind'],
+)
+def test_a_repair_frees_it(opened, saved, recwarn, repair, value):
+    repair(opened)
+    opened.analysis.calculate()
+    assert ba(opened).adp_iso.value == pytest.approx(value)
+    opened.save()
+    recwarn.clear()
+    again = edi.Project.load(saved)
+    assert not [warning for warning in recwarn if CODE in str(warning.message)]
+    assert ba(again).adp_iso.value == pytest.approx(value)
+
+
+def test_two_such_constraints_are_put_right_one_after_another(saved):
+    structure = saved / 'structures/lbco.edi'
+    text = structure.read_text(encoding='utf-8')
+    structure.write_text(
+        text.replace('O O 0 0.5 0.5 c 1 0.5() Biso', 'O O 0 0.5 0.5 c 1 0.006 Uiso'),
+        encoding='utf-8',
+    )
+    analysis = saved / 'analysis/analysis.edi'
+    text = analysis.read_text(encoding='utf-8')
+    alias = 'biso_Ba lbco.atom_site.Ba.adp_iso\n'
+    text = text.replace(alias, alias + 'biso_O lbco.atom_site.O.adp_iso\n').rstrip('\n')
+    analysis.write_text(text + '\nbiso_O "biso_O = biso_La"\n', encoding='utf-8')
+    with pytest.warns(UserWarning, match='these constraints'):
+        project = edi.Project.load(saved)
+
+    constraints = project.analysis.constraints
+    constraints.remove('biso_Ba')
+    constraints.create(id='good', expression='biso_Ba = 0.007')
+    with pytest.raises(edi.ValidationError, match='biso_O'):
+        project.analysis.calculate()
+    constraints.remove('good')
+    with pytest.raises(edi.ValidationError, match="constraint 'bad' mixes") as refused:
+        constraints.create(id='bad', expression='biso_Ba = biso_La')
+    assert 'biso_O' not in str(refused.value)
+    assert 'bad' not in [constraint.id for constraint in constraints]
+    constraints.remove('biso_O')
+    project.analysis.calculate()
+
+
+def test_another_fault_still_refuses_the_load(saved):
+    analysis = saved / 'analysis/analysis.edi'
+    text = analysis.read_text(encoding='utf-8').rstrip('\n')
+    analysis.write_text(text + '\nlost "biso_La = no_such_alias"\n', encoding='utf-8')
+    with pytest.raises(edi.ValidationError, match='no_such_alias'):
+        edi.Project.load(saved)
+
+
+def cli(*arguments):
+    extension = find_spec('edi._edi')
+    assert extension is not None
+    assert extension.origin is not None
+    program = Path(extension.origin).resolve().parents[2] / 'cli' / 'easydiffraction'
+    return subprocess.run(
+        [str(program if program.is_file() else program.with_suffix('.exe')), *map(str, arguments)],
+        capture_output=True,
+        text=True,
+        encoding='utf-8',
+        timeout=60,
+        check=False,
+    )
+
+
+@pytest.mark.parametrize('place', ['in place', 'output', 'dry'])
+def test_the_command_line_opens_it_and_fits_nothing(saved, tmp_path, place):
+    before = files(saved)
+    target = tmp_path / 'fitted'
+    options = {'in place': [], 'output': ['--output', target], 'dry': ['--dry']}[place]
+    run = cli('fit', saved, *options)
+    assert run.returncode == 1
+    warning, refusal = [line for line in run.stderr.splitlines() if NAMED in line]
+    assert 'opens with its values as saved' in warning
+    assert CODE in warning
+    assert 'saved' not in refusal
+    assert files(saved) == before
+    assert not target.exists()
+
+
+def test_the_command_line_saves_no_other_change(saved):
+    before = files(saved)
+    listed = cli('bonds', 'list', saved, 'lbco')
+    assert listed.returncode == 0
+    assert CODE in listed.stderr
+    changed = cli('bonds', 'margin', saved, 'lbco', '0.3')
+    assert changed.returncode == 1
+    assert NAMED in changed.stderr
+    assert files(saved) == before

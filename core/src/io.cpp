@@ -8529,13 +8529,29 @@ static Project load_project_folder(const std::string& given, const WarningSink& 
             // The app opens such a project as an edit leaves one, saying why at once: the
             // calculation waits until the relations are fixed. A forbidden magnetic binding
             // refuses at every project entrance.
-            if (whole || selection_binding) {
+            // A constraint between displacement values of two kinds, and nothing else: versions before 27.1 saved it, so
+            // a complete project opens with it too (ADR-0024). An edited text and an assistant's result are new.
+            const bool saved_mixed =
+                whole && prepared == nullptr && !assistant_result && validation != nullptr &&
+                std::ranges::all_of(validation->diagnostics(), [](const Diagnostic& diagnostic) {
+                    return diagnostic.code == kMixedDisplacementCode;
+                });
+            if ((whole && !saved_mixed) || selection_binding) {
                 throw;
             }
             relations_hold = false;
-            warn(std::string("The aliases and constraints do not hold, so the calculation waits until they are "
-                             "fixed: ") +
-                 refusal.what());
+            if (saved_mixed) {
+                // Led by its code, which makes it a warning in Python.
+                std::string told = std::string(kMixedDisplacementCode) + ":";
+                for (const Diagnostic& diagnostic : validation->diagnostics()) told += " " + diagnostic.message;
+                told += " The project opens with its values as saved. Calculating, fitting and saving wait until ";
+                told += validation->diagnostics().size() == 1 ? "this constraint is" : "these constraints are";
+                warn(told + " changed, switched off or removed.");
+            } else {
+                warn(std::string("The aliases and constraints do not hold, so the calculation waits until they are "
+                                 "fixed: ") +
+                     refusal.what());
+            }
         }
     }
     warn_letters_not_taken(project, structure_source, source, file_warning);

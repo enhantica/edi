@@ -83,10 +83,12 @@ through crysta (ADR-0019 already reads crysta for the symmetry ties).
     of a β tensor. crysta refuses one that ties two kinds, also through another parameter, and never converts it. A new
     or changed constraint is refused. A changed atom type stays, so that a tied pair can be moved from B to U one atom
     at a time: the constraint is named, and nothing is calculated, fitted or saved until it is repaired or switched
-    off. The app opens a saved project with such a constraint and keeps its values; Python and the command line refuse
-    to load it. In a project whose constraints do not hold, a change to one constraint or to an alias's parameter is
-    refused only for a problem it adds. Undo of a saved fit is refused, and nothing changes, when the project
-    opened with a constraint that does not hold. It is there again once the repaired project is saved and opened.
+    off. Versions before 27.1 could save such a project, so the app, Python and the command line all open it: its
+    values stay as saved, and a warning names the constraint. The same wait holds there until the constraint is
+    changed, switched off or removed. In a project whose constraints do not hold, a change to one constraint or to an
+    alias's parameter is refused only for a problem it adds. Undo of a saved fit is refused, and nothing changes, when
+    the project opened with a constraint that does not hold. It is there again once the repaired project is saved and
+    opened.
 11. **What leaves takes its names along.** Removing an experiment or a structure also removes, in the same step, every
     alias whose parameter goes with it and every constraint that uses such an alias. So does every other change that
     takes a parameter out of the model: a row removed, a phase unlinked, and another type or model chosen (peak
@@ -112,6 +114,8 @@ through crysta (ADR-0019 already reads crysta for the symmetry ties).
   app's open is the exception: it keeps such a project, as an edit can leave one, and its calculation refuses with that
   reason until the relations are fixed, so a project saved with an alias to a removed parameter can still be opened and
   repaired.
+- A constraint that ties displacement values of two kinds is an exception everywhere, as released versions saved it
+  (point 10). While it waits, no command changes a file of the project's folder, a save in place included.
 - A project file that flags a symmetry follower free loads with a warning and saves the flag bare.
 
 ## Alternatives considered
