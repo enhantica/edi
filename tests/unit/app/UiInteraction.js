@@ -346,6 +346,9 @@ function click(testCase, probe, window, name, localLayout = false, advanceClock 
         return !moving(window.contentItem);
     }, timeLeft(2000),
                        "I10/I19: the selected viewport finishes moving before the next input");
+    // The pages slide in without saying that they move.
+    if (name.startsWith("appBar.tab.") && page(window))
+        waitForWorkflowPage(testCase, window, advanceClock, timeLeft);
 }
 
 function expandGroup(testCase, probe, window, name, localLayout = false, timeLeft = ms => ms) {
