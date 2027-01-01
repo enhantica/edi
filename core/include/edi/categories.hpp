@@ -591,6 +591,8 @@ class ActiveView {
     std::vector<const Structure*> structures() const;
     std::vector<const LinkedStructure*> links(const BraggPdExperiment& experiment) const { return links_of(experiment); }
     static std::vector<const LinkedStructure*> links_of(const BraggPdExperiment& experiment);
+    // Whether an enabled link of `experiment` names the structure `id`: a phase that takes part in its pattern.
+    static bool links_of(const BraggPdExperiment& experiment, const std::string& id);
     // A constraint expression a user or the assistant proposes: false when it names an alias of a disabled
     // phase, so nothing written can name, or later vanish into, one. Unknown aliases are the relation check's
     // to report.
