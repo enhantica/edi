@@ -7662,7 +7662,10 @@ private slots:
             QCOMPARE(outcome->property("valueText").toString(), QStringLiteral("Outdated"));
             QCOMPARE(readout->property("text").toString(), status);
             QVERIFY(!dialog->property("visible").toBool() && !other->property("visible").toBool());
-            QVERIFY2(edi_app::test::click_status_when_still(window, outcome), "The Outdated outcome settles and can be clicked");
+            // The chat slides in after an assistant's fit, and takes no press until it stands (ADR-0103 W7).
+            QVERIFY2(edi_app::test::click_drawn_control(window, outcome, QDeadlineTimer{10000, Qt::PreciseTimer},
+                                                        [&] { return outcome->property("clickable").toBool() && takesPresses(window); }),
+                     "The Outdated outcome settles and can be clicked");
             QTRY_VERIFY_WITH_TIMEOUT(dialog->property("opened").toBool(), 10000);
             QVERIFY(!other->property("visible").toBool());
             QVERIFY(dialog->property("outdated").toBool());

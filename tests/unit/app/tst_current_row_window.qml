@@ -69,6 +69,8 @@ TestCase {
         Ui.click(test, Probe, appWindow, "sideBar.tab.basic");
         if (atoms)
             Ui.expandGroup(test, Probe, appWindow, "group.atom_site");
+        // A click on a list still sliding in with its page would land beside the row.
+        Ui.waitForWorkflowPage(test, appWindow);
         let table = null;
         tryVerify(() => {
             table = Ui.find(Ui.page(appWindow), data.table, true);

@@ -10,6 +10,11 @@ Item {
     id: surface
     width: 1200
     height: 900
+    SignalSpy {
+        id: frames
+        target: surface.Window.window
+        signalName: "frameSwapped"
+    }
     Component {
         id: pageFactory
         StructurePage {
@@ -37,7 +42,7 @@ Item {
             if (page)
                 page.destroy();
             view = page = null;
-            verify(waitForRendering(surface), "Retired Structure views complete their actual frame before the project closes");
+            verify(drawn(surface), "Retired Structure views complete their actual frame before the project closes");
         }
         function click(item) {
             verify(item !== null && item !== undefined && item.visible && item.enabled, "Appearance input reaches a real visible enabled control");
@@ -65,6 +70,11 @@ Item {
                 tryCompare(morePopup, "visible", false, 1000, "Real Escape closes More before the next appearance action");
             }
         }
+        // A window that stands still draws no frame of its own to wait for.
+        function drawn(item) {
+            surface.Window.window.update();
+            return waitForRendering(item);
+        }
         function expand(name = "appearance") {
             click(findChild(page, "sideBar.tab.settings"));
             let group;
@@ -84,7 +94,7 @@ Item {
             click(findChild(page, "mainArea.tab.structure"));
             view = findChild(page, "structure.view");
             tryVerify(() => view && view.has3D && view.current && view.atomCount > 0, 10000, "The production Structure page renders its own real main-view structure");
-            verify(waitForRendering(view), "The page's actual 3D structure completes a frame before appearance input");
+            verify(drawn(view), "The page's actual 3D structure completes a frame before appearance input");
             return expand();
         }
         function open(render = true) {
@@ -147,12 +157,14 @@ Item {
         }
         function setColour(value) {
             const control = colourControl();
+            frames.clear();
             choose(control, value === "atom" ? /atom/i : /grey/i);
             tryCompare(Session.project.structureViewOptions, "polyhedraColour", value, 1000, "The actual colour selector commits the declared polyhedra colour mode");
-            verify(waitForRendering(surface), "The actual polyhedra colour input reaches a rendered frame");
+            // Its frame may be drawn while the list still closes, and no other follows.
+            tryVerify(() => frames.count > 0, 5000, "The actual polyhedra colour input reaches a rendered frame");
         }
         function picture() {
-            verify(view !== null && waitForRendering(view), "A real structure frame exists before the appearance comparison");
+            verify(view !== null && drawn(view), "A real structure frame exists before the appearance comparison");
             const image = grabImage(view), samples = [];
             for (let y = Math.round(image.height * .2); y < image.height * .8; y += 12)
                 for (let x = Math.round(image.width * .15); x < image.width * .85; x += 12)
