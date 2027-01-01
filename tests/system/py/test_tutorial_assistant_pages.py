@@ -12,6 +12,7 @@ from urllib.parse import unquote, urljoin, urlparse
 
 import pytest
 from bs4 import BeautifulSoup
+
 from tests.fixtures.tutorial_cases.assistant_hub import follow_page, local_page
 from tests.fixtures.tutorial_cases.assistant_versions import (
     PREVIEW_REF,

@@ -2,6 +2,7 @@
 
 import pytest
 from bs4 import BeautifulSoup
+
 from tests.fixtures.tutorial_cases.assistant_hub import (
     assert_availability,
     hub_navigation,
@@ -12,7 +13,6 @@ from tests.fixtures.tutorial_cases.assistant_hub import (
 )
 from tests.fixtures.tutorial_cases.assistant_versions import assistant_version_sites  # noqa: F401
 from tests.fixtures.tutorial_cases.interfaces import assert_scope_prefix
-
 from tests.system.py.test_tutorial_built_tables import children, label
 
 pytestmark = pytest.mark.live_examples('The documentation is built with the examples that ship.')
