@@ -268,13 +268,33 @@ def test_stop_while_copying_leaves_the_old_project_and_no_half_folder(window, tm
     destination = tmp_path / 'saved'
     window.open(project, count, destination)
     before = tree(tmp_path)
-    release = window.mailbox / 'release'
-    release.unlink(missing_ok=True)
-    with window.order('hold', 1, frames / '0005.dat', release):
+    with window.order('slow', 100, frames / '0005.dat', frames):
         outcome = window.run('interrupt')
     assert tree(tmp_path) == before, 'Stop leaves the old project whole and no part of the new one'
     assert outcome['modified'], 'The change that was to be saved is still unsaved'
     assert Path(outcome['place']) == project, 'The open project stays at its old place'
+
+
+def test_an_edit_and_a_second_save_during_a_copying_save_change_nothing(saver, tmp_path):
+    count = COUNTS[0]
+    project, frames = build_project(tmp_path, count)
+    destination = tmp_path / 'saved'
+    saver.open(project, count, destination)
+    before = tree(project)
+    with saver.order('slow', 200, frames / '0005.dat', frames):
+        outcome = saver.run('meanwhile')
+    assert outcome['tried'] == {'title': outcome['title'], 'saved': False}, (
+        'An edit and a second Save are refused while a save copies the files'
+    )
+    assert Path(outcome['place']) == destination, 'The first save ends at its own place'
+    assert outcome['title'] == f'Saved as copy {count}', 'The title is the one the save began with'
+    assert outcome['title'].encode() in (destination / 'project.edi').read_bytes(), (
+        'The saved project holds the title the save began with'
+    )
+    assert tree(project) == before, 'The old project stays as it was'
+    assert {path.name for path in tmp_path.iterdir()} == {'frames', 'project', 'saved'}, (
+        'The refused save leaves nothing behind'
+    )
 
 
 def put_results(analysis):
@@ -293,7 +313,7 @@ def put_aside(analysis, name, files):
 # The program's own names: a run's earlier results, and the run record a single fit replaced.
 OWN_RESULTS = ('results-1764547200000-1', 'results-1764547260000-2')
 OWN_RUN = 'run-1764547320000-3'
-NOT_OURS = 'taken-1764547380000'
+NOT_OURS = 'my results before the repair'
 RUN = b'{"version": 1}\n'
 
 
@@ -332,26 +352,70 @@ def test_save_as_leaves_old_set_aside_folders_behind(saver, tmp_path, action):
     )
 
 
-def test_a_save_clears_old_set_aside_folders_of_its_own(saver, tmp_path):
+def test_a_save_clears_results_the_project_still_holds(saver, tmp_path):
     count = COUNTS[0]
     project, _frames = build_project(tmp_path, count)
     analysis = project / 'analysis'
     put_leftovers(analysis)
-    theirs = put_aside(analysis, NOT_OURS, {'results.csv': b"somebody's own results\n"})
     results = {name: (analysis / name).read_bytes() for name in RESULTS}
     saver.open(project, count)
     outcome = saver.run('save')
     assert not outcome['error'], f'The save ends without an error: {outcome}'
-    left = sorted(path.name for path in theirs.parent.iterdir())
-    assert left == [NOT_OURS], (
-        'A save clears the folders that repeat the project, and leaves one that is not its own'
-    )
-    assert tree(theirs) == {'results.csv': b"somebody's own results\n"}, (
-        'The folder with a name nobody owns keeps its file'
-    )
+    left = [name for name in tree(analysis) if Path(name).name in OWN_RESULTS]
+    assert not left, 'A save clears set-aside results that repeat the results of the project'
     assert {name: (analysis / name).read_bytes() for name in RESULTS} == results, (
         'The results of the project stay as they were'
     )
+
+
+def test_a_save_leaves_the_run_record_of_an_undo_and_a_foreign_folder(saver, tmp_path):
+    """Another window may still need a run record for its Undo."""
+    count = COUNTS[0]
+    project, _frames = build_project(tmp_path, count)
+    analysis = project / 'analysis'
+    put_results(analysis)
+    put_aside(analysis, OWN_RUN, {'scan-run.json': RUN})
+    put_aside(analysis, NOT_OURS, {'results.csv': b"somebody's own results\n"})
+    place = analysis / '.edi-set-aside'
+    before = tree(place)
+    saver.open(project, count)
+    outcome = saver.run('save')
+    assert not outcome['error'], f'The save ends without an error: {outcome}'
+    assert tree(place) == before, (
+        'The run record and the folder with a name nobody owns stay with all they hold'
+    )
+
+
+@pytest.mark.parametrize('rows', ['as many', 'fewer', 'none'])
+@pytest.mark.parametrize('kind', ['taken', 'replaced'])
+def test_results_of_earlier_versions_go_only_when_the_project_has_as_many(
+    saver, tmp_path, kind, rows
+):
+    """Versions 26.17 to 26.20 left these folders; one may hold the only copy of a result."""
+    count = COUNTS[0]
+    project, _frames = build_project(tmp_path, count)
+    analysis = project / 'analysis'
+    put_results(analysis)
+    full = (analysis / 'results.csv').read_bytes()
+    header, first, *_rest = full.splitlines(keepends=True)
+    if rows == 'fewer':
+        (analysis / 'results.csv').write_bytes(header + first)
+    elif rows == 'none':
+        for name in RESULTS:
+            (analysis / name).unlink()
+    folder = put_aside(analysis, f'{kind}-1763000000000-1', {'results.csv': full})
+    own = {name: data for name, data in files_of(analysis).items() if name in RESULTS}
+    saver.open(project, count)
+    outcome = saver.run('save')
+    assert not outcome['error'], f'The save ends without an error: {outcome}'
+    if rows == 'as many':
+        assert not folder.exists(), 'Results the project holds as many rows of are cleared'
+    else:
+        assert tree(folder) == {'results.csv': full}, (
+            'Results the project does not hold in full stay where an earlier version put them'
+        )
+    held = {name: data for name, data in files_of(analysis).items() if name in RESULTS}
+    assert held == own, "The project's own results stay as they were"
 
 
 @pytest.mark.parametrize('action', ['save', 'folder', 'zip', 'copy'])

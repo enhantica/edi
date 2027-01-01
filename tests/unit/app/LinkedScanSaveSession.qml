@@ -40,8 +40,9 @@ OnlineLoadSession {
             Session.saveProjectAs(wanted.destination, wanted.zip, false);
     }
 
-    function record() {
+    function record(tried) {
         verify(SettingsProof.write(mailbox, "outcome.json", JSON.stringify({
+            tried,
             error: Session.lastError, modified: Session.project.modified, place: Session.projectLocation,
             title: Session.project.title, fitted: Session.project.fit.canReset
         })), "The outcome is written for the test");
@@ -85,25 +86,69 @@ OnlineLoadSession {
 
     // Every button in sight that says it stops something, whatever holds it.
     function stops() {
-        return Probe.objectsWithProperty(app, "text").filter(item =>
-            /^(Stop|Cancel)\b/.test(String(item.text)) && item.visible === true && item.enabled === true &&
+        const buttons = new Set(Probe.objectsWithProperty(app, "text").concat(Probe.objectsWithProperty(app, "valueText")));
+        return Array.from(buttons).filter(item =>
+            (/^(Stop|Cancel)\b/.test(String(item.text)) || /^(Stop|Cancel)\b/.test(String(item.valueText))) && item.visible === true && item.enabled === true &&
             typeof item.clicked === "function" && Ui.exposed(item));
     }
 
-    function check_interrupt() {
-        const before = stops();
+    // An edit and a second save, tried once while the first save copies.
+    property var tried: null
+    Timer {
+        id: meanwhile
+
+        interval: 10
+        repeat: true
+        onTriggered: {
+            if (!SettingsProof.fileObservation(mailbox, "receipt").exists)
+                return;
+            meanwhile.stop();
+            Session.project.title = "Edited meanwhile";
+            tried = {title: Session.project.title, saved: Session.save() === true};
+        }
+    }
+
+    function check_meanwhile() {
+        tried = null;
+        meanwhile.start();
         start("copy");
-        let stop;
-        tryVerify(() => {
-            settle();
-            stop = stops().find(item => !before.includes(item));
-            return stop !== undefined || settled();
-        }, 10000, "The copying save goes on or ends");
-        const held = SettingsProof.fileObservation(mailbox, "receipt");
-        verify(held.exists, "The save had reached the held file");
-        verify(stop !== undefined, "A save that copies many files offers Stop while it copies");
-        mouseClick(stop);
-        verify(SettingsProof.write(mailbox, "release", "go"), "The held file is let go after Stop");
+        meanwhile.stop();
+        verify(tried !== null, "The edit and the second save were tried while the save copied");
+        tryVerify(() => settled(), 15000, "The copying save ends");
+        record(tried);
+    }
+
+    // Presses Stop as soon as the save shows it: a save may take the whole call that started it.
+    property var shownBefore: []
+    property bool stopPressed: false
+    Timer {
+        id: watcher
+
+        interval: 10
+        repeat: true
+        onTriggered: {
+            const stop = stops().find(item => !shownBefore.includes(item));
+            if (stop === undefined || !SettingsProof.fileObservation(mailbox, "receipt").exists)
+                return;
+            watcher.stop();
+            stopPressed = true;
+            mouseClick(stop);
+        }
+    }
+
+    function check_interrupt() {
+        // Home shows no status bar; a user saves from a page of the project.
+        AppState.open(AppState.Page.Project);
+        tryVerify(() => findChild(app, "statusBar").visible === true, 5000, "The project page shows the status bar");
+        tryVerify(() => app.pagesWanted > 0 && app.pagesBuilt === app.pagesWanted, 10000, "Every page of the project is built");
+        shownBefore = stops();
+        stopPressed = false;
+        watcher.start();
+        start("copy");
+        tryVerify(() => stopPressed || settled(), 10000, "The copying save goes on or ends");
+        watcher.stop();
+        verify(SettingsProof.fileObservation(mailbox, "receipt").exists, "The save had begun to read the files");
+        verify(stopPressed, "A save that copies many files offers Stop while it copies");
         tryVerify(() => settled(), 15000, "The stopped save ends");
         record();
     }

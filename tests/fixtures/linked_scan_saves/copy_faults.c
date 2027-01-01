@@ -1,11 +1,12 @@
 /* SPDX-License-Identifier: BSD-3-Clause
  * Act while the program reads one chosen file: rewrite it half way through a reading, take another
- * file away, or hold that reading until the test lets it go. Nothing happens while the order file is
+ * file away, or slow down the readings of a whole folder. Nothing happens while the order file is
  * absent, and every other file and every call outside the order reaches the C library unchanged.
  *
- * The order file named by EDI_TEST_COPY_ORDER has five lines: mode (rewrite, remove or hold), the
- * reading to act on (1 for the first), the chosen file, then the replacement bytes, the file to take
- * away or the release file, and the receipt.
+ * The order file named by EDI_TEST_COPY_ORDER has five lines: mode (rewrite, remove or slow), the
+ * reading to act on (1 for the first), the chosen file, then the replacement bytes or the file to take
+ * away, and the receipt. For slow the second line is the wait in milliseconds before each file is read
+ * from its start, the third is any file of the folder, and the fourth is not used.
  */
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -24,7 +25,6 @@
 #include <unistd.h>
 
 #define CLONE_FILE 0x40049409 /* FICLONE, without needing the kernel's headers */
-#define HOLD_MILLISECONDS 4000
 
 struct order {
     char text[16384];
@@ -75,11 +75,36 @@ static int ordered(int file, struct order *order, struct stat *seen) {
            chosen.st_dev == seen->st_dev && chosen.st_ino == seen->st_ino;
 }
 
-static void hold(const struct order *order) {
-    receipt(order, "held");
-    const struct timespec step = {0, 5 * 1000 * 1000};
-    for (int waited = 0; waited < HOLD_MILLISECONDS && access(order->other, F_OK) != 0; waited += 5)
-        nanosleep(&step, NULL);
+/* Whether `file` lies in the folder of the file the order names. */
+static int beside(int file, const char *chosen) {
+    char link[64], path[4096];
+    snprintf(link, sizeof(link), "/proc/self/fd/%d", file);
+    const ssize_t size = readlink(link, path, sizeof(path) - 1);
+    const char *end = strrchr(chosen, '/');
+    if (size <= 0 || end == NULL) return 0;
+    path[size] = 0;
+    const size_t folder = (size_t)(end - chosen) + 1;
+    return strncmp(path, chosen, folder) == 0 && strchr(path + folder, '/') == NULL;
+}
+
+/* Wait before a file of the folder is read from its start, outside the guard, so other threads go on. */
+static void slow_down(int file, off_t at, size_t length) {
+    const char *path = getenv("EDI_TEST_COPY_ORDER");
+    if (path == NULL || at != 0 || length == 0) return;
+    char text[16384];
+    const ssize_t size = whole(path, text, sizeof(text) - 1);
+    if (size <= 0) return;
+    text[size] = 0;
+    struct order order = {.mode = NULL};
+    char *lines[5], *rest = text;
+    for (int line = 0; line < 5; ++line)
+        if ((lines[line] = strsep(&rest, "\n")) == NULL) return;
+    if (strcmp(lines[0], "slow") != 0 || !beside(file, lines[2])) return;
+    order.receipt = lines[4];
+    receipt(&order, "slowed");
+    const long wait = atol(lines[1]);
+    const struct timespec step = {wait / 1000, wait % 1000 * 1000 * 1000};
+    nanosleep(&step, NULL);
 }
 
 /* The same size, as a program that writes its file again leaves it; the write time moves on. */
@@ -103,18 +128,16 @@ struct turn {
 static void before(int file, off_t at, size_t *length, struct turn *turn) {
     const int error = errno;
     turn->act = 0;
+    slow_down(file, at, *length);
     pthread_mutex_lock(&guard);
-    int holds = 0;
-    if (ordered(file, &turn->order, &turn->seen) && !done && at == 0 && *length > 0 && ++readings == turn->order.reading) {
+    if (ordered(file, &turn->order, &turn->seen) && strcmp(turn->order.mode, "slow") != 0 && !done && at == 0 && *length > 0 && ++readings == turn->order.reading) {
         done = 1;
-        holds = strcmp(turn->order.mode, "hold") == 0;
         const int removes = strcmp(turn->order.mode, "remove") == 0;
         if (removes && syscall(SYS_unlinkat, AT_FDCWD, turn->order.other, 0) == 0) receipt(&turn->order, "removed");
-        turn->act = !holds && !removes;
+        turn->act = !removes;
         if (turn->act && *length > (size_t)turn->seen.st_size / 2) *length = (size_t)turn->seen.st_size / 2;
     }
     pthread_mutex_unlock(&guard);
-    if (holds) hold(&turn->order);
     errno = error;
 }
 
