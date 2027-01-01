@@ -74,7 +74,7 @@
         },
         {
           "title": "Free the O1 occupancy",
-          "text": "The list shows each parameter once, with **Free** ticked when the fit may change it. The **x** and **z** of O1 are free. O1 has no **y** row: the mirror plane holds y at 0.25. Tick **Free** for the **Occ** of **O1**.",
+          "text": "The list shows each parameter once, with **Free** ticked when the fit may change it. The **x** and **z** of O1 are free. O1 has no **y** row: the mirror plane holds y at 0.25. Tick **Free** for **O1 Occ**.",
           "page": "analysis",
           "target": "parameters.free@structure.atom_sites.O1.occupancy",
           "check": "tick:structure.atom_sites.O1.occupancy",
@@ -82,7 +82,7 @@
         },
         {
           "title": "Free the O2 occupancy",
-          "text": "Tick **Free** for the **Occ** of **O2**.",
+          "text": "Tick **Free** for **O2 Occ**.",
           "page": "analysis",
           "target": "parameters.free@structure.atom_sites.O2.occupancy",
           "check": "tick:structure.atom_sites.O2.occupancy",
@@ -90,7 +90,7 @@
         },
         {
           "title": "Free the O3 occupancy",
-          "text": "Tick **Free** for the **Occ** of **O3**.",
+          "text": "Tick **Free** for **O3 Occ**.",
           "page": "analysis",
           "target": "parameters.free@structure.atom_sites.O3.occupancy",
           "check": "tick:structure.atom_sites.O3.occupancy",
