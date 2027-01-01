@@ -1,0 +1,69 @@
+_minimizer.type crysta
+_minimizer.max_iterations 3
+
+_fitting_mode.type single
+
+_edi.schema_version 3
+
+loop_
+_fit_parameter.id
+_fit_parameter.start_value
+_fit_parameter.start_uncertainty
+_fit_parameter.start_tied
+d20.background.0 403.88158274074306 . .
+d20.background.1 -125.61103660192649 . .
+d20.background.2 -1.0131347012784362 . .
+
+_fit_result.result_kind deterministic
+_fit_result.success true
+_fit_result.message done
+_fit_result.iterations 1
+_fit_result.fitting_time 0.0264076
+_fit_result.reduced_chi_square 185.962
+_fit_result.objective_name chi_square
+_fit_result.objective_value 263136
+_fit_result.n_data_points 1418
+_fit_result.n_parameters 49
+_fit_result.n_free_parameters 3
+_fit_result.degrees_of_freedom 1415
+_fit_result.covariance_available true
+_fit_result.exit_reason done
+_fit_result.prof_r_factor 0.146254
+_fit_result.prof_wr_factor 0.260029
+_fit_result.prof_wr_expected 0.0190682
+_fit_result.prof_cr_factor 0.548514
+_fit_result.prof_cwr_factor 0.729952
+_fit_result.profile_function cwl_tch_pseudo_voigt
+_fit_result.background_function polynomial
+_fit_result.descent fast_descent
+_fit_result.stopping_rule stationary
+_fit_result.stopping_value 0.00000000000000000000000000000461832
+_fit_result.last_shift_su 0
+
+loop_
+_fit_result_bank.experiment_id
+_fit_result_bank.n_data_points
+_fit_result_bank.prof_wr_factor
+_fit_result_bank.chi_square
+_fit_result_bank.prof_r_factor
+_fit_result_bank.prof_wr_expected
+_fit_result_bank.prof_cr_factor
+_fit_result_bank.prof_cwr_factor
+d20 1418 0.260029 263136 0.146254 0.0190682 0.548514 0.729952
+
+loop_
+_fit_result_phase.experiment_id
+_fit_result_phase.structure_id
+_fit_result_phase.bragg_r_factor
+_fit_result_phase.f_r_factor
+d20 cosio 0.328824 0.18208
+
+loop_
+_fit_parameter_correlation.id
+_fit_parameter_correlation.source_kind
+_fit_parameter_correlation.parameter_unique_name_i
+_fit_parameter_correlation.parameter_unique_name_j
+_fit_parameter_correlation.correlation
+1 deterministic d20.background.0.coef d20.background.1.coef -0.015
+2 deterministic d20.background.0.coef d20.background.2.coef -0.76
+3 deterministic d20.background.1.coef d20.background.2.coef -0.072
