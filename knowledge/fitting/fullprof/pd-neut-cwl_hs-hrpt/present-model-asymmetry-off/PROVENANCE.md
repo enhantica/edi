@@ -19,8 +19,13 @@ FullProf does not converge with the asymmetry of the present model (a0, b0 and b
 and Asy3 = -3 Asy4: it runs away from the project's start and from the result above, with relaxation factors of 0.05,
 0.2 and 0.6. Its asymmetry has another form than edi's, so there is no reference for the full model.
 
-`fit.pcr` is the input with every start value and `fit.sum` the result. `fit.dat` is not kept: it is six comment lines and
-the included points of the experiment file, angle, intensity and s.u.
+`fit.pcr` is the input with every start value and `fit.sum` the result. `fit.dat` is written from the example's experiment
+file: six comment lines and the included points, position, intensity and s.u. To repeat the run, from the repository's root:
+
+```
+python tests/fixtures/example_catalogue/present_model_inputs.py knowledge/fitting/fullprof/pd-neut-cwl_hs-hrpt/present-model-asymmetry-off run
+cd run && printf 'fit\n\n' | fp2k
+```
 
 - experiment file `8148ba2e5beaa5321cc783c6531d1a8876ccc5be80747ddac9c8f22fcaa60716`
 - `fit.dat` `fc043b5b554a4518a0d76b5ba4ed115fbbc44e5aa5da5331343d304c39d204c0`
