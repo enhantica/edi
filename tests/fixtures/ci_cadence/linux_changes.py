@@ -69,9 +69,16 @@ LINUX_STEP_LIMITS = {
         TWO_THREADS: 30,
         'Execute the CLI projects through python -m edi fit': MACOS_TEST_LIMIT,
         'Check assistant edits, controls and runtime lifetime': MACOS_TEST_LIMIT,
-        "Check the assistant's interface": "${{ runner.os == 'macOS' && 205 || 70 }}",
-        'Check the slow shown Auto fit cases': 70,
-        'Check the shown Auto fit sequence cases': 70,
+        # af6052d0e and 58a33ec37 cut these into more parts, so each has 30 minutes again
+        # (ADR-0147).
+        'Check the first project-load cases': 30,
+        'Check the middle project-load cases': 30,
+        'Check the remaining project-load cases': 30,
+        'Check the project-load cases of this Linux night part': 30,
+        "Check the assistant's interface": "${{ runner.os == 'macOS' && 205 || 30 }}",
+        'Check the shown and sequence assistant interface cases on macOS': 205,
+        'Check the slow shown Auto fit cases': 30,
+        'Check the shown Auto fit sequence cases': 30,
         'Prepare the onboarding test prerequisites': MACOS_TEST_LIMIT,
         "The app group's Python tests (tests/integration/app)": MACOS_APP_TIER_LIMIT,
         'Long app history case': 25,
@@ -448,7 +455,14 @@ OWN_STEPS = [
         'ci.yml',
         'test-linux',
         "Check the assistant's interface",
-        'pixi run -e app --skip-deps app-test-assistant-ui',
+        (
+            '# The first part also runs the Python tests of that task.\n'
+            'case "$EDI_ASSISTANT_UI_PART" in\n'
+            '  1/*) pixi run -e app --skip-deps app-test-assistant-ui ;;\n'
+            '  *) pixi run -e app --skip-deps bash tools/ci/app-test-assistant-ui.sh '
+            'build/app/app/edi_assistant_ui_tests ;;\n'
+            'esac\n'
+        ),
     ),
     (
         'crysta.yml',
