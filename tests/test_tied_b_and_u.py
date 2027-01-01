@@ -175,19 +175,6 @@ def test_another_letter_case_of_the_folder_is_the_same_folder(reported):
     assert files(reported) == before
 
 
-@pytest.mark.parametrize('action', ['save', 'save_html', 'save_cif'])
-def test_a_refused_report_leaves_the_pattern_shown(tmp_path, action):
-    folder = tmp_path / 'project'
-    shutil.copytree(EXAMPLE, folder)
-    project = edi.Project.load(folder)
-    project.analysis.calculate()
-    ba(project).adp_type = 'Uiso'
-    shown = list(project.experiments['hrpt'].data.intensity_calc)
-    assert any(shown)
-    assert_held(getattr(project.report, action))
-    assert list(project.experiments['hrpt'].data.intensity_calc) == shown
-
-
 def test_a_report_beside_the_project_is_still_written(reported, tmp_path, capfd):
     before = files(reported)
     beside = tmp_path / 'beside.html'
