@@ -88,6 +88,11 @@ TestCase {
         const previousFile = project.currentExperiment.dataFile;
         verify(previousFile !== fileName, "The destination initially has different data");
         Ui.click(test, Probe, app, "appBar.tab.experiment");
+        if (data.tag === "low") {
+            verify(AppSizes.oneSide && !AppState.sideShown, "A narrow window shows the chart or the sidebar, and starts with the chart");
+            Ui.click(test, Probe, app, "appBar.button.sideBar");
+            tryVerify(() => AppState.sideStands, 3000, "The app bar button brings the sidebar in place of the chart");
+        }
         Ui.click(test, Probe, app, "sideBar.tab.basic");
         Ui.expandGroup(test, Probe, app, "group.experiments");
         const loadName = "experiments.loadData." + project.currentExperimentGroup;
