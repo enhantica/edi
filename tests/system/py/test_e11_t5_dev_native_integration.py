@@ -845,8 +845,8 @@ def _unique_named_object_expression(name, candidates, *, exposed=False):
 
 
 def _wait_for_closed_dialogs(actor):
-    # A dialog fades out for about 0.2 s and keeps the focus until then: a click meanwhile does not
-    # reach the field behind it, nor does what is typed next.
+    # When a dialog has faded out, about 0.2 s after its button, Qt moves the focus once more: what
+    # is typed into a field clicked meanwhile arrives until then, and is lost after.
     actor.until(lambda _value: not qml(actor, 'AppState.dialogOpen'))
 
 
