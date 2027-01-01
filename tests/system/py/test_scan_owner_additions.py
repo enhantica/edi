@@ -212,8 +212,13 @@ def scan_receipt(request):
         return cases, status, output
 
     receipts = {}
+    # A case of the shared views opens the whole application, which prepares all its pages:
+    # two do not fit in one watch.
     batches = [
-        cases[index : index + 2] for cases in groups.values() for index in range(0, len(cases), 2)
+        cases[index : index + step]
+        for name, cases in groups.items()
+        for step in (1 if name == 'test_experiment_analysis_scan_sharing' else 2,)
+        for index in range(0, len(cases), step)
     ]
     batches.sort(
         key=lambda cases: (
