@@ -203,7 +203,9 @@ def test_a_save_that_keeps_the_data_linked_opens_no_data_file(saver, tmp_path, a
         assert opens.take(), 'Opening the project reads its shown file, so the watch sees opens'
         outcome = saver.run('save' if action == 'save' else 'link')
         opened = opens.take()
-    assert not outcome['error'] and not outcome['modified'], f'The save succeeds: {outcome}'
+    assert not outcome['error'] and not outcome['modified'], (
+        f'The save ends without an error: {outcome}'
+    )
     if action == 'zip':
         with zipfile.ZipFile(destination) as archive:
             names = archive.namelist()
@@ -223,7 +225,7 @@ def test_a_copying_save_copies_every_file_byte_for_byte(saver, tmp_path):
     original = tree(frames)
     saver.open(project, count, destination)
     outcome = saver.run('copy')
-    assert not outcome['error'], f'The save succeeds: {outcome}'
+    assert not outcome['error'], f'The save ends without an error: {outcome}'
     copied = {path.name: path.read_bytes() for path in destination.rglob('*.dat')}
     assert copied == original, 'Every copied file is byte for byte the original'
     assert tree(frames) == original, 'The originals stay as they were'
@@ -298,7 +300,7 @@ def test_save_as_leaves_old_set_aside_folders_behind(saver, tmp_path, action):
     destination = tmp_path / ('saved.zip' if action == 'zip' else 'saved')
     saver.open(project, count, destination)
     outcome = saver.run('copy' if action == 'copy' else 'link')
-    assert not outcome['error'], f'The save succeeds: {outcome}'
+    assert not outcome['error'], f'The save ends without an error: {outcome}'
     if action == 'zip':
         with zipfile.ZipFile(destination) as archive:
             names = archive.namelist()
@@ -326,7 +328,7 @@ def test_a_result_held_only_in_a_set_aside_folder_is_never_removed(
     )
     saver.open(project, count, tmp_path / 'saved')
     outcome = saver.run(action)
-    assert not outcome['error'], f'The save succeeds: {outcome}'
+    assert not outcome['error'], f'The save ends without an error: {outcome}'
     held = [data for data in tree(project).values() if isinstance(data, bytes)]
     assert only in held and b'kept\n' in held, (
         f'The only copy of a result stays in the project, in {folder.name} or back in its place'
@@ -356,7 +358,7 @@ def test_a_link_among_set_aside_folders_is_never_followed(saver, tmp_path, actio
         saver.open(project, count, destination)
         outcome = saver.run(action)
         opened = opens.take()
-    assert not outcome['error'], f'The save succeeds: {outcome}'
+    assert not outcome['error'], f'The save ends without an error: {outcome}'
     assert tree(other) == before, 'What the link names stays exactly as it was'
     assert not opened, 'No file behind the link is read'
     if action != 'save':
@@ -375,7 +377,7 @@ def test_a_save_keeps_the_results_files_byte_for_byte(saver, tmp_path, action):
     destination = tmp_path / 'saved'
     saver.open(project, count, destination)
     outcome = saver.run(action)
-    assert not outcome['error'], f'The save succeeds: {outcome}'
+    assert not outcome['error'], f'The save ends without an error: {outcome}'
     for saved in {project, destination if action == 'link' else project}:
         now = {name: (saved / 'analysis' / name).read_bytes() for name in RESULTS}
         assert now == before, f'The results files in {saved.name} keep every byte'
