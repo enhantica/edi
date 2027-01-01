@@ -598,15 +598,6 @@ error = "AssertionError tests/system/py/test_project_page_readiness.py:122"
 issue = "533"
 
 [[test]]
-nodeid = "tests/system/py/test_e11_t5_notification_reentry.py::test_connected_consent_notice_retires_after_same_owner_approval[nested]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Restored draft and consent notices do not retire after the owner answers."
-issue = "517"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e11_t5_notification_reentry.py:138"
-
-[[test]]
 nodeid = "tests/system/py/test_e11_t5_usage_account_original_controls.py::test_original_canonical_usage_selection_account_and_visible_labels[first_ties_fallback_and_live_projection]"
 platforms = ["Linux"]
 owner = "slot B"
