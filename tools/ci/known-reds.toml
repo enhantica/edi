@@ -82,24 +82,6 @@ error = "tests/unit/app/tst_scan_table_widths.qml(308) () Undo and replacement m
 issue = "506"
 
 [[test]]
-nodeid = "tests/system/py/test_e09_t58_absorption_cli_canonicalization.py::test_both_clis_write_one_typed_none_absorption_tree[absent]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "The two command lines write structure files that differ in the bond table and in the Cartesian matrix, which holds rounding noise where 0 is meant."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e09_t58_absorption_cli_canonicalization.py:117"
-issue = "499"
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t58_absorption_cli_canonicalization.py::test_both_clis_write_one_typed_none_absorption_tree[explicit-none]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "The two command lines write structure files that differ in the bond table and in the Cartesian matrix, which holds rounding noise where 0 is meant."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e09_t58_absorption_cli_canonicalization.py:117"
-issue = "499"
-
-[[test]]
 nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[invisible_target_has_an_explained_panel_fallback]"
 platforms = ["Linux"]
 owner = "slot A"
@@ -167,24 +149,6 @@ owner = "slot B"
 reason = "The one-worker fits: the LBCO one-worker route does not complete. Dev's own night run of 2026-12-17 fails the same way."
 issue = "524"
 expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/system/slow/assistant_fit_fullprof.py::test_standard_fit_adopts_fullprof_parameter_population[pd-neut-tof_cecoal-polaris_chebyshev]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "The staged fit holds four Chebyshev background terms as undetermined that FullProf fits."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_assistant_fit_fullprof.py:181"
-issue = "689"
-
-[[test]]
-nodeid = "tests/system/slow/assistant_fit_fullprof.py::test_standard_fit_adopts_fullprof_parameter_population[pd-neut-tof_ho2bacuo5-wish]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "The staged fit holds bank 3_8's quadratic calibration as undetermined and its base decay for a worse fit."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_assistant_fit_fullprof.py:123"
-issue = "689"
 
 [[test]]
 nodeid = "tests/system/py/test_online_collection.py::test_examples_loads_collection_archive"
