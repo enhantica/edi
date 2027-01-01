@@ -702,10 +702,23 @@ bool AssistantWidgetInput::conflictsWith(const QQuickItem* item) const noexcept 
 bool AssistantWidgetInput::clicksButton(const QQuickItem* item) const noexcept {
     return request_ && (request_->kind == Kind::Fit || request_->arm) && conflictsWith(item);
 }
+void AssistantWidgetInput::noteUserInput(const QQuickItem* item) noexcept {
+    if (request_ && request_->kind == Kind::SearchChoice && choice_content_ && item && choice_content_->isAncestorOf(item)) choice_taken_ = true;
+}
+bool AssistantWidgetInput::choiceTakenByUser() const {
+    if (!request_ || request_->kind != Kind::SearchChoice || !choice_popup_ || !choice_popup_->property("visible").toBool()) return false;
+    if (step_ == Step::ChoiceSettle) return false;
+    if (choice_taken_) return true;
+    // The list opens with an empty search, so any other text than the assistant's own is the user's.
+    const auto* list = choice_popup_->property("contentItem").value<QQuickItem*>();
+    const auto* header = list ? list->property("headerItem").value<QQuickItem*>() : nullptr;
+    const auto* editor = header ? uniqueSearchEditor(*header) : nullptr;
+    return editor && (editor->property("text").toString() != search_written_ || editor->property("inputMethodComposing").toBool());
+}
 void AssistantWidgetInput::unwatchChoicePopup() noexcept {
     for(const auto& connection:{choice_hiding_,choice_closed_connection_,choice_reopening_,choice_destroyed_})QObject::disconnect(connection);
     choice_hiding_={};choice_closed_connection_={};choice_reopening_={};choice_destroyed_={};
-    choice_observation_=0;choice_closing_=false;choice_closed_=false;
+    choice_observation_=0;choice_closing_=false;choice_closed_=false;choice_taken_=false;search_written_.clear();
 }
 bool AssistantWidgetInput::watchChoicePopup() {
     unwatchChoicePopup();
@@ -877,6 +890,10 @@ void AssistantWidgetInput::advance() noexcept {
     try {
         // cppcheck-suppress identicalConditionAfterEarlyExit ; the gate looks at the window, whose items can delete this
         if (!mayAct(request, id, step_ == Step::Move || step_ == Step::Press) || !self) return;
+        if (choiceTakenByUser()) {
+            fail(request, id, ControlCause::ManualInput, QT_TR_NOOP("Finish the current manual input first"), false);
+            return;
+        }
         const bool valid = current(id);
         // cppcheck-suppress identicalConditionAfterEarlyExit ; what it calls can delete this object
         if (!self) return;
@@ -1269,6 +1286,7 @@ void AssistantWidgetInput::advanceSelect(const std::shared_ptr<Request>& request
                 return;
             }
         }
+        if (request->kind == Kind::SearchChoice) search_written_ = request->value;
         if (editor->property("text").toString() != request->value && !editor->setProperty("text", request->value)) {
             if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Commit, QT_TR_NOOP("The original draft refused its text"), true);
             return;

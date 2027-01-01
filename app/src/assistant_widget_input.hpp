@@ -87,6 +87,9 @@ class AssistantWidgetInput final : public QObject {
     std::uint64_t serial() const noexcept { return serial_; }  // of the last request
     bool usableTarget(QQuickItem& item, bool visualOnlySave = false) const; // Same actual window/clip check used immediately before input.
     bool visibleTarget(QQuickItem& item) const;  // The same for a control that may be off still.
+    // The user pressed or typed in the open list of this search, or its text is no longer the one written there for it.
+    bool choiceTakenByUser() const;
+    void noteUserInput(const QQuickItem* item) noexcept;
     bool manualDraftPresent() const; // App-private current-focus preflight, never a provider selector.
  signals:
     void holdChanged();  // a dialog opened or closed, or a text was begun or left: dialogToClose, manualDraftPresent
@@ -179,10 +182,10 @@ class AssistantWidgetInput final : public QObject {
     QString original_text_;
     QPointer<QObject> choice_popup_;
     QPointer<QQuickItem> choice_content_, choice_row_, search_header_, search_editor_;
-    QString choice_text_;
+    QString choice_text_, search_written_;  // the search text the assistant wrote into the open list, empty until then
     QMetaObject::Connection choice_hiding_,choice_closed_connection_,choice_reopening_,choice_destroyed_;
     std::uint64_t choice_observation_=0;
-    bool choice_closing_=false,choice_closed_=false;
+    bool choice_closing_=false,choice_closed_=false,choice_taken_=false;
     bool choicePopupOwned() const;
     bool coveredByToolTip() const;
     /// Waits a little for a target that is still moving or covered; false once it has waited long enough.
