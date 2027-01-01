@@ -13,7 +13,7 @@ from urllib.parse import unquote, urlparse
 
 import pytest
 
-from tests.system.py.test_tutorial_pattern_toolbar import chromium
+from tests.fixtures.report_evolution.observe_browser import chromium
 
 ROOT = Path(__file__).resolve().parents[3]
 

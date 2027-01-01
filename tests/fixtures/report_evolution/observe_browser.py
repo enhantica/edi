@@ -15,8 +15,6 @@ from html.parser import HTMLParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from tests.system.py.test_tutorial_pattern_toolbar import chromium
-
 OBSERVER = r"""<script>
 const errors = [];
 const contextMessages = [];
@@ -207,6 +205,32 @@ def _stop_browser(process):
     except subprocess.TimeoutExpired:
         process.send_signal(signal.SIGKILL)
         process.wait(timeout=3)
+
+
+def chromium():
+    candidates = [
+        os.environ.get('BROWSER_EXECUTABLE'),
+        shutil.which('chromium'),
+        shutil.which('chromium-browser'),
+        shutil.which('google-chrome'),
+    ]
+    candidates += [
+        str(path)
+        for path in sorted(
+            (Path.home() / '.cache/ms-playwright').glob(
+                'chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell'
+            )
+        )
+    ]
+    candidates += [
+        str(path)
+        for path in sorted(
+            (Path.home() / '.cache/ms-playwright').glob('chromium-*/chrome-linux*/chrome')
+        )
+    ]
+    selected = next((str(path) for path in candidates if path and Path(path).is_file()), None)
+    assert selected is not None, 'Gate 9 prerequisite: install Chromium or set BROWSER_EXECUTABLE'
+    return selected
 
 
 def _browser(require_structure_rendering):
