@@ -1006,7 +1006,7 @@ private slots:
             "_parent_space_group.transform_Pp_abc \"?\"\n", "");
         row("parent setting", phase, "_parent_space_group.reference_setting standard\n",
             "_parent_space_group.reference_setting \"?\"\n", "");
-        row("OG number", phase, "_space_group_magn.number_OG \"62.1.502\"\n", "_space_group_magn.number_OG \"?\"\n", "");
+        row("number of the OG group", phase, "_space_group_magn.number_OG \"62.1.502\"\n", "_space_group_magn.number_OG \"?\"\n", "");
         constexpr const char* operations = " Biso -x,-y,-z,+1;x,y,z,+1\n";
         row("site operations ?", signed_phase, operations, " Biso '?'\n", "_atom_site.signed_site_symmetry");
         row("site operations .", signed_phase, operations, " Biso '.'\n", "_atom_site.signed_site_symmetry");
