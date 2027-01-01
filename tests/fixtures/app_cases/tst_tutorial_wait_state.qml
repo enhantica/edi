@@ -954,6 +954,8 @@ TestCase {
     // A card dragged aside stays there until it is gone.
     // Stop gives the user's project back at once, while the card still fades: nothing Next has put off reaches it.
     function test_a_download_ends_with_stop() {
+        // None starts while the one before still closes.
+        tryVerify(() => panel.tutorial === null);
         verify(Session.startUntitledProject());
         const mine = Session.project;
         panel.start({
