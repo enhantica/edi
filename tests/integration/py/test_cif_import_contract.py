@@ -301,8 +301,12 @@ def assert_only_rounding_is_reported(notes, text, form, used):
             notes[0],
         )
     }
-    assert notes[0].count('the written model uses') == len(reported) == len(expected), (
-        'Every rounded component is reported once and no other one'
+    assert notes[0].count('the written model uses') == len(reported), (
+        'No component is reported twice'
+    )
+    assert reported.keys() == expected.keys(), (
+        'The report names each component whose saved value differs from the given one, and none '
+        'that is saved as given'
     )
     for tag, (published, value) in expected.items():
         assert reported[tag][0] == published, 'The report quotes the number in the file'
