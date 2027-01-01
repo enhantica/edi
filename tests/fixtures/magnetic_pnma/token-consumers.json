@@ -1,5 +1,5 @@
 {
-  "provenance": "Regression census of edi 571a8949b and crysta b3f23fd8b: functions moved and joined, and no field is new or gone. The published IN5078 GSAS CIF qualifies legacy signed operations and moment columns. ADR-0108 section 12 and the fixed native moment companions qualify the admitted values on their declared routes.",
+  "provenance": "Regression census of edi 2d35f36d2 and crysta 51a2bad66: the report prints the moments and form factors as they are stored, a test looks up parameters by name, and the reader of one atom site asks the shared reader about its marks. No field is new or gone. The published IN5078 GSAS CIF qualifies legacy signed operations and moment columns. ADR-0108 section 12 and the fixed native moment companions qualify the admitted values on their declared routes.",
   "aliases": {
     "_parent_space_group.name_H-M": "_parent_space_group.name_H-M_alt",
     "_edi_magnetic_form_factor.type_symbol": "_magnetic_form_factor.type_symbol",
@@ -4063,23 +4063,6 @@
       "_magnetic_form_factor.ion",
       "_parent_space_group.IT_number"
     ],
-    "core/src/io.cpp:site_from_row:AtomSite site_from_row(const Loop* loop, const std::vector<std::string>& row, std::size_t row_index, const TypeCase& type_case, int wyckoff, int adp_type_column, bool optional_target_uncertainties, const std::string& where)": [
-      "_parent_propagation_vector.kxkykz",
-      "_parent_space_group.IT_number",
-      "_parent_space_group.child_transform_Pp_abc",
-      "_parent_space_group.name_H-M_alt",
-      "_parent_space_group.reference_setting",
-      "_parent_space_group.transform_Pp_abc",
-      "_space_group_magn.name_BNS",
-      "_space_group_magn.name_OG",
-      "_space_group_magn.name_UNI",
-      "_space_group_magn.number_BNS",
-      "_space_group_magn.number_OG",
-      "_space_group_magn.point_group_name_UNI",
-      "_space_group_magn.point_group_number_Litvin",
-      "_space_group_symop_magn_centering.xyz",
-      "_space_group_symop_magn_operation.xyz"
-    ],
     "core/src/io.cpp:structure_from_block:Structure structure_from_block(const Block& block, const std::string& where, const WarningSink& on_warning = {}, const StructureTextEdit* edit = nullptr)": [
       "_parent_propagation_vector.kxkykz",
       "_parent_space_group.IT_number",
@@ -4824,6 +4807,15 @@
       "_space_group_symop_magn_operation.id",
       "_space_group_symop_magn_operation.xyz"
     ],
+    "core/src/report_model.cpp:add_form_factors:void add_form_factors(ReportCategory& next, const Structure& structure, const ValueCells& value_cell)": [
+      "_magnetic_form_factor.approximation",
+      "_magnetic_form_factor.ion"
+    ],
+    "core/src/report_model.cpp:add_moments:void add_moments(ReportCategory& next, const Structure& structure, const ValueCells& value_cell)": [
+      "_atom_site_moment.crystalaxis_x",
+      "_atom_site_moment.crystalaxis_y",
+      "_atom_site_moment.crystalaxis_z"
+    ],
     "core/src/rigaku_data.cpp:unquoted:std::string unquoted(std::string_view value)": [
       "_parent_space_group.IT_number"
     ],
@@ -4911,6 +4903,33 @@
       "_space_group_symop_magn_centering.id",
       "_space_group_symop_magn_centering.xyz",
       "_space_group_symop_magn_operation.id",
+      "_space_group_symop_magn_operation.xyz"
+    ],
+    "core/tests/test_report_fitted_parameters.cpp:parameter_of:edi::Parameter& parameter_of(edi::Project& project, const std::string& name)": [
+      "_atom_site_moment.crystalaxis_x",
+      "_atom_site_moment.crystalaxis_y",
+      "_atom_site_moment.crystalaxis_z",
+      "_atom_site_moment.symmform",
+      "_magnetic_form_factor.approximation",
+      "_magnetic_form_factor.ion",
+      "_magnetic_form_factor.j2_coefficient",
+      "_magnetic_form_factor.j4_coefficient",
+      "_magnetic_form_factor.j6_coefficient",
+      "_parent_propagation_vector.kxkykz",
+      "_parent_space_group.IT_number",
+      "_parent_space_group.child_transform_Pp_abc",
+      "_parent_space_group.derived",
+      "_parent_space_group.name_H-M_alt",
+      "_parent_space_group.reference_setting",
+      "_parent_space_group.transform_Pp_abc",
+      "_space_group_magn.name_BNS",
+      "_space_group_magn.name_OG",
+      "_space_group_magn.name_UNI",
+      "_space_group_magn.number_BNS",
+      "_space_group_magn.number_OG",
+      "_space_group_magn.point_group_name_UNI",
+      "_space_group_magn.point_group_number_Litvin",
+      "_space_group_symop_magn_centering.xyz",
       "_space_group_symop_magn_operation.xyz"
     ],
     "core/third_party/pugixml/pugixml.cpp:make_parse_result:inline xml_parse_result make_parse_result(xml_parse_status status, ptrdiff_t offset = 0)": [
