@@ -256,13 +256,13 @@ def test_a_cut_last_point_is_fitted_again_and_no_other(tmp_path, cut):
     point_path = root / 'analysis/results.csv'
     whole = point_path.read_bytes()
     (header, points), (_, banks) = result_tables(root)
-    # A number no fit gives marks the earlier points, so that fitting one of them again would show.
-    marked = [{**row, 'fit_result.reduced_chi_square': '7.5'} for row in points[:-1]]
-    cases.write_rows(point_path, header, [*marked, points[-1]])
+    # A number no fit gives marks every point: a fit replaces it, and a row that is kept keeps it.
+    marked = [{**row, 'fit_result.reduced_chi_square': '7.5'} for row in points]
+    cases.write_rows(point_path, header, marked)
     point_path.write_bytes(point_path.read_bytes()[:-cut])
     engine.Project.load(root).analysis.fit()
     (again_header, again), (_, again_banks) = result_tables(root)
-    assert again_header == header and again[:-1] == marked, (
+    assert again_header == header and again[:-1] == marked[:-1], (
         'Only the point of the cut row is fitted again: the whole rows stay as they were'
     )
     assert again[-1] == points[-1] and again_banks == banks, (
