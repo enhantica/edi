@@ -3400,6 +3400,8 @@ struct FitSequenceRun::State : KeptResult {
     // The terms fitted along a limit by a relation the project does not get are fixed where they are, without an s.u.: free
     // they would leave the limit. All other s.u. are of that fit, which had these terms free too.
     void fix_what_moved_with_a_limit() {
+        if (!accepted_result) return;
+        FitResultBase& of = *accepted_result;
         std::map<std::string, std::string> rules;
         for (const auto& [key, row] : touching) {
             if (!row.width) rules.emplace(row.slope, "mixing_outside");
@@ -3411,7 +3413,7 @@ struct FitSequenceRun::State : KeptResult {
             if (entry.parameter && (rules.contains(entry.path) || std::ranges::any_of(touching, [&](const auto& row) { return row.second.level == entry.path; })))
                 for (const auto* one : shared_group(*accepted, *entry.parameter)) fixed_now.insert(one);
         for (const auto& entry : parameter_entries(*accepted))
-            if (fixed_now.contains(entry.parameter)) accepted_result->fixed_at_end.push_back(edi_name_of(entry));
+            if (fixed_now.contains(entry.parameter)) of.fixed_at_end.push_back(edi_name_of(entry));
         std::string fixed;
         for (auto& entry : parameter_entries(*accepted)) {
             if (!entry.parameter || !rules.contains(entry.path) || accepted_free.erase(entry.path) == 0) continue;
@@ -3419,7 +3421,6 @@ struct FitSequenceRun::State : KeptResult {
             const auto name = edi_name_of(entry);
             report.held.push_back({entry.path, rules.at(entry.path), entry.parameter->value});
             fixed += (fixed.empty() ? "" : ", ") + short_name(name, accepted->experiments.size() > 1);
-            auto& of = *accepted_result;
             const auto& key = of.uncertainty.contains(entry.path) ? entry.path : name;
             of.uncertainty[key] = std::numeric_limits<double>::quiet_NaN();
             if (const auto label = of.engine_labels.find(key); label != of.engine_labels.end()) of.engine_uncertainty[label->second] = std::numeric_limits<double>::quiet_NaN();
@@ -4424,7 +4425,8 @@ std::string FitSequenceRun::State::tie_group(Project& candidate, const std::set<
     ties.clear();
     std::vector<std::string> following;  // what any of the relations sets
     const auto tie = [&](const char* group, const char* refused, const auto& relate) -> std::string {
-        std::vector<std::string> members, tied;
+        std::vector<std::string> members;
+        std::vector<std::string> tied;
         for (const auto& stage : plan.stages)
             if (stage.name == group)
                 std::ranges::copy_if(stage.paths, std::back_inserter(members), [&](const auto& path) { return free.contains(path); });

@@ -11007,7 +11007,7 @@ void with_all_digits(std::optional<double>& field, std::initializer_list<std::op
     if (!field) return;
     for (const std::optional<double>& full : sums_or_before) {
         if (full && std::isfinite(*full) && crysta::round_plain(*full) == *field) {
-            field = *full;
+            field = full;
             return;
         }
     }
@@ -11357,7 +11357,7 @@ bool digits_hold(const Project& project, const WrittenDigits& now) {
            (!known->asked || unchanged_since(project, *known->asked));
 }
 
-SaveSpelling keep_answer(const Project& project, WrittenDigits now, SaveSpelling answer) {
+SaveSpelling keep_answer(const Project& project, WrittenDigits now, const SaveSpelling& answer) {
     now.asked = work_stamps(project);
     now.spelling = answer;
     project.link()->digits = std::make_shared<const WrittenDigits>(std::move(now));
@@ -16001,10 +16001,14 @@ void require_unconstrained(Project& project, const ExperimentBase& experiment, c
         if (!std::ranges::any_of(names, is_term)) continue;
         const auto variants = parameter_variants(experiment);
         const auto variant = variants.find(&term);
-        throw std::invalid_argument("Structure '" + structure + "': the constraint '" + constraint->id.value() + "' (" +
-                                    constraint->expression.value() + ") holds its " +
-                                    label(uid_of(*term.spec), variant == variants.end() ? "" : variant->second) +
-                                    ", which " + why + "; change or remove the constraint first");
+        std::string refusal = "Structure '" + structure + "': the constraint '";
+        refusal += constraint->id.value();
+        refusal += "' (";
+        refusal += constraint->expression.value();
+        refusal += ") holds its ";
+        refusal += label(uid_of(*term.spec), variant == variants.end() ? "" : variant->second);
+        refusal += ", which " + why + "; change or remove the constraint first";
+        throw std::invalid_argument(refusal);
     }
 }
 
@@ -19298,7 +19302,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         // The scan's results stay expected through this run, unless it is a new pass that wrote a set of its own: a
         // Continue adds to the set there is, and a run stopped before its first change leaves it.
         struct RunResults {
-            const std::string& root;
+            const std::string root;
             const ScanResultFiles before = scan_result_files(root);
             std::vector<std::string> expected = lost_scan_results(root);
             bool new_pass = false;
