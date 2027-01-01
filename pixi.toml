@@ -462,6 +462,7 @@ nightly-only-tests = { cmd = [
     "tests/system/py/test_tutorial_recipe_native_states.py",
     "tests/system/py/test_tutorial_assistant_create.py",
     "tests/system/slow/test_auto_fit_after_a_fit.py",
+    "tests/system/slow/test_live_example_quality.py",
     "tests/system/slow/test_auto_fit_against_release.py",
     "tests/system/slow/test_auto_fit_cell_examples.py",
     "tests/system/slow/test_auto_fit_negative_b_examples.py",
