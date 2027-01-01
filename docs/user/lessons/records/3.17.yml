@@ -376,6 +376,12 @@ steps:
     target: parameters.free@structure.cell.length_a
     check: tick:structure.cell.length_a
     tab: basic
+  - title: Show what is free
+    text: Choose **Free parameters** in the filter to the right of the category filter. The table then lists only what the fit will change.
+    page: analysis
+    target: parameters.variability
+    check: pick:parameters.variability=Free parameters
+    tab: basic
   explain: Everything the instrument file set stays fixed. 11 sample parameters
     are free. The atomic displacements stay fixed, as on these data without an absorption correction they would go negative.
 - id: step-03

@@ -326,6 +326,7 @@ Rectangle {
                     width: column.width - AppSizes.descriptionNameColumnWidth
                     elide: Text.ElideMiddle
                     text: Session.locationText
+                    textFormat: Text.PlainText
                 }
             }
             // The blocks by name, each with its icon in its colour, the count in the label (as

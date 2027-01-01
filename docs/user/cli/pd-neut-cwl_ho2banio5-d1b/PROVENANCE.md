@@ -99,3 +99,15 @@ another start or result, the project's files and this section hold. One fit from
 A second fit from the result changes χ² by less than 0.03 %.
 
 The mode amplitudes 1, 2 and 4 are fixed at 0: the pattern does not determine the two along b, and the one along a ended at two standard uncertainties.
+
+### Values of FullProf for the former model
+
+`expected.json` keeps these values of FullProf under `references`, with their limits. They are compared with a fit of
+the former example, kept unchanged in `tests/fixtures/projects/pd-neut-cwl_ho2banio5-d1b`. They belong to the former
+model, with all six mode amplitudes free.
+
+| | FullProf | Limit | edi, former model | edi, present model |
+| --- | --- | --- | --- | --- |
+| mode amplitude 1 | -0.2622873 | 2.6 | -0.01097181 | fixed |
+| mode amplitude 2 | -0.4394368 | 0.23 | -0.3674985 | fixed |
+| mode amplitude 4 | -1.00498 | 2.5 | -0.01093775 | fixed |

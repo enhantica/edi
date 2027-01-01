@@ -44,6 +44,15 @@ def model(directory, kind, target, expression=()):
     return edi.Project.load(directory)
 
 
+def relate_again(project, parameter, value):
+    """A removal takes its names along; the entity put in afterwards gets the relation again."""
+    assert not len(project.analysis.aliases) and not len(project.analysis.constraints), (
+        'The alias and the constraint of what was removed went with it'
+    )
+    project.analysis.aliases.create(id='held', param=parameter)
+    project.analysis.constraints.create(expression=f'held = {value}')
+
+
 @pytest.mark.parametrize(('kind', 'target', 'value'), TARGETS, ids=[r[0] for r in TARGETS])
 @pytest.mark.parametrize('route', ['destroy', 'remove'])
 @pytest.mark.parametrize('order', ['read-first', 'write-first'])
@@ -108,10 +117,12 @@ def test_saved_collection_rebinds_retained_parameters_without_accessor(
         sink._assign([child])
     else:
         sink.add(child)
+    if route in {'insert', 'transfer'}:
+        relate_again(destination, parameter, value + 0.125)
     if route == 'transfer':
         del donor
         gc.collect()
-    # No destination accessor occurs between mutation and this retained-handle entry.
+    # After replace and assign, no destination accessor occurs before this retained-handle entry.
     if entry == 'free':
         parameter.free = True
         assert not parameter.free, (
@@ -148,6 +159,8 @@ def test_saved_collection_rebinds_retained_geometry_without_accessor(
         sink._assign([child])
     else:
         sink.add(child)
+    if route in {'insert', 'transfer'}:
+        relate_again(destination, parameter, value)
     if route == 'transfer':
         del donor
         gc.collect()

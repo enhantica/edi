@@ -26,6 +26,7 @@ from tests.fixtures.experiment_blocks import read_source, source_files
 from tests.fixtures.metadata_transition.source_bytes import previous_content
 from tests.fixtures.project_save.agreement import rounded_model_reference
 from tests.fixtures.project_save.reference import six_digits
+from tools.testing.project_fixtures import fixed_source_path
 
 ROOT = Path(__file__).resolve().parents[3]
 CASES = json.loads((ROOT / 'tests/fixtures/e05_t1/cli.json').read_text())['cases']
@@ -91,14 +92,16 @@ def run_cli_fit_save_reopen_and_undo(case, tmp_path, *, completion='reopen'):
     corpus_id = 'lbco-hrpt-s2' if case['mode'] == 'single' else 'ncaf-wish-3bank-s5'
     authority = corpus_case_dir(corpus_id) / 'project'
     shutil.copytree(
-        ROOT / case['path'], source, ignore=shutil.ignore_patterns('experiments', 'structures')
+        ROOT / fixed_source_path(case['path']),
+        source,
+        ignore=shutil.ignore_patterns('experiments', 'structures'),
     )
     for category in ('experiments', 'structures'):
         expected = {
             path.name: absorption_start_bytes(
                 category + '/' + path.name, previous_content(read_source(path))
             )
-            for path in source_files(ROOT / case['path'])
+            for path in source_files(ROOT / fixed_source_path(case['path']))
             if path.parent.name == category and path.suffix == '.edi'
         }
         actual = {

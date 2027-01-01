@@ -127,18 +127,21 @@ class ScanSession : public QObject {
         std::shared_ptr<QLockFile> held;  // while this app has them set aside
         bool found = false;               // left by an app that ended: there may be new results by now
     };
-    // What an app that ended left set aside for a run that wrote nothing, to be put back. `kept`:
-    // where such results stay, as there are others now and whose is not known. `why` when results
-    // are set aside and cannot be taken: another app still has them, or they or their folder
-    // cannot be read. `foreign`: what stands where set-aside results are kept but is no folder of
-    // the project's own (a link, a file); it is neither read nor changed.
+    // What an app that ended left set aside for a run that wrote nothing, to be put back. `kept`: where such results
+    // stay, as there are others now and whose is not known. `earlier`: results an earlier version set aside and never
+    // let go, kept because the project may hold no others. `why` when results are set aside and cannot be taken:
+    // another app still has them, or they or their folder cannot be read. `foreign`: what stands where set-aside
+    // results are kept but is no folder of the project's own (a link, a file); it is neither read nor changed.
     struct SetAside {
         std::optional<Cleared> results;
         QString why;
-        QStringList foreign;
-        QStringList kept;
+        QStringList foreign, earlier, kept;
     };
     SetAside setAside(const edi::Project& project) const;
+    // Where results are set aside, from the project's folder; and that place, when it is a real folder, removed from a
+    // copy of the project at `folder`.
+    static QString setAsidePlace() { return QStringLiteral("analysis/.edi-set-aside"); }
+    static void leaveSetAsideOut(const std::string& folder);
     // Refused with files in `taken`: whether they are gone is not known, so `taken` is to be put back.
     QString clearFiles(const edi::Project& project, Cleared& taken, bool keep = true);
     // The same without a copy; `cleared`: there was a result file.

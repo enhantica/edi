@@ -15,6 +15,7 @@ from tests.fixtures.metadata_transition import (
 )
 from tests.fixtures.stop_defaults import example_inputs
 from tests.fixtures.table_display.source_uncertainties import previous_bytes as source_bytes
+from tools.testing.project_fixtures import fixed_source_path
 
 
 @pytest.mark.parametrize('spelling', ['0', '0.0'])
@@ -65,7 +66,7 @@ def test_saved_absorption_restores_only_the_fixed_zero_for_the_original_hash(
 def test_retired_source_projection_accepts_path_and_string_without_skipping_identity(
     name, name_type
 ):
-    source = retired_source_fields.ROOT / name
+    source = retired_source_fields.ROOT / fixed_source_path(name)
     actual = wish_banks.read_source(source)
     row = retired_source_fields.rows()[name]
     with zipfile.ZipFile(retired_source_fields.HERE / 'retired-source-fields.zip') as archive:
@@ -84,7 +85,7 @@ def test_retired_source_projection_accepts_path_and_string_without_skipping_iden
 
 def test_retired_source_census_requires_complete_current_and_archived_bytes():
     for name, row in retired_source_fields.rows().items():
-        live = wish_banks.read_source(retired_source_fields.ROOT / name)
+        live = wish_banks.read_source(retired_source_fields.ROOT / fixed_source_path(name))
         raw = source_bytes(name, schema_six_inputs.previous_profile_bytes(name, live))
         before = retired_source_fields.previous_bytes(name, raw)
         assert (

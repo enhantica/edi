@@ -6,16 +6,22 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 
+import pytest
+
+from tools.testing.project_fixtures import FIXTURES
+
 ROOT = Path(__file__).resolve().parents[1]
 CASE = 'pd-neut-cwl_lbco_simulation'
 
 
-def _matrix():
+def _matrix(*, live=False):
     spec = importlib.util.spec_from_file_location(
         'assistant_matrix', ROOT / 'tools/assistant_matrix.py'
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    if not live:
+        module.CASES = ROOT / FIXTURES
     return module
 
 
@@ -33,8 +39,9 @@ def _said(text):
     return [{'kind': 'user', 'text': 'Fit this project.'}, {'kind': 'assistant', 'text': text}]
 
 
+@pytest.mark.live_examples('The matrix runs the examples that ship, so its list comes from them.')
 def test_calculation_only_examples_stay_in_the_matrix():
-    matrix = _matrix()
+    matrix = _matrix(live=True)
     assert CASE in matrix.examples('')
     assert matrix.calculation_only(CASE)
     assert not matrix.calculation_only('pd-neut-cwl_lbco-hrpt')

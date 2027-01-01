@@ -110,6 +110,7 @@ def owned_model(field):
     subject.experiments = [
         Record(
             name=name,
+            instrument=Record(),
             instrument_profile=Record(),
             peak_profile=Record(),
             linked_structures=[

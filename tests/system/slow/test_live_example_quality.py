@@ -53,21 +53,9 @@ PAGE_LIMITS = {
     'pd-neut-cwl_ho2banio5-d1b': r'EasyDiffraction gives .*?reduced χ² ([0-9.]+)\.',
     'pd-xray-cwl_ceo2-round-robin': r'The reduced χ² of the whole run, ([0-9.]+),',
 }
-REPLACED_D20_PATTERN = (
-    'The project now holds the pattern measured at 300 K, not the one at 100 K that the '
-    'FullProf fit used.'
-)
 SCAN_REPEAT_GAP = 'Immediate repeat of each scan point awaits its fitted model from the program'
 PENDING_QUALITY = {'pd-neut-tof_ho2bacuo5-wish', 'pd-xray-cwl_latp-bm01_scan'}
 MACHINE_PARAMETER_RECORDS = {'pd-xray-cwl_ceo2-round-robin', 'sc-neut-cwl_cosio-heidi'}
-FIXED_START_REASON = 'fixed in this start'
-FIXED_START_ONLY = {
-    'pd-neut-cwl_ho2banio5-d1b': {
-        f'param.iso_magneticmode.{number}.value.value' for number in (1, 2, 4)
-    },
-    'pd-neut-tof_cecoal-polaris': {'param.Al3.occupancy.value'},
-    'pd-neut-cwl_yalo3-al2o3-spodi': {'param.Al2O3.Al1.adp_iso.value'},
-}
 
 
 def _data(bank):
@@ -200,30 +188,6 @@ def _quantity_specs(route, expected):
     return block.get('quantities', {})
 
 
-def _fixed_start_references(case, source, project):
-    if case == 'pd-neut-cwl_ho2banio5-d1b':
-        path = source / 'project/structures/Ho2BaNiO5_14_80.edi'
-        block = gemmi.cif.read_file(str(path)).sole_block()
-        return {
-            f'param.iso_magneticmode.{number}.value.value'
-            for number, value in block.find(['_iso_magneticmode_ID', '_iso_magneticmode_value'])
-            if number in {'1', '2', '4'}
-            and '(' not in value
-            and math.isfinite(gemmi.cif.as_number(value))
-        }
-    if (
-        case == 'pd-neut-tof_cecoal-polaris'
-        and not project.structures[0].atom_sites['Al3'].occupancy.free
-    ):
-        return {'param.Al3.occupancy.value'}
-    if (
-        case == 'pd-neut-cwl_yalo3-al2o3-spodi'
-        and not project.structures['Al2O3'].atom_sites['Al1'].adp_iso.free
-    ):
-        return {'param.Al2O3.Al1.adp_iso.value'}
-    return set()
-
-
 def _start_pin_findings(route, pin, actual):
     if not pin:
         return []
@@ -234,7 +198,7 @@ def _start_pin_findings(route, pin, actual):
     return []
 
 
-def _reference_findings(case, route, expected, fixed, actual, *, fixed_start=()):
+def _reference_findings(route, expected, fixed, actual):
     current = _quantity_specs(route, expected)
     references = {
         name: spec
@@ -242,29 +206,14 @@ def _reference_findings(case, route, expected, fixed, actual, *, fixed_start=())
         if name != 'n_free' and spec.get('kind') == 'reference'
     }
     findings = _start_pin_findings(route, current.get('n_free'), actual)
-    source = expected.get('source', {})
-    change_reason = source.get('new_start', {}).get('reason', '')
-    exemptions = source.get('reference_exceptions', {})
+    # tools/checks/cli_projects.py compares these with a fit of the former model's fixed copy.
+    former = _quantity_specs(route, expected.get('references', {}))
     for name, original in _quantity_specs(route, fixed).items():
-        if name == 'n_free' or original.get('kind') != 'reference':
+        if name == 'n_free' or original.get('kind') != 'reference' or former.get(name) == original:
             continue
         declared = current.get(name, {})
         if declared.get('kind') != 'reference':
-            reason = exemptions.get(name, declared.get('reference_change_reason', '')).strip()
-            if name in FIXED_START_ONLY.get(case, ()) or reason == FIXED_START_REASON:
-                reason = reason if name in fixed_start and reason == FIXED_START_REASON else ''
-            if (
-                not reason
-                and case == 'pd-neut-cwl_cosio-d20'
-                and REPLACED_D20_PATTERN in change_reason
-            ):
-                reason = REPLACED_D20_PATTERN
-            if reason:
-                print(f'{route}/{name}: reference superseded because {reason}')
-                continue
-            findings.append(
-                f'{route}/{name}: outside reference was removed or relabelled without a reason'
-            )
+            findings.append(f'{route}/{name}: outside reference was removed or relabelled')
         elif any(
             declared.get(key) != original.get(key) for key in ('value', 'tol_abs', 'tol_rel')
         ):
@@ -286,7 +235,7 @@ def _reference_findings(case, route, expected, fixed, actual, *, fixed_start=())
         findings.extend(_deviations(name, numeric, float(value)))
     if not references:
         print(f'{route}: no reference')
-    return findings, len(references)
+    return findings, len(references) + len(former)
 
 
 def _page_limits(case, source, quality):
@@ -613,7 +562,7 @@ def _scan_findings(case, project, folder, quality, expected, fixed):
             findings.extend(_chi_square_finding(point.reduced_chi_square, limits.get(name), name))
     if fit.success:
         reference_findings, _ = _reference_findings(
-            case, 'scan', expected, fixed, _print_record(project, fit)
+            'scan', expected, fixed, _print_record(project, fit)
         )
         findings.extend(reference_findings)
     expected_names = point_names or {Path(point.file_name).name for point in points}
@@ -712,7 +661,7 @@ def inspect_example(case, source, tmp_path, capfd, *, simulation=False):
     findings.extend(line for line in (opened.out.strip(), opened.err.strip()) if line)
     if simulation:
         record, calculation = _simulation_record(project)
-        reference_findings, _ = _reference_findings(case, 'simulation', expected, fixed, record)
+        reference_findings, _ = _reference_findings('simulation', expected, fixed, record)
         return findings + calculation + _physics(project) + reference_findings
 
     findings.extend(_declared_physics(case, project, source))
@@ -722,14 +671,11 @@ def inspect_example(case, source, tmp_path, capfd, *, simulation=False):
     results = folder / 'analysis/results.csv'
     if results.exists():
         findings.append('The starting project already contains analysis/results.csv')
-    fixed_start = _fixed_start_references(case, source, project)
     first = project.analysis.fit()
     findings.extend(_physics(project, first))
     record = _print_record(project, first)
     findings.extend(_single_fit_limits(case, source, quality, project, first, record))
-    reference_findings, count = _reference_findings(
-        case, 'fit', expected, fixed, record, fixed_start=fixed_start
-    )
+    reference_findings, count = _reference_findings('fit', expected, fixed, record)
     findings.extend(reference_findings)
     findings.extend(_authored_fit_row(case, results, quality, record, count))
     findings.extend(_publication_findings(project, first, record, quality.get('publications', {})))
@@ -783,8 +729,6 @@ def test_live_example_quality(case, tmp_path, capfd, record_property):
     for line in capfd.readouterr().out.splitlines():
         if 'no reference' in line:
             record_property('reference', line)
-        elif 'reference superseded because' in line:
-            record_property('reference_change', line)
         elif line.startswith('Parameter source:'):
             record_property('parameter_source', line)
         elif line.startswith('Unavailable:'):

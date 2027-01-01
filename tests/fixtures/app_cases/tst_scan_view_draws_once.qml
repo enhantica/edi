@@ -90,7 +90,7 @@ TestCase {
     }
 
     function test_cached_rows_over_other_limits() {
-        const copy = TestFiles.copyFolder(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_cosio-d20_scan-213f/project"));
+        const copy = TestFiles.copyFolder(Qt.resolvedUrl("../../../tests/fixtures/projects/pd-neut-cwl_cosio-d20_scan-213f/project"));
         const analysis = TestFiles.readText(copy + "/analysis/analysis.edi");
         verify(TestFiles.writeText(copy + "/analysis/analysis.edi", analysis.replace("file_pattern *.dat", "file_pattern 01_21?_*.dat")));
         // Three of the four end earlier.

@@ -53,6 +53,7 @@ AppDialog {
                 elide: Text.ElideRight
                 objectName: `chart.findK.added.${index}`
                 text: `${modelData.name} · ${modelData.symbol}`
+                textFormat: Text.PlainText
                 // Chosen order only was asked, but this group is not the isotropy subgroup of an order parameter.
                 HoverHandler {
                     id: hover

@@ -10,6 +10,7 @@ from pathlib import Path
 import yaml
 
 from tests.fixtures.metadata_transition import descent_sources, example_constraints
+from tools.testing.project_fixtures import FIXTURES, fixture_case
 
 ROOT = Path(__file__).resolve().parents[3]
 REGISTRY = Path('docs/user/cli/projects.yml')
@@ -39,7 +40,9 @@ def result_digest(data):
 
 def freeze():
     if subprocess.check_output(
-        ['git', 'status', '--porcelain', '--', str(REGISTRY.parent)], cwd=ROOT, text=True
+        ['git', 'status', '--porcelain', '--', str(REGISTRY.parent), str(FIXTURES)],
+        cwd=ROOT,
+        text=True,
     ).strip():
         raise SystemExit('Freeze only the example files in a clean, committed checkout')
     base = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
@@ -48,7 +51,7 @@ def freeze():
     for row in rows:
         if row.get('user-facing') or row.get('app-only'):
             case = row['id']
-            folder = ROOT / REGISTRY.parent / case
+            folder = fixture_case(case)  # the copy the tests read, not the live example
             projects[case] = {
                 'project': project_digest(folder),
                 'expected': result_digest((folder / 'expected.json').read_bytes()),

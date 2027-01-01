@@ -2,9 +2,11 @@
 """The fixed cases remain usable when the release examples change."""
 
 import hashlib
+import json
 import os
 import re
 import shutil
+from pathlib import Path
 
 import edi
 import pytest
@@ -16,10 +18,13 @@ from tools.testing.live_example_guard import LiveExampleAccessError
 from tools.testing.project_fixtures import (
     APP_DIR,
     CLI_DIR,
+    FIXTURES,
     ROOT,
+    fixture_case,
     fixture_manifest,
     fixture_project,
     live_case,
+    live_examples,
 )
 
 CASE = 'pd-neut-cwl_lbco-hrpt'
@@ -162,3 +167,109 @@ def test_cli_archive_and_unregistered_case_are_distinct():
     assert archive.name == 'project.h5', 'The CLI-only NeXus case keeps its original archive'
     with pytest.raises(ValueError, match='Unknown fixed example or CLI fixture'):
         fixture_project('unknown-case')
+
+
+def in_saved_units(name, spec):
+    """A fixed value in the units of a project saved now (ADR-0129: strain coefficients)."""
+    if 'strain_coefficient' not in name:
+        return spec
+    return {
+        **spec,
+        **{
+            key: pytest.approx(4e-12 * spec[key], rel=1e-9, abs=0)
+            for key in ('value', 'tol_abs')
+            if spec[key] is not None
+        },
+    }
+
+
+@pytest.mark.live_examples('Every shipped record keeps the values of other programs.')
+def test_shipped_records_keep_every_value_of_another_program():
+    missing = []
+    for case in live_examples():
+        path = ROOT / FIXTURES / case / 'expected.json'
+        if not path.is_file():
+            continue
+        fixed = json.loads(path.read_text())
+        shipped = json.loads((live_case(case) / 'expected.json').read_text())
+        former = shipped.get('references', {})
+        for variant in ('', *fixed.get('variants', {})):
+            old, now, kept = (
+                (record.get('variants', {}).get(variant, {}) if variant else record).get(
+                    'quantities', {}
+                )
+                for record in (fixed, shipped, former)
+            )
+            missing += [
+                f'{case} {variant} {name}'
+                for name, spec in old.items()
+                if spec['kind'] == 'reference'
+                and name != 'n_free'
+                and now.get(name) != in_saved_units(name, spec) != kept.get(name)
+            ]
+    assert not missing, 'A value of another program is never replaced by an edi pin:\n' + (
+        '\n'.join(missing)
+    )
+
+
+def former_model(tmp_path, change=lambda _block: None):
+    """A scratch tree whose shipped example names its former model."""
+    fixed = fixture_case(CASE)
+    record = json.loads((fixed / 'expected.json').read_text())
+    references = {
+        name: spec
+        for name, spec in record['quantities'].items()
+        if spec['kind'] == 'reference' and name != 'n_free'
+    }
+    assert references, 'The fixed copy holds values of another program'
+    record['references'] = {
+        'engine': 'FullProf',
+        'artifact': 'reference.json',
+        'project': fixed.relative_to(ROOT).as_posix(),
+        'difference': 'Another profile.',
+        'quantities': references,
+    }
+    change(record['references'])
+    shutil.copytree(fixed, tmp_path / fixed.relative_to(ROOT))
+    manifest = Path('tests/fixtures/projects/manifest.json')
+    shutil.copy2(ROOT / manifest, tmp_path / manifest)
+    shipped = tmp_path / 'docs/user/cli' / CASE
+    shipped.mkdir(parents=True)
+    (shipped / 'expected.json').write_text(json.dumps(record))
+    return shipped, tmp_path / fixed.relative_to(ROOT), references
+
+
+def test_former_model_values_are_compared_with_a_fit_of_its_fixed_copy(tmp_path, monkeypatch):
+    shipped, fixed, references = former_model(tmp_path)
+    runs = []
+
+    def units(source, _case, expected):
+        runs.append((source, expected.get('quantities')))
+        return ['rwp: too far'] if source == fixed else []
+
+    monkeypatch.setattr(cli_projects, '_run_units', units)
+    deviations = cli_projects.run_project(tmp_path, CASE)
+    assert [source for source, _ in runs] == [shipped, fixed] and runs[1][1] == references, (
+        'The shipped project meets its own record and the fixed copy the former values'
+    )
+    assert deviations == ['references: rwp: too far'], (
+        'A former value the fixed copy misses fails the example'
+    )
+
+
+@pytest.mark.parametrize(
+    'change',
+    [
+        lambda block: block.pop('difference'),
+        lambda block: block.update(project='docs/user/cli/' + CASE),
+        lambda block: next(iter(block['quantities'].values())).update(value=1.0),
+        lambda block: next(iter(block['quantities'].values())).update(tol_abs=9.0, tol_rel=9.0),
+        lambda block: next(iter(block['quantities'].values())).update(kind='regression-pin'),
+    ],
+    ids=['no-reason', 'other-project', 'value', 'limit', 'kind'],
+)
+def test_former_model_record_refuses_a_changed_reference(tmp_path, monkeypatch, change):
+    former_model(tmp_path, change)
+    monkeypatch.setattr(cli_projects, '_run_units', lambda *_: [])
+    with pytest.raises(ValueError, match='references:'):
+        cli_projects.run_project(tmp_path, CASE)

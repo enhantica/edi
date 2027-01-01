@@ -705,12 +705,14 @@ Flickable {
             font.pixelSize: Math.round(17.22 * preview.pt)
             color: EaStyle.Colors.themeForeground
             text: preview.unbroken(preview.head.title || preview.head.name || "")
+            textFormat: Text.PlainText
         }
         EaElements.Label {
             visible: text !== ""
             topPadding: 7 * preview.pt
             color: EaStyle.Colors.themeForegroundMinor
             text: preview.head.authors ?? ""
+            textFormat: Text.PlainText
         }
         // The title block's margin, less the first heading's own.
         Item {
@@ -737,6 +739,7 @@ Flickable {
                 lineHeight: Math.round(font.pixelSize * 1.45)
                 color: EaStyle.Colors.themeForeground
                 text: preview.unbroken(preview.head.description ?? "")
+                textFormat: Text.PlainText
             }
             ReportTable {
                 rows: [[qsTr("Short name"), preview.head.name ?? ""], [qsTr("Structures"), (preview.head.structure_ids ?? []).join(", ")], [qsTr("Experiments"), (preview.head.experiment_ids ?? []).join(", ")], [qsTr("Generated"), preview.head.generated ?? ""]]

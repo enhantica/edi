@@ -8,6 +8,7 @@ from pathlib import Path
 from tests.fixtures.e04_t11_wasm.compare import compare
 from tests.fixtures.metadata_transition import example_constraints, schema_six_inputs, task_inputs
 from tests.fixtures.stop_defaults import example_inputs
+from tools.testing.project_fixtures import fixed_source_path
 
 ROOT = Path(__file__).resolve().parents[3]
 HERE = Path(__file__).parent
@@ -87,7 +88,7 @@ def domain(declaration=None):
 
 
 def input_bytes(root=ROOT):
-    project = Path(root) / PROJECT
+    project = Path(root) / fixed_source_path(PROJECT)
     return {
         path.relative_to(project).as_posix(): path.read_bytes()
         for path in sorted(project.rglob('*'))

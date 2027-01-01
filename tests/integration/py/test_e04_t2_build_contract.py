@@ -165,15 +165,21 @@ def test_qt_check_reads_committed_expectations_without_python_or_build(tmp_path)
     # Copy committed reference files only: this test never manufactures app values.
 
     copy_app_expectations(tmp_path)
-    run = subprocess.run(
-        [environment_bash(), 'tools/ci/app-test.sh'],
-        cwd=tmp_path,
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=10,
-        check=False,
-    )
+
+    def check(**sources):
+        return subprocess.run(
+            [environment_bash(), 'tools/ci/app-test.sh'],
+            cwd=tmp_path,
+            env=env | sources,
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+
+    # Before: no Python in any run. After: none once the examples have a source; without one the
+    # check first writes the fixed examples' collection, and nothing else.
+    run = check(EDI_ONLINE_SOURCES='cod=unused;easydiffraction=unused')
     assert run.returncode == 0 and 'Totals: 1 passed, 0 failed' in run.stdout, (
         'note 16: the Qt check actually consumes its committed expectations and runs its runner; '
         f'{run.stdout} {run.stderr}'
@@ -181,6 +187,14 @@ def test_qt_check_reads_committed_expectations_without_python_or_build(tmp_path)
     assert not (tmp_path / 'calls').exists(), (
         'note 16: the Qt runtime never launches Python, builds or fetches'
     )
+    fixed = tmp_path / 'tests/fixtures/projects'
+    for folder in (fixed, tmp_path / 'docs/user/tutorials'):
+        folder.mkdir(parents=True, exist_ok=True)
+    stopped = check()
+    collection = f'{tmp_path}/build/app/fixed-collection.new'
+    assert stopped.returncode == 97 and (tmp_path / 'calls').read_text().splitlines() == [
+        f'python tools/data/build_collection.py populate {collection} --fixed'
+    ], 'Without a source of examples the check starts by writing the fixed collection'
 
 
 def expanded_jobs(workflow_jobs=None):
@@ -1537,7 +1551,8 @@ def test_fast_app_build_makes_the_assistant_witness_executable(tmp_path):
         'edi_app',
         'edi_app_tests',
         'edi_assistant_ui_tests',
-    ], 'The fast App build retains the host and wiring runner and builds the assistant witness'
+        'edi_scan_save_tests',
+    ], 'The fast App build keeps the host and its test runners and builds the assistant witness'
     checked = run(witness['run'])
     assert checked.returncode == 0, (
         f'The real witness command executes the executable just built: {checked.stderr}'

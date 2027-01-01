@@ -17,6 +17,7 @@ Item {
         property bool stale: false
         property string calculationError: ""
     }
+    FontMetrics { id: glyphMetrics }
     Component {
         id: experimentGroup
         ExperimentsGroup {
@@ -70,11 +71,20 @@ Item {
                 return ink !== undefined;
             }, 2000, "The expected glyph is actually drawn in the row");
             tryVerify(() => Qt.colorEqual(ink.color, colour), 2000, "The glyph settles to the required colour");
+            tryVerify(() => Render.glyphInk(ink, cell, glyphMetrics, glyph)?.paints,
+                      2000, "The status glyph paints inside its cell");
         }
         function drawnRing(cell, colour) {
             const circle = Render.descendants(cell).find(item => item.visible && item.radius > 0 && item.border && item.border.width > 0);
             verify(circle !== undefined && circle.width > 0 && circle.height > 0, "The status draws a hollow circle");
             tryVerify(() => Qt.colorEqual(circle.border.color, colour), 2000, "The ring settles to the required colour");
+            tryVerify(() => {
+                const rect = circle.mapToItem(cell, 0, 0, circle.width, circle.height);
+                const clip = Render.clippedBounds(circle, cell, rect);
+                return clip.shown && circle.border.color.a > 0
+                    && clip.right - clip.left >= circle.width - 0.6
+                    && clip.bottom - clip.top >= circle.height - 0.6;
+            }, 2000, "The whole status ring paints inside its cell");
         }
         function test_fit_outcomes_update_the_existing_cell() {
             supplied.append({
@@ -129,8 +139,14 @@ Item {
                 } else {
                     tryVerify(() => {
                         const canvas = visibleMark();
-                        return canvas !== undefined && canvas.available && canvas.width > 0 && canvas.height > 0
-                            && canvas.shape === shape && Qt.colorEqual(canvas.inkColor, colour);
+                        if (!canvas || !canvas.available || canvas.width <= 0 || canvas.height <= 0
+                                || canvas.shape !== shape || !Qt.colorEqual(canvas.inkColor, colour))
+                            return false;
+                        const rect = canvas.mapToItem(cell, 0, 0, canvas.width, canvas.height);
+                        const clip = Render.clippedBounds(canvas, cell, rect);
+                        return clip.shown && canvas.inkColor.a > 0
+                            && clip.right - clip.left >= canvas.width - 0.6
+                            && clip.bottom - clip.top >= canvas.height - 0.6;
                     }, 2000, "Partial and full completion draw their own green circle marks");
                 }
             }

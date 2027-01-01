@@ -59,10 +59,17 @@ another start or result, the project's files and this section hold. One fit from
 
 A second fit from the result changes χ² by less than 0.03 %.
 
-These values of the other program stay the reference, and the fit from the new start misses their limits:
-
-| | Reference | edi now | Limit |
-| --- | --- | --- | --- |
-| cell a | 5.430883 | 5.4311 | 0.00012 |
-
 The fixed α₁ makes the difference: it is now 0.5, and with 0.5971, as in the reference, the new start gives a = 5.430882 Å.
+
+### A value of FullProf for the former model
+
+`expected.json` keeps this value of FullProf under `references`, with its limit. It is compared with a fit of the
+former example, kept unchanged in `tests/fixtures/projects/pd-neut-tof_si-sepd`. It belongs to the former model, with
+α₁ fixed at 0.5971.
+
+| | FullProf | Limit | edi, former model | edi, present model |
+| --- | --- | --- | --- | --- |
+| cell a | 5.430883 | 0.00012 | 5.430882 | 5.4311 |
+
+From the former start the present model ends at the same reduced χ² (3.614), so the model makes the difference, not
+the start.

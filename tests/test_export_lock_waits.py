@@ -15,8 +15,9 @@ from pathlib import Path
 
 import pytest
 
-_ROOT = Path(__file__).resolve().parents[1]
-_PROJECT = _ROOT / 'docs' / 'user' / 'cli' / 'pd-xray-cwl_pbso4-lab' / 'project'
+from tools.testing.project_fixtures import fixture_project
+
+_PROJECT = fixture_project('pd-xray-cwl_pbso4-lab')
 
 _PAIR = textwrap.dedent(
     """

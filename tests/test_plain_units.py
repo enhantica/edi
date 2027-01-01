@@ -16,9 +16,11 @@ import edi
 import gemmi
 import pytest
 
+from tools.testing.project_fixtures import fixture_project
+
 ROOT = Path(__file__).parents[1]
 # The frozen input also supplies the desktop's old-unit Save regression.
-PROJECT = ROOT / 'tests/fixtures/projects/pd-neut-cwl_lamn-3t2/project'
+PROJECT = fixture_project('pd-neut-cwl_lamn-3t2')
 SCAN = ROOT / 'tests/fixtures/report_evolution/project'
 COEFFICIENT = 'microstructure_strain_coefficient.phase.S040.value'
 

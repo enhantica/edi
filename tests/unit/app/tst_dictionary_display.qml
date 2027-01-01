@@ -214,18 +214,18 @@ TestCase {
                 "MLZ single-crystal instruments exclude powder SPODI");
     }
 
-    // What a row shows (the owner's digits table, 2026-12-10): a field the value with every digit where it fits, and
-    // fewer digits only where it does not; a table cell three digits outside 0.001 to 1000, and otherwise the text of
-    // the file, including the authored digits of a fixed value.
+    // What a row shows (ADR-0017, point 21): a field the value with every digit where it fits, and fewer digits only
+    // where it does not; a table cell three digits outside 0.001 to 1000, and otherwise at most six. Below 0.0001
+    // both have a power of ten.
     function test_category_data() {
         return [
             {tag: "cell", page: "structure", tier: "basic", group: "cell", uid: "cell.length_a", value: 3.890915, shown: "3.890915"},
             {tag: "fractional", page: "structure", tier: "basic", group: "atom_site", uid: "atom_site.fract_x", value: 0.33333},
-            {tag: "occupancy", page: "structure", tier: "basic", group: "atom_site", uid: "atom_site.occupancy", value: 0.5823456},
+            {tag: "occupancy", page: "structure", tier: "basic", group: "atom_site", uid: "atom_site.occupancy", value: 0.5823456, shown: "0.582346"},
             {tag: "instrument", page: "experiment", tier: "basic", group: "instrument", uid: "instrument.setup_wavelength", value: 1.49412345, shown: "1.49412345"},
             {tag: "peak", page: "experiment", tier: "basic", group: "peak_profile", uid: "instrument_profile.broad_gauss_u", value: 0.123456789, shown: "0.12345679", tooWide: "0.123456789"},
             {tag: "peak-desktop", page: "experiment", tier: "basic", group: "peak_profile", uid: "instrument_profile.broad_gauss_u", value: 0.123456789, desktop: true},
-            {tag: "background", page: "experiment", tier: "basic", group: "background", uid: "background.intensity", value: 0.000012345678, shown: "0.0000123"},
+            {tag: "background", page: "experiment", tier: "basic", group: "background", uid: "background.intensity", value: 0.000012345678, shown: "1.23×10⁻⁵"},
             {tag: "linked_structure", page: "experiment", tier: "basic", group: "linked_structure", uid: "linked_structure.scale", value: 1234567.8, shown: "1230000"},
             {tag: "absorption", page: "experiment", tier: "extras", group: "absorption", uid: "absorption.mu_r", value: 0.036123456, shown: "0.036123456"},
             {tag: "preferred_orientation", page: "experiment", tier: "extras", group: "preferred_orientation", uid: "preferred_orientation.march_r", value: 0.923456}
@@ -240,7 +240,12 @@ TestCase {
             verify(waitForRendering(appWindow.contentItem), "The desktop layout draws before peak inspection");
         }
         if (data.tooWide)
-            Ui.inCompactWindow(test, appWindow, () => checkCategory(data));
+            Ui.inCompactWindow(test, appWindow, () => {
+                // A window this narrow shows the main view or the sidebar.
+                AppState.showSideBar(true);
+                checkCategory(data);
+                AppState.showSideBar(false);
+            });
         else
             checkCategory(data);
     }
@@ -277,9 +282,8 @@ TestCase {
         field.item.value = data.value;
         verify(!field.item.hasUncertainty, "A typed value has no s.u.");
         const written = FileSpelling.parameter(FileSpelling.block(Session.project, field.item), data.uid);
-        const expected = field.item.free ? Number(data.value.toPrecision(6)) : data.value;
-        compare(Number(written), expected, "The file keeps the fixed input or the existing free-value spelling");
-        const shown = data.desktop ? desktopPeakSpelling(data.value, field) : data.shown || String(expected);
+        compare(Number(written), data.value, "The file keeps every digit of a value without s.u., free or fixed");
+        const shown = data.desktop ? desktopPeakSpelling(data.value, field) : data.shown || String(data.value);
         let renderer;
         tryVerify(() => {
             renderer = Review.descendants(field).find(item => Displayed.problem(item, shown, false) === "");

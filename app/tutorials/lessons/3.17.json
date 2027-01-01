@@ -347,6 +347,14 @@
           "tab": "basic"
         },
         {
+          "title": "Show what is free",
+          "text": "Choose **Free parameters** in the filter to the right of the category filter. The table then lists only what the fit will change.",
+          "page": "analysis",
+          "target": "parameters.variability",
+          "check": "pick:parameters.variability=Free parameters",
+          "tab": "basic"
+        },
+        {
           "title": "Run the sample's fit",
           "text": "Press **Fit** in the status bar.",
           "page": "analysis",

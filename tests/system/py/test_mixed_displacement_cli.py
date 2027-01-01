@@ -1,4 +1,4 @@
-"""Native CLI load refusal. Waiting for the Crysta pin to include ef216ef2e."""
+"""The native command line refuses a saved constraint of two displacement kinds."""
 
 import os
 import subprocess
@@ -14,16 +14,16 @@ def test_native_cli_refuses_the_saved_mixed_constraint(tmp_path):
     before = {path.relative_to(project): path.read_bytes() for path in project.rglob('*.edi')}
     binary = Path(os.environ.get('EDI_CLI_EXECUTABLE', ROOT / 'build/ci/cli/easydiffraction'))
     assert binary.is_file(), 'This gate uses the built native Edi command line'
-    output = tmp_path / 'calculated'
+    output = tmp_path / 'fitted'
     run = subprocess.run(
-        [str(binary), 'calc', str(project), '--output', str(output)],
+        [str(binary), 'fit', str(project), '--output', str(output)],
         capture_output=True,
         text=True,
         timeout=15,
         check=False,
     )
     assert run.returncode != 0 and not output.exists(), (
-        'The native command refuses a mixed constraint before writing calculated output'
+        'The native command refuses a mixed constraint before writing any output'
     )
     older = (
         'Earlier versions copied the number without converting it, '

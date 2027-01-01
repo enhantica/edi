@@ -8046,6 +8046,7 @@ NB_MODULE(_edi, m) {
             "calculate",
             [](edi::Project& self) {
                 prepare_linked(self);  // every entry that reads measured data checks its links first
+                edi::read_linked_scan_start(self);
                 // The model is the single source of truth — no grid, bank, cutoff or
                 // scattering argument exists; the result is read from
                 // experiment.data.intensity_calc.

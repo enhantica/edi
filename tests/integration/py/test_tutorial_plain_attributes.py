@@ -117,6 +117,7 @@ def plain_attributes(source, location):
                     )
 
 
+@pytest.mark.live_examples('The search covers every published page, the example pages included.')
 @pytest.mark.parametrize('surface', ['scripts', 'notebooks', 'docs'])
 def test_all_copyable_tutorial_and_docs_code_uses_explicit_attributes(surface):
     snippets = []

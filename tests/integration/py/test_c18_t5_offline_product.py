@@ -47,6 +47,7 @@ def test_other_services_and_provenance_remain_allowed(access_check, tmp_path):
     )
 
 
+@pytest.mark.live_examples('The search covers every file of the product, its examples included.')
 @pytest.mark.parametrize('area', ['core', 'lib', 'app'])
 def test_current_product_has_no_service_access(access_check, monkeypatch, area):
     monkeypatch.setattr(access_check, 'GATED', (area,))
