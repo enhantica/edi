@@ -2337,7 +2337,8 @@ O1 O a ${oxygen} 1 .2 Biso
         const roles = Array.from(tip.contentItem.children).filter(item => item.modelData !== undefined);
         compare(roles.length, results.markedPeaks.length, "The tooltip displays one status for every marked reflection");
         for (const [position, role, indexed] of expected) {
-            const text = position.toFixed(4) + "° " + role;
+            // ADR-0017: a value without an s.u. is written without zeros at its end.
+            const text = Number(position.toFixed(4)) + "° " + role;
             const match = roles.find(item => Ui.text(item).split("\n").includes(text));
             verify(match, "The rendered Indexed tooltip lists " + text);
             verify(Render.descendants(match).some(item => item.icon === (indexed ? "ed:fit-converged" : "ed:fit-failed-or-was-refused")), "The row carries the matching app status icon for " + text);

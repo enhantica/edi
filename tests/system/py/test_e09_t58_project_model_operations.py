@@ -111,6 +111,7 @@ def test_declared_iteration_budget_is_authoritative(tmp_path: Path) -> None:  # 
         'The IUCr rule: the NCAF project without an explicit s.u. rule uses two digits'
     )
     names = tuple(str(experiment.name) for experiment in fitted.experiments)
+    given = [parameter.value for parameter in fitted.parameters]
     before = _calculate(fitted)
     outcome = fitted.analysis.fit()
     assert outcome.converged is True, (
@@ -128,11 +129,12 @@ def test_declared_iteration_budget_is_authoritative(tmp_path: Path) -> None:  # 
         dict(zip(names, stored, strict=True)),
         rule=save_rule,
         round_plain=True,
+        given=given,
     )
     saved = tmp_path / 'fitted-reference'
     fitted.save_as(saved)
     reference = LIB.Project.load(saved)
-    assert_written_parameters(reference, state, rule=save_rule, round_plain=True)
+    assert_written_parameters(reference, state, rule=save_rule, round_plain=True, given=given)
     fresh = _calculate(reference)
     unchanged = [
         name
