@@ -35,7 +35,7 @@ namespace {
 
 constexpr std::array kSignals{SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT};
 constexpr int kFrames = 64;
-constexpr std::size_t kStackBytes = 128 * 1024;
+constexpr std::size_t kStackBytes = std::size_t{128} * 1024;
 
 using TestName = const char* (*)();
 TestName g_function = nullptr;
