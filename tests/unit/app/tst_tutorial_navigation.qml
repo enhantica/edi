@@ -2723,7 +2723,7 @@ TestCase {
         tutorial.description = "An unsaved tutorial edit";
         selectAuthoredStep(steps.length - 1);
         panel.show();
-        settleTour();
+        settleCard();
         const keep = one(panel, "tutorial.keep"), back = one(panel, "tutorial.back"), leave = one(panel, "tutorial.discard");
         compare(keep.ToolTip.text, "Keep working in this project");
         compare(leave.ToolTip.text, "Close the tutorial and its project");
@@ -2853,6 +2853,7 @@ TestCase {
             selectAuthoredStep(steps.length - 1);
             panel.show();
             settleTour();
+            settleCard();
             const discard = objects(panel).find(item => item.objectName === "tutorial.discard" && Ui.rendered(item));
             verify(discard !== undefined, "The final step offers its explicit return choice while Next is disabled");
             press(discard, "End the lesson and return to the user's project");
@@ -2929,13 +2930,14 @@ TestCase {
         const steps = scripts().find(entry => entry.id === data.lesson).steps;
         if (data.lesson !== "interface") {
             Ui.click(test, Probe, app, "home.start");
+            settleTour();
             createLessonProject("strip_" + Qt.md5(data.lesson).slice(0, 12));
         }
         const explain = steps.findIndex(step => !step.check);
         verify(explain >= 0 && explain + 1 < steps.length, "Every tutorial supplies an explanation for the strip's actual Next/Back witness");
         selectAuthoredStep(explain);
         panel.show();
-        settleTour();
+        settleCard();
         const buttons = tutorialStrip();
         const positions = ["stop", "back", "next"].map(action => Geometry.rect(buttons[action], app.contentItem));
         press(buttons.next, "Status-bar Next");
@@ -2945,7 +2947,7 @@ TestCase {
         for (let index = data.from; index < Math.min(data.from + 10, steps.length); ++index) {
             selectAuthoredStep(index);
             panel.show();
-            settleTour();
+            settleCard();
             const current = tutorialStrip();
             ["stop", "back", "next"].forEach((action, at) => {
                 const box = Geometry.rect(current[action], app.contentItem);
@@ -3147,16 +3149,19 @@ TestCase {
                     progress.push(label.text);
         const at = bodyBox();
         return {
+            page: app.appBarCentralTabs.currentIndex,
+            tabs: JSON.stringify(selectedContext(items)),
             context: JSON.stringify([app.appBarCentralTabs.currentIndex, selectedContext(items), groups.map(item => [item.objectName, item.height]), scrolls.map(item => [item.objectName, item.contentY])]),
             opacity: panel.visible ? panel.opacity * panel.contentItem.opacity * panel.background.opacity : 0,
             x: at.x,
             y: at.y,
+            width: at.width,
+            height: at.height,
             bottom: at.y + at.height,
             side: panel.side,
             shownStep: panel.shownStep,
-            logicalStep: panel.step,
             calloutProgress: one(panel, "tutorial.progress").text,
-            outlineVisible: !!panel.outlineBox?.visible,
+            outlineVisible: !!panel.outlineBox?.visible && panel.outlineBox.opacity > 0,
             progress: progress
         };
     }
@@ -3164,7 +3169,7 @@ TestCase {
         return tourSteps().map((step, index) => ({tag: `${index + 1}-${step.target}`, index}));
     }
     function test_each_step_fades_out_before_context_and_in_after_settling(data) {
-        // ADR-0064 keeps the old card stationary until the new context settles.
+        // ADR-0064 holds the old card in place while it fades, then settles the destination before fading in.
         // Keep the selector while the known-red records still use its name.
         start("interface");
         const steps = tourSteps(), previous = data.index ? data.index - 1 : steps.length - 1;
@@ -3209,8 +3214,6 @@ TestCase {
             selectAuthoredStep(0);
             panel.show();
         }
-        if (panel.step === shown)
-            verify(!panel.outlineBox?.visible, "The old outline clears as soon as the logical step changes");
         const sample = milliseconds => {
             OnboardingProbe.advanceClock(milliseconds);
             app.update();
@@ -3223,35 +3226,68 @@ TestCase {
             const frame = trace[trace.length - 1];
             if (frame.shownStep === shown && frame.opacity === 1)
                 ++settled;
+            else
+                settled = 0;
             return settled >= 12;
         }, fits ? requiredFitWaitMs(1) : 15000,
         "The action completes and the destination has twelve stable rendered observations");
         const initial = trace[0], final = trace[trace.length - 1];
         const nextText = "Step " + (data.index + 1) + " of " + steps.length;
         const oldText = "Step " + (previous + 1) + " of " + steps.length;
-        const change = trace.findIndex(frame => frame.shownStep === shown);
-        verify(change > 0, "The painted card switches from the old step to the destination: "
-            + JSON.stringify({initial: initial.shownStep, final: final.shownStep, wanted: shown, logical: panel.step}));
+        compare(initial.opacity, 1, "The trace begins with the old card fully visible");
         compare(initial.shownStep, panel.firstStep + previous, "The trace starts at the real preceding step");
         compare(final.shownStep, shown, "The trace ends at the destination step");
+        const blank = trace.findIndex(frame => frame.opacity === 0);
+        verify(blank > 0, "The old card completely disappears before the destination is painted");
+        // Next first does what the old step asks (ADR-0064): that may open its page, or add the fit's line to its card.
+        const opensPage = /^page:(\w+)$/.exec(data.index ? previousStep.check ?? "" : ""), last = trace[blank - 1];
+        if (opensPage)
+            compare(last.page, workflowPages[opensPage[1]], "The old step's action opens the page it names before the card has gone");
+        const full = trace.slice(0, blank).map(frame => frame.opacity).lastIndexOf(1);
+        let turned = false;
+        const appearing = trace.findIndex((frame, index) => index > blank && frame.opacity > 0);
+        verify(appearing > blank, "A rendered blank separates the old and new cards");
+        verify(trace.slice(1, blank).some(frame => frame.opacity > 0 && frame.opacity < 1),
+               "The old card fades through a visible intermediate frame");
+        verify(trace.slice(appearing).some(frame => frame.opacity > 0 && frame.opacity < 1),
+               "The new card fades through a visible intermediate frame");
         for (let index = 0; index < trace.length; ++index) {
-            const frame = trace[index], old = index < change;
+            const frame = trace[index];
+            if (index >= blank && index < appearing) {
+                compare(frame.opacity, 0, "No card is painted while its context changes");
+                verify(!frame.outlineVisible, "No outline is painted between the cards");
+                continue;
+            }
+            const old = index < blank;
             const card = old ? initial : final, progress = old ? oldText : nextText;
-            compare(frame.opacity, 1, "The card stays opaque throughout the atomic step change");
+            if (index > 0) {
+                const prior = trace[index - 1].opacity;
+                verify(old ? frame.opacity <= prior : frame.opacity >= prior,
+                       "The old fade never brightens and the new fade never darkens");
+            }
             compare(frame.shownStep, card.shownStep, "Only the previous and destination card are painted");
             compare(frame.calloutProgress, progress, "The callout shows the step it is actually painting");
-            verify(frame.progress.includes(progress), "The status strip changes number in the same frame as the card");
-            fuzzyCompare(frame.x, card.x, 0.5, "The displayed card stays at its own horizontal position");
-            const edge = card.side === "above" ? "bottom" : "y";
-            fuzzyCompare(frame[edge], card[edge], 0.5,
-                "The displayed card keeps its vertical anchor as its text changes");
-            if (!old)
-                compare(frame.context, final.context, "The destination card waits for the page, tabs, groups and scrolls to settle");
-            else if (frame.logicalStep === shown)
-                verify(!frame.outlineVisible, "The old outline stays cleared from the first rendered frame of the new logical step");
+            verify(frame.progress.includes(progress) && !frame.progress.includes(old ? nextText : oldText),
+                   "Only the painted step is shown in the status strip while its card is visible");
+            // A card that waits for the fit grows by one line, away from the edge it hangs on.
+            const edges = old && fits ? ["x", "width", initial.side === "above" ? "bottom" : "y"] : ["x", "y", "width", "height"];
+            for (const edge of edges)
+                fuzzyCompare(frame[edge], card[edge], 0.5, "The displayed card keeps its settled geometry through the fade: " + edge);
+            if (old && fits && index >= full)
+                fuzzyCompare(frame.height, trace[full].height, 0.5, "The card that waited for the fit keeps its height while it fades");
+            turned = turned || (old && frame.page !== initial.page);
+            if (turned && old && opensPage) {
+                // The opened page still builds its groups.
+                compare(frame.page, last.page, "The opened page stays while the old card is visible");
+                compare(frame.tabs, last.tabs, "The tabs of the opened page stay while the old card is visible");
+                continue;
+            }
+            compare(frame.context, card.context, old
+                ? "The page, tabs, groups and scrolls retain the old context while its card is visible"
+                : "The page, tabs, groups and scrolls are already settled when the new card becomes visible");
         }
         if (!destination.target)
-            verify(!final.outlineVisible, "An untargeted destination never shows the preceding control's outline");
+            verify(!panel.outlineBox?.visible, "An untargeted destination never shows the preceding control's outline");
     }
     function test_tour_groups_and_tabs_follow_live_layout_order() {
         // Class: narration order diverges from the live layout after groups move.
@@ -3726,6 +3762,7 @@ TestCase {
         selectAuthoredStep(steps.length - 1);
         panel.show();
         settleTour();
+        settleCard();
         const button = one(app, "statusBar.tutorial.next");
         verify(Ui.rendered(button), "Status Next stays visible on every tutorial's last step");
         compare(button.clickable, false, "Status Next cannot pass the final card");
