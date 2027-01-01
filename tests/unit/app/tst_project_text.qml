@@ -234,7 +234,7 @@ Item {
         }
         function test_program_records_stay_read_only_across_Text_apply(data) {
             Session.closeProject();
-            const root = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/" + data.example + "/project"));
+            const root = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/projects/" + data.example + "/project"));
             if (data.extra || data.cif2) {
                 const held = SettingsProof.text(root, data.block).replace(/^#\\#CIF_2.0[^\n]*\n/, "");
                 const heading = data.cif2 ? "#\\#CIF_2.0\n" : "";

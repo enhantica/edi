@@ -325,7 +325,7 @@ Item {
         // Atom sites as drawn: its four number columns give their numbers and titles the same room, and what the last is
         // wider stands empty before the row's buttons.
         function test_atom_sites_leaves_the_spare_before_its_buttons() {
-            verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
+            verify(Session.openProject(Qt.resolvedUrl("../../../tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
             atoms.structure = Session.project.currentStructure;
             const sites = ItemLocator.findUnder(atoms, "atomSites.list");
             const atRest = () => sites.drawn && sites.count > 0 && sites.itemAtIndex(sites.count - 1) !== null && !sites.measureRunning && !sites.refitting;

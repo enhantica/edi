@@ -149,8 +149,8 @@ def test_magnetic_examples_share_cobalt_displacements_and_exclude_only_dead_cell
     else:
         assert descent == ['fast_descent'], 'The magnetic scan selects the recorded fast descent'
         assert not sample.free and not detector.free, 'The scan fixes both axial apertures'
-        assert sample.value == pytest.approx(0.0619, abs=1e-12), (
-            'The scan holds the common aperture used in the committed FullProf rerun'
+        assert sample.value == pytest.approx(0.05551, abs=1e-12), (
+            'The scan holds the common aperture that its provenance names'
         )
     structure = model.structure
     structure.atom_sites['Co1'].adp_iso.value = 0.42

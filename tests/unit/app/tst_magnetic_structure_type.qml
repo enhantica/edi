@@ -57,7 +57,7 @@ TestCase {
         if (!reference.toString().startsWith(defaultRoot))
             return SettingsProof.copyProject(reference);
         if (name === "wish")
-            return SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project"));
+            return SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/projects/pd-neut-tof_ho2bacuo5-wish/project"));
 
         // The raw Qt tier has no Python fixture setup. Use the same authored
         // inputs as its Python actor, preserving the normal folder-open route.

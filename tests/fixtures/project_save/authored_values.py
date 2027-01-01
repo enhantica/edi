@@ -157,6 +157,20 @@ def authored_input_banks(source):
     return banks
 
 
+def in_model_units(given, category, field, row, value):
+    """Whether a given number is the model's value, also after the change of unit of ADR-0129."""
+    if float(given) == value:
+        return True
+    labels = tuple(
+        f'_{category}.{name}={part}'
+        for name, part in zip(ROW_IDS.get(category, ()), row, strict=True)
+    )
+    factor = saved_field_rules.unit_factor(
+        saved_field_rules.Cell('', f'_{category}.{field}', ('', *labels))
+    )
+    return factor is not None and math.isclose(float(given * factor), value, rel_tol=4e-16)
+
+
 def model_authored_inputs(project, slots, values):
     """Map given fixed and never-fitted values to the owning model slots."""
     location = getattr(project, 'location', None)
@@ -179,7 +193,7 @@ def model_authored_inputs(project, slots, values):
         if (
             (not free or uncertainty is None)
             and math.isfinite(value)
-            and float(Decimal(token.removesuffix('()'))) == value
+            and in_model_units(Decimal(token.removesuffix('()')), category, field, row, value)
         ):
             result.add(index)
     return result

@@ -72,3 +72,12 @@ function glyphInk(item, viewport, metrics, text, fitElision = false) {
         && visible.right > visible.left && visible.bottom > visible.top;
     return {natural, visible, paints};
 }
+
+function wholeInk(ink, tolerance = 0.6) {
+    if (!ink || !ink.paints)
+        return false;
+    const {natural, visible} = ink;
+    return visible.left <= natural.x + tolerance && visible.top <= natural.y + tolerance
+        && visible.right >= natural.x + natural.width - tolerance
+        && visible.bottom >= natural.y + natural.height - tolerance;
+}
