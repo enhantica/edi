@@ -158,8 +158,8 @@ def assert_copy_routes(session):
     require(
         block(session, 'bool Session::saveProjectAsFresh('),
         r'return follow\(\[&\] \{ return saveProjectAsNow\('
-        r'destination, zip, copy, notify, replace\);',
-        'Save As wiring: the fresh route retains its destination through the save wrapper',
+        r'destination, zip, copy, notify, replace, asked\);',
+        'Save As wiring: the fresh route retains its destination and its answered question',
     )
     planner = block(session, 'bool Session::saveProjectAsNow(')
     require(
@@ -228,7 +228,8 @@ def assert_copy_routes(session):
     require(
         staged,
         r'if\s*\(operation\.include\)\s*\{.*?includeDataInto\('
-        r'\*copy,\s*staged\.folder,\s*&included,\s*&includedAny,\s*&operation\.frames\)',
+        r'\s*\*copy,\s*staged\.folder,\s*&included,\s*&includedAny,\s*&operation\.frames,'
+        r'.*?showSaveCopy\(done, total\) && receiver && owns\(operation\); \}\);',
         'Save As wiring: inclusion belongs to the same operation and staged snapshot',
     )
 
@@ -966,8 +967,8 @@ def test_working_copy_observer_rejects_copy_to_an_unrelated_destination(monkeypa
         ),
         (
             current.replace(
-                'project_->includeDataInto(*copy, staged.folder,',
-                'project_->includeDataInto(*copy, project_->path(),',
+                '*copy, staged.folder, &included,',
+                '*copy, project_->path(), &included,',
             ),
             'inclusion belongs to the same operation',
         ),
