@@ -16,7 +16,9 @@ import EdiAcceptance 1.0
 
 Item {
     id: surface
-    width: 1300
+    readonly property int normalWidth: 1300
+    property real normalAppWidth: 0
+    width: normalWidth
     height: 900
     FontMetrics {
         id: fontMeasure
@@ -57,8 +59,12 @@ Item {
         function initTestCase() {
             surface.Window.window.width = surface.width;
             surface.Window.window.height = surface.height;
+            surface.normalAppWidth = AppSizes.appWidth;
         }
         function cleanup() {
+            AppSizes.appWidth = surface.normalAppWidth;
+            surface.width = surface.normalWidth;
+            surface.Window.window.width = surface.normalWidth;
             SettingsProof.endAnimationClock();
             Preferences.dialogShown = false;
             Session.closeProject();
@@ -83,55 +89,56 @@ Item {
             Preferences.dialogShown = true;
             tryCompare(dialog, "opened", true, 2000, "The real Preferences dialog opens before measuring its tabs");
             verify(SettingsProof.beginAnimationClock(), "The public Qt animation clock settles each actual Preferences slide before geometric measurements");
-            const tabs = ["Prompts", "Updates", "Appearance", "Projects", "Performance", "Experimental", "Develop"];
-            const labels = [["@preferences.toolTipLevel", "@preferences.toolTipDelay", "Show fit results after fitting:", "Enable user guides:"], ["Notify about updates:"], ["Theme:", "Palette:", "Stacked:", "Map:", "When a curve is hidden:", "Moment colours:", "Workflow sidebar side:", "One sidebar group open at a time:", "Text tab shows:"], ["New projects' uncertainties:", "New reports' libraries:"], ["Cores for fitting:"], ["Zoom:", "Language:"], ["Logging level:", "Feedback address:", "Graphics:", "Scan views:", "Diagnostics:", "Settings:"]];
-            function rowLabel(selector) {
-                if (!selector.startsWith("@"))
-                    return Render.texts(dialog.contentItem).find(item => item.text === selector && item.visible);
-                const control = findChild(dialog, selector.slice(1));
-                verify(control !== null, "The tooltip row exposes its named control " + selector);
-                const at = control.mapToItem(dialog.contentItem, 0, 0);
-                const candidates = Render.texts(control.parent).filter(item => item.parent === control.parent && item !== control && item.text && item.mapToItem(dialog.contentItem, item.width, 0).x <= at.x + 0.5);
-                candidates.sort((a, b) => Math.abs(a.mapToItem(dialog.contentItem, 0, 0).y - at.y) - Math.abs(b.mapToItem(dialog.contentItem, 0, 0).y - at.y));
-                return candidates[0];
-            }
-            const failures = [], labelWidths = [], boxWidths = [], boxXs = [], labelXs = [];
-            function inkTop(item) {
-                const at = item.mapToItem(dialog.contentItem, 0, 0);
-                const top = item.topPadding || 0, bottom = item.bottomPadding || 0;
-                const ink = typeof item.paintedHeight === "number" ? item.paintedHeight : item.height - top - bottom;
-                const extra = Math.max(0, item.height - top - bottom - ink);
-                return at.y + top + (item.verticalAlignment === Text.AlignVCenter ? extra / 2 : item.verticalAlignment === Text.AlignBottom ? extra : 0);
-            }
+            // The seven tabs, and a label above each control in one or two aligned columns with one spacing (the owner,
+            // 2026-11-10 and 2026-11-14).
+            const tabs = [
+                ["Appearance", ["Theme", "Icon style", "Intro animation", "Magnetic moment arrows", "When a legend click hides a curve", "Saved image background", "Palette", "Map colours"]],
+                ["Interface", ["Show tooltips for", "Tooltip delay (ms)", "When a fit ends", "Enjoying EasyDiffraction? prompt", "Survey invitation", "Sidebar side", "Sidebar groups open at once", "Text tab shows"]],
+                ["Projects", ["Uncertainty digits", "Report chart libraries", "Loading measured data"]],
+                ["Performance", ["Cores for fitting", "Scan view drawing", "Detected graphics"]],
+                ["Updates", ["New version notice", "Status"]],
+                ["AI assistance", ["Technical details in copied steps", "Connection details", "Work report", "Cached chat history"]],
+                ["Advanced", ["Message level", "Diagnostics", "Stored in"]]
+            ];
+            const buttons = Render.descendants(dialog.contentItem).filter(item => /^preferences\.tab\./.test(item.objectName));
+            compare(buttons.map(item => item.text), tabs.map(tab => tab[0]), "Preferences shows its seven tabs in the decided order");
+            const failures = [], gaps = [], controlWidths = [], rowHeights = [], columns = [];
             for (let t = 0; t < tabs.length; ++t) {
-                const buttons = Render.descendants(dialog.contentItem).filter(item => item.text === tabs[t] && typeof item.checked === "boolean" && typeof item.clicked === "function");
-                compare(buttons.length, 1, "The actual Preferences tab button is found uniquely by its visible title " + tabs[t]);
-                mouseClick(buttons[0], buttons[0].width / 2, buttons[0].height / 2);
-                tryCompare(buttons[0], "checked", true, 2000, "Pointer input opens the Preferences " + tabs[t] + " tab");
+                const [title, labels] = tabs[t];
+                mouseClick(buttons[t], buttons[t].width / 2, buttons[t].height / 2);
+                tryCompare(buttons[t], "checked", true, 2000, "Pointer input opens the Preferences " + title + " tab");
+                for (let settled = 0; settled < 2; ++settled) {
+                    wait(0);
+                    verify(SettingsProof.stepAnimationClock(2000), "The Preferences tab settles on the controlled Qt clock");
+                }
                 wait(0);
-                verify(SettingsProof.stepAnimationClock(2000), "The actual Preferences tab slide completes on the controlled Qt clock");
-                wait(0);
-                verify(SettingsProof.stepAnimationClock(2000), "The public Qt clock also settles slides queued after the click event");
-                wait(0);
-                verify(waitForPolish(dialog.contentItem), "The settled Preferences tab geometry is polished before observing widths and text tops");
+                verify(waitForPolish(dialog.contentItem), "The settled Preferences tab geometry is polished before it is measured");
+                function place(item) {
+                    return item.mapToItem(dialog.contentItem, 0, 0);
+                }
                 function inside(item) {
-                    const at = item.mapToItem(dialog.contentItem, 0, 0);
+                    const at = place(item);
                     return item.visible && at.x >= 0 && at.y >= 0 && at.x + item.width <= dialog.contentItem.width + 0.5 && at.y + item.height <= dialog.contentItem.height + 0.5;
                 }
-                tryVerify(() => labels[t].every(selector => {
-                        const label = rowLabel(selector);
-                        return label !== undefined && inside(label);
-                    }), 2500, "Every declared row of " + tabs[t] + " finishes sliding wholly into the actual popup; actual " + JSON.stringify(Render.texts(dialog.contentItem).filter(item => labels[t].includes(item.text)).map(item => ({
-                            text: item.text,
-                            visible: item.visible,
-                            point: item.mapToItem(dialog.contentItem, 0, 0),
-                            width: item.width,
-                            height: item.height,
-                            popup: [dialog.contentItem.width, dialog.contentItem.height]
-                        }))));
-                const all = Render.descendants(dialog.contentItem).filter(inside);
-                const combos = all.filter(item => typeof item.textAt === "function" && item.popup && typeof item.count === "number");
-                for (const combo of combos) {
+                function labelled(text) {
+                    return Render.texts(dialog.contentItem).find(item => item.text === text && inside(item));
+                }
+                tryVerify(() => labels.every(text => labelled(text) !== undefined), 2500, "Every declared row of " + title + " lies wholly in the actual popup; missing " + JSON.stringify(labels.filter(text => labelled(text) === undefined)));
+                for (const text of labels) {
+                    const label = labelled(text), at = place(label);
+                    if (label.truncated)
+                        failures.push(title + " cuts its label " + text);
+                    // The nearest item that starts below the label at the same left edge is its control.
+                    const control = Render.descendants(label.parent).filter(item => item !== label && item.visible && item.width > 0 && item.height > 0 && place(item).y >= at.y + label.height - 0.5 && Math.abs(place(item).x - at.x) <= 1).sort((a, b) => place(a).y - place(b).y || b.width - a.width)[0];
+                    if (!control) {
+                        failures.push(title + " has no control below its label " + text);
+                        continue;
+                    }
+                    gaps.push(place(control).y - at.y - label.height);
+                    controlWidths.push(control.width);
+                    columns.push(at.x);
+                }
+                for (const combo of Render.descendants(dialog.contentItem).filter(item => inside(item) && typeof item.textAt === "function" && item.popup && typeof item.count === "number")) {
                     const textItem = combo.contentItemLabel || combo.contentItem;
                     fontMeasure.font = textItem.font;
                     let needed = 0;
@@ -139,65 +146,27 @@ Item {
                         needed = Math.max(needed, fontMeasure.advanceWidth(combo.textAt(i)));
                     const available = textItem.width - (textItem.leftPadding || 0) - (textItem.rightPadding || 0);
                     if (available + 0.5 < needed)
-                        failures.push(tabs[t] + " " + combo.objectName + " longest item needs " + needed + " text pixels, has " + available + "; control=" + combo.width + "; arrow=" + combo.indicator.width);
-                    boxWidths.push(combo.width);
-                    boxXs.push(combo.mapToItem(dialog.contentItem, 0, 0).x);
-                }
-                const sideButtons = all.filter(item => typeof item.clicked === "function" && ["Check now", "Show", "Open folder", "Reset to defaults"].includes(item.text));
-                for (const button of sideButtons)
-                    boxWidths.push(button.width);
-                for (const title of labels[t]) {
-                    const label = rowLabel(title);
-                    labelWidths.push(label.width);
-                    labelXs.push(label.mapToItem(dialog.contentItem, 0, 0).x);
-                    let parent = label.parent;
-                    const siblings = parent.children.filter(item => item !== label && item.mapToItem(parent, 0, 0).x >= label.x + label.width - 0.5);
-                    let control = siblings.sort((a, b) => Math.abs(a.y - label.y) - Math.abs(b.y - label.y))[0];
-                    if (!control) {
-                        failures.push(tabs[t] + " has no right-hand control for " + title);
-                        continue;
-                    }
-                    // A disabled control can sit in a hover/tooltip wrapper.
-                    // Measure its real checkbox or button, preserving the wrapper's layout.
-                    const actionable = Render.descendants(control).find(item => item.indicator && item.checked !== undefined || item.rowButton === true);
-                    const firstInk = Render.texts(control).find(item => typeof item.text === "string" && item.text.length > 0);
-                    // A Settings column begins with its path label, then buttons.
-                    // Unwrap a hover wrapper only when it adds no earlier text line.
-                    if (actionable && (!firstInk || Render.descendants(actionable).includes(firstInk)))
-                        control = actionable;
-                    const isButton = control.rowButton === true || (typeof control.clicked === "function" && !control.indicator);
-                    const isTextlessCheck = control.checked !== undefined && control.indicator && !control.text;
-                    if (isButton || isTextlessCheck) {
-                        // A textless checkbox has no text line: its indicator centre
-                        // supplies the alignment. A button's face centre supplies it.
-                        const target = isTextlessCheck ? control.indicator : control;
-                        const targetCentre = target.mapToItem(dialog.contentItem, 0, target.height / 2).y;
-                        const inkHeight = typeof label.paintedHeight === "number" ? label.paintedHeight : label.height - (label.topPadding || 0) - (label.bottomPadding || 0);
-                        const labelCentre = inkTop(label) + inkHeight / 2;
-                        if (Math.abs(labelCentre - targetCentre) > 1)
-                            failures.push(tabs[t] + " " + title + " actual label ink centre=" + labelCentre + "; " + (isTextlessCheck ? "checkbox indicator" : "button face") + " centre=" + targetCentre + "; control=" + control.objectName);
-                    } else {
-                        const first = control.contentItemLabel || control.contentItem || Render.texts(control)[0] || control;
-                        if (Math.abs(inkTop(label) - inkTop(first)) > 1)
-                            failures.push(tabs[t] + " " + title + " actual label text top=" + inkTop(label) + "; actual control first text top=" + inkTop(first) + "; control=" + control.objectName);
-                    }
+                        failures.push(title + " " + combo.objectName + " longest item needs " + needed + " text pixels, has " + available + "; control=" + combo.width + "; arrow=" + combo.indicator.width);
+                    rowHeights.push(combo.height);
                 }
             }
             function same(values, name) {
                 if (values.length === 0 || Math.max(...values) - Math.min(...values) > 1)
                     failures.push(name + " actual=" + JSON.stringify(values));
             }
-            same(labelWidths, "One label-column width across every tab");
-            same(boxWidths, "Every combo box and row button shares one control width");
-            same(boxXs, "The control column starts at the same place on every tab");
-            same(labelXs, "The label column starts at the same place on every tab");
+            same(gaps, "One gap between a label and its control on every tab");
+            same(controlWidths, "Every control fills one column width on every tab");
+            same(rowHeights, "Every choice box has one height");
+            const edges = columns.reduce((found, x) => found.some(edge => Math.abs(edge - x) <= 1) ? found : found.concat(x), []);
+            if (edges.length !== 2)
+                failures.push("The rows of every tab start at the same two left edges; actual=" + JSON.stringify(edges));
             SettingsProof.endAnimationClock();
             EaStyle.Colors.theme = oldTheme;
-            compare(failures.length, 0, "Preferences keeps one label/control layout across all tabs, displays every longest item plus its arrow, and top-aligns labels with the control first line; actual " + failures.join("; "));
+            compare(failures.length, 0, "Preferences keeps one layout across all tabs, a label above each control, and displays every longest item plus its arrow; actual " + failures.join("; "));
         }
         function test_store_uses_the_named_ini_inside_an_isolated_root() {
             compare(SettingsProof.fileName(location), "EasyDiffraction.ini", "The one desktop app store has the declared application name and INI format");
-            compare(SettingsProof.parentName(location), "EasyScience", "The desktop store uses QSettings user scope under the EasyScience organization");
+            compare(SettingsProof.parentName(location), "EasyDiffraction", "The desktop store uses QSettings user scope under the EasyDiffraction organisation (ADR-0091)");
             verify(SettingsProof.temporary(location), "The actual GUI test continues to use its own fresh configuration directory");
         }
         function test_preferences_projects_holds_only_new_defaults() {
@@ -242,7 +211,10 @@ Item {
                 compare(Preferences.engineThreads, count,
                         "Choosing a positive count stores the exact core budget");
                 choose(cores, 0);
-                compare(cores.displayText, "Auto", "The automatic setting displays Auto");
+                verify(ApplicationInfo.engineThreadsAuto >= 1 && ApplicationInfo.engineThreadsAuto <= ApplicationInfo.engineThreadsMaximum,
+                       "Auto stands for a count this computer has");
+                compare(cores.displayText, "Auto \u00b7 " + ApplicationInfo.engineThreadsAuto,
+                        "The automatic setting displays Auto and the cores it takes");
                 compare(Preferences.engineThreads, 0,
                         "Choosing Auto persists automatic core selection");
             } else {
@@ -426,6 +398,12 @@ Item {
             const original = Session.project.analysis.text.text;
             const modified = Session.project.modified;
             Preferences.scanPatternUpdates = 0;
+            // The tab bar of a scan is longer: below its switch width a window shows one side (ADR-0103, decision 3).
+            surface.width = 1600;
+            surface.Window.window.width = 1600;
+            tryCompare(surface, "width", 1600, 2000, "The window has room for the chart beside the sidebar of a scan");
+            AppSizes.appWidth = surface.width;
+            verify(!AppSizes.oneSide, "The window shows the chart and the sidebar of a scan at once");
             const page = createTemporaryObject(analysisFactory, surface, {
                 width: surface.width,
                 height: 800,
@@ -462,32 +440,18 @@ Item {
                 group.collapsed = false;
                 wait(0);
                 verify(SettingsProof.stepAnimationClock(2000), "The expanded Performance group settles");
-                const line = findChild(group, "performance.line");
-                verify(line && line.text.includes("Preferences") && line.text.includes("href="),
-                       "The run count is a read-only line with a Preferences link");
+                const line = findChild(group, "performance.line"), link = findChild(group, "performance.preferences");
+                verify(line && /^Cores for fitting: (Auto · )?\d+$/.test(line.text),
+                       "The run count is a read-only line that names the cores a fit uses: " + (line?.text ?? ""));
+                verify(link && link.visible && link.enabled && link.text === "Preferences" &&
+                       link.mapToItem(group, 0, 0).x >= line.mapToItem(group, line.width, 0).x,
+                       "The Preferences link stands at the right end of the line, apart from its text");
                 verify(!Render.descendants(group).some(item => item.editable === true),
                        "Page Settings never duplicates the editable machine preference");
                 SettingsProof.endAnimationClock();
                 surface.Window.window.update();
-                verify(waitForRendering(line), "The Preferences link is rendered before pointer input");
-                let linkX = -1, linkY = -1;
-                for (let y = 1; y < line.height && linkX < 0; y += 2)
-                    for (let x = 1; x < line.width; x += 2)
-                        if (line.linkAt(x, y) === "preferences") {
-                            linkX = x;
-                            linkY = y;
-                            break;
-                        }
-                verify(linkX >= 0, "The rendered read-only count contains a clickable Preferences span");
-                if (line.linkAt(linkX + 4, linkY + 4) === "preferences") {
-                    linkX += 4;
-                    linkY += 4;
-                }
-                mouseMove(line, linkX, linkY);
-                tryCompare(line, "hoveredLink", "preferences", 2000,
-                           "The actual pointer reaches the Preferences link; point=" +
-                           JSON.stringify(line.mapToItem(surface, linkX, linkY)));
-                mouseClick(line, linkX, linkY);
+                verify(waitForRendering(link), "The Preferences link is rendered before pointer input");
+                mouseClick(link, link.width / 2, link.height / 2);
                 tryCompare(dialog, "opened", true, 2000, "The actual Settings link opens Preferences");
                 tryCompare(findChild(dialog, "preferences.tab.performance"), "checked", true, 2000,
                            "The Settings link selects Performance directly");
@@ -641,7 +605,8 @@ import EasyApplication.Gui.Globals as Globals; QtObject { property Settings sett
             Preferences.newReportLibraries = "embedded";
             const page = createTemporaryObject(projectFactory, surface, {
                 width: 1200,
-                height: 800
+                height: 800,
+                current: true
             });
             verify(page !== null && waitForPolish(page), "The real Project page lays out its creation workflow");
             const started = findChild(page, "group.getStarted");
@@ -768,7 +733,8 @@ import EasyApplication.Gui.Globals as Globals; QtObject { property Settings sett
             const initialized = RecentProjects.rows.count;
             const urls = [];
             for (let i = 0; i < 3; ++i) {
-                const url = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/scan_template/project"));
+                // A project in the temporary folder is never listed.
+                const url = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/scan_template/project"), true);
                 verify(String(url) !== "" && Session.openProject(url), "Each recent-project witness opens a different owned absolute path");
                 urls.push(SettingsProof.localPath(url));
             }
