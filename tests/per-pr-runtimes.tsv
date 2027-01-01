@@ -235948,9 +235948,9 @@ UNMEASURED:not-completed-in-this-run	tests/integration/py/test_e04_t11_science_i
 0.300	tests/integration/py/test_e04_t12_public_content.py::test_e04_t12_pr_metadata_escapes_are_refused[title-private-citation]
 0.330	tests/integration/py/test_e04_t12_public_content.py::test_e04_t12_pr_metadata_escapes_are_refused[title-private-url]
 0.190	tests/integration/py/test_e04_t12_public_content.py::test_e04_t12_test_name_allowance_does_not_hide_metadata
-0.000	tests/integration/py/test_e04_t1_amendments.py::test_independent_project_inputs_observe_actual_library_warning_channel[docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project-crysta (lm)]
 0.000	tests/integration/py/test_e04_t1_amendments.py::test_independent_project_inputs_observe_actual_library_warning_channel[tests/fixtures/e04_t1/warning-project-legacy-e04-warning-witness]
 0.000	tests/integration/py/test_e04_t1_amendments.py::test_independent_project_inputs_observe_actual_library_warning_channel[tests/fixtures/e04_t1/xray-project-]
+0.530	tests/integration/py/test_e04_t1_amendments.py::test_independent_project_inputs_observe_actual_library_warning_channel[tests/fixtures/projects/pd-neut-cwl_cosio-d20_scan-3f/project-crysta (lm)]
 0.000	tests/integration/py/test_e04_t1_amendments.py::test_no_web_view_is_imported_or_linked
 0.000	tests/integration/py/test_e04_t1_amendments.py::test_web_dependency_escape_controls[find_package(Qt6 COMPONENTS WebView)]
 0.000	tests/integration/py/test_e04_t1_amendments.py::test_web_dependency_escape_controls[import QtWebEngine 1.0]
@@ -247508,6 +247508,8 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_release_application_behavior
 UNMEASURED:failed-in-this-run	tests/system/app/test_release_application_behavior.py::test_release_application_behavior[test_dotted_files_make_a_saveable_joint_series]
 6.079	tests/system/app/test_release_application_behavior.py::test_release_application_behavior[test_first_pattern_copied_into_project]
 5.841	tests/system/app/test_release_application_behavior.py::test_release_application_behavior[test_first_pattern_linked_to_external_file]
+UNMEASURED:awaiting-ci	tests/system/app/test_release_application_behavior.py::test_release_application_behavior[test_generated_parameter_cells_follow_value]
+UNMEASURED:awaiting-ci	tests/system/app/test_release_application_behavior.py::test_release_application_behavior[test_idle_notation_follows_value]
 UNMEASURED:failed-in-this-run	tests/system/app/test_release_application_behavior.py::test_release_application_behavior[test_legacy_series_opens_without_observations]
 UNMEASURED:failed-in-this-run	tests/system/app/test_release_application_behavior.py::test_release_application_behavior[test_missing_calibration_refuses_series]
 5.183	tests/system/app/test_release_application_behavior.py::test_release_application_behavior[test_missing_file_calibration_refuses_link]
@@ -354098,8 +354100,6 @@ UNMEASURED:awaiting-candidate-run	tests/test_scan_file_checks.py::test_the_last_
 UNMEASURED:awaiting-candidate-run	tests/test_single_fit_scope.py::test_an_experiment_with_no_enabled_link_is_refused_by_name
 0.000	tests/test_stepped_data_files.py::test_a_long_file_with_hardly_a_point_is_read_and_said[# remark-1]
 0.000	tests/test_stepped_data_files.py::test_a_long_file_with_hardly_a_point_is_read_and_said[# remark-2]
-0.000	tests/test_stepped_data_files.py::test_a_long_file_with_hardly_a_point_is_read_and_said[1 2 3 4 5-1]
-0.000	tests/test_stepped_data_files.py::test_a_long_file_with_hardly_a_point_is_read_and_said[1 2 3 4 5-2]
 UNMEASURED:awaiting-ci	tests/test_stepped_data_files.py::test_a_long_file_with_hardly_a_point_is_read_and_said[5-1]
 UNMEASURED:awaiting-ci	tests/test_stepped_data_files.py::test_a_long_file_with_hardly_a_point_is_read_and_said[5-2]
 0.032	tests/test_stepped_data_files.py::test_a_scan_refuses_such_a_file_with_its_line
