@@ -103,6 +103,8 @@ def saver(tmp_path_factory, faults):
 
 NEWER = bytes.maketrans(b'123456789', b'234567891')
 COUNT, CHOSEN = 3, '0001.dat'
+# A save copies the files on a disk without hard links, and those with a name elsewhere.
+ORDERS = {'two names': 'list', 'no hard links': 'nolinks', 'a third name': 'list'}
 LATE = ('after its last reading', 'just before the swap')
 
 
@@ -122,13 +124,21 @@ def news(outcome):
     return '\n'.join([outcome['error'], *told])
 
 
-@pytest.fixture(scope='module')
-def moments(saver, tmp_path_factory):
+def named_outside(project):
+    """Give every scan file of the project a third name while it is saved."""
+    outside = project.parent / 'outside'
+    outside.mkdir()
+    for name in frames_of(project):
+        os.link(project / DATA / name, outside / name)
+
+
+def moments_of(saver, root, route):
     """The numbers of the steps that the cases below act at, from one undisturbed save."""
-    root = tmp_path_factory.mktemp('listed')
     project = build_project(root, COUNT)
+    if route == 'a third name':
+        named_outside(project)
     saver.open(project, COUNT)
-    with saver.disturbed('list', 0, root, CHOSEN):
+    with saver.disturbed(ORDERS[route], 0, root, CHOSEN):
         outcome = saver.run('save')
     assert not outcome['error'], f'An undisturbed save ends well: {outcome}'
     steps = list(enumerate(saver.steps(), 1))
@@ -154,29 +164,20 @@ def moments(saver, tmp_path_factory):
     }
 
 
-@pytest.mark.parametrize('size', ['same size', 'other size'])
-@pytest.mark.parametrize('way', ['write', 'replace'])
-@pytest.mark.parametrize(
-    'moment',
-    [
-        'before the save reads it',
-        'once it is in the stage',
-        'at its last reading',
-        'after its last reading',
-        'just before the swap',
-    ],
-)
-def test_a_file_another_program_changes_during_a_save_is_not_lost(
-    saver, moments, tmp_path, moment, way, size
-):
-    project = build_project(tmp_path, COUNT)
+@pytest.fixture(scope='module')
+def moments(saver, tmp_path_factory):
+    return {route: moments_of(saver, tmp_path_factory.mktemp('listed'), route) for route in ORDERS}
+
+
+def check_changed_file_is_kept(saver, project, order, step, moment, size):
+    """A save during which another program changes a file; `order` says how."""
     saver.open(project, COUNT)
     before = tree(project)
-    old = before[f'{DATA}/{CHOSEN}']
-    new = newer_bytes(old, size)
-    source = tmp_path / 'newer.bin'
+    new = newer_bytes(before[f'{DATA}/{CHOSEN}'], size)
+    root = project.parent
+    source = root / 'newer.bin'
     source.write_bytes(new)
-    with saver.disturbed(way, moments[moment], tmp_path, CHOSEN, source):
+    with saver.disturbed(order, step, root, CHOSEN, source):
         outcome = saver.run('save')
         assert ['done'] in saver.steps(), 'The file was changed at the chosen moment'
     after = tree(project)
@@ -194,8 +195,74 @@ def test_a_file_another_program_changes_during_a_save_is_not_lost(
     if moment == 'before the save reads it':
         return
     # Written into the file itself after the last reading: as if written just after the save.
-    if not (moment in LATE and way == 'write' and size == 'same size'):
+    if not (moment in LATE and 'write' in order and size == 'same size'):
         assert CHOSEN in news(outcome), 'The app names a file that changed while it was saved'
+
+
+@pytest.mark.parametrize('size', ['same size', 'other size'])
+@pytest.mark.parametrize('way', ['write', 'replace'])
+@pytest.mark.parametrize(
+    'moment',
+    [
+        'before the save reads it',
+        'once it is in the stage',
+        'at its last reading',
+        'after its last reading',
+        'just before the swap',
+    ],
+)
+def test_a_file_another_program_changes_during_a_save_is_not_lost(
+    saver, moments, tmp_path, moment, way, size
+):
+    project = build_project(tmp_path, COUNT)
+    check_changed_file_is_kept(saver, project, way, moments['two names'][moment], moment, size)
+
+
+@pytest.mark.parametrize(
+    ('moment', 'size'),
+    [
+        ('once it is in the stage', 'same size'),
+        ('at its last reading', 'same size'),
+        ('after its last reading', 'same size'),
+        ('just before the swap', 'same size'),
+        ('after its last reading', 'other size'),
+    ],
+)
+@pytest.mark.parametrize('way', ['write', 'replace'])
+@pytest.mark.parametrize('route', ['no hard links', 'a third name'])
+def test_a_file_changed_during_a_save_that_copies_it_is_not_lost(
+    saver, moments, tmp_path, route, way, moment, size
+):
+    project = build_project(tmp_path, COUNT)
+    if route == 'a third name':
+        named_outside(project)
+    order = f'{way} nolinks' if route == 'no hard links' else way
+    check_changed_file_is_kept(saver, project, order, moments[route][moment], moment, size)
+
+
+@pytest.mark.parametrize(
+    'moment',
+    [
+        'once it is in the stage',
+        'at its last reading',
+        'after its last reading',
+        'just before the swap',
+    ],
+)
+def test_a_file_added_during_a_save_is_not_lost(saver, moments, tmp_path, moment):
+    project = build_project(tmp_path, COUNT)
+    saver.open(project, COUNT)
+    before = frames_of(project)
+    added = tmp_path / '0003.dat'
+    added.write_bytes(newer_bytes(before[CHOSEN], 'same size'))
+    with saver.disturbed('add', moments['two names'][moment], tmp_path, CHOSEN, added):
+        outcome = saver.run('save')
+        assert ['done'] in saver.steps(), 'The file was added at the chosen moment'
+    assert frames_of(project) == before | {added.name: added.read_bytes()}, (
+        f'The new file and the old ones are in the project; the app says: {news(outcome)!r}'
+    )
+    if outcome['error']:
+        assert added.name in outcome['error'], 'The refusal names the file that came'
 
 
 @pytest.mark.parametrize(
@@ -205,7 +272,7 @@ def test_a_save_that_fails_late_leaves_the_old_project(saver, moments, tmp_path,
     project = build_project(tmp_path, COUNT)
     saver.open(project, COUNT)
     before = tree(tmp_path)
-    with saver.disturbed('fail', moments[moment], tmp_path, CHOSEN):
+    with saver.disturbed('fail', moments['two names'][moment], tmp_path, CHOSEN):
         outcome = saver.run('save')
     assert outcome['error'] and outcome['modified'], 'The app says that the save failed'
     assert tree(tmp_path) == before, 'The old project is whole, and nothing is left beside it'
@@ -231,7 +298,7 @@ def test_a_program_that_ends_during_a_save_leaves_the_old_project(
     before = tree(project)
     ending.open(project, COUNT)
     with (
-        ending.disturbed('stop', moments[moment], root, CHOSEN),
+        ending.disturbed('stop', moments['two names'][moment], root, CHOSEN),
         pytest.raises(pytest.fail.Exception),
     ):
         ending.run('save')

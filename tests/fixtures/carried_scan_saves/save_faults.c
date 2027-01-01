@@ -3,11 +3,12 @@
  * the chosen file opened or read from its start, any file made, a link, a rename. Nothing happens while
  * the order file is absent.
  *
- * The order file named by EDI_TEST_SAVE_ORDER has seven lines: what to do (list, write, replace, fail,
- * stop or nolinks), the number of the step to do it at, the folder, the base name of the chosen file
+ * The order file named by EDI_TEST_SAVE_ORDER has seven lines: what to do (list, write, replace, add,
+ * fail, stop or nolinks; one of them may stand beside nolinks), the number of the step to do it at, the folder, the base name of the chosen file
  * (* for every file), the chosen file, the file with its new bytes, and the list that gets a line for each step.
  *   write    puts the new bytes into the chosen file itself, before the step
  *   replace  puts a new file with them at its name, before the step
+ *   add      puts a new file with them beside the chosen one, under their own file's name, before the step
  *   fail     lets the step fail as on a full or broken disk
  *   stop     ends the program before the step
  *   nolinks  refuses every link, as a disk without hard links does
@@ -52,6 +53,8 @@ static void put(const char *path, const char *bytes, size_t size, int flags) {
     syscall(SYS_close, file);
 }
 
+static int ordered(const char *orders, const char *what) { return strstr(orders, what) != NULL; }
+
 /* Count a step and act at the ordered one. Returns the error the call has to fail with, or 0. */
 static int act(const char *kind, const char *path, const char *to) {
     const char *order = getenv("EDI_TEST_SAVE_ORDER");
@@ -84,21 +87,24 @@ static int act(const char *kind, const char *path, const char *to) {
     char told[9000];
     const int length = snprintf(told, sizeof(told), "%s\t%s\t%s\t%llu\n", kind, path, to != NULL ? to : "", (unsigned long long)place.st_ino);
     put(line[6], told, (size_t)length, O_APPEND);
-    if (here && (strcmp(line[0], "write") == 0 || strcmp(line[0], "replace") == 0)) {
-        const int replaces = strcmp(line[0], "replace") == 0;
-        char *bytes = malloc(1 << 20), next[4200];
+    const int adds = ordered(line[0], "add"), replaces = ordered(line[0], "replace");
+    if (here && (adds || replaces || ordered(line[0], "write"))) {
+        char *bytes = malloc(1 << 20), next[4200], beside[4200];
         const ssize_t held = whole(line[5], bytes, 1 << 20);
         snprintf(next, sizeof(next), "%s/next.dat", line[2]);
+        const char *name = strrchr(line[5], '/');
+        snprintf(beside, sizeof(beside), "%.*s%s", (int)(strrchr(line[4], '/') - line[4]), line[4], name != NULL ? name : "/");
+        const char *target = adds ? beside : line[4];
         if (held > 0 && access(line[4], F_OK) == 0) {
-            put(replaces ? next : line[4], bytes, (size_t)held, O_TRUNC);
-            if (replaces) syscall(SYS_renameat2, AT_FDCWD, next, AT_FDCWD, line[4], 0);
+            put(replaces ? next : target, bytes, (size_t)held, O_TRUNC);
+            if (replaces) syscall(SYS_renameat2, AT_FDCWD, next, AT_FDCWD, target, 0);
             put(line[6], "done\n", 5, O_APPEND);
         }
         free(bytes);
     }
-    if (here && strcmp(line[0], "stop") == 0) syscall(SYS_exit_group, 86);
-    if (here && strcmp(line[0], "fail") == 0) fails = strcmp(kind, "rename") == 0 ? EIO : ENOSPC;
-    if (strcmp(line[0], "nolinks") == 0 && strcmp(kind, "link") == 0) fails = EPERM;
+    if (here && ordered(line[0], "stop")) syscall(SYS_exit_group, 86);
+    if (here && ordered(line[0], "fail")) fails = strcmp(kind, "rename") == 0 ? EIO : ENOSPC;
+    if (ordered(line[0], "nolinks") && strcmp(kind, "link") == 0) fails = EPERM;
     pthread_mutex_unlock(&guard);
     busy = 0;
     return fails;
