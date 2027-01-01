@@ -194,6 +194,14 @@ CHANGES = {
             ],
             'if': [(" && steps.build.outcome == 'success'", '')],
         },
+        # OUTCOMES: the notebooks keep their results and name every test over a second.
+        ('notebooks', 'Execute the verification notebooks'): {
+            'settings': {
+                'EDI_OUTCOMES': '/fixture/edi/build/outcomes',
+                'EDI_OUTCOME_PART': 'notebooks',
+                'PYTEST_ADDOPTS': '-p tools.ci.outcomes --durations=0 --durations-min=1',
+            },
+        },
         # ROUTES: the static checks run on Linux only.
         ('build-linux', 'List the files the static checks take from this build'): {
             'if': [
