@@ -121,7 +121,7 @@
         "test_elapsed_time_never_advances_the_tour": 90,
         "test_every_page_tab_and_group_has_an_anchored_tour_step": 180,
         "test_every_tour_step_restores_context": 120,
-        "test_lesson_5_2_analyse_from_reading_step": 90,
+        "test_lesson_5_2_analyse_from_reading_step": 180,
         "test_named_parameter_rows_survive_view_changes": 180,
         "test_next_advances_after_each_stated_state": 240,
         "test_pointer_directions_have_one_size_and_never_enter_the_target": 240,
