@@ -24,6 +24,7 @@ from tests.fixtures.assistant_sequence.sequence_rule_projects import (
     write_files,
 )
 from tests.fixtures.auto_fit_cell import projects as cell_fit
+from tests.fixtures.example_text import replaced
 from tests.fixtures.fit_quality import negative_scale
 from tests.fixtures.online_links.http import serve_online_files
 from tests.integration.app.fit_report_view import (
@@ -638,7 +639,8 @@ def fitted_project(tmp_path):
     rows = [
         line for line in data.splitlines() if line.strip() and 45 <= float(line.split()[0]) <= 67
     ]
-    header = header.replace('lbco 9()', 'lbco 4').replace('3 50 160.0()', '3 50 80.0')
+    header = replaced(header, 'lbco 9()', 'lbco 4')
+    header = replaced(header, '3 50 160.0()', '3 50 80.0')
     experiment.write_text(
         f'{header}_data.intensity_meas_su\n' + '\n'.join(rows) + '\n', encoding='utf-8'
     )
@@ -902,7 +904,7 @@ def fit_status_playback(tmp_path_factory):
     control = short / 'analysis/analysis.edi'
     settings = control.read_text(encoding='utf-8')
     control.write_text(
-        settings.replace('_minimizer.max_iterations 100', '_minimizer.max_iterations 1'),
+        replaced(settings, '_minimizer.max_iterations 100', '_minimizer.max_iterations 1'),
         encoding='utf-8',
     )
     with shown_fit(folder, long, None, show_actions=False) as actor:
@@ -1637,17 +1639,10 @@ def mixed_site_project(tmp_path):
     analysis.write_text(header + '\n', encoding='utf-8')
     experiment = project / 'experiments/hrpt.edi'
     text = experiment.read_text(encoding='utf-8')
-    # Keep measured HRPT points. A broader Gaussian start in this window makes
-    # the unconstrained profile trial reach the Lorentz-Y width check.
-    experiment.write_text(
-        text
-        .replace('1 0 5\n', f'1 0 {MIXED_SITE_WINDOW[0]}\n')
-        .replace('2 165 180\n', f'2 {MIXED_SITE_WINDOW[1]} 180\n')
-        .replace(
-            '_instrument_profile.broad_gauss_w 0.1()', '_instrument_profile.broad_gauss_w 0.25'
-        ),
-        encoding='utf-8',
-    )
+    # Keep the measured HRPT points of this window.
+    text = replaced(text, '\n1 0 5\n', f'\n1 0 {MIXED_SITE_WINDOW[0]}\n')
+    text = replaced(text, '\n2 165 180\n', f'\n2 {MIXED_SITE_WINDOW[1]} 180\n')
+    experiment.write_text(text, encoding='utf-8')
     return project
 
 

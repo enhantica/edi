@@ -30,17 +30,17 @@ PEAK_WIDTHS = BACKGROUND | {
 }
 DISPLACEMENTS = PEAK_WIDTHS | {f'lbco.atom_site.{site}.adp_iso' for site in ('La', 'Co', 'O')}
 LA_BA_TIE = [('biso_Ba', 'biso_Ba = biso_La')]
-# The stories and their CLI result declarations give these stage inputs and displayed outcomes.
+# The stories give the inputs of these stages; stated_chi_square reads their results.
 LBCO_CHECKPOINTS = {
     '3.3': {
-        'step-05': (SCALE_CELL_OFFSET, LA_BA_TIE, (3.85, 3.89)),
-        'step-07': (BACKGROUND, LA_BA_TIE, (2.93, 2.97)),
-        'step-09': (PEAK_WIDTHS, LA_BA_TIE, (2.84, 2.88)),
-        'step-11': (DISPLACEMENTS, LA_BA_TIE, (1.29, 1.31)),
+        'step-05': (SCALE_CELL_OFFSET, LA_BA_TIE),
+        'step-07': (BACKGROUND, LA_BA_TIE),
+        'step-09': (PEAK_WIDTHS, LA_BA_TIE),
+        'step-11': (DISPLACEMENTS, LA_BA_TIE),
     },
     '3.5': {
-        'step-01': (DISPLACEMENTS | {'lbco.atom_site.Ba.adp_iso'}, [], (1.28, 1.32)),
-        'step-06': (DISPLACEMENTS, LA_BA_TIE, (1.29684, 1.29686)),
+        'step-01': (DISPLACEMENTS | {'lbco.atom_site.Ba.adp_iso'}, []),
+        'step-06': (DISPLACEMENTS, LA_BA_TIE),
     },
 }
 FIT_LBCO = re.compile(r'^([ \t]*python -m edi fit lbco(?:[ \t].*)?)$', re.MULTILINE)
@@ -72,6 +72,23 @@ def record_lbco_fits(record, snapshots):
     return {**record, 'steps': steps}
 
 
+def stated_chi_square(record, step):
+    """The reduced chi-square a lesson gives for one step, and one unit of its last digit."""
+    callouts = next(row for row in record['steps'] if row['id'] == step)['callouts']
+    shown = [f'{row["expectChi2"]:.2f}' for row in callouts if 'expectChi2' in row]
+    if not shown:
+        # Lesson 3.5 gives its two results in words, before the tie and after it.
+        before, after = record['results'][:2]
+        found = (
+            re.search(r'reduced χ² (\d+\.\d+)', before)
+            if step == 'step-01'
+            else re.search(r'`_fit_result\.reduced_chi_square (\d+\.\d+)`', after)
+        )
+        shown = [found[1]] if found else []
+    assert len(shown) == 1, f'Lesson {record["id"]} states one reduced chi-square for {step}'
+    return float(shown[0]), 10.0 ** -len(shown[0].partition('.')[2])
+
+
 def read_analysis(path):
     source = path.read_text()
     # Project analysis records can be CIF fragments without a data block header.
@@ -80,9 +97,10 @@ def read_analysis(path):
     return gemmi.cif.read_string(source).sole_block()
 
 
-def check_lbco_fits(lesson, snapshots):
+def check_lbco_fits(record, snapshots):
     engine = api()
-    for step, (free, constraints, chi_square) in LBCO_CHECKPOINTS[lesson].items():
+    lesson = record['id']
+    for step, (free, constraints) in LBCO_CHECKPOINTS[lesson].items():
         label = f'Lesson {lesson} {step}'
         before = snapshots / step
         project = engine.Project.load(before)
@@ -102,11 +120,11 @@ def check_lbco_fits(lesson, snapshots):
         assert int(result.find_value('_fit_result.n_free_parameters')) == len(free), (
             f'{label} saves the count from its exact fitted set'
         )
-        assert (
-            chi_square[0]
-            <= float(result.find_value('_fit_result.reduced_chi_square'))
-            <= (chi_square[1])
-        ), f'{label} reaches the reduced chi-square stated for that fit checkpoint'
+        stated, unit = stated_chi_square(record, step)
+        reached = float(result.find_value('_fit_result.reduced_chi_square'))
+        assert abs(reached - stated) <= unit * (1 + 1e-9), (
+            f'{label} reaches the reduced chi-square the lesson states: {reached} for {stated}'
+        )
 
 
 @pytest.fixture(scope='module')
@@ -116,7 +134,8 @@ def cli_successors(tmp_path_factory):
     _, lessons = lesson_pages.load()
     declarations = lesson_execution.declarations()
     root = tmp_path_factory.mktemp('visible-cli-successors')
-    collection = local_collection(root / 'collection')
+    # A lesson is written for today's examples, so it plays on them (ADR-0080).
+    collection = local_collection(root / 'collection', fixed=False)
     env = {
         **os.environ,
         'PATH': f'{Path(sys.executable).parent}{os.pathsep}{os.environ.get("PATH", "")}',
@@ -141,7 +160,7 @@ def cli_successors(tmp_path_factory):
             outcome = lesson_cli.run_lesson(record, root / lesson, env, reasons)
             if outcome[0] and lesson in LBCO_CHECKPOINTS:
                 with environment(env):
-                    check_lbco_fits(lesson, snapshots)
+                    check_lbco_fits(lessons[lesson], snapshots)
             receipts[lesson] = lesson, outcome, reasons
         return receipts[lesson]
 
@@ -162,6 +181,9 @@ def cli_successors(tmp_path_factory):
     return run
 
 
+@pytest.mark.live_examples(
+    'The command line lessons are played on the example files they are written for.'
+)
 @pytest.mark.parametrize('case', [case for case in FITTING if 'cli' in interfaces_for(case)])
 def test_visible_command_line_edits_and_fits_match_python_stages_and_final_pin(
     case, cli_successors

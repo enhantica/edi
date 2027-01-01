@@ -87,9 +87,6 @@ def test_one_linked_inventory_controls_save_default_and_plan(
     assert plan['linkedFiles'] == expected_count, (
         'The common inventory counts every physical linked scan and experiment input exactly once'
     )
-    assert plan['linkedBytes'] == row['bytes'], (
-        'Save planning and default policy use the same independently counted physical bytes'
-    )
     default = 'all' if expected_count <= 20 and row['bytes'] <= 50 * 1024 * 1024 else 'linked'
     expected = default if preference == 'unset' else preference
     assert row['mode'] == expected, (
@@ -99,3 +96,23 @@ def test_one_linked_inventory_controls_save_default_and_plan(
     assert plan['mode'] == expected, (
         'The actual staged-writer plan retains the same resolved project save policy'
     )
+    choices = row['choices']
+    for choice, planned in {**choices, expected: plan}.items():
+        # A save that leaves a scan of more than 20 files linked looks at none of them (ADR-0069).
+        unread = choice == 'linked' and representation == 'scan' and expected_count > 20
+        assert planned['linkedBytes'] == (-1 if unread else row['bytes']), (
+            'A plan counts the physical bytes of every linked file its save may copy: ' + choice
+        )
+    # A scan's frames are copied as files; an experiment's data goes into its own document.
+    frames = {'scan': expected_count, 'mixed': expected_count - 1}.get(representation, 0)
+    counts = ('linkedFiles', 'linkedBytes', 'files', 'bytes')
+    assert [choices['ask'][key] for key in counts] == [choices['all'][key] for key in counts], (
+        'A save that asks first counts what it would write with the linked files copied'
+    )
+    assert choices['all']['files'] - choices['linked']['files'] == frames, (
+        'A save that copies the data writes every frame; one that leaves it linked writes none'
+    )
+    if representation == 'scan':
+        assert choices['all']['bytes'] - choices['linked']['bytes'] >= row['bytes'], (
+            'Only the save that copies the frames counts their bytes as its own'
+        )
