@@ -952,6 +952,70 @@ TestCase {
     }
 
     // A card dragged aside stays there until it is gone.
+    function test_next_chooses_a_line_of_a_load_menu_data() {
+        return [
+            {
+                tag: "status bar, menu open",
+                button: "statusBar.tutorial.next",
+                open: true
+            },
+            {
+                tag: "status bar, menu closed",
+                button: "statusBar.tutorial.next",
+                open: false
+            },
+            {
+                tag: "card, menu open",
+                button: "tutorial.next",
+                open: true
+            },
+            {
+                tag: "the line itself",
+                button: "structures.load.web",
+                open: true
+            }
+        ];
+    }
+    // A press on the status bar closes the open menu, and a closing menu takes no click.
+    function test_next_chooses_a_line_of_a_load_menu(row) {
+        // The page starts a project of its own where there is none.
+        AppState.open(AppState.Page.Structure);
+        tryVerify(() => Session.project !== null);
+        begin([
+            {
+                page: "structure",
+                target: "structures.load",
+                check: "menu:structures.load.web"
+            },
+            {
+                page: "structure",
+                target: "structures.load.web",
+                check: "web-dialog:structure"
+            },
+            {
+                page: "structure",
+                target: ""
+            }
+        ]);
+        panel.forward();
+        rests(1);
+        if (!row.open) {
+            // The line of a closing menu is not chosen by a click on it either.
+            const line = panel.locate("structures.load.web");
+            line.menu.close();
+            verify(line.visible);
+            mouseClick(line);
+            tryVerify(() => panel.locate("structures.load.web") === null);
+            compare(panel.onlineDialog(), null);
+            compare(panel.step, 1);
+        }
+        mouseClick(ItemLocator.find(window, row.button));
+        tryVerify(() => panel.step === 2, 4000);
+        compare(panel.onlineDialog()?.kind, "structure");
+        panel.onlineDialog().close();
+        tryVerify(() => panel.onlineDialog() === null);
+    }
+
     function test_a_dragged_card_goes_where_it_was_dragged() {
         begin([{}, {}]);
         const grip = findChild(window, "tutorial.grip");
