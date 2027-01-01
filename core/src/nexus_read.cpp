@@ -100,6 +100,8 @@ Worker& Worker::instance() {
     return worker;
 }
 
+void Worker::start() { queue(); }
+
 bool Worker::on_worker() { return std::this_thread::get_id() == queue().id; }
 
 void Worker::post(std::function<void()> job) {

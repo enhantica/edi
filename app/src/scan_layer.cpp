@@ -1514,7 +1514,7 @@ void ScanLayer::paint(QPainter* painter) {
             lines.push_back(std::move(line));
         }
     }
-    // Stroked in horizontal tiles, one per thread: every core, one while a fit runs; EDI_SCAN_PAINT_THREADS sets the
+    // Stroked in horizontal tiles, one per thread: every core, one while a fit runs or in a browser; EDI_SCAN_PAINT_THREADS sets the
     // count to compare the drawings (never set in use). Each thread strokes, in order, the lines that cross its tile into
     // an image of the whole plot clipped to the tile; Qt's strokers place a line by the image, not by the clip, so each
     // pixel is drawn exactly as one image of the whole plot would draw it, whatever the number of tiles. The width in
@@ -1533,8 +1533,14 @@ void ScanLayer::paint(QPainter* painter) {
                                                              : 1.0;
     const int device_width = std::max(1, static_cast<int>(std::ceil(width() * ratio)));
     const int device_height = std::max(1, static_cast<int>(std::ceil(height() * ratio)));
+#ifdef __EMSCRIPTEN__
+    // One tile, drawn here: a browser starts a further thread only when this one is free, so waiting here for threads that
+    // are not running yet would never end.
+    const int threads = 1;
+#else
     const int forced = qEnvironmentVariableIntValue("EDI_SCAN_PAINT_THREADS");
     const int threads = forced > 0 ? forced : busy_ ? 1 : QThreadPool::globalInstance()->maxThreadCount();
+#endif
     const int tiles = std::clamp(threads, 1, std::max(1, device_height / 16));
     const bool smooth = painter->testRenderHint(QPainter::Antialiasing);
     std::vector<QImage> images(static_cast<std::size_t>(tiles));
@@ -1542,11 +1548,7 @@ void ScanLayer::paint(QPainter* painter) {
     for (int t = 0; t <= tiles; ++t) {
         firsts[static_cast<std::size_t>(t)] = static_cast<int>(static_cast<long long>(device_height) * t / tiles);
     }
-    std::vector<int> indices(static_cast<std::size_t>(tiles));
-    std::iota(indices.begin(), indices.end(), 0);
-    QThreadPool pool;
-    pool.setMaxThreadCount(tiles);
-    QtConcurrent::blockingMap(&pool, indices, [&](int t) {
+    const auto stroke = [&](int t) {
         const int first = firsts[static_cast<std::size_t>(t)], last = firsts[static_cast<std::size_t>(t) + 1];
         QImage& image = images[static_cast<std::size_t>(t)];
         image = QImage(device_width, device_height, QImage::Format_ARGB32_Premultiplied);
@@ -1575,7 +1577,16 @@ void ScanLayer::paint(QPainter* painter) {
             own.addPath(line.path);
             tile.drawPath(own);
         }
-    });
+    };
+    if (tiles == 1) {
+        stroke(0);
+    } else {
+        std::vector<int> indices(static_cast<std::size_t>(tiles));
+        std::iota(indices.begin(), indices.end(), 0);
+        QThreadPool pool;
+        pool.setMaxThreadCount(tiles);
+        QtConcurrent::blockingMap(&pool, indices, stroke);
+    }
     // Each tile copied pixel for pixel: no smoothing or antialiasing at a tile's edge, which may fall inside an item pixel.
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing, false);

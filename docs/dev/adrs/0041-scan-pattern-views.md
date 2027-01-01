@@ -162,6 +162,7 @@ asked for the same views for a joint fit, where the WISH banks line up on the d 
    with in the first frame it renders (the graphics API and, on OpenGL, the renderer), writes it to stderr at startup
    and shows it in Preferences, Develop, where the user can choose GPU or the painter instead of Automatic; the choice
    is kept per machine. Qt Quick's own software backend cannot run the shader, so there the lines are always painted.
+   The painter uses one thread per core, in a browser only the page's main thread (ADR-0023).
    The Map stays one image of the plot's pixels, made again only when what it shows changes.
    **The lines are drawn as well as the pattern chart's** (the owner, 2026-10-25): the same width, antialiased, with
    no notch or doubled colour where segments meet, at the screen's device pixels. The trace is reduced at device pixel
