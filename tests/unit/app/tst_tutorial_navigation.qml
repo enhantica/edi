@@ -1168,7 +1168,8 @@ TestCase {
         const measuredPlacement = id === "lesson-3.2" ? "pd-neut-cwl_lbco-hrpt"
             : id === "lesson-4.1" ? "sc-neut-cwl_tb2ti2o7-heidi" : "";
         const linkedData = id === "lesson-3.12" ? models[id] : "";
-        const caseId = unmeasured ? "" : measuredPlacement || example || linkedData || (id === "lesson-3.16" ? models[id] : "");
+        // A powder experiment refuses a single-crystal file: its load starts from the example the lesson opened.
+        const caseId = unmeasured ? (example.startsWith("sc-") ? example : "") : measuredPlacement || example || linkedData || (id === "lesson-3.16" ? models[id] : "");
         if (id === "lesson-3.16")
             verify(caseId, "The independent roster declares the 3T2 placement project for lesson 3.16");
         if (caseId || fittedResults) {
@@ -1296,7 +1297,9 @@ TestCase {
         const prefix = placementDialogPrefix(steps, data.index);
         const opener = prefix >= 0 ? steps[prefix] : placementMenuOpener(steps, data.index);
         // The card before the Load button stands on the same empty row.
-        const loadRow = [opener ?? step, steps[data.index + 1]].map(card => /^experiments\.loadData\.(\d+)$/.exec(card?.target ?? "")).find(row => row) ?? null;
+        // So do the cards of the load options, until the data are in the row.
+        const download = step.target.startsWith("dataLoad.") ? steps.slice(0, data.index).reverse().find(card => /^experiments\.loadData\./.test(card.target)) : null;
+        const loadRow = [opener ?? step, download, steps[data.index + 1]].map(card => /^experiments\.loadData\.(\d+)$/.exec(card?.target ?? "")).find(row => row) ?? null;
         const unmeasured = loadRow !== null;
         const example = exampleOverride || (step.target === "entry.question.ok" ? "pd-neut-cwl_lbco-hrpt" : stepExample(data.tutorial, steps, data.index));
         const scanned = step.target.startsWith("evolution.") && data.tutorial in placementFixtures().fittedDatasets;
@@ -1862,6 +1865,10 @@ TestCase {
         OnboardingProbe.incubate(app);
         return !panel.settling && panel.shownStep === panel.step && (panel.opacity === 1 || panel.targetAbsent);
     }
+    // The window of a load can close with the case before, after its card was placed once: then it is opened again.
+    function loadWindowGone(target) {
+        return /^(dataLoad|onlineLoad)\./.test(target) && panel.locate(target, false) === null;
+    }
     function jumpToStep(index) {
         const lesson = panel.tutorial.id, step = scripts().find(entry => entry.id === lesson).steps[index];
         if (step.target === "createProject.name" && Session.project !== null) {
@@ -1879,7 +1886,7 @@ TestCase {
         if (panel.targetAbsent && panel.current.target.startsWith("fit.results.")) {
             // The dialog of the saved fit, opened as the placement of its steps opens it.
             discoverStepControl(panel.current);
-        } else if (panel.targetAbsent && index > 0) {
+        } else if ((panel.targetAbsent || loadWindowGone(panel.current.target)) && index > 0) {
             // Only the step before opens this control, a menu's entry or a dialog: reached as the user reaches it.
             jumpToStep(index - 1);
             press(one(panel, "tutorial.next"), "Next opens the control of the following card", false, false);
@@ -3753,8 +3760,13 @@ TestCase {
     function test_tour_context_survives_page_and_tab_changes(data) {
         // Compare one real forward transition with the same destination reached through Back or a jump.
         OnboardingProbe.startClock();
-        verify(Examples.fixture(Session, "pd-neut-cwl_lbco-hrpt"), "The context comparison uses the tour's measured LBCO project");
-        const index = data.index, steps = beginWalkAt(data.id, index - 1), target = steps[index];
+        const index = data.index;
+        // The groups of a fit's results are on the page only after a fit.
+        const fitted = [data.from, index - 1].some(at => /^group\.fit_/.test(tourSteps(data.id)[at]?.target ?? ""));
+        verify(fitted ? Session.openProject(SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/fit_tables/five")))
+                      : Examples.fixture(Session, "pd-neut-cwl_lbco-hrpt"), "The context comparison uses a measured project, fitted where its card asks for results");
+        finishPages();
+        const steps = beginWalkAt(data.id, index - 1), target = steps[index];
         walkNext(index + 1, steps.length);
         const forward = walkContext(target);
         verify(forward.page === workflowPages[target.page] && forward.shown && !forward.folded, "Next opens the step on its own page with its control in view: " + target.target);
