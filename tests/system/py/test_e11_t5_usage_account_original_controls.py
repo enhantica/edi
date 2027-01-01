@@ -209,15 +209,19 @@ def _mount_native_phase():
     assert len(expected) == 64 and _sha(probe) == expected, (
         'The native mount invocation must retain the exact selected probe executable'
     )
+    return _native_inputs(probe, expected)
+
+
+def _native_inputs(probe, digest):
     return {
         'phase': 'native',
         'scope': 'current_native_mount',
         'allowance_call': 'p.allowanceWindow(MINUTES)',
         'source_root': str(ROOT),
-        'header_sha256': _sha(header),
+        'header_sha256': _sha(ROOT / USAGE_HEADER),
         'panel_sha256': _sha(ROOT / PANEL),
         'probe': str(probe),
-        'probe_sha256': expected,
+        'probe_sha256': digest,
     }
 
 
@@ -380,7 +384,7 @@ def usage_observation_inputs():
     native_probe = ROOT / f'build/app/assistant-ui-probe/assistant_real_owner_probe{suffix}'
     probe = Path(os.environ.get('EDI_ASSISTANT_UI_PROBE') or native_probe).resolve()
     assert probe.is_file(), 'The current usage observation requires the built native Main probe'
-    return {'probe': str(probe), 'probe_sha256': _sha(probe)}
+    return _native_inputs(probe, _sha(probe))
 
 
 def bind_usage_observation(actor, inputs):
@@ -388,7 +392,7 @@ def bind_usage_observation(actor, inputs):
         return
     receipt = json.loads((actor.folder / 'selected-probe.json').read_text())
     assert receipt['sha256'] == inputs['probe_sha256'], (
-        'The clock and theme witnesses must use the exact native probe selected before startup'
+        'The usage witnesses must use the exact native probe selected before startup'
     )
 
 
@@ -726,11 +730,12 @@ def _wire_proof(actor, case):
 def test_original_canonical_usage_selection_account_and_visible_labels(
     main_actor, case, monkeypatch
 ):
-    phase = _phase()
+    phase = usage_observation_inputs()
     native_mount = phase.get('scope') == 'current_native_mount'
     if native_mount:
         monkeypatch.setenv('QML_XHR_ALLOW_FILE_READ', '1')  # the probe reads its own bundled Panel
     actor = main_actor([[]])
+    bind_usage_observation(actor, phase)
     if native_mount:
         _retain(actor, 'current-native-inputs', phase)
         _check_bundled_panel(actor)
@@ -777,4 +782,6 @@ def test_original_canonical_usage_selection_account_and_visible_labels(
         _check_account_projection(value, case, expected, phase=phase)
     _account_display(actor, expected, phase=phase)
     _wire_proof(actor, case)
-    assert _phase() == phase, 'Exact source/phase/binary input custody remains unchanged'
+    assert usage_observation_inputs() == phase, (
+        'Exact source/phase/binary input custody remains unchanged'
+    )

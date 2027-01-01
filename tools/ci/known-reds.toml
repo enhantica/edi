@@ -301,46 +301,6 @@ error = "AssertionError tests/system/py/test_case_examples.py:125"
 issue = "500"
 
 [[test]]
-nodeid = "tests/integration/py/test_app_fixture_host_isolation.py::test_app_fixture_prepares_only_the_requested_host[browser-receipt-selector]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Test harness and fixtures: host isolation fixture, lazy input count, token migration records and the census refusal witness."
-expires = 2027-01-15
-issue = "504"
-
-[[test]]
-nodeid = "tests/integration/py/test_app_fixture_host_isolation.py::test_app_fixture_prepares_only_the_requested_host[browser-selector]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Test harness and fixtures: host isolation fixture, lazy input count, token migration records and the census refusal witness."
-expires = 2027-01-15
-issue = "504"
-
-[[test]]
-nodeid = "tests/integration/py/test_app_fixture_host_isolation.py::test_app_fixture_prepares_only_the_requested_host[desktop-receipt-screen]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Test harness and fixtures: host isolation fixture, lazy input count, token migration records and the census refusal witness."
-expires = 2027-01-15
-issue = "504"
-
-[[test]]
-nodeid = "tests/integration/py/test_app_fixture_host_isolation.py::test_app_fixture_prepares_only_the_requested_host[desktop-receipt-selector]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Test harness and fixtures: host isolation fixture, lazy input count, token migration records and the census refusal witness."
-expires = 2027-01-15
-issue = "504"
-
-[[test]]
-nodeid = "tests/integration/py/test_app_fixture_host_isolation.py::test_app_fixture_prepares_only_the_requested_host[desktop-selector]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Test harness and fixtures: host isolation fixture, lazy input count, token migration records and the census refusal witness."
-expires = 2027-01-15
-issue = "504"
-
-[[test]]
 nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_map_edge_bands:file-smooth-dark]"
 platforms = ["Linux"]
 owner = "slot C"
@@ -999,14 +959,6 @@ expires = 2027-01-15
 error = "tests/unit/app/tst_table_interactions.qml(310) (parameter-field) Uncaught exception: test is not defined"
 
 [[test]]
-nodeid = "tests/integration/py/test_app_fixture_host_isolation.py::test_app_fixture_prepares_only_the_requested_host[browser-receipt-screen]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Test harness and fixtures: host isolation fixture, lazy input count, token migration records and the census refusal witness."
-issue = "504"
-expires = 2027-01-15
-
-[[test]]
 nodeid = "tests/system/py/test_project_page_readiness.py::test_tab_availability_improves_the_committed_opening_baseline[cold-project.edi]"
 platforms = ["Linux"]
 owner = "slot B"
@@ -1023,42 +975,6 @@ reason = "Restored draft and consent notices do not retire after the owner answe
 issue = "517"
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_e11_t5_notification_reentry.py:138"
-
-[[test]]
-nodeid = "tests/system/py/test_e11_t5_usage_account_original_controls.py::test_original_canonical_usage_selection_account_and_visible_labels[first_ties_fallback_and_live_projection]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The comparison fixture explicitly awaits Root’s binding of the fresh original and native source inputs."
-issue = "514"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e11_t5_usage_account_original_controls.py:228"
-
-[[test]]
-nodeid = "tests/system/py/test_e11_t5_usage_account_original_controls.py::test_original_canonical_usage_selection_account_and_visible_labels[account_plan_priority_and_codepoint_vs_word_head]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The comparison fixture explicitly awaits Root’s binding of the fresh original and native source inputs."
-issue = "514"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e11_t5_usage_account_original_controls.py:228"
-
-[[test]]
-nodeid = "tests/system/py/test_e11_t5_usage_account_original_controls.py::test_original_canonical_usage_selection_account_and_visible_labels[credits_only_empty_identity_and_delimiter_plan]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The comparison fixture explicitly awaits Root’s binding of the fresh original and native source inputs."
-issue = "514"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e11_t5_usage_account_original_controls.py:228"
-
-[[test]]
-nodeid = "tests/system/py/test_e11_t5_usage_account_original_controls.py::test_original_canonical_usage_selection_account_and_visible_labels[bucket_id_other_missing_duration_and_empty_plan]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The comparison fixture explicitly awaits Root’s binding of the fresh original and native source inputs."
-issue = "514"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e11_t5_usage_account_original_controls.py:228"
 
 [[test]]
 nodeid = "tests/unit/app/tst_experiment_datasets.qml::ExperimentDatasets::test_narrow_experiment_table_folds_type_chips_only"
@@ -1079,23 +995,6 @@ expires = 2027-01-15
 error = "tests/unit/app/tst_report_owner_looks.qml(110) () Uncaught exception: Insufficient arguments"
 
 [[test]]
-nodeid = "tests/integration/py/test_app_fixture_host_isolation.py::test_app_fixture_prepares_only_the_requested_host[failed-browser-then-desktop-selector]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Test harness and fixtures: host isolation fixture, lazy input count, token migration records and the census refusal witness."
-issue = "504"
-expires = 2027-01-15
-error = "ValueError tests/integration/py/test_app_fixture_host_isolation.py:113"
-
-[[test]]
-nodeid = "tests/integration/py/test_app_fixture_host_isolation.py::test_app_fixture_prepares_only_the_requested_host[failed-browser-then-desktop-receipt-selector]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Test harness and fixtures: host isolation fixture, lazy input count, token migration records and the census refusal witness."
-issue = "504"
-expires = 2027-01-15
-
-[[test]]
 nodeid = "tests/system/py/test_project_page_readiness.py::test_tab_availability_improves_the_committed_opening_baseline[cold-zip]"
 platforms = ["Linux"]
 owner = "slot B"
@@ -1103,14 +1002,6 @@ reason = "The status bar does not show the page count while pages build, or the 
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_project_page_readiness.py:122"
 issue = "533"
-
-[[test]]
-nodeid = "tests/integration/py/test_app_fixture_host_isolation.py::test_app_fixture_prepares_only_the_requested_host[failed-browser-then-desktop-receipt-screen]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Test harness and fixtures: host isolation fixture, lazy input count, token migration records and the census refusal witness."
-issue = "504"
-expires = 2027-01-15
 
 [[test]]
 nodeid = "browser::site-multithread"
