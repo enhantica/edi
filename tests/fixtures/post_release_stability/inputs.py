@@ -29,7 +29,9 @@ def project(root, name):
 def cobalt_input(root, small_pattern):
     cobalt = project(root, 'cobalt')
     declared = columns(
-        (ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20_2k/project/structures/cosio.edi').read_text()
+        (
+            ROOT / 'tests/fixtures/projects/pd-neut-cwl_cosio-d20_2k/project/structures/cosio.edi'
+        ).read_text()
     )
     fields = (
         'id',
