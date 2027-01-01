@@ -1,0 +1,114 @@
+_minimizer.type crysta
+
+_fitting_mode.type joint
+
+loop_
+_joint_fit.experiment_id
+_joint_fit.weight
+d1a 0.5
+lab 0.5
+
+_edi.schema_version 3
+
+loop_
+_fit_parameter.id
+_fit_parameter.start_value
+_fit_parameter.start_uncertainty
+_fit_parameter.start_tied
+structure.cell.length_a 8.47 . .
+structure.cell.length_b 5.39 . .
+structure.cell.length_c 6.95 . .
+d1a.broad_gauss_w 0.4 . .
+d1a.calib_twotheta_offset 0 . .
+d1a.pbso4.scale 1.5 . .
+lab.broad_gauss_w 0.008 . .
+lab.calib_twotheta_offset 0 . .
+lab.pbso4.scale 0.001 . .
+
+_fit_result.result_kind deterministic
+_fit_result.success true
+_fit_result.message done
+_fit_result.iterations 8
+_fit_result.fitting_time 0.0774499
+_fit_result.reduced_chi_square 15.1153
+_fit_result.objective_name chi_square
+_fit_result.objective_value 22536.9
+_fit_result.n_data_points 1500
+_fit_result.n_parameters 79
+_fit_result.n_free_parameters 9
+_fit_result.degrees_of_freedom 1491
+_fit_result.covariance_available true
+_fit_result.exit_reason done
+_fit_result.prof_r_factor 0.105753
+_fit_result.prof_wr_factor 0.10277
+_fit_result.prof_wr_expected 0.0264338
+_fit_result.prof_cr_factor 0.142444
+_fit_result.prof_cwr_factor 0.147588
+_fit_result.profile_function cwl_pseudo_voigt_berar_baldinozzi
+_fit_result.descent fast_descent
+_fit_result.stopping_rule chi_square_change
+_fit_result.stopping_value 0.00000181222
+_fit_result.last_shift_su 0.043117
+
+loop_
+_fit_result_bank.experiment_id
+_fit_result_bank.n_data_points
+_fit_result_bank.prof_wr_factor
+_fit_result_bank.chi_square
+_fit_result_bank.prof_r_factor
+_fit_result_bank.prof_wr_expected
+_fit_result_bank.prof_cr_factor
+_fit_result_bank.prof_cwr_factor
+d1a 500 0.0620696 5511.45 0.0482247 0.0185262 0.0980469 0.102527
+lab 1000 0.155593 17025.5 0.121703 0.0375386 0.149901 0.18265
+
+loop_
+_fit_result_phase.experiment_id
+_fit_result_phase.structure_id
+_fit_result_phase.bragg_r_factor
+_fit_result_phase.f_r_factor
+d1a pbso4 0.043073 0.033622
+lab pbso4 0.0794432 0.0546872
+
+loop_
+_fit_parameter_correlation.id
+_fit_parameter_correlation.source_kind
+_fit_parameter_correlation.parameter_unique_name_i
+_fit_parameter_correlation.parameter_unique_name_j
+_fit_parameter_correlation.correlation
+1 deterministic pbso4.cell.length_a pbso4.cell.length_b 0.38
+2 deterministic pbso4.cell.length_a pbso4.cell.length_c 0.43
+3 deterministic pbso4.cell.length_a d1a.linked_structure.pbso4.scale -0.014
+4 deterministic pbso4.cell.length_a d1a.instrument.calib_twotheta_offset 0.55
+5 deterministic pbso4.cell.length_a d1a.instrument_profile.broad_gauss_w 0.019
+6 deterministic pbso4.cell.length_a lab.linked_structure.pbso4.scale -0.017
+7 deterministic pbso4.cell.length_a lab.instrument.calib_twotheta_offset 0.72
+8 deterministic pbso4.cell.length_a lab.instrument_profile.broad_gauss_w 0.012
+9 deterministic pbso4.cell.length_b pbso4.cell.length_c 0.36
+10 deterministic pbso4.cell.length_b d1a.linked_structure.pbso4.scale -0.011
+11 deterministic pbso4.cell.length_b d1a.instrument.calib_twotheta_offset 0.50
+12 deterministic pbso4.cell.length_b d1a.instrument_profile.broad_gauss_w -0.019
+13 deterministic pbso4.cell.length_b lab.linked_structure.pbso4.scale -0.0099
+14 deterministic pbso4.cell.length_b lab.instrument.calib_twotheta_offset 0.70
+15 deterministic pbso4.cell.length_b lab.instrument_profile.broad_gauss_w -0.050
+16 deterministic pbso4.cell.length_c d1a.linked_structure.pbso4.scale -0.012
+17 deterministic pbso4.cell.length_c d1a.instrument.calib_twotheta_offset 0.55
+18 deterministic pbso4.cell.length_c d1a.instrument_profile.broad_gauss_w -0.0073
+19 deterministic pbso4.cell.length_c lab.linked_structure.pbso4.scale -0.0076
+20 deterministic pbso4.cell.length_c lab.instrument.calib_twotheta_offset 0.72
+21 deterministic pbso4.cell.length_c lab.instrument_profile.broad_gauss_w 0.014
+22 deterministic d1a.linked_structure.pbso4.scale d1a.instrument.calib_twotheta_offset -0.011
+23 deterministic d1a.linked_structure.pbso4.scale d1a.instrument_profile.broad_gauss_w 0.20
+24 deterministic d1a.linked_structure.pbso4.scale lab.linked_structure.pbso4.scale 0.00026
+25 deterministic d1a.linked_structure.pbso4.scale lab.instrument.calib_twotheta_offset -0.015
+26 deterministic d1a.linked_structure.pbso4.scale lab.instrument_profile.broad_gauss_w 0.000018
+27 deterministic d1a.instrument.calib_twotheta_offset d1a.instrument_profile.broad_gauss_w -0.0050
+28 deterministic d1a.instrument.calib_twotheta_offset lab.linked_structure.pbso4.scale -0.010
+29 deterministic d1a.instrument.calib_twotheta_offset lab.instrument.calib_twotheta_offset 0.64
+30 deterministic d1a.instrument.calib_twotheta_offset lab.instrument_profile.broad_gauss_w -0.0051
+31 deterministic d1a.instrument_profile.broad_gauss_w lab.linked_structure.pbso4.scale -0.00022
+32 deterministic d1a.instrument_profile.broad_gauss_w lab.instrument.calib_twotheta_offset -0.0031
+33 deterministic d1a.instrument_profile.broad_gauss_w lab.instrument_profile.broad_gauss_w 0.0016
+34 deterministic lab.linked_structure.pbso4.scale lab.instrument.calib_twotheta_offset -0.010
+35 deterministic lab.linked_structure.pbso4.scale lab.instrument_profile.broad_gauss_w 0.11
+36 deterministic lab.instrument.calib_twotheta_offset lab.instrument_profile.broad_gauss_w 0.0047

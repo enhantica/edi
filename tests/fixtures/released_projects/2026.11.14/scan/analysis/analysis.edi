@@ -1,0 +1,26 @@
+_minimizer.max_iterations 40
+
+_fitting_mode.type sequential
+
+_sequential_fit.data_dir experiments/scan
+_sequential_fit.file_pattern *.xy
+_sequential_fit.reverse false
+
+_edi.schema_version 3
+
+loop_
+_fit_parameter.id
+_fit_parameter.start_value
+_fit_parameter.start_uncertainty
+_fit_parameter.start_tied
+bank.phase.scale 1 . .
+bank.background.1 20 . .
+
+loop_
+_fit_parameter_correlation.id
+_fit_parameter_correlation.source_kind
+_fit_parameter_correlation.parameter_unique_name_i
+_fit_parameter_correlation.parameter_unique_name_j
+_fit_parameter_correlation.correlation
+_fit_parameter_correlation.file_path
+1 deterministic bank.linked_structure.phase.scale bank.background.1.intensity -0.065 01.xy

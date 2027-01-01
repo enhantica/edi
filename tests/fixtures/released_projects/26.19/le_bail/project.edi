@@ -1,0 +1,14 @@
+_metadata.name             pd-neut-cwl_lbco-hrpt_le-bail
+_metadata.title            "La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI"
+_metadata.description
+;
+Cubic perovskite · Le Bail fit · Atoms kept for Rietveld
+;
+_metadata.authors          .
+_metadata.created          "01 Jan 2027 14:40:08"
+_metadata.last_modified    "01 Jan 2027 14:40:09"
+_metadata.timestamp        ?
+
+_su_format.rule iucr_99
+
+_edi.schema_version 3

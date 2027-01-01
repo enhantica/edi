@@ -1,0 +1,14 @@
+_metadata.name             pd_neut_tof_diamond_dream_mcstas
+_metadata.title            "Diamond [Fd-3m] · DREAM @ ESS"
+_metadata.description
+;
+McStas-simulated 90° bank · Jorgensen profile · Structure and profile fit
+;
+_metadata.authors          .
+_metadata.created          "01 Jan 2027 14:40:03"
+_metadata.last_modified    "01 Jan 2027 14:40:04"
+_metadata.timestamp        ?
+
+_su_format.rule iucr_99
+
+_edi.schema_version 3

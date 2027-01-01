@@ -1,0 +1,2 @@
+point,fit_result.reduced_chi_square,fit_result.success,fit_result.iterations,pbso4.cell.length_a,pbso4.cell.length_a.uncertainty,pbso4.cell.length_b,pbso4.cell.length_b.uncertainty,pbso4.cell.length_c,pbso4.cell.length_c.uncertainty,fit_result.descent,fit_result.chi_square_tolerance,fit_result.max_iterations,fit_result.termination,fit_result.r_p,fit_result.r_wp,fit_result.r_exp
+fit,4.6,True,3,8.47778,0.00038,5.39729,0.00027,6.95748,0.00040,fast_descent,0.0001,50,chi_converged,0.0507047,0.0693431,0.0324213

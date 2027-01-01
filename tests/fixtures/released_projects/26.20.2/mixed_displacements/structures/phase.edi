@@ -1,0 +1,114 @@
+data_phase
+
+_space_group.name_h_m "P m -3 m"
+_space_group.coord_system_code 1
+_space_group.it_number 221
+
+_cell.length_a 4
+_cell.length_b 4
+_cell.length_c 4
+_cell.angle_alpha 90
+_cell.angle_beta 90
+_cell.angle_gamma 90
+
+loop_
+_atom_site.id
+_atom_site.type_symbol
+_atom_site.fract_x
+_atom_site.fract_y
+_atom_site.fract_z
+_atom_site.wyckoff_letter
+_atom_site.multiplicity
+_atom_site.occupancy
+_atom_site.adp_iso
+_atom_site.adp_type
+A Fe 0 0 0 a 1 1 1.54(16) Biso
+B Fe 0.5 0.5 0.5 b 1 1 1.54(16) Uiso
+
+_edi.schema_version 4
+
+loop_
+_space_group_symop.id
+_space_group_symop.operation_xyz
+1 x,y,z
+2 -x,-y,-z
+3 -x,-y,z
+4 -x,-z,-y
+5 -x,-z,y
+6 -x,y,-z
+7 -x,y,z
+8 -x,z,-y
+9 -x,z,y
+10 -y,-x,-z
+11 -y,-x,z
+12 -y,-z,-x
+13 -y,-z,x
+14 -y,x,-z
+15 -y,x,z
+16 -y,z,-x
+17 -y,z,x
+18 -z,-x,-y
+19 -z,-x,y
+20 -z,-y,-x
+21 -z,-y,x
+22 -z,x,-y
+23 -z,x,y
+24 -z,y,-x
+25 -z,y,x
+26 x,-y,-z
+27 x,-y,z
+28 x,-z,-y
+29 x,-z,y
+30 x,y,-z
+31 x,z,-y
+32 x,z,y
+33 y,-x,-z
+34 y,-x,z
+35 y,-z,-x
+36 y,-z,x
+37 y,x,-z
+38 y,x,z
+39 y,z,-x
+40 y,z,x
+41 z,-x,-y
+42 z,-x,y
+43 z,-y,-x
+44 z,-y,x
+45 z,x,-y
+46 z,x,y
+47 z,y,-x
+48 z,y,x
+
+loop_
+_expanded_atom_site.id
+_expanded_atom_site.atom_site_id
+_expanded_atom_site.site_symmetry
+_expanded_atom_site.fract_x
+_expanded_atom_site.fract_y
+_expanded_atom_site.fract_z
+_expanded_atom_site.cartn_x
+_expanded_atom_site.cartn_y
+_expanded_atom_site.cartn_z
+_expanded_atom_site.occupancy
+_expanded_atom_site.u_iso
+_expanded_atom_site.cluster_id
+1 A 1_555 0 0 0 0 0 0 1 0.0195043 1
+2 A 1_556 0 0 1 0.000000000000000244929 0.000000000000000244929 4 1 0.0195043 2
+3 A 1_565 0 1 0 0.000000000000000244929 4 0 1 0.0195043 3
+4 A 1_566 0 1 1 0.000000000000000489859 4 4 1 0.0195043 4
+5 A 1_655 1 0 0 4 0 0 1 0.0195043 5
+6 A 1_656 1 0 1 4 0.000000000000000244929 4 1 0.0195043 6
+7 A 1_665 1 1 0 4 4 0 1 0.0195043 7
+8 A 1_666 1 1 1 4 4 4 1 0.0195043 8
+9 B 1_555 0.5 0.5 0.5 2 2 2 1 1.54 9
+
+_atom_sites_cartn_transform.mat_11 4
+_atom_sites_cartn_transform.mat_12 0.000000000000000244929
+_atom_sites_cartn_transform.mat_13 0.000000000000000244929
+_atom_sites_cartn_transform.mat_21 0
+_atom_sites_cartn_transform.mat_22 4
+_atom_sites_cartn_transform.mat_23 0.000000000000000244929
+_atom_sites_cartn_transform.mat_31 0
+_atom_sites_cartn_transform.mat_32 0
+_atom_sites_cartn_transform.mat_33 4
+_atom_sites_cartn_transform.axes "a along x; b in the xy plane"
