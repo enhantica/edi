@@ -154,9 +154,6 @@ def test_undo_of_a_released_fit_gives_its_start_back(version, name, tmp_path):
     project._undo_fit()
     found = [row for row in free_parameters(project) if row[0] != 'f_squared']
     expected = EXPECTED[version]['projects'][name]['start']
-    if name == 'fitted_two_phases_shared':
-        # The scales that the first dataset shares with the second are not asked yet.
-        found, expected = ([*rows[:2], *rows[4:]] for rows in (found, expected))
     # A release writes six digits of a value, and no file keeps an uncertainty of the start.
     assert [row[:2] for row in found] == [
         [parameter, pytest.approx(value, rel=5e-6, abs=0)] for parameter, value, _ in expected
@@ -580,3 +577,36 @@ def test_scan_is_fitted_in_place_unless_a_b_is_tied_to_a_u(tied, tmp_path):
         assert run.returncode == 0 and files(scan)[results] != before[results], (
             f'The fit of the scan writes its results into the project: {run.stderr}'
         )
+
+
+def test_undo_gives_a_shared_width_its_start_back_in_each_dataset(tmp_path):
+    source = tmp_path / 'source'
+    shutil.copytree(RELEASES / '26.21/fitted_two_phases_shared', source)
+    settings = source / 'analysis/analysis.edi'
+    text = settings.read_text()
+    # As for the shared scales of this fit: the second dataset is named, with its start alone.
+    for before, after in (
+        (
+            'expt_s2.linked_structure.ferrite.scale\n',
+            'expt_s2.linked_structure.ferrite.scale\nexpt_s2.instrument_profile.broad_gauss_sigma_1\n',
+        ),
+        ('expt_n2.broad_gauss_sigma_1 1000 . .\n', ''),
+        ('expt_n2.broad_gauss_sigma_1 none\n', ''),
+    ):
+        assert text.count(before) == 1, 'The released fit names its shared scale and both widths'
+        text = text.replace(before, after)
+    settings.write_text(text)
+    [path] = (source / 'experiments').glob('*.edi')
+    width = r'(_instrument_profile\.broad_gauss_sigma_1) \S+'
+    text, count = re.subn(width, r'\1 1400(50)', path.read_text())
+    assert count == 2, 'Each dataset has the width'
+    path.write_text(text)
+    project = edi.Project.load(source)
+    widths = [item for item in project.parameters if item.name == 'broad_gauss_sigma_1']
+    assert [(item.value, item.shared) for item in widths] == [(1400, True)] * 2, (
+        'The datasets share one fitted width'
+    )
+    project._undo_fit()
+    assert [item.value for item in widths] == [1000, 1000], (
+        'Undo gives the shared width back in both datasets'
+    )
