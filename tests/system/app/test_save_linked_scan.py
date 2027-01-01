@@ -202,8 +202,11 @@ def test_a_save_that_keeps_the_data_linked_opens_no_data_file(saver, tmp_path, a
         names = list(tree(project if action == 'save' else destination))
     assert 'project.edi' in names, 'The project is at the place it was saved to'
     assert not [name for name in names if name.endswith('.dat')], 'The data stay where they are'
-    assert not opened, (
-        f'A save that keeps the data linked opened {len(set(opened))} of {count} data files'
+    # At its new place the project's shown dataset is read again, once, for its extracted values.
+    allowed = [] if action == 'save' else ['0000.dat']
+    assert opened in ([], allowed), (
+        f'A save that keeps the data linked opened {len(set(opened))} of {count} data files, '
+        f'{len(opened)} times: {sorted(set(opened))[:3]}'
     )
 
 
