@@ -4,6 +4,7 @@ Each folder of `tests/fixtures/released_projects` is the output of one published
 `expected.json` names the version, the command and what that version itself read and calculated.
 """
 
+import argparse
 import json
 import shutil
 import subprocess
@@ -13,6 +14,7 @@ from pathlib import Path
 import edi
 import gemmi
 import pytest
+from edi.__main__ import build_parser
 
 from tests.fixtures.released_projects.generate import NAME, NUMBER, PARENTS, facts, project_files
 
@@ -151,26 +153,24 @@ def fitted_numbers(folder):
     )
 
 
-def with_another_b(folder):
-    """Write the same project with a number of its own for B."""
-    released = folder / 'another_number'
-    for path, content in project_files(released.name).items():
+def held(name, folder):
+    """Write a project whose B is tied to a U, with a report saved before, or its untied scan."""
+    released = folder / name
+    for path, content in project_files(name).items():
         (released / path).parent.mkdir(parents=True, exist_ok=True)
         (released / path).write_bytes(content)
     return released
 
 
-@pytest.mark.parametrize('other', [False, True], ids=['as-saved', 'another-number'])
-@pytest.mark.parametrize(('version', 'name'), UNREPAIRED)
-def test_project_with_a_b_tied_to_a_u_opens_and_waits_for_its_repair(
-    version, name, other, tmp_path
-):
-    released = with_another_b(tmp_path) if other else copied(version, name, tmp_path)
+@pytest.mark.parametrize('name', ['mixed_displacements', 'another_number'])
+def test_project_with_a_b_tied_to_a_u_opens_and_waits_for_its_repair(name, tmp_path):
+    released = held(name, tmp_path)
     before = files(released)
     given = displacements(released)
-    assert given == {'A': ('Biso', 1.54), 'B': ('Uiso', 0.77 if other else 1.54)}, (
-        'The files hold a B and a U that their constraint ties'
-    )
+    assert given == {
+        'A': ('Biso', 1.54),
+        'B': ('Uiso', 0.77 if name == 'another_number' else 1.54),
+    }, 'The files hold a B and a U that their constraint ties'
     with pytest.warns(UserWarning, match="constraint 'tie' mixes"):
         project = edi.Project.load(str(released))
     opened = parameters(project)
@@ -194,17 +194,24 @@ def test_project_with_a_b_tied_to_a_u_opens_and_waits_for_its_repair(
         ('save in place', project.save),
         ('save as', lambda: project.save_as(str(saved))),
         ('undo', project._undo_fit),
+        ('save the report', project.report.save),
+        ('save the page', project.report.save_html),
+        ('save a page inside', lambda: project.report.save_html(str(released / 'page.html'))),
     ):
         with pytest.raises(ValueError, match="constraint 'tie' mixes"):
             act()
         assert parameters(project) == opened, f'The refusal to {what} changes no parameter'
         assert files(released) == before, f'The refusal to {what} leaves every byte of the project'
     assert not saved.exists(), 'Nothing is written before the repair'
+    outside = tmp_path / 'page.html'
+    project.report.save_html(str(outside))
+    assert '</html>' in outside.read_text(encoding='utf-8'), 'A page outside the project is saved'
+    assert files(released) == before, 'The page outside leaves every byte of the project'
 
 
 @pytest.mark.parametrize('repair', ['switch-off', 'same-kind'])
 def test_project_with_a_b_tied_to_a_u_works_again_once_repaired(repair, tmp_path):
-    released = with_another_b(tmp_path)
+    released = held('another_number', tmp_path)
     with pytest.warns(UserWarning, match="constraint 'tie' mixes"):
         project = edi.Project.load(str(released))
     if repair == 'switch-off':
@@ -219,12 +226,9 @@ def test_project_with_a_b_tied_to_a_u_works_again_once_repaired(repair, tmp_path
     assert displacements(saved) == expected, 'The repaired project is calculated and saved'
 
 
-@pytest.mark.parametrize('command', ['fit', 'calc', 'undo'])
-@pytest.mark.parametrize(('version', 'name'), UNREPAIRED)
-def test_command_on_a_project_with_a_b_tied_to_a_u_leaves_it_as_it_was(
-    version, name, command, tmp_path
-):
-    released = copied(version, name, tmp_path)
+@pytest.mark.parametrize('command', ['fit', 'calc', 'undo', 'report'])
+def test_command_on_a_project_with_a_b_tied_to_a_u_leaves_it_as_it_was(command, tmp_path):
+    released = held('mixed_displacements', tmp_path)
     before = files(released)
     run = subprocess.run(
         [sys.executable, '-m', 'edi', command, str(released)],
@@ -240,35 +244,71 @@ def test_command_on_a_project_with_a_b_tied_to_a_u_leaves_it_as_it_was(
     )
 
 
-# Every command that saves into the project itself, beside fit, calc and undo.
-SAVING = {
-    'bonds-set': ['bonds', 'set', 'PROJECT', 'phase', 'Fe', 'Fe', '1', '3'],
-    'bonds-reset': ['bonds', 'reset', 'PROJECT', 'phase', 'Fe', 'Fe'],
-    'bonds-margin': ['bonds', 'margin', 'PROJECT', 'phase', '0.3'],
-    'instrument-load': ['instrument', 'load', 'PROJECT', 'bank', 'INSTRUMENT'],
-    'magnetic-add': [
-        'magnetic',
-        'add',
-        'PROJECT',
-        '--parent',
-        'phase',
-        '--k',
-        '0,0,0',
-        '--node',
-        '0',
-    ],
+# The commands of the parser that take a project. A new command has to be given here.
+COMMANDS = {
+    'fit': 'fit PROJECT',
+    'calc': 'calc PROJECT',
+    'undo': 'undo PROJECT',
+    'report': 'report PROJECT',
+    'export': 'export PROJECT -o OUTSIDE',
+    'bonds list': 'bonds list PROJECT phase',
+    'bonds set': 'bonds set PROJECT phase Fe Fe 1 3',
+    'bonds reset': 'bonds reset PROJECT phase Fe Fe',
+    'bonds margin': 'bonds margin PROJECT phase 0.3',
+    'instrument load': 'instrument load PROJECT bank INSTRUMENT',
+    'instrument save': 'instrument save PROJECT bank OUTSIDE',
+    'magnetic peaks': 'magnetic peaks PROJECT --parent phase --experiment bank',
+    'magnetic find-k': 'magnetic find-k PROJECT --parent phase --experiment bank',
+    'magnetic groups': 'magnetic groups PROJECT --parent phase --k 0,0,0',
+    'magnetic add': 'magnetic add PROJECT --parent phase --k 0,0,0 --node 0',
 }
+# Those that may end well on a project that waits for its repair, and why.
+ONLY_READ = {
+    'export': 'writes the archive, a new file at the path it is given',
+    'bonds list': 'prints the rules',
+    'instrument save': 'writes the instrument file at the path it is given',
+    'magnetic peaks': 'prints the peaks',
+    'magnetic find-k': 'prints the ranks',
+    'magnetic groups': 'prints the groups',
+}
+NO_PROJECT = {
+    'collection list': 'reads the collection',
+    'collection find': 'reads the collection',
+    'collection fetch': 'copies an entry of the collection into a folder',
+    'list-data': 'reads the collection',
+    'download-data': 'copies an entry of the collection into a folder',
+    'list-tutorials': 'reads the tutorials',
+    'download-tutorial': 'copies a tutorial into a folder',
+    'download-all-tutorials': 'copies the tutorials into a folder',
+}
+SAVING = [command for command in COMMANDS if command not in ONLY_READ]
 
 
-def saving_command(command, project, folder):
+def parser_commands(parser, words=()):
+    """Return every command of the parser, with the action of those that have one."""
+    groups = [
+        action for action in parser._actions if isinstance(action, argparse._SubParsersAction)
+    ]
+    if not groups:
+        return [' '.join(words)]
+    return [
+        command
+        for group in groups
+        for name, child in group.choices.items()
+        for command in parser_commands(child, (*words, name))
+    ]
+
+
+def run_command(command, project, folder):
     """Run the command on the project, with a healthy project's instrument file."""
     instrument = folder / 'bank.instprm'
-    if 'INSTRUMENT' in SAVING[command]:
+    if 'INSTRUMENT' in COMMANDS[command]:
         healthy = edi.Project.load(str(copied('26.21', 'fitted', folder / 'healthy')))
         healthy.experiments['bank'].save_instrument_file(str(instrument))
-    places = {'PROJECT': str(project), 'INSTRUMENT': str(instrument)}
+    outside = folder / ('outside.zip' if command == 'export' else 'outside.irf')
+    places = {'PROJECT': str(project), 'INSTRUMENT': str(instrument), 'OUTSIDE': str(outside)}
     return subprocess.run(
-        [sys.executable, '-m', 'edi', *(places.get(word, word) for word in SAVING[command])],
+        [sys.executable, '-m', 'edi', *(places.get(w, w) for w in COMMANDS[command].split())],
         capture_output=True,
         text=True,
         timeout=60,
@@ -276,23 +316,46 @@ def saving_command(command, project, folder):
     )
 
 
-@pytest.mark.parametrize('command', SAVING)
+def test_every_command_of_the_parser_is_asked_or_takes_no_project():
+    assert sorted(parser_commands(build_parser())) == sorted([*COMMANDS, *NO_PROJECT]), (
+        'A new command is added to the cases below, or named as one that takes no project'
+    )
+    assert ONLY_READ.keys() <= COMMANDS.keys(), 'A command that only reads is run as well'
+
+
+@pytest.mark.parametrize('command', SAVING, ids=lambda command: command.replace(' ', '-'))
 def test_command_saves_a_healthy_project_in_place(command, tmp_path):
     project = copied('26.21', 'fitted', tmp_path)
     before = files(project)
-    run = saving_command(command, project, tmp_path)
+    run = run_command(command, project, tmp_path)
     assert run.returncode == 0 and files(project) != before, (
         f'{command} saves into the project it is given: {run.stderr}'
     )
 
 
-@pytest.mark.parametrize('command', SAVING)
-@pytest.mark.parametrize(('version', 'name'), UNREPAIRED)
-def test_saving_command_leaves_a_project_with_a_b_tied_to_a_u(version, name, command, tmp_path):
-    released = copied(version, name, tmp_path)
+@pytest.mark.parametrize('command', COMMANDS, ids=lambda command: command.replace(' ', '-'))
+def test_no_command_changes_a_project_with_a_b_tied_to_a_u(command, tmp_path):
+    released = held('mixed_displacements', tmp_path)
     before = files(released)
-    run = saving_command(command, released, tmp_path)
-    assert run.returncode != 0 and "constraint 'tie' mixes" in run.stderr, (
-        f'{command} refuses the project before its repair and names the constraint'
-    )
+    run = run_command(command, released, tmp_path)
     assert files(released) == before, f'{command} leaves every byte of the project'
+    assert "constraint 'tie' mixes" in run.stderr, f'{command} names the constraint'
+    if command not in ONLY_READ:
+        assert run.returncode != 0, f'{command} refuses the project before its repair'
+
+
+@pytest.mark.parametrize('tied', [False, True], ids=['untied', 'tied'])
+def test_scan_is_fitted_in_place_unless_a_b_is_tied_to_a_u(tied, tmp_path):
+    scan = held('tied_scan' if tied else 'untied_scan', tmp_path)
+    before = files(scan)
+    run = run_command('fit', scan, tmp_path)
+    if tied:
+        assert run.returncode != 0 and "constraint 'tie' mixes" in run.stderr, (
+            'The fit of the scan refuses and names the constraint'
+        )
+        assert files(scan) == before, 'The results of the scan and all else keep every byte'
+    else:
+        results = scan / 'analysis/results.csv'
+        assert run.returncode == 0 and files(scan)[results] != before[results], (
+            f'The fit of the scan writes its results into the project: {run.stderr}'
+        )
