@@ -336,6 +336,8 @@ Item {
             compare(parameter.free, true, "Read-only inspection cannot change the parameter's Free flag");
             mouseClick(surface, surface.width - 10, surface.height - 10);
             tryCompare(inspection, "opened", false, 2000, "Ordinary outside input closes the read-only popup");
+            // A click while the popup still fades opens nothing.
+            tryCompare(inspection, "visible", false, 2000, "The read-only popup is gone before the next click");
 
             control.readOnly = false;
             const popup = Ui.parameterPopup(this, control, data.tag === "table-cell" ? Qt.RightButton : Qt.LeftButton);
