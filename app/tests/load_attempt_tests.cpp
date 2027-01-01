@@ -18885,6 +18885,49 @@ private slots:
         QVERIFY(refused.at(0).at(0).toString().contains(QStringLiteral("changed while its figures were taken")));
     }
 
+    // A project whose constraint ties a B to a U waits for its repair, so Save report refuses and names the
+    // constraint. The report saved before, the list of reports and every other file keep their bytes.
+    void saveReportLeavesAProjectThatWaitsForItsRepair() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString place = root.filePath(QStringLiteral("held"));
+        std::filesystem::copy(EDI_SOURCE_DIR "/tests/fixtures/released_projects/26.21/mixed_displacements", place.toStdString(),
+                              std::filesystem::copy_options::recursive);
+        QVERIFY(QDir(place).mkpath(QStringLiteral("reports")));
+        QVERIFY(write(place + QStringLiteral("/reports/small.html"), "<html>The report saved before</html>\n"));
+        QVERIFY(write(place + QStringLiteral("/reports/report.edi"),
+                      "_edi.schema_version 3\n\nloop_\n_report_file.format\n_report_file.name\n_report_file.saved\n"
+                      "_report_file.project_last_modified\n_report_file.digest\n"
+                      "html small.html 2026-12-20T10:00:00Z 2026-12-20T09:00:00Z 6934ae4d8f553636\n"));
+        const auto files = [&place] {
+            QMap<QString, QByteArray> found;
+            QDirIterator each(place, QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
+            while (each.hasNext()) {
+                const QString path = each.next();
+                found.insert(path, bytes(path));
+            }
+            return found;
+        };
+        const auto before = files();
+        std::vector<std::string> warnings;
+        ProjectViewModel model(edi::load_project(place.toStdString(), [&](const std::string& message) { warnings.push_back(message); }),
+                               nullptr);
+        QVERIFY2(std::ranges::any_of(warnings, [](const std::string& message) { return message.find("constraint 'tie'") != std::string::npos; }),
+                 "The opening names the constraint");
+        ReportViewModel* report = model.report();
+        report->setActive(true);
+        QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit() && !model.calculating(), 60000);
+        QVERIFY(report->writesHtml());
+        QSignalSpy refused(report, &ReportViewModel::saveFailed);
+        QSignalSpy saved(report, &ReportViewModel::saved);
+        report->prepareSave();
+        report->saveReport(QStringLiteral("sans-serif"));
+        QTRY_VERIFY_WITH_TIMEOUT(saved.count() + refused.count() > 0, 60000);
+        QCOMPARE(saved.count(), 0);
+        QVERIFY2(refused.at(0).at(0).toString().contains(QRegularExpression(QStringLiteral("\\btie\\b"))), qPrintable(refused.at(0).at(0).toString()));
+        QCOMPARE(files(), before);
+    }
+
     // Results of a series changed on disk refuse the save once and are read again: the report is made again with them,
     // though the file kept its length and only another dataset was chosen since. A PDF is written.
     void changedSeriesResultsReachTheReport_data() {
