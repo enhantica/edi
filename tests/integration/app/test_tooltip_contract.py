@@ -250,7 +250,7 @@ ACTOR_STARTUP = {
     'tst_tutorial_navigation.qml': (
         'default',
         'gateTurnSelector',
-        'df7c9e8689580d464e514f61225294a1e200a815595b7a647c3acbf99b891fd7',
+        '5427d1c6fceba874f533edbe5809e45caaeaca014e140328cdc0cdc542c5472a',
     ),
     'tst_untitled_work.qml': (
         'direct',
