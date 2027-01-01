@@ -2765,7 +2765,8 @@ struct SequenceAdoption {
             auto& target = *live.experiments[i];
             auto& staged = *image.experiments[i];
             exchange_columns(target, staged, FitResultBankCategory::columns);
-            std::swap(target.fit_points, staged.fit_points);
+            std::swap(target.opened_points, staged.opened_points);
+            std::swap(target.opened_weight, staged.opened_weight);
             std::swap(target.admission, staged.admission);
             std::swap(target.background_estimate_mode, staged.background_estimate_mode);
             std::swap(target.background_estimate_inputs, staged.background_estimate_inputs);

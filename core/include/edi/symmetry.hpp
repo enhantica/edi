@@ -144,10 +144,26 @@ std::vector<std::size_t> fit_points_changed(const Project& project);
 // After a fit, and after a load where the saved number of points is that of the data: what the points were.
 void know_fitted_points(const Project& project, ExperimentBase& experiment);
 void know_saved_fit_points(Project& project);
+// The experiments of a joint fit whose weight is another than in that fit.
+std::vector<std::size_t> fit_weights_changed(const Project& project);
 // Whether the model lost something the fit used: its mark (FitResultRecord::lost_part), or a parameter of its list gone since.
 bool fit_lost_part(const Project& project);
+// What the fit's result depended on, remembered where it ends, for the two below.
+void know_fit_inputs(Project& project);
+// What the result depends on beside the fit's list and points, and is another now, while the project is open: the
+// parameters by unique name, fixed ones first of all, and whether the model itself is another. A name, a Free box or a
+// limit is no part of it, and what a relation sets is named only where nothing it could follow from is.
+struct FitInputsChanged {
+    std::vector<std::string> values;
+    bool model = false;
+    bool any() const { return model || !values.empty(); }
+};
+FitInputsChanged fit_inputs_changed(const Project& project);
 // Whether the fit's result is of other values, points or parts than the project has now ("Outdated").
 bool fit_outdated(const Project& project);
+// Whether the result is known to be of what the project has now, which a save asks before it works its figures out again.
+// Not so of a file that does not say which points and weights its fit had, though nothing calls that result outdated.
+bool fit_known_current(const Project& project);
 
 // A new atom site for `structure` (the owner, 2026-10-11): an element crysta computes for neutrons and for X-rays,
 // preferring one the structure does not hold yet, labelled by its element and the next free number; on the space
