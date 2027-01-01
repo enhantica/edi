@@ -168,10 +168,10 @@ def ascii_dataset(file, *, samples=True):
             row = [float(field) for field in fields]
         except ValueError:
             continue
-        # The owner rule skips negative scan points. The scan reference
+        # A negative scan point without an uncertainty is left out. The scan reference
         # in scan_template/REFERENCE.md uses Poisson sqrt(y), with tiny
         # sigma replaced below; the single-pattern importer differs.
-        if row[1] < 0:
+        if row[1] < 0 and not (len(row) == 3 and row[2] > 0):
             continue
         if len(row) == 2:
             row.append(math.sqrt(row[1]))
