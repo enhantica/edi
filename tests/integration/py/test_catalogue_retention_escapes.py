@@ -33,13 +33,15 @@ def test_catalogue_projection_refuses_every_retained_input_escape(
         'native': 'pd-neut-cwl_lbco-hrpt_start-4',
     }[channel]
     relative = Path('docs/user/cli') / case / 'project'
-    project = tmp_path / relative
+    # The native check reads the fixed copies of the examples, the others the published folders.
+    staged = fixed_source_path if channel == 'native' else Path
+    project = tmp_path / staged(relative)
     shutil.copytree(ROOT / fixed_source_path(relative), project)
     if channel == 'native':
         catalogue = json.loads((native.FIXTURE / 'catalogue-native.json').read_text())
         for record in catalogue.values():
             source = ROOT / fixed_source_path(record['project'])
-            shutil.copytree(source, tmp_path / record['project'])
+            shutil.copytree(source, tmp_path / staged(record['project']))
     monkeypatch.setattr(metadata_bytes, 'ROOT', tmp_path)
     module = {'scan': scan, 'loops': loops, 'native': native}.get(channel)
     if module is not None:
