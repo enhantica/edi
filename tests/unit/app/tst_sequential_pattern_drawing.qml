@@ -493,18 +493,10 @@ Item {
             compare(Preferences.patternYScale, "linear", "The drawing witness uses the ordinary fresh linear axis, with no presentation transform ambiguity");
             appWindow.update();
             verify(waitForRendering(appWindow.contentItem), "The initial series completes its next scene-synchronized frame");
-            // The chart can take another frame to draw its curve after the series has its points.
-            const firstPicture = Date.now();
-            let initialSeries = null, initial = null;
-            do {
-                initialSeries = observeSeries();
-                initial = snapshot(initialSeries);
-                if (initial !== null && analyze(initial).calculation.pixels >= 40)
-                    break;
-                appWindow.update();
-                wait(50);
-            } while (Date.now() - firstPicture < 5000);
-            console.info("SEQUENTIAL_INITIAL", data.kind, "ms", Date.now() - firstPicture);
+            const initialSeries = observeSeries();
+            const initial = snapshot(initialSeries);
+            if (initial !== null)
+                analyze(initial);
             verify(initial !== null && initial.calculation.pixels >= 40 && initial.calculation.offCurve === 0,
                    "The pixel observer must positively see the initial real calculated curve at its current physical coordinates");
             compare(measuredErrors(initial.measured, inputs[0].measured), 0,
