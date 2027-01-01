@@ -341481,6 +341481,9 @@ UNMEASURED:Jana2020 exporter pending; scoped red-first collection	tests/system/p
 1.170	tests/system/py/test_joint_bank_ties.py::test_two_bank_powder_ties_remove_one_joint_column_each[0]
 1.230	tests/system/py/test_joint_bank_ties.py::test_two_bank_powder_ties_remove_one_joint_column_each[1]
 1.180	tests/system/py/test_joint_bank_ties.py::test_two_bank_powder_ties_remove_one_joint_column_each[2]
+1.160	tests/system/py/test_joint_series.py::test_a_cut_last_point_is_fitted_again_and_no_other[cells]
+1.540	tests/system/py/test_joint_series.py::test_a_cut_last_point_is_fitted_again_and_no_other[line-break]
+1.210	tests/system/py/test_joint_series.py::test_a_cut_last_point_is_fitted_again_and_no_other[number]
 0.760	tests/system/py/test_joint_series.py::test_bad_point_is_listed_and_later_points_are_fitted[malformed]
 0.770	tests/system/py/test_joint_series.py::test_bad_point_is_listed_and_later_points_are_fitted[missing]
 0.730	tests/system/py/test_joint_series.py::test_bad_point_is_listed_and_later_points_are_fitted[zero-signal]
@@ -341491,7 +341494,6 @@ UNMEASURED:Jana2020 exporter pending; scoped red-first collection	tests/system/p
 0.660	tests/system/py/test_joint_series.py::test_damaged_join_refuses_before_changing_either_results_file[foreign-experiment]
 0.620	tests/system/py/test_joint_series.py::test_damaged_join_refuses_before_changing_either_results_file[foreign-header]
 0.740	tests/system/py/test_joint_series.py::test_damaged_join_refuses_before_changing_either_results_file[missing-experiment]
-0.660	tests/system/py/test_joint_series.py::test_damaged_join_refuses_before_changing_either_results_file[point-tail]
 0.900	tests/system/py/test_joint_series.py::test_dry_scan_does_not_seed_the_work_directory_from_an_ordinary_record
 0.040	tests/system/py/test_joint_series.py::test_invalid_group_declaration_is_scan_level[both-forms]
 0.040	tests/system/py/test_joint_series.py::test_invalid_group_declaration_is_scan_level[duplicate-bank]
