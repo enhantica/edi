@@ -735,6 +735,8 @@ def test_bootstrap_migrations_refuse_each_missing_tool_witness(tool):
         'current-public-workflows',
         'save-as-new-name',
         'table-header-count',
+        'library-warning-fixed-copy',
+        'nonpositive-retention',
     ],
 )
 def test_inventory_migration_refuses_every_dropped_successor(retired):

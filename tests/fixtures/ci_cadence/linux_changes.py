@@ -41,6 +41,10 @@ LINUX_STEP_LIMITS = {
         'Build the multithread kit and pack the site': 100,
         "List this platform's tests": 20,
     },
+    'lint': {
+        # 596b8a83d: the installer's page is measured on every change.
+        "The installer's buttons and lists stand in line, also with a larger font": 3,
+    },
     'native-linux': {
         NATIVE_BUILD: "${{ runner.os == 'Windows' && 150 || runner.os == 'Linux' && 80 || 74 }}",
     },
@@ -85,6 +89,44 @@ LINUX_STEP_LIMITS = {
 # ADR-0147 budgets the seeded series separately on Linux and the weekly suite on macOS.
 SYSTEM_JOB_MINUTES = {'system': LINUX_SYSTEM_MINUTES, 'system-macos': 120}
 
+ASSISTANT_CONTROLS_BEFORE = (
+    ''.join(
+        f'pixi run -e app --skip-deps app-test-{name} || status=1\n'
+        for name in (
+            'trial-lock',
+            'assistant-groups',
+            'assistant-ui',
+            'skill-targets',
+            'assistant-lifetime',
+            'load-attempts',
+        )
+    )
+    + 'exit $status'
+)
+ASSISTANT_CONTROLS = (
+    'programs=(edi_trial_lock_tests)\n'
+    'commands=(\n'
+    "'pixi run -e app --skip-deps app-test-trial-lock'\n"
+    "'pixi run -e app --skip-deps app-test-assistant-groups'\n"
+    "'pixi run -e app --skip-deps app-test-skill-targets'\n"
+    "'pixi run -e app --skip-deps app-test-assistant-lifetime'\n"
+    "'pixi run -e app --skip-deps app-test-combined-suites'\n"
+    ')\n'
+    'if [ "$APP_PLATFORM $CI_CADENCE" != \'macOS push\' ] && '
+    '[ "$APP_PLATFORM $CI_CADENCE" != \'Linux night\' ]; then\n'
+    'programs+=(edi_load_attempt_tests)\n'
+    "commands+=('pixi run -e app --skip-deps app-test-load-attempts')\n"
+    'fi\n'
+    'programs+=(edi_online_search_tests)\n'
+    "commands+=('pixi run -e app --skip-deps app-test-online-search')\n"
+    'for program in "${programs[@]}"; do\n'
+    'QT_QPA_PLATFORM=offscreen pixi run -e app --skip-deps python tools/ci/outcomes.py '
+    'qt-list "build/app/app/$program" || status=1\n'
+    'done\n'
+    'bash tools/ci/run-each.sh "${commands[@]}" || status=1\n'
+    'exit "$status"'
+)
+
 CHANGES = {
     # Every full run reads the list of known reds, the candidate too (ADR-0147).
     'changed settings': {'PYTEST_PLUGINS': KNOWN_REDS},
@@ -94,7 +136,11 @@ CHANGES = {
         'CRYSTA_SOURCE': {''},  # ADR-0148: where crysta comes from; empty is edi's own build
         'EDI_OUTCOMES': {'/fixture/edi/build/outcomes'},  # OUTCOMES
         'EDI_OUTCOME_PLATFORM': {'WebAssembly'},  # OUTCOMES
-        'EDI_OUTCOME_PART': {'browser site', 'browser survey'},  # OUTCOMES
+        'EDI_OUTCOME_PART': {
+            'browser site',
+            'browser survey',
+            'assistant controls 4/77',
+        },  # OUTCOMES
         'PYTEST_ADDOPTS': {'-p tools.ci.outcomes'},  # OUTCOMES
         'JOB_MINUTES': {'30', '40', '60', '90'},  # OUTCOMES: tests stop five minutes earlier
         'EDI_STATIC_APP_TREE': {'build/app'},  # the build job makes the moc sources (ROUTES)
@@ -104,6 +150,8 @@ CHANGES = {
         # ROUTES: git ends a fetch slower than this, and the checkout tries again.
         'GIT_HTTP_LOW_SPEED_LIMIT': {'500000'},
         'GIT_HTTP_LOW_SPEED_TIME': {'60'},
+        # b96203f35: lists the tests that still read a shipped example, for a while.
+        'EDI_LIVE_EXAMPLE_READS': {'report'},
         'SYSTEM_TIER': {'system'},  # ROUTES: the same job runs the CIF matrices
     },
     'steps': {
@@ -126,7 +174,8 @@ CHANGES = {
                     "EDI_APP_TARGETS='edi_app edi_app_tests edi_assistant_ui_tests'",
                     (
                         'EDI_QML_CACHEGEN=OFF '
-                        "EDI_APP_TARGETS='edi_app edi_app_tests edi_assistant_ui_tests'"
+                        "EDI_APP_TARGETS='edi_app edi_app_tests edi_assistant_ui_tests "
+                        "edi_scan_save_tests'"
                     ),
                 )
             ],
@@ -188,11 +237,10 @@ CHANGES = {
         # "The assistant's interface tests are a step of their own" (ADR-0147); see OWN_STEPS.
         ('test-linux', 'Check assistant edits, controls and runtime lifetime'): {
             'command': [
-                ('pixi run -e app --skip-deps app-test-assistant-ui || status=1\n', ''),
-                (
-                    'exit $status',
-                    'pixi run -e app --skip-deps app-test-online-search || status=1\nexit $status',
-                ),
+                # af6052d0e and 57d193d9f: each program names its cases before the first one runs,
+                # every command runs, and one failure stays red. The night has the load attempts
+                # in parts of their own (assistant_load_night).
+                (ASSISTANT_CONTROLS_BEFORE, ASSISTANT_CONTROLS),
             ],
         },
         # PR #790: the two-thread witness outgrew the test shard; see OWN_STEPS.
@@ -204,6 +252,7 @@ CHANGES = {
                     (
                         "steps.shard.outputs.assistant == 'true' || "
                         "steps.shard.outputs.assistant_ui == 'true' || "
+                        "steps.shard.outputs.assistant_ui_long == 'true' || "
                         "steps.shard.outputs.assistant_ui_slow == 'true'"
                     ),
                 )
@@ -283,6 +332,25 @@ REQUIRED_TASK_CHANGES = {'app-test-assistant-lifetime', 'app-test-scan-save'}
 
 # Tasks the accepted steps call. Each change names the reviewed command it replaces.
 TASKS = {
+    # 566c627b1: the same program runs, and a listed test without a result is a failure.
+    'app-test-trial-lock': [
+        (
+            'QT_QPA_PLATFORM=offscreen build/app/app/edi_trial_lock_tests',
+            (
+                'QT_QPA_PLATFORM=offscreen python tools/ci/outcomes.py qt-run '
+                'build/app/app/edi_trial_lock_tests'
+            ),
+        ),
+    ],
+    'app-test-load-attempts': [
+        (
+            'QT_QPA_PLATFORM=offscreen build/app/app/edi_load_attempt_tests',
+            (
+                'QT_QPA_PLATFORM=offscreen python tools/ci/outcomes.py qt-run '
+                'build/app/app/edi_load_attempt_tests'
+            ),
+        ),
+    ],
     # 81044912a: run the same binary and recognize only the registered native assertion.
     'app-test-scan-save': [
         (
