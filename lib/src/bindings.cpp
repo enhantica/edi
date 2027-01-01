@@ -7852,6 +7852,8 @@ NB_MODULE(_edi, m) {
                std::optional<std::string> x_axis, std::optional<double> correlation_threshold,
                std::optional<std::vector<std::string>> excluded, std::optional<std::string> colour_scheme,
                std::optional<std::string> correlation_experiment) {
+                // Asked before the calculation, which clears the pattern shown.
+                edi::refuse_report_of_mixed_displacements(self);
                 calculate_for_report(self);
                 const edi::ReportOverrides overrides =
                     report_overrides(offline, std::move(x_axis), correlation_threshold, std::move(excluded),

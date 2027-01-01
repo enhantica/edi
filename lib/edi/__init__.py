@@ -1034,6 +1034,22 @@ if not _DATA_DIR.is_dir():
     _DATA_DIR = _here.parent.parent / 'data'
 
 
+def _lies_in(path: _Path, folder: str) -> bool:
+    """Whether ``path`` is in ``folder`` as it is written, or where its links lead.
+
+    The file system compares the folders, so another letter case is the same folder where it is.
+    """
+    as_written = _Path(_os.path.abspath(path))  # noqa: PTH100 - takes out '..', follows no link
+    for place in (as_written, path.resolve()):
+        for parent in place.parents:
+            try:
+                if parent.samefile(folder):
+                    return True
+            except OSError:  # a folder that is not there yet
+                continue
+    return False
+
+
 class Report:
     """The report facade (ADR-0036 §7), mirroring diffraction-lib's ``project.report``.
 
@@ -1204,6 +1220,7 @@ class Report:
         correlation_experiment: str | None = None,
     ) -> _Path:
         """``save_html``'s write, returning the path written (python -m edi report names it)."""
+        target = self._target(path, '.html')
         text = self.as_html(
             offline=offline,
             x_axis=x_axis,
@@ -1212,7 +1229,7 @@ class Report:
             colour_scheme=colour_scheme,
             correlation_experiment=correlation_experiment,
         )
-        return self._write(path, '.html', text)
+        return self._write(target, text)
 
     def save_cif(self, path: str | _Path | None = None) -> None:
         """Write the report as a CIF to ``path``, by default ``<project>/reports/<name>.cif``.
@@ -1221,16 +1238,25 @@ class Report:
         its s.u. It says where and returns nothing a notebook would echo. A failed write leaves the
         file already at ``path`` as it was.
         """
-        written = self._write(path, '.cif', self._project._report_cif_text())
+        target = self._target(path, '.cif')
+        written = self._write(target, self._project._report_cif_text())
         print(f"Saving report to '{written}'")
 
-    def _write(self, path: str | _Path | None, suffix: str, text: str) -> _Path:
+    def _target(self, path: str | _Path | None, suffix: str) -> _Path:
+        """The report's file, asked for before anything is calculated for it."""
         if path is None:
             folder = self._project.metadata.path
             if folder is None:
                 raise ValueError('the project has no folder: save it first, or give a path')
             path = _Path(folder) / 'reports' / f'{self._project.name or "report"}{suffix}'
         path = _Path(path)
+        folder = self._project.metadata.path
+        # A project waiting for a constraint has no calculated pattern to write over its reports.
+        if folder is not None and _lies_in(path, folder):
+            self._project._refuse_report_of_mixed_displacements()
+        return path
+
+    def _write(self, path: _Path, text: str) -> _Path:
         # Written whole and renamed over the old file as project output (edi ADR-0039), so a
         # failed write leaves the old file and nothing behind a link is written. A path outside
         # the project is the caller's own: only its folder is the root there.
@@ -1238,9 +1264,6 @@ class Report:
         root = _Path(folder) if folder is not None else None
         if root is None or not path.absolute().is_relative_to(root.absolute()):
             root = path.parent
-        # A project waiting for a constraint has no calculated pattern to write over its reports.
-        if folder is not None and path.resolve().is_relative_to(_Path(folder).resolve()):
-            self._project._refuse_report_of_mixed_displacements()
         _output.write_project_file(root.absolute(), path.absolute(), text)
         return path
 
