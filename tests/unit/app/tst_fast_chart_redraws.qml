@@ -932,7 +932,9 @@ Item {
             verify(waitForPolish(win.contentItem) && waitForRendering(win.contentItem), "Every page at exactly the minimum has a completed frame");
             if (data.index > 0) {
                 const sidebar = findChild(pageBody(data.page), "workflow." + data.page + ".sidebarHost");
-                tryVerify(() => sidebar && Ui.exposed(sidebar) && Math.abs(sidebar.width - win.width) <= 1, 2000,
+                // It slides in from the side: its place counts as well as its width.
+                tryVerify(() => sidebar && Ui.exposed(sidebar) && Math.abs(sidebar.width - win.width) <= 1
+                          && Math.abs(sidebar.mapToItem(win.contentItem, 0, 0).x) <= 1, 2000,
                           "The selected sidebar is usable across the whole minimum-width page");
             }
             const current = pageBody(data.page), image = grabImage(win.contentItem);
