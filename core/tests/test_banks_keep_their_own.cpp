@@ -39,6 +39,7 @@ edi::DataFileRead two_patterns(const edi::BraggPdExperiment& experiment, const s
 // The blocks of a load put in the project as the app does: the banks of one dataset.
 std::vector<Block> put(edi::Project& project, const edi::PlainDataLoad& load) {
     REQUIRE(load.banked_dataset.has_value());
+    const std::string dataset = load.banked_dataset.value_or("");
     REQUIRE(load.more.size() == 1);
     std::vector<Block> blocks{std::make_shared<edi::BraggPdExperiment>(load.experiment),
                               std::make_shared<edi::BraggPdExperiment>(load.more.front())};
@@ -46,8 +47,8 @@ std::vector<Block> put(edi::Project& project, const edi::PlainDataLoad& load) {
     for (const Block& block : blocks) {
         auto member = std::make_shared<edi::ExperimentDataset>();
         member->dataset_id = block->name.value();
-        member->experiment_id = *load.banked_dataset;
-        member->shared_dataset = *load.banked_dataset;
+        member->experiment_id = dataset;
+        member->shared_dataset = dataset;
         members.push_back(member);
     }
     project.experiments.assign({blocks[0], blocks[1]});
@@ -170,7 +171,8 @@ TEST_CASE("a term of the calibration a fit gave stays when data are loaded over 
         CHECK(told.replaced == std::vector<std::pair<std::string, double>>{{kOffset, -9.25}, {kQuadratic, -1.54}});
         CHECK(load.experiment.instrument.calib_d_to_tof_linear.value.get() == 7476.91);
         CHECK(load.experiment.instrument.calib_d_to_tof_offset.value.get() == -3.0);
-        CHECK(load.experiment.data->intensity_meas.size() == 20);
+        const auto& data = load.experiment.data;
+        CHECK((data ? data->intensity_meas.size() : 0) == 20);
     }
     SUBCASE("one fitted and typed over since") {
         own.calib_d_to_tof_linear.uncertainty = crysta::Uncertainty::known(0.02);
