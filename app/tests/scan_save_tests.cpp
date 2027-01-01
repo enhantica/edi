@@ -58,6 +58,7 @@
 #include <QRegularExpression>
 #include <QScopeGuard>
 #include <QSettings>
+#include "combined_suites.hpp"
 #include "drawn_test_control.hpp"
 #include "staged_fit_screen.hpp"
 #include "held_lock.hpp"
@@ -12168,6 +12169,10 @@ private slots:
     }
 };
 int set_aside_folder_tests(int argc, char** argv);  // set_aside_folder_tests.cpp
+static int scan_save_tests(int argc, char** argv) {
+    ScanSaveTests tests;
+    return QTest::qExec(&tests, argc, argv);
+}
 
 int main(int argc, char** argv) {
 #if defined(EDI_REFUSES_EXCLUSIVE_RENAME)
@@ -12187,11 +12192,9 @@ int main(int argc, char** argv) {
     index.close();
     const auto url = QUrl::fromLocalFile(catalogue + "/").toString();
     qputenv("EDI_ONLINE_SOURCES", ("cod=" + url + ";easydiffraction=" + url).toUtf8());
-    ScanSaveTests tests;
-    int failed = QTest::qExec(&tests, argc, argv);
     // A function named on the command line is one of this file's.
-    if (argc == 1) failed += set_aside_folder_tests(argc, argv);
-    return failed;
+    if (argc > 1 && argv[1][0] != '-') return scan_save_tests(argc, argv);
+    return run_suites(argc, argv, {scan_save_tests, set_aside_folder_tests});
 }
 #include "scan_save_tests.moc"
 
