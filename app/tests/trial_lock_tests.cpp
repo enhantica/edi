@@ -1335,7 +1335,7 @@ private slots:
             alias.parameter_unique_name = name_of(project, parameter);
             project.aliases.push_back(alias);
         };
-        name_alias("length", bank.instrument.setup_wavelength);
+        name_alias("length", *bank.instrument.setup_wavelength);
         const edi::ExperimentTypeTokens tof{"powder", "time-of-flight", "neutron", "bragg"};
         const auto retype = [&] {
             return edi::Edit::replace_experiment(project, bank, edi::simulation_experiment(bank.name.value(), tof, std::string()));
@@ -1375,7 +1375,7 @@ private slots:
         QCOMPARE(model.experiments.size(), std::size_t(3));
         QVERIFY(project->applyEdit(edi::Edit::fitting_mode(model, "joint"), true).applied);
         const auto offset = [&](std::size_t bank) {
-            return name_of(model, model.experiments[bank]->instrument.calib_twotheta_offset);
+            return name_of(model, *model.experiments[bank]->instrument.calib_twotheta_offset);
         };
         const auto scale = [&](std::size_t bank) {
             return name_of(model, model.experiments[bank]->linked_structures[0]->scale);
