@@ -621,3 +621,111 @@ def test_an_edit_of_a_value_does_no_more_work_with_aliases(work):
     assert hundred['blocks'] <= none['blocks'], (
         f'{hundred["blocks"]} blocks with a hundred aliases, {none["blocks"]} without'
     )
+
+
+def bank_of(project):
+    return project.experiments['bank']
+
+
+KEEPING = {
+    'flag': lambda project: setattr(
+        bank_of(project).linked_structures['phase'].scale, 'free', True
+    ),
+    'text': lambda project: setattr(
+        project.structures['phase'].atom_sites['A'], 'type_symbol', 'Fe'
+    ),
+    'choice': lambda project: setattr(
+        bank_of(project).peak_profile, 'function', 'cwl_tch_pseudo_voigt_fcj'
+    ),
+    'choice of the same': lambda project: setattr(
+        bank_of(project).background, 'type', 'line-segment'
+    ),
+}
+
+
+@pytest.mark.parametrize('action', KEEPING.values(), ids=KEEPING.keys())
+def test_an_edit_that_removes_nothing_leaves_the_names_as_they_were_written(tmp_path, action):
+    aliases = {
+        'b_last': 'other.atom_site.A.adp_iso',
+        'a_first': 'bank.broad_gauss_w',
+        'point': 'bank.background.left',
+    }
+    folder = projects.small(
+        tmp_path / 'small', aliases, {'z': 'a_first = 0.125', 'y': 'point = 3'}
+    )
+    project = edi.Project.load(folder)
+    project.save_as(str(tmp_path / 'before'))
+    names = (tmp_path / 'before/analysis/analysis.edi').read_bytes()
+
+    text = told(lambda: action(project))
+
+    assert not named(text, aliases, {'z': 'a_first = 0.125'}), 'no name is said to go: ' + text
+    project.save_as(str(tmp_path / 'after'))
+    assert (tmp_path / 'after/analysis/analysis.edi').read_bytes() == names, (
+        'the aliases and constraints are saved as before, byte for byte'
+    )
+
+
+def test_a_short_alias_gets_its_full_name_when_a_second_block_is_added(tmp_path):
+    donor = edi.Project.load(projects.small(tmp_path / 'donor', {}, {}))
+    other, twin = donor.structures['other'], donor.experiments['twin']
+    unlink_everywhere(donor, 'other')
+    donor.experiments.remove('twin')
+    donor.structures.remove('other')
+    aliases = {'site': 'structure.A.adp_iso', 'width': 'bank.broad_gauss_w'}
+    constraints = {'held': 'site = 0.5', 'kept': 'width = 0.125'}
+    project = edi.Project.load(projects.crystal(tmp_path / 'one', aliases, constraints))
+
+    project.structures.add(other)
+    assert rows(project) == (
+        {'site': 'phase.atom_site.A.adp_iso', 'width': aliases['width']},
+        constraints,
+    ), 'the short name could now mean either structure, so it is written in full'
+    project.experiments.add(twin)
+    project.calculate()
+
+    saved = reopened(project, tmp_path / 'saved')
+    for read in (project, saved):
+        assert read.structures['phase'].atom_sites['A'].adp_iso.value == 0.5, (
+            'the alias sets its own'
+        )
+        assert read.structures['other'].atom_sites['A'].adp_iso.value != 0.5, (
+            'and no other structure'
+        )
+        widths = [
+            read.experiments[name].instrument_profile.broad_gauss_w for name in ('bank', 'twin')
+        ]
+        assert widths[0].value == 0.125, 'the width of the bank follows its constraint'
+        assert widths[1].value != 0.125, 'that of the added bank does not'
+
+
+@pytest.mark.parametrize('boxes', ['ticked', 'unticked'])
+@pytest.mark.parametrize('kind', projects.AUTO_FIT)
+def test_auto_fit_keeps_the_constraints_of_the_user(tmp_path, kind, boxes):
+    folder = projects.auto_fit(tmp_path / f'{kind}-{boxes}', kind, ticked=boxes == 'ticked')
+    project = edi.Project.load(folder)
+    aliases, constraints = rows(project)
+    if kind == 'powder':
+        bank = project.experiments[0]
+        source, ratio = bank.background[0].intensity, 500
+        followers = [(bank.background[1].intensity, 1), (bank.absorption.mu_r, ratio)]
+    else:
+        extinction = project.experiments[0].extinction
+        source, followers = extinction.domain_radius, [(extinction.crystal_radius, 1000)]
+    start = source.value
+
+    report = project.fit_sequence()
+
+    assert report['status'] == 'completed', 'Auto fit completes'
+    assert source.value != start, 'the value the others follow is fitted'
+    after = rows(project)
+    # Auto fit may add a tie of its own, such as one B for two atoms of a site.
+    assert {name: after[0].get(name) for name in aliases} == aliases, 'every alias stays'
+    assert {name: after[1].get(name) for name in constraints} == constraints, (
+        'every constraint stays'
+    )
+    for value, divisor in followers:
+        assert value.value == pytest.approx(source.value / divisor, rel=1e-12), (
+            'the constraint still sets its value'
+        )
+        assert value.user_constrained, 'which is not fitted by itself'

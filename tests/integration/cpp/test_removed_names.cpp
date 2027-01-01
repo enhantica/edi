@@ -165,3 +165,83 @@ TEST_CASE("names of what stays follow an experiment that data of another name re
     CHECK_MESSAGE(rows(project) == renamed, "every alias names its parameter under the new name");
     CHECK_MESSAGE(edi::relation_problem(project).empty(), "and the relations hold");
 }
+
+TEST_CASE(
+    "a second structure gives a short alias its full name and Undo gives the short one back") {
+    edi::Project project = two_experiments();
+    edi::ParameterAlias row;
+    row.id = std::string("lead");
+    row.parameter_unique_name = std::string("structure.Pb.adp_iso");
+    project.aliases.push_back(row);
+    REQUIRE_MESSAGE(edi::relation_problem(project).empty(),
+                    "the short name holds while there is one structure");
+    Strings before = rows(project);
+    edi::Structure second = *project.structures[0];
+    second.name = std::string("second");
+
+    const edi::Edit add = edi::Edit::add_structure(project, second);
+    const edi::Capture held = edi::capture(project, add.footprint());
+    add.apply_result(&project);  // as the app makes its edits
+    const std::vector<edi::Slot> step =
+        edi::changed_slots(held, edi::capture(project, add.footprint()));
+    const std::string folder = edi::link_folder(project);
+
+    Strings full = before;
+    full[4] = "lead pbso4.atom_site.Pb.adp_iso";
+    for (int round = 0; round < 2; ++round) {
+        CAPTURE(round);
+        CHECK_MESSAGE(rows(project) == full,
+                      "only the short name changes, to the full one of the same parameter");
+        CHECK_MESSAGE(edi::relation_problem(project).empty(),
+                      "the relations hold with two structures");
+        edi::restore_slots(project, step, edi::Side::Before, folder);
+        CHECK_MESSAGE(rows(project) == before, "Undo gives the short name back");
+        CHECK_MESSAGE(edi::relation_problem(project).empty(),
+                      "the relations hold with one structure");
+        edi::restore_slots(project, step, edi::Side::After, folder);
+    }
+}
+
+TEST_CASE("an added experiment changes no alias of another and Undo leaves them") {
+    edi::Project project = two_experiments();
+    edi::ParameterAlias row;
+    row.id = std::string("width");
+    row.parameter_unique_name = std::string("lab.broad_gauss_w");
+    project.aliases.push_back(row);
+    const Strings before = rows(project);
+    edi::BraggPdExperiment third = *project.experiments[place(project, "lab")];
+    third.name = std::string("third");
+
+    const edi::Edit add = edi::Edit::add_experiments(project, {third});
+    const edi::Capture held = edi::capture(project, add.footprint());
+    add();
+    const std::vector<edi::Slot> step =
+        edi::changed_slots(held, edi::capture(project, add.footprint()));
+    REQUIRE_MESSAGE(project.experiments.size() == 3, "the experiment is added");
+    CHECK_MESSAGE(edi::relation_problem(project).empty(), "every alias still names one parameter");
+    edi::restore_slots(project, step, edi::Side::Before, edi::link_folder(project));
+    CHECK_MESSAGE(rows(project) == before, "after Undo every row is as it was");
+}
+
+TEST_CASE("an edit that removes nothing leaves the written names byte for byte") {
+    edi::Project project = two_experiments();
+    edi::ExperimentBase& lab = *project.experiments[place(project, "lab")];
+    edi::AtomSite& lead = *project.structures[0]->atom_sites[0];
+    const auto names = [&project] {
+        const std::string text = edi::block_edi_text(project, edi::BlockKind::ANALYSIS);
+        return text.substr(text.find("_alias.id"));
+    };
+    const std::string before = names();
+    const std::vector<std::pair<const char*, edi::Edit>> edits{
+        {"a flag", edi::Edit::set_free(project, {{"lab.linked_structure.pbso4.scale", false}})},
+        {"a text", edi::Edit::project_name(project, "lead_sulfate")},
+        {"a choice of another ADP type",
+         edi::Edit::adp_type(*project.structures[0], lead, "Uiso")},
+        {"a choice of the same background", edi::Edit::background_type(lab, lab.background_type)},
+    };
+    for (const auto& [name, edit] : edits) {
+        CAPTURE(name);
+        edit();
+        CHECK_MESSAGE(names() == before, "the aliases and constraints are written as before");
+    }
+}

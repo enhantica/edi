@@ -2225,8 +2225,11 @@ UNMEASURED:awaiting-ci	tests/integration/cpp/test_rank_selection.cpp::A reopened
 0.028	tests/integration/cpp/test_rank_selection.cpp::An ordinary edit omits an untouched undetermined parameter from history
 UNMEASURED:awaiting-ci	tests/integration/cpp/test_rank_selection.cpp::Undo and Redo of a fit bring back the advice for undetermined values
 UNMEASURED:awaiting-ci	tests/integration/cpp/test_removed_names.cpp::Undo of a removed experiment brings its names back in their order and Redo takes them again
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_removed_names.cpp::a second structure gives a short alias its full name and Undo gives the short one back
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_removed_names.cpp::an added experiment changes no alias of another and Undo leaves them
 UNMEASURED:awaiting-ci	tests/integration/cpp/test_removed_names.cpp::an alias that named nothing before a removal stays and is refused as before
 UNMEASURED:awaiting-ci	tests/integration/cpp/test_removed_names.cpp::an edit that fails leaves every alias and constraint
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_removed_names.cpp::an edit that removes nothing leaves the written names byte for byte
 UNMEASURED:awaiting-ci	tests/integration/cpp/test_removed_names.cpp::names of what stays follow an experiment that data of another name replace
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_rename_mode_rows.cpp::a renamed magnetic site keeps its modes and its pattern
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_rename_mode_rows.cpp::a renamed magnetic site keeps its modes through a save
@@ -242595,7 +242598,6 @@ UNMEASURED:not-completed-in-this-run	tests/integration/py/test_release_reference
 0.020	tests/integration/py/test_removed_absorption_surfaces.py::test_removed_absorption_field_is_absent_from_every_public_surface[gui]
 0.000	tests/integration/py/test_removed_absorption_surfaces.py::test_removed_absorption_field_is_absent_from_every_public_surface[parameters]
 0.010	tests/integration/py/test_removed_absorption_surfaces.py::test_removed_absorption_field_is_absent_from_every_public_surface[python_surface]
-UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_a_hundred_aliases_do_not_double_the_work_of_a_removal
 UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_a_refused_removal_leaves_every_name[a structure still linked]
 UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_a_refused_removal_leaves_every_name[no such atom]
 UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_a_refused_removal_leaves_every_name[no such background]
@@ -242606,9 +242608,15 @@ UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_a_refuse
 UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_a_removal_after_a_rename_takes_the_aliases_under_the_new_names
 UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_a_removal_that_touches_no_name_says_nothing_about_names
 UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_a_removed_moment_takes_its_names_along
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_a_short_alias_gets_its_full_name_when_a_second_block_is_added
 UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_an_alias_is_still_found_when_one_structure_is_left
 UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_an_alias_never_reads_the_structure_that_replaced_its_own[full]
 UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_an_alias_never_reads_the_structure_that_replaced_its_own[short]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_an_edit_of_a_value_does_no_more_work_with_aliases
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_an_edit_that_removes_nothing_leaves_the_names_as_they_were_written[choice of the same]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_an_edit_that_removes_nothing_leaves_the_names_as_they_were_written[choice]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_an_edit_that_removes_nothing_leaves_the_names_as_they_were_written[flag]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_an_edit_that_removes_nothing_leaves_the_names_as_they_were_written[text]
 UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_an_experiment_file_deleted_by_hand_names_what_to_delete
 UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_an_experiment_takes_its_names_in_either_spelling[long]
 UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_an_experiment_takes_its_names_in_either_spelling[short]
@@ -242617,7 +242625,12 @@ UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_another_
 UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_another_model_takes_the_names_only_the_old_one_had[extinction]
 UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_another_model_takes_the_names_only_the_old_one_had[peak profile]
 UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_another_model_takes_the_names_only_the_old_one_had[surface roughness]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_auto_fit_keeps_the_constraints_of_the_user[crystal-ticked]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_auto_fit_keeps_the_constraints_of_the_user[crystal-unticked]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_auto_fit_keeps_the_constraints_of_the_user[powder-ticked]
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_auto_fit_keeps_the_constraints_of_the_user[powder-unticked]
 UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_d1a_goes_with_its_names_and_the_rest_calculates_fits_and_saves
+UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_the_work_of_a_removal_does_not_grow_with_the_aliases
 UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_two_constraints_with_one_expression_go_together
 UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_what_leaves_takes_its_names_and_leaves_the_others[atom site]
 UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_what_leaves_takes_its_names_and_leaves_the_others[background type]

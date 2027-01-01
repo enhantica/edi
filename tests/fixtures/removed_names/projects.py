@@ -108,6 +108,10 @@ def staged_project_files(staged):
         'without-d1a-file': without_d1a_file,
         'without-d1a-names': without_d1a_names,
     }.get(staged.name)
+    kind, _, boxes = staged.name.partition('-')
+    if write is None and kind in AUTO_FIT:
+        with tempfile.TemporaryDirectory() as folder:
+            return tree(auto_fit(Path(folder) / 'project', kind, ticked=boxes == 'ticked'))
     if write is None:
         # Saved by edi after the removal: the same laboratory pattern and no other.
         source = EXAMPLES / 'pd-neut-xray-cwl_pbso4-d1a-lab/project/experiments/lab.edi'
@@ -167,6 +171,47 @@ def example(root, name):
     """A disposable copy of a published example."""
     shutil.copytree(EXAMPLES / name / 'project', root)
     return Path(root)
+
+
+AUTO_FIT = {
+    # A value of the background and one of the absorption follow another background value.
+    'powder': (
+        'pd-neut-cwl_lbco-hrpt',
+        {
+            'first': 'hrpt.background.1.intensity',
+            'second': 'hrpt.background.2.intensity',
+            'radius': 'hrpt.absorption.mu_r',
+        },
+        {'flat': 'second = first', 'absorbed': 'radius = first / 500'},
+    ),
+    # The size of the crystal follows that of its domains, both of the extinction.
+    'crystal': (
+        'sc-neut-cwl_tb2ti2o7-heidi_isotropic-extinction',
+        {
+            'size': 'heidi.extinction.crystal_radius',
+            'domain': 'heidi.extinction.domain_radius',
+        },
+        {'tied': 'size = domain / 1000'},
+    ),
+}
+
+
+def auto_fit(root, name, *, ticked):
+    """An example with constraints on what Auto fit may try; `ticked` leaves its Free boxes."""
+    source, aliases, constraints = AUTO_FIT[name]
+    root = example(root, source)
+    (experiment,) = (root / 'experiments').glob('*.edi')
+    if name == 'powder':
+        absorbing = '_absorption.type cylinder-hewat\n_absorption.mu_r 0.1\n\n_background.type'
+        change(experiment, '_background.type', absorbing)
+    if not ticked:
+        for file in (experiment, *(root / 'structures').glob('*.edi')):
+            text = file.read_text(encoding='utf-8')
+            file.write_text(re.sub(r'(\d)\(\d*\)', r'\1', text), encoding='utf-8')
+    (root / 'analysis/analysis.edi').write_text(
+        '_edi.schema_version 3\n\n_fitting_mode.type single\n', encoding='utf-8'
+    )
+    return relate(root, aliases, constraints)
 
 
 def large(root, aliases, constraints, *, points=1500):
