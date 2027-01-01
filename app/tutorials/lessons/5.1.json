@@ -68,8 +68,8 @@
         },
         {
           "title": "Read the fit results",
-          "expectChi2": 6.69,
-          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 6.69 (it was 36.23 before this fit). Then close the results with **OK** in the dialog.",
+          "expectChi2": 5.68,
+          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 5.68 (it was 80.88 before this fit). Then close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.list",
           "check": "results-closed"
@@ -84,7 +84,7 @@
         },
         {
           "title": "Read the fitted Co2 moment",
-          "text": "**Co2 My**, the moment of Co2 along b, is about 2.54 μB with an s.u. of about 0.04 μB; it started at 2.0 μB.",
+          "text": "**Co2 My**, the moment of Co2 along b, is about 2.63 μB with an s.u. of about 0.04 μB; it started at 2.0 μB.",
           "page": "analysis",
           "target": "parameters.value@structure.atom_site_moment.Co2.crystalaxis_y",
           "tab": "basic"
@@ -117,7 +117,7 @@
         },
         {
           "title": "Read a purely magnetic reflection",
-          "text": "A reflection with **F² calc** near zero and a large **|F_M⊥|² calc** is purely magnetic: the first row, 1 0 0 at 2θ about 10.8°, has F² calc 0.000 and |F_M⊥|² calc about 7.0. Next: lesson 5.2, Find k, looks for the propagation vector when no magnetic model is known.",
+          "text": "A reflection with **F² calc** near zero and a large **|F_M⊥|² calc** is purely magnetic: the first row, 1 0 0 at 2θ about 10.8°, has F² calc 0.000 and |F_M⊥|² calc about 7.4. Next: lesson 5.2, Find k, looks for the propagation vector when no magnetic model is known.",
           "page": "experiment",
           "target": "reflections.list",
           "tab": "info"

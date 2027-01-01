@@ -432,19 +432,20 @@
         - '^_extinction\.coefficient_11 0\.058[345]\('
 
 '5.1':
+  # The example frees 17 background points that were estimated and held before, which changes the moments.
   app:
     manual: Inspect the magnetic model, its moments or its fit values in the App.
   python:
     result:
       step-07:
-        - '^1 0 0\s+10\.7[89]\s+0\.0\s+7\.[01]\s*$'
+        - '^1 0 0\s+10\.79\s+0\.0\s+7\.[345]\s*$'
   cli:
     commands: [step-01, step-02, step-03, step-04, step-05, step-06, step-07]
     result:
       step-06:
         # Fast descent regression pin for the fitted Co2 moment.
-        - '^Co2\s+0\s+2\.54[123]\('
-        - '^_fit_result\.reduced_chi_square 6\.(?:68|69)\d*$'
+        - '^Co2\s+0\s+2\.6(?:2[89]|30)\('
+        - '^_fit_result\.reduced_chi_square 5\.6(?:7[89]|8)\d*$'
 
 '5.2':
   app:
