@@ -104,7 +104,7 @@
     "text": "The atom sites: element, position, occupancy and displacement."
   },
   "structure|group.atom_site_aniso": {
-    "title": "Atomic displacements",
+    "title": "Atomic displacement",
     "text": "Each site’s displacement, how far its atom vibrates around its position: isotropic (B iso, the same in every direction) for most sites, or the six anisotropic components for a site given an anisotropic type."
   },
   "structure|sideBar.tab.extras": {
@@ -180,7 +180,7 @@
     "text": "Absorption by the sample."
   },
   "experiment|group.preferred_orientation": {
-    "title": "Preferred orientation",
+    "title": "Preferred orientations",
     "text": "Preferred orientation of the crystallites."
   },
   "experiment|group.scattering_source": {
