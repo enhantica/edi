@@ -355279,6 +355279,12 @@ UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_it_refuses_by
 UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_it_refuses_by_the_constraints_name[save]
 UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_it_refuses_by_the_constraints_name[save_as]
 UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_undo_of_the_saved_fit_refuses_and_changes_nothing
+UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_no_report_is_written_over_the_saved_one[save]
+UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_no_report_is_written_over_the_saved_one[save_html]
+UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_no_report_is_written_over_the_saved_one[save_html inside]
+UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_no_report_is_written_over_the_saved_one[save_cif]
+UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_a_report_beside_the_project_is_still_written
+UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_the_report_command_refuses_and_changes_nothing
 UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_a_repair_frees_it[removed]
 UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_a_repair_frees_it[switched off]
 UNMEASURED:awaiting-candidate-run	tests/test_tied_b_and_u.py::test_a_repair_frees_it[changed]
