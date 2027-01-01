@@ -216,9 +216,24 @@ TestCase {
         const graph = ChartOracle.graph(chart);
         const plot = ChartOracle.plot(chart);
         verify(graph !== null && plot.width > 0, " I27 pointer tests reach the actual Graphs plot area");
+        // A change of the range is drawn as a movement: each reading waits until the view stands.
+        const stands = why => {
+            let before = [NaN, NaN];
+            tryVerify(() => {
+                const now = [axis.min, axis.max], still = now[0] === before[0] && now[1] === before[1];
+                before = now;
+                if (!still)
+                    wait(200);
+                return still;
+            }, 10000, why);
+        };
+        stands("The opened pattern comes to rest before its range is read");
         const left = axis.min, right = axis.max, span = right - left;
         mouseWheel(graph, plot.x + plot.width / 4, plot.y + plot.height / 2, 0, 120);
-        tryVerify(() => Math.abs(axis.min - (left + .05 * span)) < 1e-6 && Math.abs(axis.max - (left + .85 * span)) < 1e-6, 2000, " seam 19 wheel zoom keeps pointer anchor fixed and scales span by point eight");
+        tryVerify(() => axis.min !== left, 10000, " seam 19 the wheel zoom begins");
+        stands(" seam 19 the wheel zoom comes to rest");
+        verify(Math.abs(axis.min - (left + .05 * span)) < 1e-6 && Math.abs(axis.max - (left + .85 * span)) < 1e-6, " seam 19 wheel zoom keeps pointer anchor fixed and scales span by point eight: " +
+               [left, right, axis.min, axis.max].join(", "));
         mouseClick(object("chart.toolbar.reset"));
         tryVerify(() => Math.abs(axis.min - left) < 1e-6 && Math.abs(axis.max - right) < 1e-6, 2000, " I27 reset restores the entire shared x range");
         mouseClick(object("chart.toolbar.pan"));
