@@ -10123,13 +10123,13 @@ private slots:
         QSignalSpy said(project, &ProjectViewModel::message);
         const auto last = [&] { return said.isEmpty() ? QString() : said.last().first().toString(); };
         const auto words = [&](const QString& reason) {
-            return reason + QStringLiteral(" The results it had before are only in ") + QDir::toNativeSeparators(place()) +
-                   QStringLiteral(" and are gone when the project is closed: copy them from there before, or save the "
-                                  "project to a folder");
+            return reason + QStringLiteral("Earlier results of this scan are in ") + QDir::toNativeSeparators(place()) +
+                   QStringLiteral(" only until the project is closed. To keep them, copy them from there or save the "
+                                  "project to a folder.");
         };
         project->takeSetAside();
-        QTRY_COMPARE(last(), words(QStringLiteral("A fit of this scan ended before its first dataset.")));
-        const QString first = place(), moved = QStringLiteral("The project works in another folder now.");
+        QTRY_COMPARE(last(), words(QString()));
+        const QString first = place(), moved = QStringLiteral("The project works in another folder now. ");
         project->setTitle(QStringLiteral("Saved"));
         QTRY_VERIFY_WITH_TIMEOUT(ready(), 60000);
         QVERIFY2(session.save(), qPrintable(session.lastError()));
@@ -10138,7 +10138,7 @@ private slots:
         QTRY_COMPARE(last(), words(moved));
         QCOMPARE(bytes(place() + QStringLiteral("/results.csv")), QByteArray("earlier\n"));
         QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(folder), false, false), qPrintable(session.lastError()));
-        QTRY_COMPARE(last(), moved + QStringLiteral(" The results it had before are kept in ") + QDir::toNativeSeparators(folder + kept));
+        QTRY_COMPARE(last(), moved + QStringLiteral("Earlier results of this scan are kept in ") + QDir::toNativeSeparators(folder + kept));
         QCOMPARE(bytes(folder + kept + QStringLiteral("/results.csv")), QByteArray("earlier\n"));
     }
 

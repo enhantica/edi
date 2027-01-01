@@ -11701,7 +11701,7 @@ void ProjectViewModel::takeSetAside() {
                "ones: delete the folder if you do not need them."),
             aside.earlier);
     }
-    tellKeptResults(tr("A fit of this scan ended before its first dataset."), aside.kept);
+    tellKeptResults({}, aside.kept);
     if (!aside.why.isEmpty()) {
         results_missing_ = tr("The scan's results are set aside and cannot be shown yet: %1. The project cannot be "
                               "changed or saved until they are back; this is tried again every few seconds.")
@@ -11729,13 +11729,13 @@ void ProjectViewModel::tellKeptResults(const QString& reason, const QStringList&
     // A .zip stores no set-aside results, and its project works in a temporary folder (edi ADR-0137 point 5).
     const QString where =
         edi::in_archive_directories(edi::link_folder(*project_))
-            ? tr("The results it had before are only in %1 and are gone when the project is closed: copy them from "
-                 "there before, or save the project to a folder")
-            : tr("The results it had before are kept in %1");
+            ? tr("Earlier results of this scan are in %1 only until the project is closed. To keep them, copy them from "
+                 "there or save the project to a folder.")
+            : tr("Earlier results of this scan are kept in %1");
     // Said once a window can show it.
     QMetaObject::invokeMethod(
         this,
-        [this, said = reason + QLatin1Char(' ') + where.arg(untold.join(QStringLiteral(", ")))] {
+        [this, said = (reason.isEmpty() ? reason : reason + QLatin1Char(' ')) + where.arg(untold.join(QStringLiteral(", ")))] {
             if (!retired_) emit message(said);
         },
         Qt::QueuedConnection);
