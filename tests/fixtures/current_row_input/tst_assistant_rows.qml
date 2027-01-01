@@ -110,7 +110,10 @@ Item {
                 "The section heading is above the choice table");
 
             const property = isModel ? "selectedModel" : "selectedEffort";
-            const id = isModel ? "gpt-6.1-sol" : "high";
+            // The case before this one in the same program may have chosen one: this case takes the other.
+            const choices = isModel ? {"gpt-6.1-sol": "Offline second model", "gpt-6-luna": "Offline first model"}
+                                    : {"high": "High", "medium": "Medium"};
+            const id = Object.keys(choices).find(choice => choice !== assistant[property]);
             const oldIndex = table.markerRow;
             verify(oldIndex >= 0, "The initial selection is marked");
             const oldRow = table.itemAtIndex(oldIndex);
@@ -128,7 +131,7 @@ Item {
             compare(slots.length, 2, "The row has a selector column and a label column");
             verify(Columns.inside(row.selector, slots[0], table), "The radio is in the first column");
             compare(label, slots[1], "The choice text is in the second column");
-            compare(label.text, isModel ? "Offline second model" : "High");
+            compare(label.text, choices[id], "The row shows the name of its own choice");
 
             if (escape) {
                 const point = label.mapToItem(null, label.width / 2, label.height / 2);
