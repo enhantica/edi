@@ -537,23 +537,23 @@ def test_real_fixed_save_has_no_uncertainty_from_each_optional_input(tmp_path, p
     source = manual_input(tmp_path / 'fixed-source', 'line-segment')
     project = engine.Project.load(source)
     project.su_rule = rule
-    project.experiment.background[0].intensity = engine.Parameter(1.23456789, prior_su, False)
     parameter = project.experiment.background[0].intensity
+    parameter.value, parameter.uncertainty, parameter.free = 1.23456789, prior_su, False
     assert (parameter.value, parameter.uncertainty, parameter.free) == (
         1.23456789,
         prior_su,
         False,
     ), 'The actual public owner reaches the requested distinct raw optional fixed input'
-    assert saved_triplet(parameter.value, parameter.uncertainty, parameter.free, rule) == (
-        1.23457,
-        None,
-        False,
-    ), 'The shared persisted reference agrees with the independently literal Edi readback'
+    # ADR-0152, point 7: a fixed value keeps its digits, one a fit reached those of its last s.u.
+    kept = {'iucr_19': '1.23', 'iucr_99': '1.235'}[rule] if prior_su else '1.23456789'
+    assert saved_triplet(
+        parameter.value, parameter.uncertainty, parameter.free, rule, authored=True
+    ) == (float(kept), None, False), 'The shared reference follows the same rule'
     destination = tmp_path / 'fixed-saved'
     project.save_as(destination)
     file = destination / 'experiments/bank.edi'
     block = gemmi.cif.read_string(file.read_text()).sole_block()
-    assert next(iter(block.find_values('_background.intensity'))) == '1.23457', (
+    assert next(iter(block.find_values('_background.intensity'))) == kept, (
         'The actual file has a bare fixed token with no syntactic bracket/SU'
     )
     reopened = engine.Project.load(destination)
@@ -564,13 +564,13 @@ def test_real_fixed_save_has_no_uncertainty_from_each_optional_input(tmp_path, p
     # value is written without one, so only the reopened project has none.
     parameter = project.experiment.background[0].intensity
     assert (parameter.value, parameter.uncertainty, parameter.free) == (
-        1.23457,
+        float(kept),
         prior_su,
         False,
     ), 'The open project takes the saved value and keeps the uncertainty its fixed value had'
     parameter = reopened.experiment.background[0].intensity
     assert (parameter.value, parameter.uncertainty, parameter.free) == (
-        1.23457,
+        float(kept),
         None,
         False,
     ), 'The reopened project has no uncertainty for a fixed value, whatever it had before'
