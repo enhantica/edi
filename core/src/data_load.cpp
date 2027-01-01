@@ -10,13 +10,16 @@
 #include <map>
 #include <set>
 #include <numeric>
+#include <optional>
 #include <stdexcept>
+#include <string>
 
 #include "edi/ascii_text.hpp"
 #include "edi/background_estimate.hpp"
 #include "edi/calculation.hpp"
 #include "edi/display.hpp"
 #include "edi/io.hpp"
+#include "number_token.hpp"
 
 namespace edi {
 
@@ -673,18 +676,33 @@ std::vector<double> background_values(const BackgroundState& state) {
 namespace {
 bool given_by_fit(const Parameter& value) { return !value.uncertainty.get().is_none(); }
 
+// The number of a fit as the file has it once the parameter is fixed: in the digits of its uncertainty.
+bool saved_as(const Project& project, const Parameter& value, const FittedParameter& row) {
+    const std::optional<double> su = row.uncertainty.get().number();
+    if (!value.spec || !su || *su <= 0.0 || !std::isfinite(*su)) return false;
+    double number = 0.0;
+    const std::string text = fitted_text(uid_of(*value.spec), row.value.get(), *su, project.su_rule).value;
+    return detail::read_number(text, number) == detail::NumberToken::ok && number == value.value.get();
+}
+
 // Whether the fit's list gives a background value of the experiment as it is now: a fixed one is saved without its
-// uncertainty. Only the list's own number counts: an estimate's rows have the same names, and one near a fitted value is
-// no fitted value. Asked at each step of a drag, so by the names' first part, not by a walk over every parameter.
+// uncertainty. Only the list's own number for that row counts, in all its digits or as it is saved: an estimate's rows
+// have the same names, and one near a fitted value is no fitted value. Asked at each step of a drag, so by the names'
+// first part, not by a walk over every parameter.
 bool background_listed(const Project& project, const ExperimentBase& experiment) {
     const auto& members = project.fit_result.members;
     if (members.empty() || (experiment.background.empty() && experiment.background_terms.empty())) return false;
     const std::string prefix = datablock_key(experiment.name.value(), "experiment") + ".background.";
-    std::set<double> fitted;
+    std::map<std::string, const FittedParameter*> rows;
     for (const auto& row : members)
-        if (row->unique_name.value().starts_with(prefix)) fitted.insert(row->value.get());
-    return std::ranges::any_of(experiment.background, [&](const auto& point) { return fitted.contains(point->intensity.value.get()); }) ||
-           std::ranges::any_of(experiment.background_terms, [&](const auto& term) { return fitted.contains(term->coef.value.get()); });
+        if (row->unique_name.value().starts_with(prefix)) rows.emplace(row->unique_name.value().substr(prefix.size()), row.get());
+    if (rows.empty()) return false;
+    const auto listed = [&](const std::string& name, const Parameter& value) {
+        const auto row = rows.find(name);
+        return row != rows.end() && (row->second->value.get() == value.value.get() || saved_as(project, value, *row->second));
+    };
+    return std::ranges::any_of(experiment.background, [&](const auto& point) { return listed(point->id.value() + ".intensity", point->intensity); }) ||
+           std::ranges::any_of(experiment.background_terms, [&](const auto& term) { return listed(term->id.value() + ".coef", term->coef); });
 }
 }  // namespace
 
