@@ -237873,25 +237873,28 @@ UNMEASURED:requires-the-fixed-value-writer	tests/integration/py/test_fixed_value
 UNMEASURED:requires-the-fixed-value-writer	tests/integration/py/test_fixed_value_spelling.py::test_fixed_file_token_survives_two_saves_and_reopen[wavelength]
 UNMEASURED:requires-the-fixed-value-writer	tests/integration/py/test_fixed_value_spelling.py::test_python_fixed_value_writes_its_shortest_round_trip[binary-sum]
 UNMEASURED:requires-the-fixed-value-writer	tests/integration/py/test_fixed_value_spelling.py::test_python_fixed_value_writes_its_shortest_round_trip[decimal]
-UNMEASURED:awaiting-ci	tests/integration/py/test_flat_ends.py::test_a_case_without_a_record_keeps_its_limits
-UNMEASURED:awaiting-ci	tests/integration/py/test_flat_ends.py::test_a_record_without_its_measurement_is_refused[large-move]
-UNMEASURED:awaiting-ci	tests/integration/py/test_flat_ends.py::test_a_record_without_its_measurement_is_refused[move]
-UNMEASURED:awaiting-ci	tests/integration/py/test_flat_ends.py::test_a_record_without_its_measurement_is_refused[no-spread]
-UNMEASURED:awaiting-ci	tests/integration/py/test_flat_ends.py::test_a_record_without_its_measurement_is_refused[one-start]
-UNMEASURED:awaiting-ci	tests/integration/py/test_flat_ends.py::test_a_record_without_its_measurement_is_refused[reason]
-UNMEASURED:awaiting-ci	tests/integration/py/test_flat_ends.py::test_a_record_without_its_measurement_is_refused[spread]
-UNMEASURED:awaiting-ci	tests/integration/py/test_flat_ends.py::test_a_record_without_its_measurement_is_refused[starts]
-UNMEASURED:awaiting-ci	tests/integration/py/test_flat_ends.py::test_a_value_with_its_own_limits_is_not_replaced[own-value]
-UNMEASURED:awaiting-ci	tests/integration/py/test_flat_ends.py::test_a_value_with_its_own_limits_is_not_replaced[their-chi-square]
-UNMEASURED:awaiting-ci	tests/integration/py/test_flat_ends.py::test_a_value_with_its_own_limits_is_not_replaced[their-iterations]
-UNMEASURED:awaiting-ci	tests/integration/py/test_flat_ends.py::test_a_value_with_its_own_limits_is_not_replaced[their-value]
-UNMEASURED:awaiting-ci	tests/integration/py/test_flat_ends.py::test_a_wrong_result_is_still_refused[-1-pd-neut-cwl_cosio-d20_scan-213f]
-UNMEASURED:awaiting-ci	tests/integration/py/test_flat_ends.py::test_a_wrong_result_is_still_refused[1-pd-neut-cwl_cosio-d20_scan-213f]
-UNMEASURED:awaiting-ci	tests/integration/py/test_flat_ends.py::test_another_end_of_the_valley_is_accepted[pd-neut-cwl_cosio-d20_scan-213f]
-UNMEASURED:awaiting-ci	tests/integration/py/test_flat_ends.py::test_the_smallest_limit_on_the_chi_square_holds[measured-spread]
-UNMEASURED:awaiting-ci	tests/integration/py/test_flat_ends.py::test_the_smallest_limit_on_the_chi_square_holds[stopping-rule]
-UNMEASURED:awaiting-ci	tests/integration/py/test_flat_ends.py::test_the_smallest_limit_on_the_chi_square_holds[widest]
-UNMEASURED:awaiting-ci	tests/integration/py/test_flat_ends.py::test_the_stopping_rule_is_the_one_of_the_project[pd-neut-cwl_cosio-d20_scan-213f]
+0.000	tests/integration/py/test_flat_ends.py::test_a_case_without_a_record_keeps_its_limits
+0.000	tests/integration/py/test_flat_ends.py::test_a_record_without_its_measurement_is_refused[iterations]
+0.000	tests/integration/py/test_flat_ends.py::test_a_record_without_its_measurement_is_refused[large-move]
+0.000	tests/integration/py/test_flat_ends.py::test_a_record_without_its_measurement_is_refused[move]
+0.000	tests/integration/py/test_flat_ends.py::test_a_record_without_its_measurement_is_refused[no-spread]
+0.000	tests/integration/py/test_flat_ends.py::test_a_record_without_its_measurement_is_refused[one-start]
+0.000	tests/integration/py/test_flat_ends.py::test_a_record_without_its_measurement_is_refused[reason]
+0.000	tests/integration/py/test_flat_ends.py::test_a_record_without_its_measurement_is_refused[spread]
+0.000	tests/integration/py/test_flat_ends.py::test_a_record_without_its_measurement_is_refused[starts]
+0.000	tests/integration/py/test_flat_ends.py::test_a_value_with_its_own_limits_is_not_replaced[own-value]
+0.000	tests/integration/py/test_flat_ends.py::test_a_value_with_its_own_limits_is_not_replaced[their-chi-square]
+0.000	tests/integration/py/test_flat_ends.py::test_a_value_with_its_own_limits_is_not_replaced[their-iterations]
+0.000	tests/integration/py/test_flat_ends.py::test_a_value_with_its_own_limits_is_not_replaced[their-value]
+0.010	tests/integration/py/test_flat_ends.py::test_a_wrong_result_is_still_refused[-1-pd-neut-cwl_cosio-d20_scan-213f]
+0.010	tests/integration/py/test_flat_ends.py::test_a_wrong_result_is_still_refused[1-pd-neut-cwl_cosio-d20_scan-213f]
+0.000	tests/integration/py/test_flat_ends.py::test_another_end_of_the_valley_is_accepted[-1-pd-neut-cwl_cosio-d20_scan-213f]
+0.000	tests/integration/py/test_flat_ends.py::test_another_end_of_the_valley_is_accepted[1-pd-neut-cwl_cosio-d20_scan-213f]
+0.000	tests/integration/py/test_flat_ends.py::test_more_than_twice_the_iterations_seen_are_refused[pd-neut-cwl_cosio-d20_scan-213f]
+0.000	tests/integration/py/test_flat_ends.py::test_the_smallest_limit_on_the_chi_square_holds[measured-spread]
+0.000	tests/integration/py/test_flat_ends.py::test_the_smallest_limit_on_the_chi_square_holds[stopping-rule]
+0.000	tests/integration/py/test_flat_ends.py::test_the_smallest_limit_on_the_chi_square_holds[widest]
+0.000	tests/integration/py/test_flat_ends.py::test_the_stopping_rule_is_the_one_of_the_project[pd-neut-cwl_cosio-d20_scan-213f]
 0.010	tests/integration/py/test_free_header_declaration.py::test_analysis_free_header_declares_the_owner_radio_popup
 0.350	tests/integration/py/test_frozen_writer_bytes.py::test_c11_t4_existing_tof_writer_goldens_remain_byte_exact
 0.990	tests/integration/py/test_frozen_writer_bytes.py::test_c11_t56_datablock_bytes_match_pre_fix_regression_pins
@@ -342778,8 +342781,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_log_startup_ownership.py::tes
 2.200	tests/system/py/test_magnetic_iso_count_persistence.py::test_published_iso_counts_survive_save_and_reopen
 2.719	tests/system/py/test_magnetic_token_consumer_inventory.py::test_every_magnetic_field_and_consumer_has_qualified_route_witnesses
 UNMEASURED:failed-in-this-run	tests/system/py/test_magnetic_token_consumer_inventory.py::test_every_magnetic_value_path_reaches_the_decoder_and_strict_number_boundary
-UNMEASURED:failed-in-this-run	tests/system/py/test_magnetic_token_consumer_inventory.py::test_quoted_question_mark_is_no_parent_number
-UNMEASURED:failed-in-this-run	tests/system/py/test_magnetic_token_consumer_inventory.py::test_quoted_question_mark_is_no_site_symmetry
+0.040	tests/system/py/test_magnetic_token_consumer_inventory.py::test_quoted_question_mark_is_no_parent_number
+0.510	tests/system/py/test_magnetic_token_consumer_inventory.py::test_quoted_question_mark_is_no_site_symmetry
 1.055	tests/system/py/test_maintenance_update_macos.py::test_app_opens_the_kept_tool_after_a_stopped_swap
 0.030	tests/system/py/test_maintenance_update_macos.py::test_starting_app_during_live_swap_leaves_the_kept_bundle
 0.290	tests/system/py/test_maintenance_update_macos.py::test_success_removes_maintenance_tool_update_debris[protected-2026.11.27]
@@ -348726,7 +348729,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_scan_owner_additions.py::test
 0.000	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_map_edge_bands:file-smooth-light]
 0.000	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_map_edge_bands:file-stepped-dark]
 0.000	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_map_edge_bands:file-stepped-light]
-UNMEASURED:failed-in-this-run	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_map_edge_bands:value-smooth-dark]
+0.000	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_map_edge_bands:value-smooth-dark]
 UNMEASURED:failed-in-this-run	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_map_edge_bands:value-smooth-light]
 0.000	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_map_edge_bands:value-stepped-dark]
 0.000	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_map_edge_bands:value-stepped-light]
@@ -348751,8 +348754,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_scan_owner_additions.py::test
 UNMEASURED:failed-in-this-run	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_owner_d_availability:stacked]
 0.000	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_owner_excluded_regions:map-scan]
 UNMEASURED:failed-in-this-run	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_owner_excluded_regions:map]
-UNMEASURED:failed-in-this-run	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_owner_excluded_regions:stacked-scan]
-UNMEASURED:failed-in-this-run	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_owner_excluded_regions:stacked]
+0.000	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_owner_excluded_regions:stacked-scan]
+0.002	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_owner_excluded_regions:stacked]
 UNMEASURED:failed-in-this-run	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_owner_indicator:evolution-dark]
 UNMEASURED:failed-in-this-run	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_owner_indicator:evolution-light]
 UNMEASURED:failed-in-this-run	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_owner_indicator:map-dark]
@@ -348774,8 +348777,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_scan_owner_additions.py::test
 0.000	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_parametric_fit_reports_one_outcome]
 UNMEASURED:failed-in-this-run	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_parametric_shared_edit_uses_shown_value]
 UNMEASURED:failed-in-this-run	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_preferences_four_choices_remembered]
-UNMEASURED:failed-in-this-run	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_preferences_four_colour_choices:dark]
-UNMEASURED:failed-in-this-run	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_preferences_four_colour_choices:light]
+0.000	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_preferences_four_colour_choices:dark]
+0.000	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_preferences_four_colour_choices:light]
 UNMEASURED:failed-in-this-run	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_preferences_map_shortcut_and_roster]
 0.000	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_reverse_colour_group_and_memory:map-dark]
 0.000	tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_reverse_colour_group_and_memory:map-light]
@@ -359201,7 +359204,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 1.016	tests/system/py/test_scan_lazy_input.py
 # module-cost: 1.968	tests/system/py/test_scan_native_boundary.py
 # module-cost: 0.318	tests/system/py/test_scan_output_aliases.py
-# module-cost: 6.185	tests/system/py/test_scan_owner_additions.py
+# module-cost: 24.948	tests/system/py/test_scan_owner_additions.py
 # module-cost: 0.058	tests/system/py/test_scan_screen.py
 # module-cost: 241.876	tests/system/py/test_scan_update_modes.py
 # module-cost: 2.935	tests/system/py/test_sealed_publication_contract.py

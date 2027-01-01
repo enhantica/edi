@@ -1,10 +1,11 @@
 {
-  "reason": "The last file of this scan is measured at 497 K, above the ordering temperature, and its magnetic moments are not told from zero. Six fits, with and without vector instructions, from the start of the project and from four starts moved by at most a millionth, took 4 to 13 iterations. An earlier set of 24 starts ended within 0.32 % of each other.",
+  "reason": "The last file of this scan is measured at 497 K, above the ordering temperature, and its magnetic moments are not told from zero. 4 of the 44 values, all of them moments, are therefore not compared. Fits with and without vector instructions, from the start of the project and from seven starts moved by at most a millionth, ended at chi-squares from 4.32225 to 4.32546 after 4 to 13 iterations; another machine ended at 4.32259. An earlier set of 24 starts ended within 0.32 % of each other.",
   "chi_square_tolerance": 0.0001,
   "max_iterations": 50,
-  "starts": 5,
+  "starts": 8,
   "spread": 0.00074,
-  "largest_move_su": 0.2,
+  "largest_move_su": 0.24,
+  "most_iterations": 13,
   "values": {
     "Co1.adp_iso": [
       0.7161513802,

@@ -106,6 +106,8 @@ Rectangle {
                     values: charts[0].values
                 };
             }
+            // The preview follows a change a moment later.
+            tryVerify(() => (renderedMatrix().labels || []).length === 3, 5000, "The live preview shows the fit's three parameters; actual " + JSON.stringify(renderedMatrix()));
             check(renderedMatrix(), "Preview live");
             verify(Session.save(), "The actual app Save writes the fitted project before any disk report or reopen");
             const savedText = SettingsProof.text(location, "analysis/analysis.edi");
@@ -135,6 +137,7 @@ Rectangle {
             verify(page !== null && waitForPolish(page), "The reopened app constructs its report from persisted state");
             const reopened = findChild(page, "report.preview");
             verify(reopened !== null, "The reopened report preview exists before reading its actual model");
+            tryVerify(() => (reopened.model.correlations?.labels || []).length === 3, 5000, "The reopened preview shows the saved fit's three parameters; actual " + JSON.stringify(reopened.model?.correlations));
             check(reopened.model.correlations, "Preview reopened", true);
             compare(failures.length, 0, "A scan uses its declared template else its first dataset, retaining the same independently normalized signed matrix in Analysis and preview, saved rows, Python/CLI HTML and the app after reopening; actual " + failures.join("; "));
         }

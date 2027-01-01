@@ -85,7 +85,11 @@ Rectangle {
             tryVerify(() => Render.descendants(findChild(page, "group.reportContents")).some(item => item.text === "Data" && item.checked === data.empty), 1000, "Undo restores the original Data checkbox state in the rebuilt Contents group and delegates");
             Session.closeProject();
             verify(Session.openProject(url), "The saved Data choice reopens through the real reader");
-            const contents = Session.project.report.model.contents;
+            let contents;
+            tryVerify(() => {
+                contents = Session.project.report.model.contents;
+                return contents !== undefined;
+            }, 10000, "The reopened project's report lists its contents");
             const restored = contents.find(item => item.key === "data");
             verify(restored !== undefined, "The reloaded report retains the Data optional group");
             compare(restored.included, !data.empty, "The saved Data choice restores identically in the preview model");

@@ -825,6 +825,15 @@ import EasyApplication.Gui.Globals as Globals; QtObject { property Settings sett
             verify(!restored.error, "A fresh production RecentProjects singleton reloads the history store");
             compare(JSON.stringify(restored.paths.slice(0, 3)), JSON.stringify(wanted), "A fresh engine reads RecentProjects.paths() from Projects/recent; actual " + JSON.stringify(restored.paths) + "; wanted " + JSON.stringify(wanted));
         }
+        function test_a_project_in_the_temporary_folder_is_not_recent() {
+            const source = Probe.repoUrl("tests/fixtures/scan_template/project");
+            const temporary = SettingsProof.copyProject(source), kept = SettingsProof.copyProject(source, true);
+            verify(String(temporary) !== "" && String(kept) !== "", "One copy lies in the temporary folder and one outside it");
+            verify(Session.openProject(temporary), "The project in the temporary folder opens");
+            verify(Session.openProject(kept), "The project outside the temporary folder opens after it");
+            tryVerify(() => RecentProjects.paths()[0] === SettingsProof.localPath(kept), 2000, "The project outside the temporary folder is the latest recent one; actual " + JSON.stringify(RecentProjects.paths()));
+            verify(!RecentProjects.paths().includes(SettingsProof.localPath(temporary)), "The project in the temporary folder is not listed; actual " + JSON.stringify(RecentProjects.paths()));
+        }
         function test_desktop_preferences_exposes_the_store_path_and_reset_actions() {
             const dialog = createTemporaryObject(dialogFactory, surface);
             verify(dialog !== null, "The Preferences store controls belong to the actual dialog");

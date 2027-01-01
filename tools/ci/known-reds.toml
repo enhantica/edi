@@ -55,123 +55,6 @@ error = "AssertionError tests/system/py/test_e04_t11_wasm_fit.py:39"
 issue = "532"
 
 [[test]]
-nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[app-pd-neut-cwl_cosio-d20_scan-213f]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "The fit of this scan stops at another point of a flat valley on another machine: 4.32250 where the pin was made, 4.32285 on the CI machine."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_regression_pins.py:188"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[cli-pd-neut-cwl_cosio-d20_scan-213f]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "The fit of this scan stops at another point of a flat valley on another machine: 4.32250 where the pin was made, 4.32285 on the CI machine."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_regression_pins.py:188"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[python-pd-neut-cwl_cosio-d20_scan-213f]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "The fit of this scan stops at another point of a flat valley on another machine: 4.32250 where the pin was made, 4.32285 on the CI machine."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_regression_pins.py:188"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/slow/wish_mode_fullprof.py::test_wish_fit_by_amplitude_matches_fullprof_standard_uncertainties"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Not run in the night of 24 December; the cause is not known."
-expires = 2027-01-15
-issue = "533"
-
-# Timing run 50335852680 (2026-12-18): reds in files this rework did not change, by cause, each with its issue.
-
-[[test]]
-nodeid = "tests/system/py/test_scan_app_execution.py::test_app_parallel_fits_matches_the_main_batch_route"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The scan app probe fixture stops: the save observer no longer finds the staged copy boundary in the app source."
-expires = 2027-01-15
-issue = "494"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_map_edge_bands:file-smooth-dark]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:252"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_map_edge_bands:file-stepped-dark]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:252"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_map_edge_bands:value-smooth-dark]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:252"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_map_edge_bands:value-stepped-dark]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:252"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_owner_excluded_regions:stacked-scan]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:252"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_owner_excluded_regions:stacked]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:252"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_preferences_four_colour_choices:dark]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:252"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_preferences_four_colour_choices:light]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:252"
-issue = "506"
-
-[[test]]
 nodeid = "tests/unit/app/tst_scan_table_widths.qml::ScanTableWidths::test_redo_restores_dataset_column_widths"
 platforms = ["macOS"]
 owner = "edi"
@@ -199,105 +82,6 @@ error = "tests/unit/app/tst_scan_table_widths.qml(308) () Undo and replacement m
 issue = "506"
 
 [[test]]
-nodeid = "tests/unit/app/tst_report_data_options.qml::ReportDataOptions::test_optional_groups_and_data_defaults"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_data_options.qml(89) (explicit-empty) Uncaught exception: Cannot call method 'find' of undefined"
-issue = "507"
-
-[[test]]
-nodeid = "tests/unit/app/tst_report_effective_template.qml::ReportEffectiveTemplate::test_one_effective_template_matrix_survives_all_report_surfaces"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_effective_template.qml(139) (independent-declared-later) A scan uses its declared template else its first dataset, retaining the same independently normalized signed matrix in Analysis and"
-issue = "507"
-
-[[test]]
-nodeid = "tests/unit/app/tst_report_settings.qml::ReportSettings::test_chart_y_choice_persists_across_restart"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_settings.qml(664) (experiment) 'Each chart keeps its actionable y-axis selector after Settings duplication is removed' returned FALSE. ()"
-issue = "507"
-
-[[test]]
-nodeid = "tests/unit/app/tst_report_settings.qml::ReportSettings::test_legacy_settings_carry_over_once_and_preserve_new_values"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_settings.qml(323) () The first engine carries an absent tooltip key from the old settings.ini"
-issue = "507"
-
-[[test]]
-nodeid = "tests/unit/app/tst_report_settings.qml::ReportSettings::test_preferences_projects_holds_only_new_defaults"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_settings.qml(285) () The automatic setting displays Auto"
-issue = "507"
-
-[[test]]
-nodeid = "tests/unit/app/tst_report_settings.qml::ReportSettings::test_recent_project_order_and_last_path_live_in_the_projects_store"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_settings.qml(819) () 'After Session.openProject returns for C, QSettings Projects/recent contains C B A in <path>"
-issue = "507"
-
-[[test]]
-nodeid = "tests/unit/app/tst_report_settings.qml::ReportSettings::test_report_library_preference_seeds_only_created_projects"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_settings.qml(693) () 'The open Project group materializes its real Create button' returned FALSE. ()"
-issue = "507"
-
-[[test]]
-nodeid = "tests/unit/app/tst_report_settings.qml::ReportSettings::test_settings_omit_y_axis"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_settings.qml(620) (experiment) 'The chart retains its visible y-axis type selector on each pattern page' returned FALSE. ()"
-issue = "507"
-
-[[test]]
-nodeid = "tests/unit/app/tst_project_load_messages.qml::ProjectLoadMessages::test_all_routes"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "The part of the run stopped while this file ran."
-expires = 2027-01-15
-error = "tests/unit/app/tst_project_load_messages.qml(30) (zip) Uncaught exception: Cannot read property 'destroy' of undefined"
-issue = "498"
-
-[[test]]
-nodeid = "tests/unit/app/tst_project_load_messages.qml::ProjectLoadMessages::test_failed_archive_decoder_shows_each_real_message"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "The part of the run stopped while this file ran."
-expires = 2027-01-15
-error = "tests/unit/app/tst_project_load_messages.qml(30) () Uncaught exception: Cannot read property 'destroy' of undefined"
-issue = "498"
-
-[[test]]
-nodeid = "tests/unit/app/tst_project_load_messages.qml::ProjectLoadMessages::test_older_save_refusal"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "The part of the run stopped while this file ran."
-expires = 2027-01-15
-error = "tests/unit/app/tst_project_load_messages.qml(30) (chebyshev) Uncaught exception: Cannot read property 'destroy' of undefined"
-issue = "498"
-
-[[test]]
 nodeid = "tests/system/py/test_e09_t58_absorption_cli_canonicalization.py::test_both_clis_write_one_typed_none_absorption_tree[absent]"
 platforms = ["Linux"]
 owner = "slot D"
@@ -313,15 +97,6 @@ owner = "slot D"
 reason = "The two command lines write structure files that differ in the bond table and in the Cartesian matrix, which holds rounding noise where 0 is meant."
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_e09_t58_absorption_cli_canonicalization.py:117"
-issue = "499"
-
-[[test]]
-nodeid = "tests/system/py/test_magnetic_token_consumer_inventory.py::test_quoted_question_mark_is_no_parent_number"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "A quoted '?' given for the number of the parent space group is kept as its text, where ADR-0108 of the engine refuses it."
-expires = 2027-01-15
-error = "Failed tests/system/py/test_magnetic_token_consumer_inventory.py:129"
 issue = "499"
 
 [[test]]
@@ -351,15 +126,6 @@ reason = "The status bar does not show the page count while pages build, or the 
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_project_page_readiness.py:122"
 issue = "533"
-
-[[test]]
-nodeid = "tests/unit/app/tst_report_owner_looks.qml::ReportOwnerLooks::test_example_titles_use_a_regular_face"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-issue = "507"
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_owner_looks.qml(110) () Uncaught exception: Insufficient arguments"
 
 [[test]]
 nodeid = "tests/system/py/test_project_page_readiness.py::test_tab_availability_improves_the_committed_opening_baseline[cold-zip]"
