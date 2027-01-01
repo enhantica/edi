@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import json
 import math
-import re
 import statistics
 from decimal import Decimal
 from fnmatch import fnmatch
@@ -728,17 +727,11 @@ def page_text():
     return f'{HEAD}var frozen = {{"cases": [\n{rows}\n]}};\n'
 
 
-def lesson_starts():
-    """The examples a build takes from the app itself, as they are now; the others it downloads."""
-    text = (ROOT / 'app/CMakeLists.txt').read_text(encoding='utf-8')
-    return re.search(r'set\(_lesson_starts ([^)]+)\)', text).group(1).split()
-
-
 def list_text():
-    """The examples the app lists, and the projects it brings itself."""
-    ids = json.dumps(table()['app_ids'], indent=2)
-    lines = [f'"ids": {ids}']
-    read = [project_rows({'id': name}, LIVE) for name in lesson_starts()]
+    """The examples the app lists, and each one's project files as they are now."""
+    names = table()['app_ids']
+    lines = [f'"ids": {json.dumps(names, indent=2)}']
+    read = [project_rows({'id': name}, LIVE) for name in names]
     for key, values in (
         ('projects', [project for project, _ in read]),
         ('corpus', [row for _, experiments in read for row in experiments]),

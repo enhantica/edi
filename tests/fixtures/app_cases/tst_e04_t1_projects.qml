@@ -32,8 +32,8 @@ TestCase {
     function appProjects() {
         const ids = expectedAppIds();
         return ids.map(id => {
-            // A few examples are in the app itself, as they are now; the others come from the fixed collection.
-            const project = Selection.live.projects.find(candidate => candidate.id === id) ?? Oracle.frozen.projects.find(candidate => candidate.id === id);
+            // The app opens each example as it is now, so the expected values are read from the same files.
+            const project = Selection.live.projects.find(candidate => candidate.id === id);
             verify(project !== undefined, "Every declared catalogue row has a project population witness: " + id);
             return project;
         });
