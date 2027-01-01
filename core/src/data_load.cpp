@@ -702,6 +702,10 @@ bool saved_as(const Parameter& value, const FittedParameter& row) {
     });
 }
 
+bool holds_row(const Parameter& value, const FittedParameter& row) {
+    return row.value.get() == value.value.get() || saved_as(value, row);
+}
+
 // Whether the fit's list gives a background value of the experiment as it is now: a fixed one is saved without its
 // uncertainty. Only the list's own number for that row counts, in all its digits or as it is saved: an estimate's rows
 // have the same names, and one near a fitted value is no fitted value. Asked at each step of a drag, so by the names'
@@ -716,12 +720,19 @@ bool background_listed(const Project& project, const ExperimentBase& experiment)
     if (rows.empty()) return false;
     const auto listed = [&](const std::string& name, const Parameter& value) {
         const auto row = rows.find(name);
-        return row != rows.end() && (row->second->value.get() == value.value.get() || saved_as(value, *row->second));
+        return row != rows.end() && holds_row(value, *row->second);
     };
     return std::ranges::any_of(experiment.background, [&](const auto& point) { return listed(point->id.value() + ".intensity", point->intensity); }) ||
            std::ranges::any_of(experiment.background_terms, [&](const auto& term) { return listed(term->id.value() + ".coef", term->coef); });
 }
 }  // namespace
+
+crysta::Uncertainty fit_uncertainty(const Project& project, const ExperimentBase& experiment, const Parameter& parameter) {
+    if (given_by_fit(parameter) || parameter.spec == nullptr) return parameter.uncertainty.get();
+    const FittedParameter* row =
+        project.fit_result.member(datablock_key(experiment.name.value(), "experiment") + "." + uid_of(*parameter.spec));
+    return row != nullptr && holds_row(parameter, *row) ? row->uncertainty.get() : crysta::Uncertainty::none();
+}
 
 std::map<std::string, std::vector<double>> fitted_backgrounds(const Project& project) {
     std::map<std::string, std::vector<double>> fitted;

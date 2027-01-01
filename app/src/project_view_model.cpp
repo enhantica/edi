@@ -1461,6 +1461,30 @@ void ProjectViewModel::noteLoaded(const LoadNotes& notes, const GsasNotes& gsas)
     if (!gsas.start_angle.isEmpty())
         say(tr("No detector angle was found for at least one bank of %1. It starts at %2°: set it in the Instrument group.")
                 .arg(named(gsas.start_angle)).arg(edi::kStartTwothetaBank));
+    if (self && !retired_) noteConversions(notes, gsas);
+}
+// What a file loaded over measured data did to the d-to-TOF conversions, in one line for what was kept and one for what was
+// replaced, however many banks it has. The old values are all named: such a load cannot be undone.
+void ProjectViewModel::noteConversions(const LoadNotes& notes, const GsasNotes& gsas) {
+    const QPointer<ProjectViewModel> self(this);
+    QStringList kept;
+    QStringList replaced;
+    for (std::size_t k = 0; k < std::min(notes.size(), gsas.conversions.size()); ++k) {
+        const QString name = QString::fromStdString(notes[k].first);
+        QStringList terms;
+        for (const std::string& item : gsas.conversions[k].kept) terms.append(QString::fromStdString(edi::shown_label(item)));
+        if (!terms.isEmpty()) kept.append(QStringLiteral("%1 (%2)").arg(name, terms.join(QStringLiteral(", "))));
+        terms.clear();
+        for (const auto& [item, value] : gsas.conversions[k].replaced)
+            terms.append(QStringLiteral("%1 %2").arg(QString::fromStdString(edi::shown_label(item)),
+                                                     QString::fromStdString(edi::statistic_text(item, value))));
+        if (!terms.isEmpty()) replaced.append(QStringLiteral("%1 (%2)").arg(name, terms.join(QStringLiteral(", "))));
+    }
+    const QString between = QStringLiteral("; ");
+    if (!kept.isEmpty())
+        emit information(tr("The fitted calibration was kept for %1. %2 holds other values.").arg(kept.join(between), gsas.conversions_from));
+    if (self && !retired_ && !replaced.isEmpty())
+        emit information(tr("The calibration was taken from %1. The values before it: %2.").arg(gsas.conversions_from, replaced.join(between)));
 }
 // What a load's options did to an experiment, in Messages (edi ADR-0126): each essential value set, each region added,
 // the background estimate, and the common scale factor's own notes.
@@ -4992,11 +5016,15 @@ void ProjectViewModel::prepareSeriesJob(SeriesJob& job, const std::shared_ptr<co
             const std::string path = (std::filesystem::path(from.toStdString()) / groups[g].files.front()).string();
             // The user's own file gives the detector's angle and calibration too, where it has them.
             const auto own = chosen.find(groups[g].files.front());
+            // The first is the experiment itself, as on banks is each: what a fit gave it stays. The others are its copies.
+            edi::DatasetBanks over;
+            if (g == 0 || !banks.empty())
+                over.fitted.emplace(next->experiments[g]->name.value(), edi::fitted_conversion(*base, *base->experiments[g]));
             edi::PlainDataLoad read = edi::experiment_with_plain_data(
-                *next->experiments[g], own == chosen.end() ? path : own->second, path, false);
+                *next->experiments[g], own == chosen.end() ? path : own->second, path, false, over);
             if (const auto& data = next->experiments[g]->data; !banks.empty() && data)
                 edi::follow_intensity_unit(read.experiment, *data);
-            gsas.continued = {true};  // the first is the experiment itself, the others are its copies
+            if (g == 0) gsas.over(read);
             gsas.add(read, QString::fromStdString(std::filesystem::path(own == chosen.end() ? path : own->second).filename().string()));
             detectors.push_back(read.bin_counts);
             held.push_back(std::make_shared<edi::BraggPdExperiment>(std::move(read.experiment)));
@@ -5304,6 +5332,13 @@ struct ProjectViewModel::DatasetsLoad {
                              ScanCopy)> stageCopied;
 };
 
+// A scan's first file, or the one in place of a scan, goes over the template, which keeps what a fit gave.
+static edi::DatasetBanks overTemplate(const edi::Project& project, const edi::BraggPdExperiment& source) {
+    edi::DatasetBanks banks;
+    banks.fitted.emplace(source.name.value(), edi::fitted_conversion(project, source));
+    return banks;
+}
+
 // One NeXus file of many patterns as a scan that reads the file in place, linked or copied.
 bool ProjectViewModel::linkSeriesFileAsScan(const DatasetsLoad& run, const edi::nexus::Layout& series) {
     const auto& self = run.self;
@@ -5365,8 +5400,8 @@ bool ProjectViewModel::linkSeriesFileAsScan(const DatasetsLoad& run, const edi::
         // Copied or linked, a series is read from its file each time the project is opened.
         if (const std::string refusal = edi::moving_axis_refusal(source, path); !refusal.empty())
             return refuse(QString::fromStdString(refusal));
-        auto read = readDataFile(source, path, path, false);  // the first point
-        run.gsas.continued = read.continued;
+        auto read = readDataFile(source, path, path, false, overTemplate(base, source));  // the first point
+        run.gsas.over(read);
         attempt.read();
         if (copy) {
             // Copied into the project (P11): the file under scans/<name>/, read from there as a local series; a
@@ -5446,8 +5481,8 @@ bool ProjectViewModel::replaceScanByOneFile(const DatasetsLoad& run) {
     try {
         attempt.reading(files.front().toLocalFile());
         const std::string path = files.front().toLocalFile().toStdString();
-        auto read = readDataFile(source, path, path, false);
-        run.gsas.continued = read.continued;
+        auto read = readDataFile(source, path, path, false, overTemplate(base, source));
+        run.gsas.over(read);
         attempt.read();
         gsas.add(read, fileName(files.front()));
         if (const QString refusal = linkSource(read, files.front()); !refusal.isEmpty())
@@ -5723,8 +5758,8 @@ bool ProjectViewModel::linkEntryAsScan(const DatasetsLoad& run) {
     const std::string first = first_by_name(files).toStdString();
     try {
         attempt.reading(QString::fromStdString(first));
-        auto read = readDataFile(source, first, first, false);
-        run.gsas.continued = read.continued;
+        auto read = readDataFile(source, first, first, false, overTemplate(base, source));
+        run.gsas.over(read);
         attempt.read();
         read.experiment.collection_id = link.collection_id;
         read.experiment.data_url = link.url;
@@ -5784,8 +5819,8 @@ bool ProjectViewModel::linkFolderAsScan(const DatasetsLoad& run) {
     const std::string first = QDir(parent).filePath(names.front()).toStdString();
     try {
         attempt.reading(QDir(parent).filePath(names.front()));
-        auto read = readDataFile(source, first, first, false);
-        run.gsas.continued = read.continued;
+        auto read = readDataFile(source, first, first, false, overTemplate(base, source));
+        run.gsas.over(read);
         attempt.read();
         make_scan_of(next, std::move(read.experiment), declared_folder(project.path, parent).toStdString(), pattern.toStdString(),
                      names.front().toStdString());
@@ -5868,9 +5903,9 @@ bool ProjectViewModel::copyFilesAsScan(const DatasetsLoad& run) {
         // The template holds the first dataset's data; the scan lists every file of its folder, in name order. The
         // copy goes when the scan is refused, so the user's own file is the one recorded.
         attempt.reading(files.front().toLocalFile());
-        auto read = second_phase_ ? readDataFile(source, first, first, false)
-                                  : edi::experiment_with_plain_data(source, own_file, first, false);
-        run.gsas.continued = read.continued;
+        auto read = second_phase_ ? readDataFile(source, first, first, false, overTemplate(base, source))
+                                  : edi::experiment_with_plain_data(source, own_file, first, false, overTemplate(base, source));
+        run.gsas.over(read);
         attempt.read();
         gsas.add(read, fileName(files.front()));
         gsas.bin_counts = gsas.bin_counts || converted;
@@ -6835,7 +6870,7 @@ bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
     plan.gsas.experiment = QString::fromStdString(name);
     plan.gsas.add(load, file_name);
     plan.first_data = fresh || !edi::holds_measured_data(experiment);
-    plan.gsas.continued = load.continued;
+    plan.gsas.over(load);
     const std::size_t patterns = series && plan.produced.size() == 1 ? series->points() : 1;
     plan.publish = [this, self, refuse, input, index, name, fresh, replace_project, switches, summary, patterns, file_name,
                     loaded_name](const LoadPlan& done, const LoadNotes& notes) {
@@ -7208,7 +7243,7 @@ bool ProjectViewModel::startDatasets(ExperimentViewModel* experiment, const QLis
         wanted.base = std::make_shared<const edi::BraggPdExperiment>(separate ? edi::experiment_copy(project, source)
                                                                               : edi::BraggPdExperiment(source));
         wanted.take_file_name = separate;
-        if (separate) wanted.banks = banks;
+        wanted.banks = separate ? banks : overTemplate(project, source);
         order.reads.push_back(std::move(wanted));
     };
     // One HDF5 file as a scan, a series of patterns: its first point is read by the job like any file, so the popup asks

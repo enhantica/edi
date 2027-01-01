@@ -186,6 +186,10 @@ struct DataLoadOutcome {
     std::string background_note;   ///< why the calculated peaks were used or not, or why no estimate was made
     std::optional<CommonScaleOutcome> scaled;  ///< when the scale step ran, for an experiment with measured data
 };
+/// The uncertainty of a fit whose value `parameter` of `experiment` still has: its own, or for one fixed since, which is
+/// saved without, that of the fit's list. None when no fit gave the value, or nothing held says so: a typed number ends its
+/// own, and the list goes with the data it was made on.
+crysta::Uncertainty fit_uncertainty(const Project& project, const ExperimentBase& experiment, const Parameter& parameter);
 /// Checks `options` against experiment `index` of `project` as the apply checks them, on a copy, writing nothing:
 /// each essential value's range and, for a wavelength, whether the calculation can hold it (ADR-0010); each region's
 /// bounds. Throws std::invalid_argument naming the first refusal.

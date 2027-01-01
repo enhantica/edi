@@ -963,6 +963,13 @@ struct PlainDataLoad {  // NOLINT(bugprone-exception-escape): an experiment's mo
     // PlainDataRows::uncertainties; of several banks each different one, with its bank. Of reflections, whose uncertainties
     // are never changed: that they are all alike or practically zero.
     std::string uncertainties{};
+    // Of `experiment` and each of `more`, when it is loaded over measured data: what became of its d-to-TOF conversion
+    // (ADR-0134), by item, where the file holds another number.
+    struct Calibration {
+        std::vector<std::string> kept{};                          // given by a fit, so the file's was left
+        std::vector<std::pair<std::string, double>> replaced{};  // the value before the file's
+    };
+    std::vector<Calibration> calibration{};
 };
 /// A dataset's detector banks by their names in the file (`bank1`), and whether the file becomes a new experiment beside it.
 struct DatasetBanks {
@@ -970,7 +977,12 @@ struct DatasetBanks {
     bool separate = false;
     // The experiment was made for this file: its settings are every bank's, not those of one detector.
     bool made_for_file = false;
+    // By block, the terms of its d-to-TOF conversion that a fit gave, by item, each with the uncertainty of that fit: a
+    // file loaded over the block leaves them. Empty for a new experiment.
+    std::map<std::string, std::map<std::string, crysta::Uncertainty>> fitted{};
 };
+/// The terms of `experiment`'s d-to-TOF conversion a fit gave, for DatasetBanks::fitted.
+std::map<std::string, crysta::Uncertainty> fitted_conversion(const Project& project, const BraggPdExperiment& experiment);
 /// The banks of the dataset `experiment` is a block of, as their blocks are named (`<dataset>_bank1`): empty when it is no
 /// dataset of several banks. With `separate`, as a new experiment starts from them (experiment_copy).
 DatasetBanks dataset_banks(const Project& project, const BraggPdExperiment& experiment, bool separate = false);
