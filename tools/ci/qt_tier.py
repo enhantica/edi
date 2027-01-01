@@ -487,6 +487,11 @@ def native_environment(case: Path, folder: Path) -> dict[str, str]:
     return environment
 
 
+def data_row(batch: list[str]) -> str:
+    """The one data row these functions name, or nothing."""
+    return batch[0] if len(batch) == 1 and ':' in batch[0].partition('::')[2] else ''
+
+
 def execute(
     runner: str, case: Path, batch: list[str], limit: float | None
 ) -> tuple[dict, bool, bool]:
@@ -529,10 +534,9 @@ def execute(
                 out_of_time = stop == left
         text = log.read_text(encoding='utf-8', errors='replace') if log.exists() else ''
         stacks = outcomes.crash_stacks(folder)
-    selected = batch[0] if len(batch) == 1 and ':' in batch[0].partition('::')[2] else ''
-    done, ended = parse(text, selected)
+    done, ended = parse(text, data_row(batch))
     if not ended:
-        done = without_cut(text, done, selected)
+        done = without_cut(text, done, data_row(batch))
     if status is None and not out_of_time:
         why = 'without a completed data row' if aggregate else 'for this file'
         done = still_running(done, batch[0], f'still running after the {limit:g} s limit {why}\n')
