@@ -1,10 +1,11 @@
 /* SPDX-License-Identifier: BSD-3-Clause
- * Act on one chosen file while the program reads it: rewrite it half way through a reading, or hold
- * that reading until the test lets it go. Nothing happens while the order file is absent, and every
- * other file and every call outside the order reaches the C library unchanged.
+ * Act while the program reads one chosen file: rewrite it half way through a reading, take another
+ * file away, or hold that reading until the test lets it go. Nothing happens while the order file is
+ * absent, and every other file and every call outside the order reaches the C library unchanged.
  *
- * The order file named by EDI_TEST_COPY_ORDER has five lines: mode (rewrite or hold), the reading to
- * act on (1 for the first), the chosen file, the replacement bytes or the release file, the receipt.
+ * The order file named by EDI_TEST_COPY_ORDER has five lines: mode (rewrite, remove or hold), the
+ * reading to act on (1 for the first), the chosen file, then the replacement bytes, the file to take
+ * away or the release file, and the receipt.
  */
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -107,7 +108,9 @@ static void before(int file, off_t at, size_t *length, struct turn *turn) {
     if (ordered(file, &turn->order, &turn->seen) && !done && at == 0 && *length > 0 && ++readings == turn->order.reading) {
         done = 1;
         holds = strcmp(turn->order.mode, "hold") == 0;
-        turn->act = !holds;
+        const int removes = strcmp(turn->order.mode, "remove") == 0;
+        if (removes && syscall(SYS_unlinkat, AT_FDCWD, turn->order.other, 0) == 0) receipt(&turn->order, "removed");
+        turn->act = !holds && !removes;
         if (turn->act && *length > (size_t)turn->seen.st_size / 2) *length = (size_t)turn->seen.st_size / 2;
     }
     pthread_mutex_unlock(&guard);

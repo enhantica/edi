@@ -42,7 +42,8 @@ OnlineLoadSession {
 
     function record() {
         verify(SettingsProof.write(mailbox, "outcome.json", JSON.stringify({
-            error: Session.lastError, modified: Session.project.modified, place: Session.openedProjectLocation()
+            error: Session.lastError, modified: Session.project.modified, place: Session.projectLocation,
+            title: Session.project.title, fitted: Session.project.fit.canReset
         })), "The outcome is written for the test");
     }
 
@@ -55,6 +56,32 @@ OnlineLoadSession {
     function check_save() { saves("save"); }
     function check_link() { saves("link"); }
     function check_copy() { saves("copy"); }
+
+    // Each dataset is shown once: its own file is read and its points are there.
+    function check_visit() {
+        check_open();
+        const project = Session.project;
+        for (let index = 0; index < input().files; ++index) {
+            project.currentExperimentIndex = index;
+            tryVerify(() => settled() && project.currentDatasetIndex === index && Probe.datasetReady(project), 5000,
+                      "Dataset " + index + " opens with its own data");
+        }
+        record();
+    }
+
+    // Reset fits, then a save at another place, then Undo of the change made before the save.
+    function check_reset() {
+        const project = Session.project;
+        verify(project.fit.canReset, "The scan has results to remove");
+        project.fit.reset();
+        tryVerify(() => settled() && !project.fit.canReset, 5000, "Reset fits removes the results");
+        start("link");
+        tryVerify(() => settled(), 15000, "The save ends");
+        verify(!Session.lastError && project.canUndo, "The save ends well and the change before it can be undone: " + Session.lastError);
+        project.undo();
+        tryVerify(() => settled(), 5000, "Undo ends");
+        record();
+    }
 
     // Every button in sight that says it stops something, whatever holds it.
     function stops() {

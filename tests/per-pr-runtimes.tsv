@@ -247534,7 +247534,10 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.p
 UNMEASURED:awaiting-ci	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_unchanged_report_survives_switching_pages]
 UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_unshareable_rows_explain_why]
 UNMEASURED:unlisted-threshold-breach	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_wide_stack_keeps_clearance_at_both_extremes]
+1.350	tests/system/app/test_save_linked_scan.py::test_a_copy_without_one_of_its_files_leaves_nothing_behind[1]
+0.860	tests/system/app/test_save_linked_scan.py::test_a_copy_without_one_of_its_files_leaves_nothing_behind[2]
 1.980	tests/system/app/test_save_linked_scan.py::test_a_copying_save_copies_every_file_byte_for_byte
+3.200	tests/system/app/test_save_linked_scan.py::test_a_copying_save_reads_its_copies
 0.870	tests/system/app/test_save_linked_scan.py::test_a_file_that_changes_while_it_is_copied_is_never_saved_mixed[1]
 1.920	tests/system/app/test_save_linked_scan.py::test_a_file_that_changes_while_it_is_copied_is_never_saved_mixed[2]
 UNMEASURED:failed-in-this-run	tests/system/app/test_save_linked_scan.py::test_a_link_among_set_aside_folders_is_never_followed[inside-copy]
@@ -247543,10 +247546,11 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_save_linked_scan.py::test_a_
 UNMEASURED:failed-in-this-run	tests/system/app/test_save_linked_scan.py::test_a_link_among_set_aside_folders_is_never_followed[place-copy]
 UNMEASURED:failed-in-this-run	tests/system/app/test_save_linked_scan.py::test_a_link_among_set_aside_folders_is_never_followed[place-link]
 2.070	tests/system/app/test_save_linked_scan.py::test_a_link_among_set_aside_folders_is_never_followed[place-save]
-2.130	tests/system/app/test_save_linked_scan.py::test_a_result_held_only_in_a_set_aside_folder_is_never_removed[newer-results-link]
-1.730	tests/system/app/test_save_linked_scan.py::test_a_result_held_only_in_a_set_aside_folder_is_never_removed[newer-results-save]
-2.630	tests/system/app/test_save_linked_scan.py::test_a_result_held_only_in_a_set_aside_folder_is_never_removed[no-results-link]
-2.190	tests/system/app/test_save_linked_scan.py::test_a_result_held_only_in_a_set_aside_folder_is_never_removed[no-results-save]
+1.350	tests/system/app/test_save_linked_scan.py::test_a_result_held_only_in_a_set_aside_folder_is_in_the_saved_project[copy]
+1.180	tests/system/app/test_save_linked_scan.py::test_a_result_held_only_in_a_set_aside_folder_is_in_the_saved_project[folder]
+1.560	tests/system/app/test_save_linked_scan.py::test_a_result_held_only_in_a_set_aside_folder_is_in_the_saved_project[save]
+1.250	tests/system/app/test_save_linked_scan.py::test_a_result_held_only_in_a_set_aside_folder_is_in_the_saved_project[zip]
+UNMEASURED:failed-in-this-run	tests/system/app/test_save_linked_scan.py::test_a_save_clears_old_set_aside_folders_of_its_own
 2.020	tests/system/app/test_save_linked_scan.py::test_a_save_keeps_the_results_files_byte_for_byte[link]
 2.080	tests/system/app/test_save_linked_scan.py::test_a_save_keeps_the_results_files_byte_for_byte[save]
 UNMEASURED:failed-in-this-run	tests/system/app/test_save_linked_scan.py::test_a_save_that_keeps_the_data_linked_opens_no_data_file[folder-10]
@@ -247555,6 +247559,10 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_save_linked_scan.py::test_a_
 UNMEASURED:failed-in-this-run	tests/system/app/test_save_linked_scan.py::test_a_save_that_keeps_the_data_linked_opens_no_data_file[save-400]
 UNMEASURED:failed-in-this-run	tests/system/app/test_save_linked_scan.py::test_a_save_that_keeps_the_data_linked_opens_no_data_file[zip-10]
 UNMEASURED:failed-in-this-run	tests/system/app/test_save_linked_scan.py::test_a_save_that_keeps_the_data_linked_opens_no_data_file[zip-400]
+1.630	tests/system/app/test_save_linked_scan.py::test_older_results_give_way_to_the_projects_newer_ones
+1.420	tests/system/app/test_save_linked_scan.py::test_removed_results_stay_removed_after_save_as_and_undo
+2.160	tests/system/app/test_save_linked_scan.py::test_save_as_at_another_depth_names_the_same_data[folder]
+1.220	tests/system/app/test_save_linked_scan.py::test_save_as_at_another_depth_names_the_same_data[zip]
 UNMEASURED:failed-in-this-run	tests/system/app/test_save_linked_scan.py::test_save_as_leaves_old_set_aside_folders_behind[copy]
 UNMEASURED:failed-in-this-run	tests/system/app/test_save_linked_scan.py::test_save_as_leaves_old_set_aside_folders_behind[folder]
 3.130	tests/system/app/test_save_linked_scan.py::test_save_as_leaves_old_set_aside_folders_behind[zip]
@@ -357857,7 +357865,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 17.026	tests/system/app/test_monoclinic_sidebar.py
 # module-cost: 12.650	tests/system/app/test_rendered_caption_capitalisation.py
 # module-cost: 84.777	tests/system/app/test_replaced_data_drawn.py
-# module-cost: 6.009	tests/system/app/test_save_linked_scan.py
+# module-cost: 1.514	tests/system/app/test_save_linked_scan.py
 # module-cost: 52.130	tests/system/app/test_shown_assistant_create_draft.py
 # module-cost: 1.215	tests/system/app/test_shown_press_hits.py
 # module-cost: 0.603	tests/system/app/test_stability_feedback.py

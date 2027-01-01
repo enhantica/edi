@@ -23,6 +23,7 @@ pytestmark = pytest.mark.skipif(
 SOURCE = ROOT / 'tests/fixtures/scan_template/project'
 FAULTS = ROOT / 'tests/fixtures/linked_scan_saves/copy_faults.c'
 COUNTS = (10, 400)
+VISITED = 4  # enough files for a test that opens each of them
 # The first part of each pattern is enough: no test here judges a calculation.
 POINTS = 400
 RESULTS = {
@@ -281,58 +282,227 @@ def put_results(analysis):
         (analysis / name).write_bytes(text.format(folder='../frames').encode())
 
 
-def put_taken(analysis, stamp, files):
-    folder = analysis / '.edi-set-aside' / f'taken-{stamp}'
+def put_aside(analysis, name, files):
+    folder = analysis / '.edi-set-aside' / name
     folder.mkdir(parents=True)
-    for name, data in files.items():
-        (folder / name).write_bytes(data)
+    for file, data in files.items():
+        (folder / file).write_bytes(data)
     return folder
+
+
+# The program's own names: a run's earlier results, and the run record a single fit replaced.
+OWN_RESULTS = ('results-1764547200000-1', 'results-1764547260000-2')
+OWN_RUN = 'run-1764547320000-3'
+NOT_OURS = 'taken-1764547380000'
+RUN = b'{"version": 1}\n'
+
+
+def put_leftovers(analysis):
+    """Folders earlier versions left behind: each repeats a file the project still holds."""
+    put_results(analysis)
+    (analysis / 'scan-run.json').write_bytes(RUN)
+    held = {'results.csv': (analysis / 'results.csv').read_bytes()}
+    for name in OWN_RESULTS:
+        put_aside(analysis, name, held)
+    put_aside(analysis, OWN_RUN, {'scan-run.json': RUN})
+
+
+def files_of(saved):
+    """What a saved project holds, by the names inside it."""
+    if saved.suffix != '.zip':
+        return {name: data for name, data in tree(saved).items() if isinstance(data, bytes)}
+    with zipfile.ZipFile(saved) as archive:
+        return {name: archive.read(name) for name in archive.namelist() if name[-1] != '/'}
 
 
 @pytest.mark.parametrize('action', ['folder', 'zip', 'copy'])
 def test_save_as_leaves_old_set_aside_folders_behind(saver, tmp_path, action):
     count = COUNTS[0]
     project, _frames = build_project(tmp_path, count)
-    analysis = project / 'analysis'
-    put_results(analysis)
-    for stamp in ('1764547200000', '1764547260000'):
-        put_taken(analysis, stamp, {'results.csv': (analysis / 'results.csv').read_bytes()})
+    put_leftovers(project / 'analysis')
+    put_aside(project / 'analysis', NOT_OURS, {'results.csv': b"somebody's own results\n"})
     destination = tmp_path / ('saved.zip' if action == 'zip' else 'saved')
     saver.open(project, count, destination)
     outcome = saver.run('copy' if action == 'copy' else 'link')
     assert not outcome['error'], f'The save ends without an error: {outcome}'
-    if action == 'zip':
-        with zipfile.ZipFile(destination) as archive:
-            names = archive.namelist()
-    else:
-        names = list(tree(destination))
+    names = list(files_of(destination))
     assert 'analysis/results.csv' in names, 'The results of the scan go with the project'
     assert not [name for name in names if '.edi-set-aside' in name], (
         'Folders an earlier version left behind stay out of the new project'
     )
 
 
-@pytest.mark.parametrize('action', ['save', 'link'])
-@pytest.mark.parametrize('beside', ['no-results', 'newer-results'])
-def test_a_result_held_only_in_a_set_aside_folder_is_never_removed(
-    saver, tmp_path, action, beside
-):
+def test_a_save_clears_old_set_aside_folders_of_its_own(saver, tmp_path):
     count = COUNTS[0]
     project, _frames = build_project(tmp_path, count)
     analysis = project / 'analysis'
-    if beside == 'newer-results':
-        put_results(analysis)
-    only = b'file_path,fit_result.reduced_chi_square\n../frames/0007.dat,1.125\n'
-    folder = put_taken(
-        analysis, '1764547200000', {'results.csv': only, 'scan-notes.csv': b'kept\n'}
-    )
-    saver.open(project, count, tmp_path / 'saved')
-    outcome = saver.run(action)
+    put_leftovers(analysis)
+    theirs = put_aside(analysis, NOT_OURS, {'results.csv': b"somebody's own results\n"})
+    results = {name: (analysis / name).read_bytes() for name in RESULTS}
+    saver.open(project, count)
+    outcome = saver.run('save')
     assert not outcome['error'], f'The save ends without an error: {outcome}'
-    held = [data for data in tree(project).values() if isinstance(data, bytes)]
-    assert only in held and b'kept\n' in held, (
-        f'The only copy of a result stays in the project, in {folder.name} or back in its place'
+    left = sorted(path.name for path in theirs.parent.iterdir())
+    assert left == [NOT_OURS], (
+        'A save clears the folders that repeat the project, and leaves one that is not its own'
     )
+    assert tree(theirs) == {'results.csv': b"somebody's own results\n"}, (
+        'The folder with a name nobody owns keeps its file'
+    )
+    assert {name: (analysis / name).read_bytes() for name in RESULTS} == results, (
+        'The results of the project stay as they were'
+    )
+
+
+@pytest.mark.parametrize('action', ['save', 'folder', 'zip', 'copy'])
+def test_a_result_held_only_in_a_set_aside_folder_is_in_the_saved_project(saver, tmp_path, action):
+    """A stopped program leaves the only copy of the results in its own folder."""
+    count = COUNTS[0]
+    project, _frames = build_project(tmp_path, count)
+    analysis = project / 'analysis'
+    put_results(analysis)
+    only = {name: (analysis / name).read_bytes() for name in RESULTS}
+    for name in only:
+        (analysis / name).unlink()
+    put_aside(analysis, OWN_RESULTS[0], only)
+    destination = tmp_path / ('saved.zip' if action == 'zip' else 'saved')
+    saver.open(project, count, destination)
+    outcome = saver.run(action if action in {'save', 'copy'} else 'link')
+    assert not outcome['error'], f'The save ends without an error: {outcome}'
+    for saved in {project, project if action == 'save' else destination}:
+        held = files_of(saved)
+        # Copied data are named where the copies are, in the rows too (ADR-0069 point 5).
+        folder = data_folder(held) if saved == destination else '../frames'
+        expected = {
+            f'analysis/{name}': text.format(folder=folder).encode()
+            for name, text in RESULTS.items()
+        }
+        assert {name: held.get(name) for name in expected} == expected, (
+            f'The only copy of the results is back in its place in {saved.name}'
+        )
+
+
+def test_older_results_give_way_to_the_projects_newer_ones(saver, tmp_path):
+    count = COUNTS[0]
+    project, _frames = build_project(tmp_path, count)
+    analysis = project / 'analysis'
+    put_results(analysis)
+    newer = {name: (analysis / name).read_bytes() for name in RESULTS}
+    older = b'file_path,fit_result.reduced_chi_square\n../frames/0007.dat,1.125\n'
+    folder = put_aside(analysis, OWN_RESULTS[0], {'results.csv': older})
+    saver.open(project, count)
+    outcome = saver.run('save')
+    assert not outcome['error'], f'The save ends without an error: {outcome}'
+    assert {name: (analysis / name).read_bytes() for name in RESULTS} == newer, (
+        'The results of the later run stay the results of the project'
+    )
+    assert not folder.exists(), (
+        'Results a later run replaced no longer belong to the project, so the save clears them'
+    )
+
+
+def test_removed_results_stay_removed_after_save_as_and_undo(saver, tmp_path):
+    """Reset fits has no Undo (ADR-0026, ADR-0034): Undo takes back the change before the save."""
+    count = COUNTS[0]
+    project, _frames = build_project(tmp_path, count)
+    put_results(project / 'analysis')
+    destination = tmp_path / 'saved'
+    saver.open(project, count, destination)
+    outcome = saver.run('reset')
+    assert not outcome['error'], f'Undo after the save ends without an error: {outcome}'
+    assert not outcome['title'].startswith('Saved as'), 'Undo takes the new title back'
+    assert Path(outcome['place']) == destination, 'Undo leaves the project at its new place'
+    assert not outcome['fitted'], 'The removed results are not shown again'
+    for saved in (project, destination):
+        names = [name for name in files_of(saved) if Path(name).name in RESULTS]
+        assert not names, f'No removed result is left in {saved.name} to come back later'
+
+
+def data_folder(files):
+    """The data folder a saved project names, as its text says it."""
+    lines = files['analysis/analysis.edi'].decode().splitlines()
+    [folder] = [line.split(None, 1)[1] for line in lines if line.startswith(DATA_DIR)]
+    return folder.strip('"')
+
+
+DATA_DIR = '_sequential_fit.data_dir '
+
+
+@pytest.mark.parametrize('action', ['folder', 'zip'])
+def test_save_as_at_another_depth_names_the_same_data(saver, tmp_path, action):
+    count = VISITED
+    project, frames = build_project(tmp_path, count)
+    put_results(project / 'analysis')
+    destination = tmp_path / 'one/two' / ('saved.zip' if action == 'zip' else 'saved')
+    destination.parent.mkdir(parents=True)
+    saver.open(project, count, destination)
+    outcome = saver.run('link')
+    assert not outcome['error'], f'The save ends without an error: {outcome}'
+    held = files_of(destination)
+    # From one/two/saved the folder beside the first project is three steps up; a .zip counts as
+    # a folder at its own path (ADR-0069 point 3).
+    assert data_folder(held) == '../../../frames', 'The saved project names the data from there'
+    for name, text in RESULTS.items():
+        assert held[f'analysis/{name}'] == text.format(folder='../../../frames').encode(), (
+            f'The rows of {name} name the data from there and keep every other byte'
+        )
+    if action == 'folder':
+        saver.open(destination, count)
+        outcome = saver.run('visit')
+        assert not outcome['error'], f'Every dataset opens from the new place: {outcome}'
+        assert outcome['fitted'], 'The results at the new place belong to the scan'
+    assert len(list(frames.iterdir())) == count, 'The data stay where they are'
+
+
+def test_a_copying_save_reads_its_copies(saver, tmp_path):
+    count = VISITED
+    project, frames = build_project(tmp_path, count)
+    put_results(project / 'analysis')
+    destination = tmp_path / 'one/two/saved'
+    destination.parent.mkdir(parents=True)
+    saver.open(project, count, destination)
+    outcome = saver.run('copy')
+    assert not outcome['error'], f'The save ends without an error: {outcome}'
+    frames.rename(tmp_path / 'away')
+    project.rename(tmp_path / 'earlier')
+    held = files_of(destination)
+    folder = data_folder(held)
+    inside = (destination / folder).resolve()
+    assert inside.is_relative_to(destination), 'The saved project names a folder of its own'
+    for name, text in RESULTS.items():
+        assert held[f'analysis/{name}'] == text.format(folder=folder).encode(), (
+            f'The rows of {name} name the copies and keep every other byte'
+        )
+    saver.open(destination, count)
+    outcome = saver.run('visit')
+    assert not outcome['error'], f'Every dataset opens without the originals: {outcome}'
+    assert outcome['fitted'], 'The results belong to the copied data'
+
+
+@pytest.mark.parametrize('reading', [1, 2])
+def test_a_copy_without_one_of_its_files_leaves_nothing_behind(saver, tmp_path, reading):
+    """A data file is taken away while an earlier one is copied."""
+    count = COUNTS[0]
+    project, frames = build_project(tmp_path, count)
+    original = tree(frames)
+    gone = frames / '0008.dat'
+    saver.open(project, count, tmp_path / 'saved')
+    before = tree(tmp_path)
+    with saver.order('remove', reading, frames / '0002.dat', gone) as receipt:
+        outcome = saver.run('copy')
+        removed = receipt.exists()
+    # A save may need one reading only; then there is no second one to act on.
+    assert removed or reading > 1, 'The file is taken away during the first reading'
+    if outcome['error']:
+        assert gone.name in outcome['error'], 'The refusal names the file that is gone'
+        del before['frames/0008.dat']
+        assert tree(tmp_path) == before, (
+            'A refused save leaves the project as it was and no part of the new one'
+        )
+        assert outcome['modified'], 'The change that was to be saved is still unsaved'
+        return
+    copied = {path.name: path.read_bytes() for path in (tmp_path / 'saved').rglob('*.dat')}
+    assert copied == original, 'A save that ends well holds every file whole'
 
 
 @pytest.mark.parametrize('action', ['save', 'link', 'copy'])
@@ -343,9 +513,8 @@ def test_a_link_among_set_aside_folders_is_never_followed(saver, tmp_path, actio
     analysis = project / 'analysis'
     put_results(analysis)
     other = tmp_path / 'other'
-    put_taken(other, '1764547200000', {'results.csv': b"somebody's own results\n"})
-    theirs = other / '.edi-set-aside'
-    target = theirs / 'taken-1764547200000'
+    target = put_aside(other, OWN_RESULTS[0], {'results.csv': b"somebody's own results\n"})
+    theirs = target.parent
     place = analysis / '.edi-set-aside'
     if linked == 'place':
         place.symlink_to(theirs, target_is_directory=True)
