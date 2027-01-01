@@ -950,6 +950,8 @@ TestCase {
                       "The named approximation can be clicked in the popup");
             press(list.itemAtIndex(index));
             tryCompare(combo, "currentIndex", index, 2000, "Choosing an approximation updates the ion row");
+            // A press on the box while its list still fades out closes that list and opens none.
+            tryCompare(combo.popup, "visible", false, 2000, "The list has gone before the next choice");
         }
         function editableCoefficients() {
             const result = new Map();
