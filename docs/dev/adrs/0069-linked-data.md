@@ -118,12 +118,12 @@ load several files at once and to keep large data where it is. crysta now lets a
    yet included, costs a save that leaves it linked the same however many files it holds: none is opened or looked
    at, and the save notices only that the folder leads elsewhere. What is in the files is no part of such a save; a
    series of joint fits names the points whose files changed since their fit. Once a Save as is published, a scan with
-   extract rules reads the shown dataset's values again from the new place, so it opens that one file once.
-   A save that may copy the frames in, one that asks included, notes each frame's place, size and both times when it begins and reads
-   the frame once, as it copies it. Once read, the frame must still be as noted, so one rewritten since the save began is refused, and so
-   is one the save did not note. The copy shows its progress in the status bar, with a Stop that leaves nothing
-   written. A scan linked online is checked against the file list the project saved instead, as its files may still
-   be downloading when the save begins.
+   extract rules reads the shown dataset's values again from the new place, so it opens that one file once. A save
+   that may copy the frames in, one that asks included, notes each frame's place, size and both times when it begins
+   and reads the frame once, as it copies it. Once read, the frame must still be as noted, so one rewritten since the
+   save began is refused, and so is one the save did not note. The copy shows its progress in the status bar, with a
+   Stop that leaves nothing written. A scan linked online is checked against the file list the project saved instead,
+   as its files may still be downloading when the save begins.
    A save of a changed project is planned again, a copy or a download too, so it holds the project as it is when
    the user answers; bytes copied that differ from the receipt refuse the save. The
    assistant's save, unless it names untitled work, runs that second save once
