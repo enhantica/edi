@@ -1,4 +1,4 @@
-"""Peak widths that would not calculate once rounded are kept exactly by every save (ADR-0092)."""
+"""Peak widths that would not calculate once rounded are kept exactly by every save."""
 
 import math
 import re

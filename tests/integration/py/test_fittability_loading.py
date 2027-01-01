@@ -239,7 +239,7 @@ def test_tof_capability_load_preserves_live_pairs_and_ignores_retired_member(
     project, notes = load(api, source)
     if field == 'abscor2':
         assert not hasattr(project.experiments[0].absorption, field), (
-            'ADR-0123 ignores the retired free input instead of making a model parameter'
+            'crysta ignores the retired free input instead of making a model parameter'
         )
         notes += capfd.readouterr().err.splitlines()
         selected = [note for note in notes if '_absorption.abscor2' in note and 'ignored' in note]

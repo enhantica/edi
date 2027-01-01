@@ -1,7 +1,8 @@
 """Named regression transitions checked against independent Gemmi group operations.
 
-Crysta ADR-0106 permits a different representative of the same Wyckoff orbit;
-ADR-0092 requires symmetry followers to use their rounded independent leader.
+crysta's reading of CIF files permits a different representative of the same Wyckoff
+orbit; its rule for standard uncertainties requires symmetry followers to use their
+rounded independent leader.
 The archived scalar zero of the retired absorption coefficient may be omitted.
 Every other reader column and saved byte remains exact.
 """

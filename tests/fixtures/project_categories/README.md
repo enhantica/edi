@@ -1,7 +1,7 @@
 # Historical category layouts
 
-These fixtures permit the category placement and separator changes of ADR-0102
-item 11 while retaining every original output byte or SHA-256 pin. Scalar item
+These fixtures permit the category placement and separator changes of
+crysta's fixed category order while retaining every original output byte or SHA-256 pin. Scalar item
 order within a category, loop columns and rows, values, comments and multiline
 payloads stay unchanged. Non-EDI files remain opaque. A projection succeeds only
 if it recovers the exact historical file hash; otherwise the caller sees the
@@ -13,8 +13,8 @@ The JSON records its source revision and hash. It contains no replacement
 scientific values or output digests. Current raw spacing, dictionary order and
 second-save fixed points are checked separately.
 
-The fittability corpus additionally records ADR-0102 item 12's description
-spelling. The generator independently checks paragraph equality and the 80-column
+The fittability corpus additionally records crysta's spelling of a
+long description. The generator independently checks paragraph equality and the 80-column
 semicolon format against verified old bytes. It also permits the single recorded
 blank separator before an otherwise unchanged legacy comment. These exact unit
 transitions are keyed by the original complete file hash. At runtime the current

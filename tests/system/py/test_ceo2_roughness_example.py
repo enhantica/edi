@@ -1,4 +1,4 @@
-"""ADR-0157 measured CeO2 acceptance on the shipped round-robin example."""
+"""Surface roughness of the measured CeO2 on the shipped round-robin example."""
 
 import json
 import math

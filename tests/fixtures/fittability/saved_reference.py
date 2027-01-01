@@ -114,7 +114,7 @@ def historical_project_title(data, expected, source):
 
 
 def description_record(tag, value):
-    """Render the immutable single-paragraph example text with ADR-0102 folding."""
+    """Render the immutable single-paragraph example text, folded as crysta folds it."""
     value_bytes = value.encode()
     if len(tag) + 3 + len(value_bytes) <= 80:
         return tag.ljust(26) + b' "' + value_bytes + b'"\n'
@@ -124,7 +124,7 @@ def description_record(tag, value):
 
 
 def folded_by_bytes(data):
-    """Fold a description as before 2026-12-24, when the 80 columns counted bytes (ADR-0102)."""
+    """Fold a description as before 2026-12-24, when the 80 columns counted bytes."""
     field = '_metadata.description'
     spans = tuple(record_spans(data, {field}))
     if len(spans) != 1:
@@ -210,7 +210,7 @@ def exact_weight_fractions(content, digest):
     for row, token in zip(saved, record['exact'], strict=True):
         exact = [float(part) for part in token.removesuffix(')').split('(')]
         assert decode(row[2].decode()) == expected_pair(*exact, record['rule']), (
-            'ADR-0092 point 9: a saved weight fraction is the pinned one rounded to its s.u.'
+            'The IUCr rule: a saved weight fraction is the pinned one rounded to its s.u.'
         )
         row[2] = token.encode()
     lines = b''.join(b' '.join(row) + b'\n' for row in saved)

@@ -49,7 +49,7 @@ CONTROLLED_COLUMNS = {
 
 
 def reported_weight_fractions(expected):
-    """ADR-0092 point 9 rounds a weight fraction as it rounds every other uncertain value."""
+    """A weight fraction is rounded as every other uncertain value is (the IUCr rule)."""
     name = '_linked_structure_weight_fraction'
     if name in expected:
         expected[name] = [
@@ -121,15 +121,15 @@ def saved_reader_model(tmp_path, row, original, data):
     if linked_latp:
         content = latp_scan.saved_experiment(native_edi_bytes(content))
     if row['kind'] == 'experiment':
-        # The pins quote every experiment type word; ADR-0155 writes a bare word without quotes.
+        # The pins quote every experiment type word; crysta quotes a value only when CIF needs it.
         content = historically_quoted_scalars(content)
     return reference.normalized(content.decode())
 
 
 def pinned_reader_model(row, data):
     expected = row['values']
-    # Labelled regression pins: ADR-0092 rounds saved values and recalculates
-    # current results; ADR-0106 fixes published parameters and infers absent letters.
+    # Labelled regression pins: a save rounds values by the IUCr rule and recalculates
+    # current results; reading a CIF fixes published parameters and infers absent letters.
     expected = dict(expected)
     for name, transition in TRANSITIONS.get((row['kind'], row['path']), {}).items():
         assert expected.get(name) == transition['before'], (

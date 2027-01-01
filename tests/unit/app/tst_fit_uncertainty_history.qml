@@ -218,7 +218,7 @@ TestCase {
         for (const [name, bank, field] of fields) {
             const cell = bankCell(project, bank, field);
             const expected = saved[name];
-            // ADR-0092 writes the dependent's central value at the s.u.'s decimal
+            // The IUCr rule writes the dependent's central value at the s.u.'s decimal
             // place. The live relation can show more digits before Undo is used.
             const rounding = currentFit && name === "dependent" && expected.uncertainty !== null ? expected.unit / 2 : 0;
             verify(cell.text.length > 0, "The addressed coefficient is visibly rendered " + when + ": " + name);

@@ -390,7 +390,7 @@ phase 1
         // the sequence from replacing it with an estimated background before fitting.
         measured.intensity_meas = bank.data->intensity_calc.values();
         if (scenario == "pure") {
-            // A fit without any residual has an s.u. of 0, which counts as unknown (ADR-0092 of crysta). A residual odd
+            // A fit without any residual has an s.u. of 0, which counts as unknown. A residual odd
             // about the reflection keeps the width at its start, as the peak's derivative by its width is even.
             auto counts = measured.intensity_meas.get();
             const std::size_t middle = counts.size() / 2;

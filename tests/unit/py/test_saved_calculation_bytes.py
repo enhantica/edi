@@ -20,7 +20,7 @@ REFERENCE = (
 def test_derived_reflection_bytes_keep_every_other_token_and_the_original_precision():
     actual = REFERENCE.replace(b' 15 o', b' 15.00000003 o').replace(b' 0 <', b' 0.000000000001 <')
     assert restore_calculated_reflections(actual, REFERENCE) == REFERENCE, (
-        'Only derived intensity uses the existing ADR-0057 bound, including a nonzero sample'
+        'Only derived intensity uses the bound of the fit report, including a nonzero sample'
     )
 
 

@@ -29,7 +29,7 @@ def test_page_migration_executes_unchanged_reference_pins(page):
     )
     evidence = {
         'pd-neut-cwl_PbSO4_beba-asymmetry': 'replacement-model checks',
-        'pd-neut-cwl_LaB6_fcj-asymmetry': 'Crysta ADR-0110 agreement pins',
+        'pd-neut-cwl_LaB6_fcj-asymmetry': 'continuous FCJ agreement pins',
     }.get(page, 'unchanged agreement pins')
     assert 'migration and ' + evidence + ' verified' in result.stdout, (
         ' page execution must reach the post-calculation migration assertions'

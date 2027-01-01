@@ -1,7 +1,7 @@
 {
   "source_commit": "7a9e8c7d79223107f2d22b78e2f2bc01069a52de",
   "authority": "01fd45799",
-  "contract": "ADR-0057 schema 9; unavailable stop metadata per ADR-0124",
+  "contract": "The fit report of crysta, schema 9; unavailable stop metadata",
   "claim": "Format projection only; every captured pre-existing byte is recoverable; no fit rerun",
   "records": {
     "tests/fixtures/e05_t1/pd-neut-cwl_cosio-d20.record": {

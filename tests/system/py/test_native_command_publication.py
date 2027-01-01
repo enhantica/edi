@@ -1009,7 +1009,7 @@ def test_archive_save_as_preserves_a_rival_that_arrives_after_preflight(
 
 
 def prepare_interrupted_results(analysis):
-    # The prepared result-set journal is the on-disk recovery contract in Crysta ADR-0136.
+    # The prepared result-set journal is the on-disk recovery contract of crysta's fit of a series.
     older = {
         'scan-notes.csv': b'point,note\n1,Earlier complete generation\n',
         'results-provenance.csv': b'point,source\n1,original-observation.edi\n',

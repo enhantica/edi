@@ -10,7 +10,7 @@ It imports neither engine nor app. `expected.json` records every identity and
 free flag, rather than copying app counts. Background order, polynomial origin, peak cutoff, TOF bank angle and
 line-segment positions are listed setup values. Measured samples are observations
 and remain excluded. The oracle marks setup values and reciprocal calibration inputs blocked, following
-ADR-0107 and ADR-0087. ADR-0123 removes ABSCOR2 from the live selector population;
+ADR-0107 and ADR-0087. crysta removed ABSCOR2 from the live selector population;
 the saved historical input remains a migration witness.
 
 The file parser yields the following counts (`expected.json`, reproduced by the

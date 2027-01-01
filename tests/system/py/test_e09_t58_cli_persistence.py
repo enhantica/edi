@@ -595,7 +595,7 @@ def test_both_cli_surfaces_save_byte_equal_trees_and_conforming_records(
     expected_carried = source_record.replace(b'_edi.schema_version 2', b'_edi.schema_version 3', 1)
     assert prior_bytes(crysta_record, expected_carried, name='project.edi') == expected_carried, (
         'the disengaged crysta CLI must preserve the partial project record apart from schema '
-        'reconciliation and ADR-0102 category placement'
+        'reconciliation and the fixed category order'
     )
     # The GUI design ADR specifies the current default; historical archives stay iucr_19.
     expected_edi = with_default_rule(crysta_record, rule='iucr_99')

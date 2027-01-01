@@ -108,7 +108,7 @@ def test_declared_iteration_budget_is_authoritative(tmp_path: Path) -> None:  # 
     fitted = LIB.Project.load(_case_project('ncaf-wish-3bank-s5'))
     save_rule = 'iucr_99'
     assert fitted.su_rule == save_rule, (
-        'Crysta ADR-0092: the NCAF project without an explicit s.u. rule uses two digits'
+        'The IUCr rule: the NCAF project without an explicit s.u. rule uses two digits'
     )
     names = tuple(str(experiment.name) for experiment in fitted.experiments)
     before = _calculate(fitted)

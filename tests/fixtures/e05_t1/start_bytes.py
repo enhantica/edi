@@ -8,5 +8,5 @@ def absorption_start_bytes(name, contents):
     anchor = b'_absorption.abscor1 0.0(10)\n'
     if contents.count(anchor) != 1:
         return contents
-    # 927a7a94 / ADR-0123: the removed zero field never entered the calculation.
+    # 927a7a94 / crysta without ABSCOR2: the removed zero field never entered the calculation.
     return contents.replace(anchor, anchor + b'_absorption.abscor2 0.0\n', 1)
