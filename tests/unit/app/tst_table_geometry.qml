@@ -1714,7 +1714,7 @@ Item {
             }
         }
         function openNarrowBankTable(supplyLongInstrumentName = false) {
-            const source = Probe.repoUrl("docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project");
+            const source = Probe.repoUrl("tests/fixtures/projects/pd-neut-tof_ncaf-wish-2bank_start-3/project");
             const location = SettingsProof.copyProject(source);
             const wideName = "WWWWMMMMWWWWMMMMWWWWMMMMWWWWMMMM_WISH";
             for (const file of ["experiments/wish.edi", "analysis/analysis.edi"]) {

@@ -1204,7 +1204,7 @@ Item {
         auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
         QVERIFY(session);
         QVERIFY2(session->openProject(QUrl::fromLocalFile(QStringLiteral(
-                     EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_yalo3-al2o3-spodi/project"))),
+                     EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_yalo3-al2o3-spodi/project"))),
                  qPrintable(session->lastError()));
         ProjectViewModel* project = session->project();
         const auto settled = [&] { return !project->calculating() && project->readyForEdit(); };
@@ -1353,7 +1353,7 @@ Item {
         auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
         QVERIFY(session);
         QVERIFY2(session->openProject(QUrl::fromLocalFile(
-                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/") +
+                     QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/") +
                      (structures ? "pd-neut-cwl_yalo3-al2o3-spodi/project"
                                  : "pd-neut-tof_ncaf-wish-2bank_start-3/project"))),
                  qPrintable(session->lastError()));
@@ -1465,7 +1465,7 @@ Item {
         QVERIFY(session);
         QVERIFY2(
             session->openProject(QUrl::fromLocalFile(QStringLiteral(
-                EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project"))),
+                EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-tof_ncaf-wish-2bank_start-3/project"))),
             qPrintable(session->lastError()));
         ProjectViewModel* project = session->project();
         QTRY_VERIFY_WITH_TIMEOUT(!project->calculating() && project->readyForEdit(), 60000);
@@ -1540,7 +1540,7 @@ Item {
         QVERIFY(session);
         QVERIFY2(
             session->openProject(QUrl::fromLocalFile(QStringLiteral(
-                EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project"))),
+                EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-tof_ncaf-wish-2bank_start-3/project"))),
             qPrintable(session->lastError()));
         ProjectViewModel* project = session->project();
         QTRY_VERIFY_WITH_TIMEOUT(!project->calculating() && project->readyForEdit(), 60000);
@@ -3831,7 +3831,7 @@ Item {
     void aSharedBackgroundTermKeepsItsRangeInALoad() {
         QFETCH(bool, shared);
         auto project = edi::load_project(EDI_SOURCE_DIR
-                                         "/docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project");
+                                         "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-xray-cwl_pbso4-d1a-lab/project");
         const auto lab = std::ranges::find_if(
             project.experiments, [](const auto& one) { return one->name.value() == "lab"; });
         QVERIFY(lab != project.experiments.end());
@@ -10065,7 +10065,7 @@ private slots:
     // A joint point fitted since then is a new result also when one of its files is missing as the project opens: the
     // results set aside stay where they are (was: they replaced it).
     void aFittedPointWithoutAFileKeepsSetAsideResultsOut() {
-        const std::filesystem::path wish = EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project/data";
+        const std::filesystem::path wish = EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-tof_ncaf-wish-5bank_scan-6p/project/data";
         QTemporaryDir root;
         QVERIFY(root.isValid());
         const QString place = root.filePath(QStringLiteral("project"));
@@ -16548,7 +16548,7 @@ private slots:
     // told of a different second.
     void twoListedStructuresOfOneNameAreTold() {
         const QString source =
-            QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project/");
+            QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project/");
         const QString first = source + QStringLiteral("structures/y2o3.edi");
         QFile file(first);
         QVERIFY(file.open(QIODevice::ReadOnly));
@@ -18789,7 +18789,7 @@ private slots:
         const std::string first = project.experiments.front()->name.value();
         QVERIFY(QFile::copy(
             QStringLiteral(EDI_SOURCE_DIR
-                           "/docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project/"
+                           "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-tof_ncaf-wish-3bank_start-5/project/"
                            "experiments/wish.edi"),
             place));
         project.experiments.assign({});

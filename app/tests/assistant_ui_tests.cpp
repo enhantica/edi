@@ -5781,7 +5781,7 @@ private slots:
         const QString receipt = folder.filePath("peer");
         const QString saved = folder.filePath("first");
         std::error_code copied;
-        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project",
+        std::filesystem::copy(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project",
                               saved.toStdString(), std::filesystem::copy_options::recursive,
                               copied);
         QVERIFY2(!copied, copied.message().c_str());

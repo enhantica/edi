@@ -93,7 +93,7 @@ TestCase {
         ];
     }
     function test_values_go_with_their_result(data) {
-        verify(Session.openProject(Qt.resolvedUrl(`../../../docs/user/cli/${data.example}/project`)), Session.lastError);
+        verify(Session.openProject(Qt.resolvedUrl(`../../../tests/fixtures/projects/${data.example}/project`)), Session.lastError);
         AppState.open(AppState.Page.Analysis);
         tryVerify(() => find(window.contentItem, "mainArea.blocks.line") !== null, 30000);
         settled();
@@ -167,7 +167,7 @@ TestCase {
         ];
     }
     function test_values_go_with_their_points(data) {
-        const copy = TestFiles.copyFolder(Qt.resolvedUrl(`../../../docs/user/cli/${data.example}/project`));
+        const copy = TestFiles.copyFolder(Qt.resolvedUrl(`../../../tests/fixtures/projects/${data.example}/project`));
         verify(copy !== "");
         open(TestFiles.url(copy));
         project.currentExperimentIndex = data.experiment;
@@ -274,7 +274,7 @@ TestCase {
     }
 
     function example(name) {
-        const copy = TestFiles.copyFolder(Qt.resolvedUrl(`../../../docs/user/cli/${name}/project`));
+        const copy = TestFiles.copyFolder(Qt.resolvedUrl(`../../../tests/fixtures/projects/${name}/project`));
         verify(copy !== "");
         open(TestFiles.url(copy));
         return copy;
@@ -371,7 +371,7 @@ TestCase {
         ];
     }
     function test_a_datasets_own_fit_after_an_outdated_scan(data) {
-        const copy = TestFiles.copyFolder(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_cosio-d20_scan-213f/project"));
+        const copy = TestFiles.copyFolder(Qt.resolvedUrl("../../../tests/fixtures/projects/pd-neut-cwl_cosio-d20_scan-213f/project"));
         const analysis = TestFiles.readText(copy + "/analysis/analysis.edi");
         verify(TestFiles.writeText(copy + "/analysis/analysis.edi", analysis.replace("file_pattern *.dat", "file_pattern 01_21?_*.dat")));
         open(TestFiles.url(copy));
