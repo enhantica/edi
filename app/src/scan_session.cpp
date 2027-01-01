@@ -729,13 +729,13 @@ QString ScanSession::putBack(const edi::Project& project, const Cleared& taken, 
     return {};
 }
 
-QString ScanSession::keepCleared(const edi::Project& project, const Cleared& taken) {
+QString ScanSession::keepCleared(const edi::Project& project, const Cleared& taken, bool replaced) {
     if (taken.held) taken.held->unlock();
     fs::path place = taken.aside;
     const std::string name = place.filename().string();
     // Under its old name the next opening would put it back, also after Reset fits. Beside a damaged table it may
     // (ADR-0017 section 19).
-    if (name.starts_with("results-") && readNewResults(project).value_or(false)) {
+    if (name.starts_with("results-") && (replaced || readNewResults(project).value_or(false))) {
         const fs::path named = place.parent_path() / ("kept-" + name.substr(8));
         std::error_code error;
         fs::rename(place, named, error);
@@ -829,7 +829,7 @@ ScanSession::SetAside ScanSession::setAside(const edi::Project& project) const {
             }
             // Whose the results there now are is not known.
             if (holds) {
-                answer.kept.append(keepCleared(project, taken));
+                answer.kept.append(keepCleared(project, taken, answer.results.has_value()));
                 continue;
             }
             dropCleared(taken);
