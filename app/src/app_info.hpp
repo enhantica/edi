@@ -767,7 +767,6 @@ class ApplicationInfo : public QObject {
     Q_INVOKABLE QJSValue reportTableSplit(const QJSValue& text) const;
     Q_INVOKABLE QJSValue reportTableLayout() const;
     Q_INVOKABLE QJSValue reportTableWidth() const;
-    Q_INVOKABLE void reportTableRowsChanged() const;
     Q_INVOKABLE QJSValue reportCorrelationLabelWidth() const;
     Q_INVOKABLE QJSValue reportCorrelationColor(const QJSValue& value) const;
     /// Shared scene, legend, block and correlation presentation; existing native controllers own the data.
@@ -955,6 +954,8 @@ class ApplicationInfo : public QObject {
     /// Window/page and original Create-intent procedures retain actual view tokens and native project authority.
     Q_INVOKABLE QJSValue workflowPagesCount(bool built) const;
     Q_INVOKABLE QJSValue workflowPageTurn(const QJSValue& loader) const;
+    // A part of a page built after it, in the background as the pages are: no garbage is collected meanwhile.
+    Q_INVOKABLE void workflowPartLater(QObject* loader) const;
     Q_INVOKABLE void workflowProjectChanging() const;
     Q_INVOKABLE QJSValue workflowPreparingTab() const;
 #if EDI_APP_ASSISTANT
