@@ -103,7 +103,7 @@ def reported_pair(value, uncertainty):
 
 
 def assert_reported_legacy(actual, historical):
-    """Check each retained row at its own ADR-0092 reporting precision."""
+    """Check each retained row at its own reporting precision."""
     paired = set()
     for name, text in historical.items():
         if name.endswith('.uncertainty'):

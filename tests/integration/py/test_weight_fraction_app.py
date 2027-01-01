@@ -382,7 +382,7 @@ def test_shared_scale_fraction_in_live_table_derived_result_and_saved_project(tm
             row['_linked_structure.structure_id']: row['_linked_structure.weight_fraction']
             for row in rows
         } == dict(zip(('alpha', 'beta'), tokens, strict=True)), (
-            'ADR-0092: each linked phase saves the independently rounded two-digit s.u.'
+            'The IUCr rule: each linked phase saves the independently rounded two-digit s.u.'
         )
 
 

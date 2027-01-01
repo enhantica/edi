@@ -416,7 +416,7 @@ def test_cli_model_count_drops_only_the_retired_named_slot():
         ],
     }
     assert selected_parameter_count(row) == 3, (
-        'ADR-0123 removes only the inactive named slot from the independent model projection'
+        'crysta removes only the inactive named slot from the independent model projection'
     )
     with pytest.raises(AssertionError):
         selected_parameter_count({**row, 'n_parameters': 3})

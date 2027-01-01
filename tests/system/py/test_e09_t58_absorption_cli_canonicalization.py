@@ -121,7 +121,7 @@ def test_both_clis_write_one_typed_none_absorption_tree(
     expected_carried = source_record.replace(b'_edi.schema_version 2', b'_edi.schema_version 3', 1)
     assert prior_bytes(crysta_record, expected_carried, name='project.edi') == expected_carried, (
         'the disengaged crysta CLI must carry its partial project record byte-for-byte apart '
-        'from schema reconciliation and ADR-0102 category placement'
+        'from schema reconciliation and the fixed category order'
     )
     # The GUI design ADR specifies the current default; historical archives stay iucr_19.
     expected_edi = with_default_rule(crysta_record, rule='iucr_99')

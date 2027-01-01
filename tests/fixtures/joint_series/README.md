@@ -36,7 +36,7 @@ channels check the magnitude, polar angle, azimuth, shared phase fraction and re
 The reduced fixtures check fixed atomic references separately from fitted scale columns.
 Live fitted checks precede mutation or adopting Save. Each series prefix retains its terminal fitted values and errors;
 weighted calculation Jacobians provide a conditional covariance reference at those full-precision fitted seeds.
-CSV pairs are independently rounded by ADR-0092's default decimal rule; derived `.edi` category tokens retain the
+CSV pairs are independently rounded by crysta's default decimal rule for s.u.; derived `.edi` category tokens retain the
 exact round-trip convention of ADR-0088 point 4 / ADR-0133 point 2. Reload expectations use persisted inputs and
 persisted correlations. The angular reference identifies azimuths modulo one turn.
 

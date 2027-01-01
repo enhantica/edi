@@ -273,7 +273,7 @@ def _check_fit_values(name, outcome, target):
 def _expected_reduced_chi_square(name, profiles, target):
     if name != 'v5' and name not in D20_FIT_ENDPOINTS:
         return target['reduced_chi_square']
-    # ADR-0124 defines the objective as weighted residuals per degree of freedom.
+    # crysta defines the objective as weighted residuals per degree of freedom.
     bank = 'dream' if name == 'v5' else 'd20'
     prefix = f'{name}/{bank}/'
     fitted = profiles[prefix + 'fit']

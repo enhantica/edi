@@ -86,7 +86,7 @@ def restore_calculated_reflections(actual, reference, *, transitions=None):
             )
         else:
             assert math.isclose(value, pin, rel_tol=5e-9, abs_tol=5e-10), (
-                'Derived reflection intensity retains ADR-0057 '
+                'Derived reflection intensity retains the bound of the fit report, '
                 'max(relative 5e-9, absolute 5e-10) at every sample'
             )
         token = fields[column]

@@ -1,4 +1,4 @@
-"""Decimal save references; no product imports (ADR-0092)."""
+"""Decimal save references; no product imports (the IUCr rule)."""
 
 import math
 import re

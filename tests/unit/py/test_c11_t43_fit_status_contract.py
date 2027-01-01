@@ -49,12 +49,12 @@ def _normative_vocabulary() -> set[str]:
     adr_path = CRYSTA_ROOT / 'docs/dev/adrs/0057-machine-fit-report-contract.md'
     assert adr_path.is_file(), (
         ' edi status parity requires the exact crysta source used by the consumer build '
-        f'to carry ADR-0057; missing={adr_path}'
+        f'to carry its machine fit report contract; missing={adr_path}'
     )
     adr = adr_path.read_text(encoding='utf-8')
     lines = re.findall(r'record=(?:fit|error)\s+status\s*=\s*([^\n`]+)', adr)
     assert len(lines) == 2, (
-        ' ADR-0057 must carry one record=fit and one record=error status grammar'
+        " crysta's report must carry one record=fit and one record=error status grammar"
     )
     return {token.strip() for line in lines for token in line.split('|') if token.strip()}
 
@@ -114,7 +114,7 @@ def test_edi_enum_conversions_binding_and_crysta_contract_share_one_status_set()
         ' edi UNAVAILABLE must reach the emitted status=unavailable wire label'
     )
     assert set(emitted.values()) == normative, (
-        ' every status crossing either edi conversion switch must resolve in ADR-0057 '
+        " every status crossing either edi conversion switch must resolve in the report's "
         f'normative vocabulary; emitted={sorted(emitted.values())!r}, '
         f'normative={sorted(normative)!r}'
     )

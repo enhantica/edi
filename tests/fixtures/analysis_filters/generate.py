@@ -38,7 +38,7 @@ FIELDS = {
         'calib_d_to_tof_quadratic',
         'calib_d_to_tof_reciprocal',
     },
-    # ADR-0123: legacy input slots are not live selector rows.
+    # crysta removed ABSCOR2: legacy input slots are not live selector rows.
     'absorption': {'abscor1'},
     'linked_structure': {'scale'},
     'background': {'coef', 'intensity', 'position', 'order', 'origin'},

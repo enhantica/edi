@@ -171,10 +171,10 @@ projection and unavailable stop metadata are documented in
 [the machine report schema projection](../c06_t8/README.md).
 
 
-Historical input authentication handles ADR-0123's retired zero ABSCOR2 fields through a narrow mapping,
-with active and unrelated byte changes refused. ADR-0125 changed the default algorithm, so private CLI copies
+Historical input authentication handles the zero ABSCOR2 fields crysta retired through a narrow mapping,
+with active and unrelated byte changes refused. crysta changed the default algorithm, so private CLI copies
 explicitly declare the captured fixture's descent rather than inheriting that new default. Iteration serialization
-checks the actual producing run; the retained named model projection excludes only ADR-0123's retired slots.
+checks the actual producing run; the retained named model projection excludes only the retired ABSCOR2 slots.
 No profile metric is re-captured or promoted to an independent accuracy reference by these adaptations.
 
 The real CLI paths run as two bounded workflows: fit/save/reopen and fit/save/Undo. Each performs the

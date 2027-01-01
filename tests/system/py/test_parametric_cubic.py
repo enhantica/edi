@@ -39,7 +39,7 @@ def test_five_cubic_patterns_recover_shared_profile_and_local_parameters(tmp_pat
 
 
 def published_value(row, name):
-    """Return the value and its half-place rounding bound under ADR-0092."""
+    """Return the value and its half-place rounding bound under the IUCr rule."""
     value = Decimal(row[name])
     uncertainty = Decimal(row[name + '.uncertainty'])
     if uncertainty.is_finite() and uncertainty > 0:

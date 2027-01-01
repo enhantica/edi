@@ -48,7 +48,7 @@ project = namespace['project']
 replacement = PAGE == 'pd-neut-cwl_PbSO4_beba-asymmetry'
 fcj = PAGE == 'pd-neut-cwl_LaB6_fcj-asymmetry'
 if replacement:
-    # ADR-0080 retires the TCH + BeBa subject whose historical bounds remain
+    # crysta retired the TCH + BeBa subject whose historical bounds remain
     # in page_pins.json. Npr5 is independently gated by the profile family and
     # the real page's disabled-asymmetry escape, not by a repin of those bounds.
     peak = project.experiment.instrument_profile

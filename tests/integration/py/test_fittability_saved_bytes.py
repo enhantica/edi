@@ -70,7 +70,7 @@ def _pin_fitted_line(content, prefix, expected):
         assert len(tokens) == len(expected), 'Fitted output retains every pinned numeric column'
         for token, pin in zip(tokens, expected, strict=True):
             assert numbers(token) == pytest.approx(numbers(pin), rel=5e-9, abs=5e-10), (
-                'Fitted values and s.u. match the main regression pin at ADR-0057 precision: '
+                'Fitted values and s.u. match the main regression pin as reported: '
                 + prefix.decode()
             )
         pins = iter(expected)

@@ -51,7 +51,7 @@ those later fields and the now-explicit historical solver selectors leave the
 in-memory historical comparison. The actual saved record is never rewritten.
 
 The calculated reflection-intensity column is also a derived fitted output. Its
-cross-build/platform comparison uses the same existing ADR-0057 numeric bound as
+cross-build/platform comparison uses the numeric bound of crysta's fit report, as
 the other fitted outputs; row identities, Miller indices, measured data, inclusion
 status, column order and every remaining file byte stay exact. The historical
 spelling is restored only after every derived value passes that check, and the

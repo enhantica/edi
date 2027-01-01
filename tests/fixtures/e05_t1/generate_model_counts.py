@@ -320,7 +320,7 @@ def main():
             'private polynomial declarations -> reference Chebyshev coefficient storage; '
             'explicit term_<order> IDs supplied; coefficients/free flags retained; '
             'count-only selection, no basis evaluation or fit; native polynomial and '
-            'Chebyshev have one model parameter per authored coefficient (ADR-0077)'
+            'Chebyshev have one model parameter per authored coefficient'
         )
     if args.selected and not set(args.selected) <= {case['id'] for case in cases}:
         raise ValueError('Count generation requires every selected CLI capture to exist')

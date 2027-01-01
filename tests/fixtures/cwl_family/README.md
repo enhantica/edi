@@ -21,5 +21,5 @@ the execution provenance. Recompute the canonical JSON seal afterward.
 The generated record binds the SDK, module, source, generator and all input hashes.
 Its canonical JSON digest is sealed by `FCJ_MODEL_SEAL` in the comparison helper.
 The recorded platform is the actual Linux capture. A different build or platform
-uses the existing ADR-0057 bound (relative 5e-9, absolute 5e-10); the same captured
+uses the bound of crysta's fit report (relative 5e-9, absolute 5e-10); the same captured
 build remains byte-exact. This pin makes no independent physics-correctness claim.

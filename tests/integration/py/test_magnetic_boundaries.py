@@ -89,7 +89,7 @@ def test_magnetic_cif_handoff_refuses_the_same_invalid_characters(tmp_path, case
 def test_operator_replacement_refuses_atomically_with_warm_caches(tmp_path):
     text = cases.structure(**cases.VALID['anti-translation-in-centring'])
     model = api.Project.load(ref.project(tmp_path / 'input', text))
-    # ADR-0092 section 8: finish adopting Save before the refused edit interval.
+    # A save adopts the written values: finish adopting Save before the refused edit interval.
     model.save_as(tmp_path / 'prepared')
     model.analysis.calculate()
     model.save_as(tmp_path / 'before')
@@ -171,7 +171,7 @@ def test_post_fit_model_saves_and_reloads_its_validated_propagation(tmp_path):
     model.analysis.fit()
     model.analysis.calculate()
     # Before: compare the unrounded fit with the written model. After: compare
-    # the adopted Save state with its reload, exactly (ADR-0092 sections 2, 8).
+    # the adopted Save state with its reload, exactly.
     model.save_as(tmp_path / 'saved')
     model.analysis.calculate()
     profile = np.asarray(model.experiment.data.intensity_calc).copy()

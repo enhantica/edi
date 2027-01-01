@@ -1,4 +1,4 @@
-"""Rename regression pins: original TCH, ADR-0110 FCJ, unchanged build/platform bounds."""
+"""Rename regression pins: original TCH, continuous FCJ, unchanged build/platform bounds."""
 
 import base64
 import copy
@@ -68,7 +68,7 @@ def test_cross_platform_comparison_admits_only_the_declared_rounding_bound(nativ
     compare(reference.tobytes(), reference.tobytes(), native_platform)
     inside = reference + limit * 0.5
     compare(inside.tobytes(), reference.tobytes(), native_platform)
-    # The same OS with different sealed builds takes exactly the same ADR-0057 bound.
+    # The same OS with different sealed builds takes exactly the same bound of crysta's fit report.
     compare(
         inside.tobytes(),
         reference.tobytes(),

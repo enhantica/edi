@@ -143,7 +143,7 @@ def live_curves(project):
 
 
 def saved_curves(saved, declared, fitted, net_pattern, nfree):  # noqa: PLR0914
-    # ADR-0092 §8 adopts input parameters and recalculates at full precision.
+    # A save adopts input parameters and recalculates at full precision.
     # The chart columns written afterward each get their own six-digit rounding.
     reopened = ENGINE.Project.load(saved)
     reopened.analysis.calculate()

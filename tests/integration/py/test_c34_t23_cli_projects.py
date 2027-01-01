@@ -187,7 +187,7 @@ def _assert_live_stop_rules(live_directory):
         edi.Project.load(live_directory / 'project').analysis.stop_rules
         == 'chi_square_change shift_su'
     ), (
-        'ADR-0124: every live retained seed executes both effective rules, including an '
+        'Stop rules: every live retained seed executes both effective rules, including an '
         'omitted default'
     )
 

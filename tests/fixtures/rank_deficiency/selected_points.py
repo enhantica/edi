@@ -668,7 +668,7 @@ _fit_parameter.fitted
 experiment.background.1 4 . . true
 experiment.background.2 1 . . true
 """
-# The fit's own list names what it varied; `?` is an s.u. the data did not determine (ADR-0092).
+# The fit's own list names what it varied; `?` is an s.u. the data did not determine.
 CURRENT_FITTED = """loop_
 _fit_parameter.id
 _fit_parameter.start_value
