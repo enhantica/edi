@@ -35,9 +35,21 @@
       {
         "before": "        }\n        verify(accepted, \": the GUI must admit the equal write through \" + data.route);\n        // No event-loop yield occurs between the setter and this read. The queued\n        // recalculation must not be needed to reject the previous computed units.\n        verify(!Probe.computedCurrent(experiment),\n               \" I4: equal GUI input write must stale categories before recalculation: \" + data.route);\n    }\n}\n",
         "after": "        }\n        verify(accepted, \": the GUI must admit the equal write through \" + data.route);\n        // These controls discard an unchanged value before writing. The other\n        // setters record it, so their computed categories must go stale at once.\n        compare(Probe.computedCurrent(experiment), noWrite,\n                \"The calculation remains current only when the GUI discards the equal write: \" + data.route);\n        if (noWrite) {\n            compare([experiment.text.inputText, structure.text.inputText, project.canUndo], before,\n                    \"An unchanged control leaves the input records and Undo state intact: \" + data.route);\n        }\n    }\n}\n"
+      },
+      {
+        "before": "import QtQuick\nimport QtTest\n",
+        "after": "import \"../../fixtures/projects/ExampleRoots.js\" as ExampleRoots\nimport QtQuick\nimport QtTest\n"
+      },
+      {
+        "before": "\"docs/user/cli/pd-neut-tof_si-sepd_start-2/project\"",
+        "after": "ExampleRoots.fixed(\"pd-neut-tof_si-sepd_start-2/project\")"
+      },
+      {
+        "before": "\"docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project\"",
+        "after": "ExampleRoots.fixed(\"pd-neut-cwl_lbco-hrpt_start-2/project\")"
       }
     ],
-    "current_sha256": "e4bd4e0fe7249223597d7b69c1c431c0975330069a4820af5b1613651420cdde"
+    "current_sha256": "4c1eb64ba7735cfb9c959bc3db124dcfe93ee0557af8b281cc20e48601b1954b"
   },
   "save": {
     "kind": "save-held-results-current-contract",
