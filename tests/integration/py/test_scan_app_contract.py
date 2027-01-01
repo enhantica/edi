@@ -609,6 +609,22 @@ def test_view_model_names_each_outcome_from_owner_table(key, word, icon, color):
     )
 
 
+def scan_value_measurement(table):
+    """What the measuring pass reads to size a scan's values, with the program's own counting of them."""
+    if 'function noteValues(' not in lexical_mask(table, strings=True):
+        return []
+    return [
+        'EaStyle.Fonts={fontFamily:"text"};const caretMetrics={font:{pixelSize:10}};',
+        'let valueProject=null,valueRules="",valueForms=new Set(),valueWidest=0,valueNeed=0,'
+        'valuesShown=false;',
+        'const waitForRest=callback=>callback(),NumberText={resting:text=>text};',
+        'function advanceCut(text)'
+        + function_body(source('qml/Components/DataTable.qml'), 'advanceCut'),
+        'const rowsRead=0,readPlace=place=>place,contentItem={children:[]};',
+        'function noteValues(texts)' + function_body(table, 'noteValues'),
+    ]
+
+
 def experiment_column_bindings(table):
     def binding(name, declaration='const'):
         expression = property_value(table, name)
@@ -625,6 +641,7 @@ def experiment_column_bindings(table):
         bindings.extend(binding(name, 'let') for name in (*measurements, 'nameNatural'))
         bindings.extend((
             'const forgetWidths=()=>{};',
+            *scan_value_measurement(table),
             'function measureTexts()' + function_body(table, 'measureTexts'),
             'measureTexts();',
         ))
@@ -764,7 +781,7 @@ def observe_outcome_consumers(bar, label, *dialogs):
     )
     observed = evaluate(
         '[false,true].map(stale=>keys.map(key=>{'
-        'const bar={fit:{outcome:key,outOfDate:stale,recordNote:""}};'
+        'const bar={fit:{outcome:key,outdated:stale,recordNote:""}};'
         'const outcome=('
         + property_value(summary, 'outcome')
         + ');const outdated=('
@@ -1275,12 +1292,14 @@ def test_type_selectors_live_in_explorer_and_follow_selected_row():
     dialog = source('qml/Pages/Experiment/ExperimentTypeDialog.qml')
     program = (
         """
-function exercise(remembered, visible=false, cancellable=true) {
+function exercise(remembered, visible=false, cancellable=true, scan=false) {
     const calls=[];
     const draft={id:'draft'};
     const pending=[];
     const row={index:2,experiment:{id:'clicked row'}};
-    const project={currentExperiment:{id:'previous group'},currentExperimentIndex:0,
+    const project={currentExperiment:{id:'previous group'},currentExperimentIndex:0,scan,
+        experiments:{keptRow:index=>({row:index,valid:true}),
+            item:(index,role)=>role==='experiment' ? {id:`row ${index}`} : null},
         newExperimentTarget:draft,
         cancelNewExperiment() {
             calls.push(['cancel draft']);
@@ -1293,11 +1312,17 @@ function exercise(remembered, visible=false, cancellable=true) {
             this.currentExperimentIndex=7;
         }};
     let creating=true,experimentIndex=-1,finished=false;
-    const dialog={project,experiment:()=>draft,get experimentIndex(){return experimentIndex},
-        reopen:function(asked) DIALOG_REOPEN};
-    const Qt={binding:expression=>expression,
+    // The window's experiment: a value, or a binding read anew, until the next one is given.
+    let experimentRow=null,held={bound:()=>draft};
+    const shown={configurable:true,get:()=>held.bound ? held.bound() : held.value,
+        set:given=>{held=given?.bound ? given : {value:given};}};
+    Object.defineProperty(globalThis,'experiment',shown);
+    const dialog=Object.defineProperty({project,get experimentIndex(){return experimentIndex},
+        reopen:function(asked) DIALOG_REOPEN},'experiment',shown);
+    function holdRow() DIALOG_HOLD
+    const Qt={binding:bound=>({bound}),
         callLater:(callback,target)=>pending.push([callback,target])};
-    const open=()=>calls.push(['open',creating,experimentIndex,dialog.experiment().id]);
+    const open=()=>calls.push(['open',creating,experimentIndex,dialog.experiment.id,experimentRow?.row ?? null]);
     function settle() DIALOG_SETTLE
     const typeDialog={openType:function(experiment,index) DIALOG_OPEN};
     const group={openType:function(row,experiment) EXPLORER_OPEN};
@@ -1307,40 +1332,46 @@ function exercise(remembered, visible=false, cancellable=true) {
         return [calls,creating,finished,pending.length,callback===dialog.reopen,target.id];
     }
     project.currentExperiment={id:'replacement bank'};
-    const replacement=dialog.experiment().id;
+    const replacement=dialog.experiment.id;
     project.currentExperimentIndex=8;
     project.currentExperiment={id:'other bank'};
-    return [calls,replacement,dialog.experiment().id];
+    return [calls,replacement,dialog.experiment.id];
 }
-console.log(JSON.stringify([exercise(true),exercise(false),exercise(true,true),exercise(true,true,false)]));
+console.log(JSON.stringify([exercise(true),exercise(false),exercise(true,true),exercise(true,true,false),
+    exercise(true,false,true,true),exercise(false,false,true,true)]));
 """
         .replace('DIALOG_REOPEN', function_body(dialog, 'reopen'))
+        .replace('DIALOG_HOLD', function_body(dialog, 'holdRow'))
         .replace('DIALOG_SETTLE', function_body(dialog, 'settle'))
         .replace('DIALOG_OPEN', function_body(dialog, 'openType'))
         .replace('EXPLORER_OPEN', function_body(explorer, 'openType'))
         .replace('CLICK', property_value(cell, 'onClicked'))
     )
     assert javascript(program) == [
+        [[['select group', 2], ['open', False, 7, 'row 7', 7]], 'row 7', 'row 7'],
+        [[['select group', 2], ['open', False, 7, 'row 7', 7]], 'row 7', 'row 7'],
         [
-            [['select group', 2], ['open', False, 7, 'remembered bank']],
-            'replacement bank',
-            'remembered bank',
-        ],
-        [
-            [['select group', 2], ['open', False, 7, 'clicked row']],
-            'replacement bank',
-            'clicked row',
-        ],
-        [
-            [['select group', 2], ['cancel draft'], ['open', False, 7, 'remembered bank']],
-            'replacement bank',
-            'remembered bank',
+            [['select group', 2], ['cancel draft'], ['open', False, 7, 'row 7', 7]],
+            'row 7',
+            'row 7',
         ],
         [[['select group', 2], ['cancel draft']], True, False, 1, True, 'draft'],
+        [
+            [['select group', 2], ['open', False, 7, 'remembered bank', None]],
+            'replacement bank',
+            'other bank',
+        ],
+        [
+            [['select group', 2], ['open', False, 7, 'clicked row', None]],
+            'replacement bank',
+            'other bank',
+        ],
     ], (
-        'The clicked Type cell selects its group before opening on its remembered bank or row '
-        'fallback and follows replacements in that slot. A visible draft must cancel before Type '
-        'opens, or keep Create active and schedule its own reopen while the draft is committed.'
+        'The clicked Type cell selects its group before opening on the row of its remembered '
+        'bank, and keeps that row whichever experiment is current later. The rows of a scan are '
+        'runs of one experiment, so its window follows the current one. A visible draft must '
+        'cancel before Type opens, or keep Create active and schedule its own reopen while the '
+        'draft is committed.'
     )
     component = block(dialog, 'ExperimentTypeGroup {')
     assert 'experiments.typeDialog.type' in property_value(component, 'objectName'), (
@@ -1380,6 +1411,7 @@ def test_data_free_experiment_type_has_a_write_boundary(axis):
     program = (
         """const Qt={binding:f=>f()}; let calls=[];
 const creating=false,project={};
+let experimentRow=null,choosing=false; const during=[];
 const row={experimentIndex:3,project};
 function canChoose(options, token) AVAILABILITY
 row.canChoose=canChoose;
@@ -1415,7 +1447,7 @@ const selector={token:'old',options,get activation(){return activation}};
 const token=selector.token; let currentIndex=1; let refusal=''; let ruledOutToken='';
 const Session={project:{lastError:''}};
 const ApplicationInfo={
-    chooseExperimentType:(axis,token)=>calls.push([row.experimentIndex,axis,token]),
+    chooseExperimentType:(axis,token)=>{during.push(choosing);calls.push([row.experimentIndex,axis,token]);},
     activateSelector:(index,reset)=>{selected(options.tokenAt(index));reset();}
 };
 CHOOSER
@@ -1425,7 +1457,11 @@ const attempts=[2,1].map(index=>{
     calls=[]; currentIndex=index; activate(index);
     return [calls,currentIndex,ruledOutToken];
 });
-console.log(JSON.stringify([availability,attempts]));"""
+const held=[{valid:true},{valid:false}].map(kept=>{
+    calls=[]; experimentRow=kept; currentIndex=1; activate(1);
+    return calls;
+});
+console.log(JSON.stringify([availability,attempts,held,during,choosing]));"""
         .replace('AVAILABILITY', availability[availability.index('{') :])
         .replace('CALIBRATED', calibrated)
         .replace('EDITABLE', editable)
@@ -1434,7 +1470,7 @@ console.log(JSON.stringify([availability,attempts]));"""
         .replace('AXIS', json.dumps(axis))
         .replace('ACTIVATION', activation)
     )
-    observed, (refused, accepted) = javascript(program)
+    observed, (refused, accepted), held, during, choosing = javascript(program)
     assert observed == [False, False, True, *[False] * 7, True], (
         'ADR-0054: a data-free selector enables only with an available alternative in a ready '
         'option model. Measured data, an instrument source, a resolution table and the files '
@@ -1447,6 +1483,13 @@ console.log(JSON.stringify([availability,attempts]));"""
     assert accepted == [[[3, axis, 'chosen']], 0, ''], (
         'Type wiring: activation forwards the selected experiment, axis and option token, '
         'restores its stored index and forgets the option ruled out before'
+    )
+    assert held == [[[3, axis, 'chosen']], []], (
+        'Type wiring: a choice is written while the row the window was opened for is there, '
+        'and nowhere once that row is gone'
+    )
+    assert during == [True, True] and choosing is False, (
+        'Type wiring: the window is told that a choice remakes its row only while it is made'
     )
     require(
         block(source('src/project_view_model.cpp'), 'bool ProjectViewModel::setExperimentType('),
