@@ -240454,6 +240454,7 @@ UNMEASURED:not-completed-in-this-run	tests/integration/py/test_magnetic_structur
 0.000	tests/integration/py/test_magnetic_token_census.py::test_magnetic_row_schema_fields_cannot_inherit_older_field_coverage
 0.000	tests/integration/py/test_magnetic_token_census.py::test_new_field_inside_an_old_reader_changes_the_consumer_inventory
 0.190	tests/integration/py/test_magnetic_token_census.py::test_opaque_reader_entrances_share_the_source_scanner
+UNMEASURED:awaiting-ci	tests/integration/py/test_magnetic_token_census.py::test_reviewed_readers_do_not_hide_another_place
 0.020	tests/integration/py/test_magnetic_token_readers.py::test_a_supplied_moment_form_is_complete_even_beside_another_form[cif-factory-Cartn]
 0.020	tests/integration/py/test_magnetic_token_readers.py::test_a_supplied_moment_form_is_complete_even_beside_another_form[cif-factory-spherical]
 0.030	tests/integration/py/test_magnetic_token_readers.py::test_a_supplied_moment_form_is_complete_even_beside_another_form[cif-project-Cartn]
@@ -353203,6 +353204,13 @@ UNMEASURED:awaiting-ci	tests/system/slow/test_auto_fit_cell_examples.py::test_au
 UNMEASURED:awaiting-ci	tests/system/slow/test_auto_fit_negative_b_examples.py::test_a_b_of_the_impurity_that_is_not_determined_is_held_at_zero
 UNMEASURED:awaiting-ci	tests/system/slow/test_auto_fit_negative_b_examples.py::test_with_its_roughness_the_oxide_has_positive_b_and_no_warning
 UNMEASURED:awaiting-ci	tests/system/slow/test_auto_fit_negative_b_examples.py::test_without_its_roughness_the_oxide_ends_with_both_b_at_zero
+UNMEASURED:awaiting-ci	tests/system/slow/test_catalogue_every_fixed_value.py::test_every_fixed_value_survives_the_first_save[pd-neut-cwl_ceb6-d20]
+UNMEASURED:awaiting-ci	tests/system/slow/test_catalogue_every_fixed_value.py::test_every_fixed_value_survives_the_first_save[pd-neut-cwl_lab6-echidna_fcj-asymmetry]
+UNMEASURED:awaiting-ci	tests/system/slow/test_catalogue_every_fixed_value.py::test_every_fixed_value_survives_the_first_save[pd-neut-tof_ho2bacuo5-wish]
+UNMEASURED:awaiting-ci	tests/system/slow/test_catalogue_every_fixed_value.py::test_every_fixed_value_survives_the_first_save[pd-neut-tof_y2cugamn4o12-wish_scan-32p]
+UNMEASURED:awaiting-ci	tests/system/slow/test_catalogue_every_fixed_value.py::test_every_fixed_value_survives_the_first_save[sc-neut-cwl_cosio-heidi]
+UNMEASURED:awaiting-ci	tests/system/slow/test_catalogue_every_fixed_value.py::test_every_fixed_value_survives_the_first_save[sc-neut-tof_taurine-senju]
+UNMEASURED:awaiting-ci	tests/system/slow/test_catalogue_every_fixed_value.py::test_every_long_project_is_in_the_catalogue
 UNMEASURED:awaiting-ci	tests/system/slow/test_fit_sequence_one_fit.py::test_a_refused_fit_of_the_widths_costs_no_group
 127.170	tests/system/slow/test_fit_sequence_one_fit.py::test_auto_fit_ends_no_worse_than_one_fit_of_its_parameters
 UNMEASURED:awaiting-ci	tests/system/slow/test_fit_sequence_one_fit.py::test_no_dataset_of_a_joint_fit_pays_for_the_other[fixed-wavelength]

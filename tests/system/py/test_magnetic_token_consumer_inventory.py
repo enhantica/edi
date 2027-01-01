@@ -151,9 +151,9 @@ def test_every_magnetic_value_path_reaches_the_decoder_and_strict_number_boundar
     magnetic_reader_graph,
 ):
     sources, graph = magnetic_reader_graph
-    failures = token_census.violations(sources, graph)
+    failures = token_census.unread(token_census.violations(sources, graph))
     assert not failures, (
-        'ADR-0108 review-20 sites and new instances share strict decoding; only the pinned '
-        'pre-task quoted_no_value, unknown_cif, decode_id_view and unquote_cif bodies/calls '
-        'are follow-ups (7cadf1c72):\n' + '\n'.join(failures)
+        'Magnetic values share the one strict decoder of ADR-0108. A new place that decides on a '
+        'marker or a number itself needs that decoder, or a reviewed entry in token-readers.json: '
+        + '\n'.join(map(str, failures))
     )
