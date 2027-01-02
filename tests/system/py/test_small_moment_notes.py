@@ -15,6 +15,7 @@ import pytest
 EXAMPLES = Path(__file__).resolve().parents[2] / 'fixtures/projects'
 POWDER = 'pd-neut-cwl_nio-d20_synthetic'
 CRYSTALS = 'sc-neut-cwl_cosio-heidi'  # three crystals, each fitted on its own
+MODES = 'pd-neut-cwl_ceb6-d20'  # two structures, the magnetic one described by two modes
 
 
 def copied(folder, example):
@@ -23,7 +24,7 @@ def copied(folder, example):
 
 
 def opened(folder, example, start=None):
-    """The example, its free moment components set to one value."""
+    """The example, its free moment components or mode amplitudes set to one value."""
     copied(folder, example)
     project = edi.Project.load(str(folder))
     changed = 0
@@ -34,6 +35,10 @@ def opened(folder, example, start=None):
                 if start is not None and part.free:
                     part.value = start
                     changed += 1
+    for part in project.free_parameters:
+        if start is not None and example == MODES and part.name == 'value':
+            part.value = start
+            changed += 1
     assert (changed > 0) == (start is not None), 'The example has free moments'
     return project
 
@@ -75,8 +80,20 @@ def numbers(text):
 
 @pytest.mark.parametrize(
     ('example', 'run', 'atoms'),
-    [(POWDER, fit, ['Ni']), (POWDER, auto_fit, ['Ni']), (CRYSTALS, fit, ['Co1', 'Co2'])],
-    ids=['powder-fit', 'powder-auto-fit', 'three-crystals-fit'],
+    [
+        (POWDER, fit, ['Ni']),
+        (POWDER, auto_fit, ['Ni']),
+        (CRYSTALS, fit, ['Co1', 'Co2']),
+        (CRYSTALS, auto_fit, ['Co1', 'Co2']),  # holds terms of the extinction
+        (MODES, auto_fit, ['mode 1', 'mode 2', 'ceb6_55_360']),
+    ],
+    ids=[
+        'powder-fit',
+        'powder-auto-fit',
+        'three-crystals-fit',
+        'three-crystals-auto-fit',
+        'modes-auto-fit',
+    ],
 )
 def test_the_fit_that_changed_small_moments_says_so_once(tmp_path, example, run, atoms):
     project = opened(tmp_path / 'project', example, 0.01)
@@ -86,7 +103,9 @@ def test_the_fit_that_changed_small_moments_says_so_once(tmp_path, example, run,
     (row,) = report_rows(project)
     for text in (note, row):
         assert all(atom in text for atom in atoms), 'Every atom is named'
-        assert numbers(text) == {0.01, 1}, 'The typed value and the new one are given'
+        assert numbers(text.replace('mode 2', '')) == {0.01, 1}, (
+            'The typed value and the new one are given'
+        )
     # A test may fit an example only from its own files, and the fit has written its results there.
     # The open project keeps the fitted values.
     copied(tmp_path / 'project', example)
