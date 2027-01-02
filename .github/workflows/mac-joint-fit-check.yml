@@ -17,7 +17,7 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        part: [new-metal-b, new-stack, v26.18, new-cores, new-memory, new-software-a, new-software-b, v26.19, v26.21-a, v26.21-b]
+        part: [v26.18, stack-control]
     env:
       GH_TOKEN: ${{ github.token }}
       PART: ${{ matrix.part }}
@@ -26,12 +26,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: Note when to stop
         run: echo "UNTIL=$(( $(date +%s) + 1380 ))" >> "$GITHUB_ENV"
-      - if: ${{ startsWith(matrix.part, 'new') }}
+      - if: ${{ !startsWith(matrix.part, 'v') }}
         uses: ./.github/actions/setup-pixi
         with:
           environments: app
       - name: The app of the last full run
-        if: ${{ startsWith(matrix.part, 'new') }}
+        if: ${{ !startsWith(matrix.part, 'v') }}
         run: |
           gh run download "$BUILD_RUN" -R "$GITHUB_REPOSITORY" -n edi-app-test-macOS-1 -D "$RUNNER_TEMP/app"
           tar -xf "$RUNNER_TEMP/app/payload.tar"
@@ -69,6 +69,8 @@ jobs:
             v26.19) go --label "$PART" --examples $taurine $beer $ncaf $pbso4 $ho2 --kinds edit stop close ;;
             v26.18)
               # This version takes no script from a file; its own steps fit two of the joint examples.
+              # It cannot read today's examples, so it gets those of the day of the report.
+              export EDI_ONLINE_SOURCES="easydiffraction=https://raw.githubusercontent.com/enhantica/edi-data/05b9d96a1bb20eddb26e39215963838ece2ac50a"
               for n in $(seq 1 10); do
                 for steps in t16-2 sccheck-12; do
                   [ "$(date +%s)" -lt "$UNTIL" ] || { echo "$steps $n: not run, out of time"; continue; }
@@ -82,6 +84,14 @@ jobs:
               done ;;
             new-software-a) go --label "$PART" --examples $ncaf $beer $taurine --env QT_QUICK_BACKEND=software ;;
             new-software-b) go --label "$PART" --examples $pbso4 $ho2 --limit 420 --env QT_QUICK_BACKEND=software ;;
+            stack-control)
+              # A stack this small must end the app; if it does not, the smaller stacks never applied.
+              clang -O1 -dynamiclib -o "$RUNNER_TEMP/stack.dylib" tools/scratch/stack.c
+              codesign -d -v --entitlements - "$APP" 2>&1 | head -12 || true
+              for kb in 64 128 176; do
+                go --label "stack-$kb" --examples $ncaf --kinds edit --repeat 1 --limit 120 \
+                  --env "DYLD_INSERT_LIBRARIES=$RUNNER_TEMP/stack.dylib" "EDI_STACK_KB=$kb"
+              done ;;
             new-stack)
               clang -O1 -dynamiclib -o "$RUNNER_TEMP/stack.dylib" tools/scratch/stack.c
               for kb in 512 400 320 272 224; do
