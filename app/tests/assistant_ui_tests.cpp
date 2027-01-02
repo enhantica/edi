@@ -6526,7 +6526,9 @@ AppDialog {
         QTest::newRow("unlisted-then-disconnected") << "unlisted-then-disconnected";
         QTest::newRow("unlisted-then-switched") << "unlisted-then-switched";
         QTest::newRow("archive-sent-then-new") << "archive-sent-then-new";
+#if defined(Q_OS_LINUX)  // it ends the local peer
         QTest::newRow("another-person-signed-in") << "another-person-signed-in";
+#endif
         QTest::newRow("reopening-then-switched") << "reopening-then-switched";
         QTest::newRow("unconfirmed-before-the-list") << "unconfirmed-before-the-list";
         QTest::newRow("unconfirmed-before-the-conversation") << "unconfirmed-before-the-conversation";
@@ -6849,10 +6851,12 @@ AppDialog {
                 QVERIFY2(assistant->sessionsError().contains("cannot tell whether it was archived"), qPrintable(assistant->sessionsError()));
                 return;
             }
+#if defined(Q_OS_LINUX)
             // The connection is lost, and the login edi finds then is another person's.
             QVERIFY(mark(".other-person", "1") && mark(".held", "thread/list"));
             QVERIFY2(endLocalPeer(), "The local ChatGPT peer must be found and ended");
             QTRY_VERIFY2_WITH_TIMEOUT(assistant->sessions()->rowCount() == 0, "the titles of the person before stay", 10000);
+#endif
             return;
         }
         if (flow.startsWith("unconfirmed-before-")) {
