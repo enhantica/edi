@@ -8561,7 +8561,7 @@ void ApplicationInfo::tableDestroyed() const {
         const int index = object->metaObject()->indexOfProperty(name);
         if (index < 0 || (data->context && !data->context->isValid())) return;
         int status = -1, flags = QQmlPropertyData::BypassInterceptor | QQmlPropertyData::DontRemoveBinding;
-        void* arguments[] = {&value, nullptr, &status, &flags};
+        void* arguments[] = {static_cast<void*>(&value), nullptr, &status, &flags};
         QMetaObject::metacall(object.data(), QMetaObject::WriteProperty, index, arguments);
         f.checked();
     };
