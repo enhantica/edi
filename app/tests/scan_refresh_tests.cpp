@@ -263,33 +263,46 @@ class ScanRefreshTests : public QObject {
         QCOMPARE(now(1).front(), std::string("refused"));
     }
 
-    // A scan fitted again unchanged writes the same rows, and nobody asked for one before the run told of its first.
-    void equalRowsOfARunReplaceTheEarlierOnes() {
+    // Nobody asks for a dataset before the run tells of its first. That one has the row it had, as in a fit of an unchanged
+    // scan, or had none, as its file was skipped and has been put right since.
+    void firstRowOfARunEndsTheEarlierOnes_data() {
+        QTest::addColumn<bool>("skipped");
+        QTest::newRow("the same row") << false;
+        QTest::newRow("no row before") << true;
+    }
+    void firstRowOfARunEndsTheEarlierOnes() {
+        QFETCH(bool, skipped);
         QTemporaryDir root;
         QVERIFY(root.isValid());
         const auto base = std::filesystem::path(root.path().toStdString()) / "project";
         std::filesystem::copy(EDI_SOURCE_DIR "/tests/fixtures/correlations/scan-sequential", base,
                               std::filesystem::copy_options::recursive);
-        const auto results = [&] {
-            std::ifstream input(base / "analysis" / "results.csv", std::ios::binary);
-            return std::string(std::istreambuf_iterator<char>(input), {});
-        };
+        const auto first_file = base / "experiments" / "scan" / "01.xy";
+        const auto kept = base / "01.xy";
+        std::filesystem::copy_file(first_file, kept);
+        if (skipped) std::ofstream(first_file, std::ios::binary) << "no numbers\n";
         auto fitted = edi::load_project(base.string(), edi::ProjectLoadMode::Construction);
         fitted.fit_sequential();
         fitted.fit_sequential();
-        const std::string before = results();
+        std::filesystem::copy_file(kept, first_file, std::filesystem::copy_options::overwrite_existing);
 
         const auto project = edi::load_project(base.string(), edi::ProjectLoadMode::Construction);
         edi_app::ScanSession session(nullptr);
         QVERIFY2(session.load(project).isEmpty(), "the scan must load");
-        const auto second = session.row(project, 1);
-        QVERIFY(!second.empty());
+        const auto before = session.row(project, 0);
+        QCOMPARE(before.empty(), skipped);
+        QVERIFY(!session.row(project, 1).empty());
         QStringList refused;
-        std::vector<std::vector<std::string>> later;
+        std::vector<std::vector<std::string>> sent, later;
         std::vector<std::size_t> counted;
         session.beginRun();
-        fitted.fit_sequential({}, {}, [&](const edi::ScanPreamble& start) { session.passDecided(start.new_pass); },
+        fitted.fit_sequential({}, {},
+                              [&](const edi::ScanPreamble& start) {
+                                  QVERIFY(start.new_pass);
+                                  session.passDecided(start.new_pass);
+                              },
                               [&](const edi::ScanFileRecord& record) {
+                                  sent.push_back(record.cells);
                                   QString error;
                                   if (session.addRow(project, record.cells, {}, error) < 0) refused << error;
                                   counted.push_back(session.index().fitted);
@@ -300,10 +313,11 @@ class ScanRefreshTests : public QObject {
                                   }
                               });
         session.endRun();
-        QCOMPARE(results(), before);
+        QCOMPARE(sent.size(), std::size_t(2));
+        if (!skipped) QCOMPARE(sent[0], before);
         QCOMPARE(refused, QStringList());
         QCOMPARE(counted, (std::vector<std::size_t>{1, 2}));
-        QCOMPARE(later, (std::vector<std::vector<std::string>>{{}, second}));
+        QCOMPARE(later, (std::vector<std::vector<std::string>>{{}, sent[1]}));
     }
 
     // A Joint fit of a scan replaces every row at once, then tells of them one by one.
