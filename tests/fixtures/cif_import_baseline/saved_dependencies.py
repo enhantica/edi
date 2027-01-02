@@ -1,6 +1,5 @@
 """Numerical references for calculated fields of the single-entity reader."""
 
-import math
 import struct
 from decimal import Decimal
 
@@ -19,7 +18,7 @@ def weight_fractions(columns, values):
     scales = [number(token) for token in columns['_linked_structure_scale']]
     total = sum(scales)
     return total > 0 and all(
-        math.isclose(number(token), scale / total, rel_tol=1e-12, abs_tol=0)
+        number(token) == float(f'{scale / total:.6g}')
         for token, scale in zip(values, scales, strict=True)
     )
 
