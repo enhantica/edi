@@ -119,6 +119,7 @@ class WarningListModel : public RowTableModel {
     // withdraw the one under `key`; the keys listed that start with `prefix`.
     void post(const QString& key, const QString& text, const QString& severity);
     void withdraw(const QString& key);
+    void withdrawText(const QString& text);
     QStringList keys(const QString& prefix) const;
     // Whether a message is listed under exactly `key`.
     bool lists(const QString& key) const;
