@@ -7785,6 +7785,7 @@ AppDialog {
             QCOMPARE(readout->property("text").toString(), status);
             QVERIFY(!dialog->property("visible").toBool() && !other->property("visible").toBool());
             // The chat slides in after an assistant's fit, and takes no press until it stands (ADR-0103 W7).
+            QTRY_VERIFY2_WITH_TIMEOUT(takesPresses(window), "The chat has slid in before the user presses", 2000);
             QVERIFY2(edi_app::test::click_drawn_control(window, outcome, QDeadlineTimer{10000, Qt::PreciseTimer},
                                                         [&] { return outcome->property("clickable").toBool() && takesPresses(window); }),
                      "The Outdated outcome settles and can be clicked");

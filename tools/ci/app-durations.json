@@ -6356,7 +6356,7 @@
   },
   "qt_quick": {
     "run": 50517602281,
-    "about": "The scan-axis timing is the rounded sum of its separately scheduled cases using the archived 27 December Linux app test runner. The files of tests/fixtures/app_cases and window_geometry are from run 53066630492, the longer of two turns. Files that the full run 53118718133 of 1 January 2027 ran have the seconds of their whole program, with Qt's own start and end functions, which the outcome files leave out, or the earlier time if that is longer. A file it was cut in has the time of run 53157076020 where that finished it. The time of tst_e04_t10_drawn.qml is from the second run, with its last case estimated from a local run.",
+    "about": "The scan-axis timing is the rounded sum of its separately scheduled cases using the archived 27 December Linux app test runner. The files of tests/fixtures/app_cases and window_geometry are from run 53066630492, the longer of two turns. Files that the full run 53118718133 of 1 January 2027 ran have the seconds of their whole program, with Qt's own start and end functions, which the outcome files leave out, or the earlier time if that is longer. A file it was cut in has the time of run 53157076020 where that finished it. The time of tst_e04_t2.qml is the sum of its four pieces in run 53157076020, where the piece that was cut is completed with the time of the 105 loop tables it had run. The time of tst_e04_t10_drawn.qml is from the second run, with its last case estimated from a local run.",
     "Linux": {
       "tst_about_components.qml": 3.2,
       "tst_about_licence_links.qml": 1.9,
@@ -6428,7 +6428,7 @@
       "tst_e04_t1_amendments.qml": 17.7,
       "tst_e04_t1_display.qml": 260.0,
       "tst_e04_t1_projects.qml": 1408.3,
-      "tst_e04_t2.qml": 1290.2,
+      "tst_e04_t2.qml": 1428.0,
       "tst_e04_t4.qml": 83.0,
       "tst_e04_t5.qml": 268.3,
       "tst_e04_t9.qml": 540.0,
