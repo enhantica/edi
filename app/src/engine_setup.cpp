@@ -242,7 +242,8 @@ class PageIncubation : public QObject, public QQmlIncubationController {
         if (retired_) return;  // the next project is drawn first
         const bool slides = sliding();
         if (slides && !any_page("opened")) return;
-        const bool ahead = any_page("ahead");
+        // Closed tabs come after the last page, while the user already works.
+        const bool ahead = any_page("ahead") || (with(pages_, kLoading) == 0 && with(tabs_, kLoading) > 0);
         if (const int pause = ahead ? kAheadPauseMs : 1; timer_.interval() != pause) timer_.setInterval(pause);
         ++slices_;
         incubateFor(slides ? kSlideSliceMs : ahead ? kAheadSliceMs : kSliceMs);

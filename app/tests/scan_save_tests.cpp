@@ -6571,6 +6571,21 @@ Cu Cu 0 0 0 1 0.3 Biso
         if (!alone) QVERIFY2(waiting > 0, "A stage is expected to wait for its second fit");
     }
 
+    // A fit of the scales that a Stop took back after its end is still told as one, as when it was stopped on its way.
+    void aStoppedFitOfTheScalesIsNamedSo() {
+        auto project = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_yap-spodi_3k/project");
+        edi::FitSequenceOptions options;
+        options.shown = true;
+        edi::FitSequenceRun run(project, options);
+        run.begin();
+        run.run_fit(project);
+        const auto stopped = run.stopped_report();
+        QVERIFY(!stopped.stages.empty() && !stopped.stages.back().fits.empty());
+        const auto& last = stopped.stages.back().fits.back();
+        QCOMPARE(last.reason, std::string("cancelled"));
+        QCOMPARE(last.kind, std::string("scales"));
+    }
+
     // Datasets fitted one by one have Rp and Rexp of their own and of all their points together.
     void independentFitsPoolTheirAgreement() {
         QTemporaryDir project_dir;

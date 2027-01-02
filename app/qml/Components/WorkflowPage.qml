@@ -56,35 +56,60 @@ EaComponents.ContentPage {
     property bool infoEnabled: extrasEnabled
     // For a page that stays when another project replaces the open one: a tab still being built lets go of what it had
     // and is built anew once the next project is there, so nothing half-built sees that project (edi ADR-0052).
-    property bool extrasLeft: false
-    property bool infoLeft: false
     property bool textLeft: false
-    property bool toolsLeft: false
-    property bool settingsLeft: false
+    readonly property list<LaterTab> laterTabs: [extrasLoader, infoLoader, toolsLoader, settingsLoader]
     function leaveUnfinishedTabs() {
-        extrasLeft = extrasLeft || extrasLoader.status === Loader.Loading;
-        infoLeft = infoLeft || infoLoader.status === Loader.Loading;
         textLeft = textLeft || textLoader.status === Loader.Loading;
-        toolsLeft = toolsLeft || toolsLoader.status === Loader.Loading;
-        settingsLeft = settingsLeft || settingsLoader.status === Loader.Loading;
+        laterTabs.forEach(tab => tab.leaveUnfinished());
     }
     function buildLeftTabs() {
-        extrasLeft = false;
-        infoLeft = false;
         textLeft = false;
-        toolsLeft = false;
-        settingsLeft = false;
+        laterTabs.forEach(tab => tab.buildLeft());
     }
-    // For a page that is to be there at once: the sidebar's tabs that do not show are built when the page is drawn, not
-    // before it (edi ADR-0052). One the user opens earlier is built at once.
+    // A sidebar tab that is built when its turn comes, or at once when the user opens it, and then stays.
+    component LaterTab: Loader {
+        id: tab
+        property bool follows: false
+        property bool turn: true
+        property bool enabledHere: true
+        property Component content: null
+        property Component note: null  // shown while the tab is not enabled
+        property bool setAside: false
+        readonly property bool due: turn || SwipeView.isCurrentItem
+        readonly property bool fills: enabledHere && due
+        property bool begun: false
+        onFillsChanged: if (fills)
+            begun = true
+        onEnabledHereChanged: if (!enabledHere)
+            begun = false
+        Component.onCompleted: if (fills)
+            begun = true
+        function leaveUnfinished() {
+            if (status !== Loader.Loading)
+                return;
+            setAside = true;
+            begun = false;
+        }
+        function buildLeft() {
+            setAside = false;
+            begun = fills;
+        }
+        opacity: SwipeView.isCurrentItem ? 1 : 0
+        active: !setAside && (due || begun)
+        asynchronous: follows && !SwipeView.isCurrentItem
+        sourceComponent: enabledHere && (fills || begun) ? content : note
+    }
+    // For a page that is to be there at once: the sidebar's tabs that do not show are built when the page is drawn and
+    // no other page is left to build (edi ADR-0052). One the user opens earlier is built at once.
     property bool tabsFollow: false
+    property bool pagesDone: true
     property bool drawn: false
     // A page is in the window while it is still built: a frame drawn then does not show it.
     readonly property bool built: !(parent instanceof Loader) || (parent as Loader).status === Loader.Ready
-    readonly property bool restDue: !tabsFollow || drawn
+    readonly property bool restDue: !tabsFollow || (drawn && pagesDone)
     property bool drawing: false
     Connections {
-        target: page.restDue || !page.built ? null : page.Window.window
+        target: !page.tabsFollow || page.drawn || !page.built ? null : page.Window.window
         function onAfterAnimating() {
             page.drawing = true;
         }
@@ -96,7 +121,7 @@ EaComponents.ContentPage {
     // A window that draws nothing keeps nothing waiting.
     Timer {
         interval: 1000
-        running: !page.restDue && page.built && page.Window.window !== null
+        running: page.tabsFollow && !page.drawn && page.built && page.Window.window !== null
         onTriggered: page.drawn = true
     }
     property Component textItem: null
@@ -172,7 +197,7 @@ EaComponents.ContentPage {
         sideBar.parent.transform = page.slideBy;
         mainContent.parent.visible = Qt.binding(() => AppState.mainDrawn);
         if (tabsFollow)
-            [extrasLoader, infoLoader, toolsLoader, settingsLoader].forEach(loader => ApplicationInfo.workflowPartLater(loader));
+            laterTabs.forEach(loader => ApplicationInfo.workflowPartLater(loader));
     }
 
     // The sidebar on the side the preferences set (Preferences.sideBarSide; edi ADR-0017 §12), live. The base's
@@ -428,22 +453,24 @@ EaComponents.ContentPage {
                 objectName: "sideBar.content.basic"
                 opacity: SwipeView.isCurrentItem ? 1 : 0
             },
-            Loader {
+            LaterTab {
                 id: extrasLoader
                 objectName: "sideBar.content.extras"
-                opacity: SwipeView.isCurrentItem ? 1 : 0
-                active: !page.extrasLeft && (page.restDue || SwipeView.isCurrentItem)
-                asynchronous: page.tabsFollow && !SwipeView.isCurrentItem
-                sourceComponent: page.extrasItem === null ? inviteNote : page.extrasEnabled ? page.extrasItem : waitingNote
+                follows: page.tabsFollow
+                turn: page.restDue
+                enabledHere: page.extrasItem === null || page.extrasEnabled
+                content: page.extrasItem ?? inviteNote
+                note: waitingNote
             },
-            Loader {
+            LaterTab {
                 id: infoLoader
                 // Found by ValueField: a read-only value on Info shows as plain, selectable text (edi ADR-0118).
                 objectName: "sideBar.content.info"
-                opacity: SwipeView.isCurrentItem ? 1 : 0
-                active: !page.infoLeft && (page.restDue || SwipeView.isCurrentItem)
-                asynchronous: page.tabsFollow && !SwipeView.isCurrentItem
-                sourceComponent: page.infoItem === null ? inviteNote : page.infoEnabled ? page.infoItem : waitingNote
+                follows: page.tabsFollow
+                turn: page.restDue
+                enabledHere: page.infoItem === null || page.infoEnabled
+                content: page.infoItem ?? inviteNote
+                note: waitingNote
                 readonly property Flickable groups: item as Flickable
 
                 Loader {
@@ -462,21 +489,19 @@ EaComponents.ContentPage {
                 sourceComponent: page.textItem === null ? inviteNote : page.textEnabled ? page.textItem : waitingNote
                 onItemChanged: ApplicationInfo.workflowTextItemChanged()
             },
-            Loader {
+            LaterTab {
                 id: toolsLoader
                 objectName: "sideBar.content.tools"
-                opacity: SwipeView.isCurrentItem ? 1 : 0
-                active: !page.toolsLeft && (page.restDue || SwipeView.isCurrentItem)
-                asynchronous: page.tabsFollow && !SwipeView.isCurrentItem
-                sourceComponent: page.toolsItem ?? inviteNote
+                follows: page.tabsFollow
+                turn: page.restDue
+                content: page.toolsItem ?? inviteNote
             },
-            Loader {
+            LaterTab {
                 id: settingsLoader
                 objectName: "sideBar.content.settings"
-                opacity: SwipeView.isCurrentItem ? 1 : 0
-                active: !page.settingsLeft && (page.restDue || SwipeView.isCurrentItem)
-                asynchronous: page.tabsFollow && !SwipeView.isCurrentItem
-                sourceComponent: page.settingsItem ?? inviteNote
+                follows: page.tabsFollow
+                turn: page.restDue
+                content: page.settingsItem ?? inviteNote
             }
         ]
 
