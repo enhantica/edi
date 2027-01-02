@@ -18626,6 +18626,94 @@ private slots:
         QTRY_VERIFY(owner->property("drawn").toReal() > 100);
         QTRY_COMPARE(owner->property("widest").toReal(), owner->property("drawn").toReal());
     }
+    // The closed tabs of the Project page are built after the last page (ADR-0052), for a project opened at once and for
+    // one opened when Home has built its pages and the tabs ahead; Info opened by hand is there at once.
+    void closedTabsComeAfterTheLastPage_data() {
+        QTest::addColumn<bool>("ahead");
+        QTest::addColumn<bool>("opens");
+        QTest::newRow("at once") << false << false;
+        QTest::newRow("from a finished Home") << true << false;
+        QTest::newRow("at once, Info opened") << false << true;
+    }
+    void closedTabsComeAfterTheLastPage() {
+        QFETCH(const bool, ahead);
+        QFETCH(const bool, opens);
+        QTemporaryDir place;
+        QVERIFY(place.isValid());
+        const QString archive = place.filePath(QStringLiteral("project.zip"));
+        edi::write_project_archive(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/sc-neut-tof_taurine-senju/project", archive.toStdString());
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QList<QQuickItem*> pages;
+        for (const auto& loader : window->property("pageLoaders").value<QJSValue>().toVariant().toList()) pages << qobject_cast<QQuickItem*>(loader.value<QObject*>());
+        QCOMPARE(pages.size(), 5);
+        constexpr int kReady = 1;
+        const auto ready = [](const QQuickItem* loader) { return loader != nullptr && loader->property("status").toInt() == kReady; };
+        if (ahead) QTRY_VERIFY_WITH_TIMEOUT(ready(pages[0]) && ready(pages[1]) && ready(tab_of(pages[0], QStringLiteral("sideBar.content.settings"))), 30000);
+        // A tab of the project's own groups, not the note it has without a project.
+        const auto filled = [&](const QString& tab) {
+            QQuickItem* const at = tab_of(pages[0], tab);
+            if (!ready(at)) return false;
+            QList<QQuickItem*> items{at};
+            while (!items.isEmpty()) {
+                QQuickItem* const item = items.takeLast();
+                if (item->objectName().startsWith(QStringLiteral("group."))) return true;
+                items << item->childItems();
+            }
+            return false;
+        };
+        const QStringList tabs{QStringLiteral("sideBar.content.extras"), QStringLiteral("sideBar.content.info")};
+        QList<qint64> page_ms(5, -1), tab_ms(2, -1);
+        QElapsedTimer clock;
+        clock.start();
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(archive)), qPrintable(session->lastError()));
+        const auto click = [window](const QQuickItem* item) {
+            QTest::mouseClick(window, Qt::LeftButton, {}, item->mapToScene(item->boundingRect().center()).toPoint());
+        };
+        QQuickItem* const project_page = item_named(window, QStringLiteral("appBar.tab.project"));
+        QVERIFY(project_page != nullptr);
+        const auto* state = engine.singletonInstance<QObject*>("edi.app", "AppState");
+        QVERIFY(state);
+        const auto on_page = [state] { return state->property("pageNow").toInt() == 1; };
+        bool clicked = false, at_once = false;
+        while ((page_ms.contains(-1) || tab_ms.contains(-1)) && clock.elapsed() < 60000) {
+            QCoreApplication::processEvents(QEventLoop::AllEvents | QEventLoop::WaitForMoreEvents, 5);
+            for (int i = 0; i < 5; ++i)
+                if (page_ms[i] < 0 && ready(pages[i])) page_ms[i] = clock.elapsed();
+            for (int i = 0; i < 2; ++i)
+                if (tab_ms[i] < 0 && page_ms[0] >= 0 && filled(tabs[i])) tab_ms[i] = clock.elapsed();
+            if (!on_page() && project_page->isEnabled()) click(project_page);
+            if (!opens || clicked || page_ms[0] < 0 || !on_page()) continue;
+            QQuickItem* const tab = tab_of(pages[0], QStringLiteral("sideBar.tab.info"));  // every page has one
+            // Once the page has slid in, so the click lands on the tab.
+            if (tab == nullptr || !tab->isVisible() || !tab->isEnabled() ||
+                !QRectF(QPointF(), window->contentItem()->size()).contains(tab->mapRectToScene(tab->boundingRect())))
+                continue;
+            clicked = true;
+            click(tab);
+            at_once = filled(tabs[1]);
+        }
+        QStringList told;
+        for (const auto ms : page_ms + tab_ms) told << QString::number(ms);
+        qInfo("ms: Project, Structure, Experiment, Analysis, Report; Extra, Info: %s", qPrintable(told.join(QStringLiteral(", "))));
+        QVERIFY(!page_ms.contains(-1) && !tab_ms.contains(-1));
+        QVERIFY2(tab_ms[0] >= page_ms[4], "Extra is built after the last page");
+        QVERIFY(on_page());
+        QCOMPARE(clicked, opens);
+        if (opens)
+            QVERIFY2(at_once && tab_ms[1] < page_ms[4], "A tab that is opened is there at once");
+        else
+            QVERIFY2(tab_ms[1] >= page_ms[4], "Info is built after the last page");
+        QTRY_VERIFY(ready(tab_of(pages[0], QStringLiteral("sideBar.content.settings"))) && ready(tab_of(pages[0], QStringLiteral("sideBar.content.tools"))));
+    }
     // The window is closed while Home still builds the Project or the Structure page, after ever more slices of the app's
     // own controller; then the engine goes, as at the end of the program.
     void quitWhileHomeBuilds_data() {

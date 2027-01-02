@@ -39,6 +39,10 @@ WorkflowPage {
 
     pageName: "project"
     tabsFollow: true
+    // The examples' rows, once made, stay while another project's pages are built.
+    property bool rowsDue: false
+    onRestDueChanged: if (restDue)
+        rowsDue = true
     defaultInfo: created ? "" : qsTr("No project yet")
     mainTabs: [
         IconTabButton {
@@ -61,7 +65,7 @@ WorkflowPage {
         EaComponents.SideBarColumn {
             GetStartedGroup {}
             ExamplesGroup {
-                rowsDue: page.restDue
+                rowsDue: page.rowsDue || page.restDue
             }
             RecentProjectsGroup {}
         }

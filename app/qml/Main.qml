@@ -510,6 +510,8 @@ EaComponents.ApplicationWindow {
     // The opening's progress, which the status bar shows until every page is built.
     readonly property int pagesWanted: ApplicationInfo.workflowPagesCount(false)
     readonly property int pagesBuilt: ApplicationInfo.workflowPagesCount(true)
+    // No page is being built or waits for its turn: the closed tabs of the Project page come then.
+    readonly property bool pagesDone: pagesStarted && pageLoaders.every(loader => !loader.wanted || loader.status === Loader.Ready)
     function pageTurn(loader) {
         return ApplicationInfo.workflowPageTurn(loader);
     }
@@ -611,6 +613,7 @@ EaComponents.ApplicationWindow {
             asynchronous: ahead || Qt.platform.os !== "wasm"
             sourceComponent: Component {
                 ProjectPage {
+                    pagesDone: window.pagesDone
                     current: projectLoader.SwipeView.isCurrentItem
                     assistantCovered: window.assistantPanelVisible
                 }
