@@ -22,8 +22,9 @@ test or fixture (the workers-cannot-share-a-build rule).
 `edi_app_tests` over the same `edi.app` module and engine setup the host uses — never linked into
 `edi_app`. `pixi run -e app app-build` builds the runner; `pixi run -e app app-test` generates the
 separate-surface references through the unchanged Python surface (default environment), runs it, and
-refuses a run that executes no case. The UI test (`app-ui-test`) compares the demo mode's page images
-with the one committed set under `docs/dev/design/app-screenshots/edi/`. `app-gates` runs the app
+refuses a run that executes no case. The UI test (`app-ui-test`) plays the demo mode in three parts (`app-ui-test 2`
+plays the second alone) and compares its page images with the one committed set under
+`docs/dev/design/app-screenshots/edi/`. `app-gates` runs the app
 build, qmllint, qmlformat, the tier and the UI test; `verify-quick` and `verify-full` reach it through
 a cross-environment dependency, so the default environment stays Qt-free.
 

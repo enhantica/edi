@@ -5,6 +5,8 @@
     python3 tools/ci/outcomes.py checks CADENCE FILE      list the browser checks for a build job
     python3 tools/ci/outcomes.py run CHECK -- COMMAND...  run one of those checks and record it
     python3 tools/ci/outcomes.py result CHECK STATUS SECONDS  record one that a script ran itself
+    python3 tools/ci/outcomes.py demo-parts FILE          list the demo's parts for a build job
+    python3 tools/ci/outcomes.py demo PART -- COMMAND...  play one of them and record it
     python3 tools/ci/outcomes.py qt-list BINARY [--companion-suites] [SELECTOR...]
     python3 tools/ci/outcomes.py qt-run BINARY [ARG...]       stream the listed program's results
 
@@ -80,6 +82,7 @@ LONG_SETUP_MACOS = {
 }
 CHECKS = Path(__file__).with_name('browser-checks.json')
 DURATIONS = Path(__file__).with_name('app-durations.json')
+SHARDS = Path(__file__).with_name('ci-shards.json')
 RUNTIMES = Path(__file__).resolve().parents[2] / 'tests/per-pr-runtimes.tsv'
 
 
@@ -589,6 +592,26 @@ def run_check(check: str, command: list[str]) -> int:
     return stops(test, status)
 
 
+def demo_tests() -> list[str]:
+    """The demo's parts (app-ui-test.sh), one unit of the shard table each."""
+    units = json.loads(SHARDS.read_text(encoding='utf-8'))['units']
+    return [f'app demo::part {name[9:]}' for name in units if name.startswith('app_demo_')]
+
+
+def run_demo(part: str, command: list[str]) -> int:
+    """Play one part of the demo and record how it ended."""
+    test = f'app demo::part {part}'
+    if test not in demo_tests():
+        raise SystemExit(f'outcomes: the demo has no part {part}')
+    target = writer(f'app demo {part}')
+    if target:
+        target.start(test)
+    began = time.monotonic()
+    status = subprocess.run(command, check=False).returncode
+    finish_check(target, test, status, time.monotonic() - began)
+    return status
+
+
 def stops(test: str, status: int) -> int:
     """The check's exit status for the job: 0 for a known red here."""
     entry = known_entries().get(test)
@@ -769,6 +792,11 @@ def main(argv: list[str]) -> int:  # noqa: PLR0911 - one return per CLI command
         rows = [(f'browser::{c}', True) for c, when in checks.items() if argv[1] in when]
         append_list(argv[2], 'browser', rows)
         return 0
+    if len(argv) == 2 and argv[0] == 'demo-parts':
+        append_list(argv[1], 'app demo', [(test, True) for test in demo_tests()])
+        return 0
+    if len(argv) > 3 and argv[0] == 'demo' and argv[2] == '--':
+        return run_demo(argv[1], argv[3:])
     if len(argv) > 3 and argv[0] == 'run' and argv[2] == '--':
         return run_check(argv[1], argv[3:])
     if len(argv) == 4 and argv[0] == 'result' and argv[2].isdigit() and argv[3].isdigit():

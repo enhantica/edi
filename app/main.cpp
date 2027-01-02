@@ -136,10 +136,12 @@ int main(int argc, char* argv[]) {
     }
 #ifndef __EMSCRIPTEN__
     // `--demo <dir>`: the scripted click-through that saves one image per page state; `--demo-only <prefix>`
-    // runs just the steps whose image name starts with the prefix.
+    // runs just the steps whose image name starts with the prefix, `--demo-part <n>` one part of the whole demo.
     const qsizetype demo_flag = arguments.indexOf(QStringLiteral("--demo"));
     const qsizetype docs_flag = arguments.indexOf(QStringLiteral("--docs-capture"));
     const qsizetype docs_script_flag = arguments.indexOf(QStringLiteral("--docs-script"));
+    const qsizetype part_flag = arguments.indexOf(QStringLiteral("--demo-part"));
+    const int demo_part = part_flag >= 0 ? arguments.value(part_flag + 1).toInt() : 0;
     const qsizetype demo_script_flag = arguments.indexOf(QStringLiteral("--demo-script"));
     const qsizetype script_flag = docs_script_flag >= 0 ? docs_script_flag : demo_script_flag;
     // `--docs-replay`: the walkthrough's fast replay, a receipt per step and no images (edi ADR-0060).
@@ -148,10 +150,12 @@ int main(int argc, char* argv[]) {
     const bool demo = demo_flag >= 0 || documentation;
     const qsizetype capture_flag = documentation ? docs_flag : demo_flag;
     if ((demo_flag >= 0 && documentation) || (docs_script_flag >= 0 && !documentation) ||
-        (demo_script_flag >= 0 && demo_flag < 0) || (replay && !documentation) ||
+        (demo_script_flag >= 0 && demo_flag < 0) ||
+        (part_flag >= 0 && (demo_flag < 0 || demo_script_flag >= 0 || arguments.contains(QStringLiteral("--demo-only")) ||
+                            demo_part < 1 || demo_part > edi_app::DemoDriver::kDemoParts)) || (replay && !documentation) ||
         (demo && (capture_flag + 1 >= arguments.size() || arguments.at(capture_flag + 1).startsWith("--"))) ||
         (script_flag >= 0 && (script_flag + 1 >= arguments.size() || arguments.at(script_flag + 1).startsWith("--")))) {
-        std::fprintf(stderr, "usage: edi_app --demo <output-directory> [--demo-script <workflow.js>]\n"
+        std::fprintf(stderr, "usage: edi_app --demo <output-directory> [--demo-script <workflow.js> | --demo-part <1-3>]\n"
                              "       edi_app --docs-capture <output-directory> [--docs-script <walkthrough.js>] [--docs-replay]\n");
         return 2;
     }
@@ -263,7 +267,7 @@ int main(int argc, char* argv[]) {
         window->resize(documentation ? 1480 : 1280, documentation ? 800 : 768);
         const qsizetype only_flag = arguments.indexOf(QStringLiteral("--demo-only"));
         driver = std::make_unique<edi_app::DemoDriver>(*window, arguments.at(capture_flag + 1),
-                                                       only_flag >= 0 ? arguments.value(only_flag + 1) : QString());
+                                                       only_flag >= 0 ? arguments.value(only_flag + 1) : QString(), demo_part);
         if (documentation || demo_script_flag >= 0) {
             QString error;
             const auto script = script_flag >= 0 ? arguments.at(script_flag + 1)

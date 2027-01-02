@@ -195,6 +195,13 @@ image below 0.98 fails; a missing or differently sized image fails). The committ
 output — a labelled regression pin, never a claim that the look matches v0.9.9; that is the side-by-side
 review in `docs/dev/design/app-design-inventory.md`.
 
+The walk takes over half an hour, so `--demo-part <1-3>` plays a third of it, and the nightly plays the three parts on
+different machines (`app_demo_1` to `app_demo_3` in `tools/ci/ci-shards.json`). Every step belongs to exactly one part,
+a part begins only at a step that opens a project, and each begins with the same window size and light theme; a step
+without a part stops the run with its name. A step without an expected image is played all the same: its image is kept
+beside the others in `build/app/ui-other` to be looked at, and nothing compares it. Steps taken part way through a fit
+save no image, as how far the fit came differs from run to run.
+
 ### 10. Text rendering and fonts
 
 This section records how edi's app gets its text on screen, what went wrong on macOS during, and what was

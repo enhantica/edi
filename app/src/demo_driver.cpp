@@ -195,7 +195,7 @@ QString copy_cli_project(const QString& id, const QDir& into) {
     return error ? QString() : QString::fromStdString(target.string());
 }
 
-DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QString& only, QObject* parent)
+DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QString& only, int part, QObject* parent)
     : QObject(parent), window_(window), output_dir_(output_dir), only_(only) {
     navigation_stall_.setSingleShot(true);
     connect(&navigation_stall_, &QTimer::timeout, this, [this] {
@@ -704,7 +704,9 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"sccheck-01-tb2ti2o7-report-loaded",
                       QStringList{"resize:1280x768", "theme:light"} + start + open_example("sc-neut-cwl_tb2ti2o7-heidi")
                           + sc_report_steps});
-    steps_.push_back({"sccheck-02-tb2ti2o7-report-fitted", fit_sc + sc_report_steps});
+    steps_.push_back({"sccheck-02-tb2ti2o7-report-fitted",
+                      QStringList{"resize:1280x768", "theme:light"} + start + open_example("sc-neut-cwl_tb2ti2o7-heidi")
+                          + fit_sc + sc_report_steps});
     steps_.push_back({"sccheck-03-pr2nio4-report-loaded", start + open_example("sc-neut-cwl_pr2nio4-5c2") + sc_report_steps});
     steps_.push_back({"sccheck-04-pr2nio4-report-fitted", fit_sc + sc_report_steps});
     // The Pr example starts without extinction for its FullProf comparison.
@@ -3731,6 +3733,9 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
             return !step.image.startsWith(only) && !(tutorial && step.image == QLatin1String("tutorials-00-start"));
         });
     } else {
+        std::erase_if(steps_, [](const Step& step) {
+            return step.image.startsWith(QLatin1String("sccheck-")) && !step.image.startsWith(QLatin1String("sccheck-02-"));
+        });
         // Taken while a fit runs, or after a stop part way: how far it came differs in every run. Played, not captured.
         static const QStringList kPartWay{"t16-02-fit-running", "t16-61-scan-running", "t16-62-scan-stopped",
                                           "t16-63-scan-continue", "t16-72-scan-stopped-continue", "t16-77-evolution-mid-scan",
@@ -3745,7 +3750,44 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                 step.actions.remove(at, start.size());
                 if (step.actions.value(at + 1) == basic) step.actions.insert(at + 2, start.last());
             }
+        divide(part);
+        // The part's first project, with none open yet, is opened by way of Home.
+        if (part > 0 && !steps_.empty())
+            steps_.front().actions = QStringList{"platform:light", "theme:light", "resize:1280x768"}
+                                     + (part > 1 ? start : QStringList{}) + steps_.front().actions;
     }
+}
+
+void DemoDriver::divide(int part) {
+    // The demo's parts, each played in a process of its own, about equally long (tools/ci/ci-shards.json).
+    static const QRegularExpression kParts[] = {
+        QRegularExpression(QStringLiteral("^(\\d\\d-|t2-|t4-|c13-|ex-pd-neut-cwl_|ex-pd-(neut-)?xray-)")),
+        QRegularExpression(QStringLiteral("^(ex-pd-neut-tof_|t16-|parameters-|magnetic-)")),
+        QRegularExpression(QStringLiteral("^(ex-sc-|sc-|sccheck-02-|resultscheck-|t17-)"))};
+    static_assert(std::size(kParts) == kDemoParts);
+    std::vector<Step> mine;
+    int before = 0;
+    for (const Step& step : steps_) {
+        int found = 0;
+        int matches = 0;
+        for (int at = 0; at < kDemoParts; ++at) {
+            if (!kParts[at].match(step.image).hasMatch()) continue;
+            found = at + 1;
+            ++matches;
+        }
+        if (matches != 1)
+            division_ << QStringLiteral("step %1 is in %2 parts of the demo").arg(step.image).arg(matches);
+        // What a step finds open is the work of the steps before it, which another part plays.
+        const bool opens = std::any_of(step.actions.begin(), step.actions.end(), [](const QString& action) {
+            return action.startsWith(QLatin1String("examples.open.")) || action.startsWith(QLatin1String("open-cli-project:"));
+        });
+        if (found != before && before != 0 && !opens)
+            division_ << QStringLiteral("step %1 begins a part of the demo and opens no project").arg(step.image);
+        before = found;
+        played_ << QStringLiteral("%1\t%2\t%3").arg(found).arg(step.capture ? QStringLiteral("picture") : QStringLiteral("played"), step.image);
+        if (found == part) mine.push_back(step);
+    }
+    if (part > 0) steps_ = mine;
 }
 
 void DemoDriver::start() {
@@ -3756,6 +3798,18 @@ void DemoDriver::start() {
     if (documentation_ && !output_dir_.entryList(QStringList{"*.png", "*.webp", "manifest.json"}, QDir::Files).isEmpty()) {
         fail(QStringLiteral("documentation output must not contain an earlier capture"));
         return;
+    }
+    if (!documentation_ && !scripted_demo_ && !division_.isEmpty()) {
+        fail(division_.join(QStringLiteral("; ")));
+        return;
+    }
+    // Each step's part and whether it takes a picture, for the comparison with the expected ones.
+    if (!documentation_ && !scripted_demo_ && !played_.isEmpty()) {
+        QFile list(output_dir_.filePath(QStringLiteral("steps.tsv")));
+        if (!list.open(QIODevice::WriteOnly) || list.write(played_.join(QLatin1Char('\n')).toUtf8() + '\n') < 0) {
+            fail(QStringLiteral("cannot write %1").arg(list.fileName()));
+            return;
+        }
     }
     if (only_.startsWith(QLatin1String("tutorials-")) && !qEnvironmentVariableIsSet("EDI_DEMO_CHECK_LESSON_RESULTS")) {
         QObject* panel = window_.findChild<QObject*>(QStringLiteral("tutorialPanel"));

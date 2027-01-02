@@ -113,7 +113,8 @@ artifact. A difference with no class is a defect to fix, not a row to add.
 
 The UI test (`pixi run -e app app-ui-test`) compares the demo's images with the committed set by SSIM on
 luminance, over 8×8 windows aggregated per 32×32 tile. It fails when any tile scores below 0.90 or the
-image below 0.98.
+image below 0.98. A step without a committed image is played, and its image kept in `build/app/ui-other`, but
+nothing compares it.
 
 | measurement | result | provenance |
 | --- | --- | --- |
@@ -132,8 +133,8 @@ image below 0.98.
 | a moved control: the Start button one font unit lower | 01-home | −0.0961 | 0.9530 |
 
 Each change fails through its tiles while the whole image stays above 0.98, which is why the tile threshold
-exists. A missing expected image and an image of another size fail by rule (`edi_app_ui_compare`: "missing
-expected image", "size … expected …").
+exists. A committed image that no step makes and an image of another size fail by rule (`edi_app_ui_compare`:
+"missing actual image", "size … expected …").
 
 A platform rendering difference that breaks the tolerance is reported to the owner with the measured
 values. It is never absorbed by loosening the tolerance or by a per-platform set.

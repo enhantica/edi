@@ -50,8 +50,11 @@ class DemoDriver : public QObject {
     Q_OBJECT
 
    public:
-    // `only`: run just the steps whose image name starts with it (each opens what it needs), else all.
-    DemoDriver(QQuickWindow& window, const QString& output_dir, const QString& only = QString(),
+    // The whole demo is played in this many parts.
+    static constexpr int kDemoParts = 3;
+    // `only`: run just the steps whose image name starts with it (each opens what it needs). Else the whole demo, or
+    // with `part` (1 to kDemoParts) that part of it.
+    DemoDriver(QQuickWindow& window, const QString& output_dir, const QString& only = QString(), int part = 0,
                QObject* parent = nullptr);
     void start();
     /// Load a local demo script or a documentation walkthrough (ADR-0060).
@@ -118,6 +121,8 @@ class DemoDriver : public QObject {
         bool skip_unavailable = false;  // a tab the app does not offer now (hidden or disabled) is skipped, traced
     };
 
+    // Notes every step's part, and what is wrong with the division; keeps the steps of `part`, or all for 0.
+    void divide(int part);
     void run_step();
     void check_table_room(QTextStream& line, const QString& frame, const QString& action);
     void check_report_figure(QQuickItem* figure, const QImage& drawn);
@@ -226,6 +231,8 @@ class DemoDriver : public QObject {
     bool trace_issued(const Step& step);        // a next or previous press has been issued
     bool trace_complete(int code);              // the trace's end, when it began; true if it ends the run itself
     QString only_;
+    QStringList division_;  // steps in no part or in two, and parts that begin without opening a project
+    QStringList played_;    // the whole demo's steps, a line each: part, picture or played, name
 #if EDI_UI_INSTRUMENTATION
     void trace_measurement(bool enter, int id, const QString& callback);
     int tool_id_ = 0;

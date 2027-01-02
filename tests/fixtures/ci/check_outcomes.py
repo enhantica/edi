@@ -1884,3 +1884,24 @@ def test_report_reads_the_job_list_again_only_for_a_step_that_is_not_green(
     monkeypatch.setattr(sys, 'argv', [*command[:-1], 'A step that never ran'])
     assert run_report.main() == 1, 'A step in no job is red'
     assert 'ran green on no shard' in capsys.readouterr().out, 'and Report says why'
+
+
+def test_every_part_of_the_demo_is_listed_and_recorded(tmp_path, monkeypatch):
+    listed = tmp_path / 'list.jsonl'
+    monkeypatch.setenv('EDI_OUTCOME_PLATFORM', 'Linux')
+    assert outcomes.main(['demo-parts', str(listed)]) == 0
+    tests = [json.loads(line)['id'] for line in listed.read_text(encoding='utf-8').splitlines()]
+    assert tests == [f'app demo::part {part}' for part in (1, 2, 3)]
+    monkeypatch.setenv('EDI_OUTCOMES', str(tmp_path / 'kept'))
+    for part, status in (('1', 0), ('2', 3)):
+        command = [sys.executable, '-c', f'raise SystemExit({status})']
+        assert outcomes.main(['demo', part, '--', *command]) == status
+    rows = [
+        json.loads(line)
+        for path in sorted((tmp_path / 'kept').rglob('*.jsonl'))
+        for line in path.read_text(encoding='utf-8').splitlines()
+    ]
+    ended = {row['id']: row['outcome'] for row in rows if 'outcome' in row}
+    assert ended == {'app demo::part 1': 'passed', 'app demo::part 2': 'failed'}
+    with pytest.raises(SystemExit):
+        outcomes.main(['demo', '4', '--', 'true'])

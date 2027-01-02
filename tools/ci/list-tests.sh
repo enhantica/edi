@@ -95,6 +95,10 @@ else
       EDI_OUTCOME_PART=app-long pixi run -e app --skip-deps python -m pytest -p tools.ci.outcomes "${long_app[@]}" -q --collect-only
     fi
     python3 tools/ci/qt_tier.py build/app/app/edi_app_tests --list "$EDI_TEST_LIST"
+    # The parts of the demo (app-ui-test), which the night's shard plan hands out.
+    if [ "$MODE" = full ] && [ "$APP_PLATFORM" = Linux ] && [ "$CADENCE" = night ]; then
+      python3 tools/ci/outcomes.py demo-parts "$EDI_TEST_LIST"
+    fi
   fi
 fi
 # A pull request that changes only the app, the command line or notes lists no test. Any other empty list is a fault.

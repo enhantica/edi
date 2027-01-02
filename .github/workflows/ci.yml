@@ -1141,15 +1141,19 @@ jobs:
         run: pixi run -e app --skip-deps app-test
       - name: The UI test against the one committed image set
         if: ${{ steps.shard.outputs.app_nightly == 'true' && (runner.os != 'Windows' && (!cancelled() && (needs.changes.outputs.mode == 'full') && steps.apphost.outcome == 'success')) }}
+        # The parts of the demo this test part has (ci_shard.py), each with its own line in the run's outcomes.
+        env:
+          EDI_DEMO_PARTS: ${{ steps.shard.outputs.demo_parts }}
         run: pixi run -e app --skip-deps app-ui-test
       - name: Upload the UI test's images and similarity maps
         if: ${{ steps.shard.outputs.app_nightly == 'true' && (runner.os != 'Windows' && (!cancelled() && (needs.changes.outputs.mode == 'full') && steps.apphost.outcome == 'success')) }}
         uses: ./.github/actions/store
         with:
-          artifact: app-ui-${{ env.APP_PLATFORM }}
+          artifact: app-ui-${{ env.APP_PLATFORM }}-${{ steps.shard.outputs.demo_parts }}
           withhold: 'true'
           path: |
             build/app/ui-actual
+            build/app/ui-other
             build/app/ui-diff
           if-no-files-found: ignore
           retention-days: 7  # a red UI check is inspected within days

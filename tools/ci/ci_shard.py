@@ -360,6 +360,14 @@ def show_steps(data: dict, platform: str, name: str, cadence: str, core: str = '
     mine = shards[shard_index(name, len(shards))]
     for unit in sorted(data['units']):
         print(f'{unit}={"true" if unit in mine["units"] else "false"}')
+    # The demo's parts are units of their own. One step plays those of this part (app-ui-test).
+    demo = [
+        unit.removeprefix('app_demo_')
+        for unit in sorted(mine['units'])
+        if unit.startswith('app_demo_')
+    ]
+    print(f'app_nightly={"true" if demo else "false"}')
+    print(f'demo_parts={" ".join(demo)}')
     print(f'app={"true" if mine["app"] else "false"}')
     print(f'app_tiers={"true" if mine["app_python"] else "false"}')
     # A unit named more than once among the dedicated units has that many parts.
