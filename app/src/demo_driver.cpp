@@ -179,8 +179,12 @@ void log_navigation_geometry(const QQuickWindow& window, const QString& name, co
 QString copy_cli_project(const QString& id, const QDir& into) {
     namespace fs = std::filesystem;
     const fs::path source = fs::path(EDI_CLI_PROJECTS_DIR) / id.toStdString() / "project";
-    const fs::path target = fs::path(into.filePath(id).toStdString()) / "project";
     std::error_code error;
+    // A project opened again gets a copy of its own: the earlier one may be changed, and may still be open.
+    QString folder = id;
+    for (int copy = 2; fs::exists(into.filePath(folder).toStdString(), error); ++copy)
+        folder = QStringLiteral("%1-%2").arg(id).arg(copy);
+    const fs::path target = fs::path(into.filePath(folder).toStdString()) / "project";
     if (!fs::is_directory(source, error)) {
         return {};
     }
