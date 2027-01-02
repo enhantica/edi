@@ -263,10 +263,10 @@ Item {
 
         function test_exact_edge_zoom_keeps_every_trace() {
             const total = 324, first = 264, count = 24;
-            const draw = item => tryVerify(() => {
+            const draw = item => tryVerify(Ui.kept(() => {
                 surface.Window.window.update();
                 return waitForPolish(item, 250) && waitForRendering(item, 250);
-            }, 5000, "The Stacked view paints the settled frame at the requested edge");
+            }), 5000, "The Stacked view paints the settled frame at the requested edge");
             open("stacked", total, draw);
             choose(named("toolbar.spacing"), "Separate");
             const layer = named("layer"), axes = named("axes");
