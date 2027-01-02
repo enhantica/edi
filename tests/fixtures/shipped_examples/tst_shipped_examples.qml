@@ -103,12 +103,9 @@ TestCase {
             filled("experiment", "basic", "linked_structure", "linkedStructure.list", experiment.name);
             if (experiment.data)
                 filled("experiment", "info", "data", "data.list", experiment.name);
-            // Open question: for a pattern calculated without data the app shows no reflections, though the library gives
-            // them (28 for pd-neut-cwl_lbco_simulation) and the dictionary describes the table as "The Bragg reflections of
-            // each linked structure". No ADR says that they are left out, so the table is not asked for here.
             if (experiment.singleCrystal)
                 filled("experiment", "extras", "refln", "singleCrystal.reflections", experiment.name);
-            else if (experiment.data)
+            else
                 filled("experiment", "info", "refln", "reflections.list", experiment.name);
         });
         filled("analysis", "basic", "parameters", "parameters.list", data.id);
