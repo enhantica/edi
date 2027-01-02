@@ -230,10 +230,9 @@ inline Category surface_roughness_category(ExperimentBase& experiment) {
 }
 
 namespace detail {
-// Whether a save writes an experiment's calculation, as crysta's writer decides it (writes_computed): its calculation
-// current, with a value for every reflection of a single crystal and no infinite value anywhere. A powder whose
-// calculation range is declared (`_data_range`) is written as that declaration, without the calculation.
-inline bool writes_calculation(const ExperimentBase& experiment) {
+// Whether an experiment holds a calculation to show: current, with a value for every reflection of a single crystal and
+// no infinite value anywhere.
+inline bool holds_calculation(const ExperimentBase& experiment) {
     const auto infinite = [](const auto& column) {
         return std::any_of(column.begin(), column.end(), [](double value) { return std::isinf(value); });
     };
@@ -243,8 +242,7 @@ inline bool writes_calculation(const ExperimentBase& experiment) {
                experiment.computed_current() && !infinite(reflections.intensity_calc) &&
                !infinite(reflections.d_spacing) && !infinite(reflections.sin_theta_over_lambda);
     }
-    if (!experiment.data.has_value() || experiment.data->intensity_calc.empty() || experiment.calculation_only ||
-        !experiment.computed_current()) {
+    if (!experiment.data.has_value() || experiment.data->intensity_calc.empty() || !experiment.computed_current()) {
         return false;
     }
     const PdDataBase& data = *experiment.data;
@@ -254,6 +252,11 @@ inline bool writes_calculation(const ExperimentBase& experiment) {
            !infinite(data.component_intensities_magnetic) && !infinite(data.component_intensities_nuclear) && !infinite(data.residual) && !infinite(refln.d_spacing) &&
            !infinite(refln.sin_theta_over_lambda) && !infinite(refln.f_calc) && !infinite(refln.f_squared_calc) &&
            !infinite(refln.position);
+}
+// Whether a save writes it, as crysta's writer decides it (writes_computed). A powder whose calculation range is declared
+// (`_data_range`) is written as that declaration, without the calculation.
+inline bool writes_calculation(const ExperimentBase& experiment) {
+    return (experiment.reflections.has_value() || !experiment.calculation_only) && holds_calculation(experiment);
 }
 }  // namespace detail
 
