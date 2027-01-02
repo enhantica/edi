@@ -1341,6 +1341,7 @@ struct AssistantViewModel::State {
     Rows messages{{"id", "kind", "text", "status", "payload", "number"}, &owner, &history, true, &history_session, &hidden_cached_rows};
     Rows sessions{{"id","name","modified","current","canArchive"},&owner};
     bool sessions_loading=false,sessions_more=false;
+    std::optional<bool> sessions_wait;  // the list was asked for while something else went on; whether its next page
     bool archived_open_session=false;  // the open conversation was archived and no other one is prepared yet
     // No conversation is open any more, for whatever reason: one that waited for an archive to end is not started either.
     void forget_open_conversation() {
@@ -3204,6 +3205,53 @@ struct AssistantViewModel::State {
     bool session_idle() const {
         return session_switch_idle() && generic_authenticated && agent && agent->outputOwnerState()==AssistantProvider::OutputOwnerState::Live;
     }
+    // Whether the list, or one conversation of it, may be asked for. While the account is being confirmed the request is
+    // kept and sent after it (session_request); once the account could not be confirmed nothing would send it.
+    bool session_ready() const {
+        return session_switch_idle(false) && generic_authenticated && agent &&
+            agent->outputOwnerState()==AssistantProvider::OutputOwnerState::Live && !account_unconfirmed();
+    }
+    bool account_unconfirmed() const { return account_confirmation_pending && account_read_rpc.isEmpty(); }
+    // Why nothing of the list can be asked for now.
+    QString session_refusal() const {
+        if(account_unconfirmed())return QObject::tr("The account could not be confirmed. Connect again with the same account to see its sessions.");
+        if(!generic_authenticated || generic_retiring || !agent || agent->outputOwnerState()!=AssistantProvider::OutputOwnerState::Live)
+            return QObject::tr("The assistant is not connected. Connect to see the sessions.");
+        return QObject::tr("The assistant is still working. Try again when it has finished.");
+    }
+    void refuse_session_request() {
+        sessions_wait.reset();
+        sessions_error=session_refusal();emit owner.sessionsChanged();
+    }
+    // What was kept for the confirmation ends when none comes: sent later, it would surprise the user.
+    void end_unconfirmed_session_requests() {
+        const auto waits=[](const SessionRequest& request) {return request.kind=="list" || request.kind=="archive" || request.kind=="select-read";};
+        session_requests.removeIf([&](const auto& entry) {return waits(entry.value()) && !entry.value().account_method.isEmpty();});
+        if(sessions_loading && !std::ranges::any_of(std::as_const(session_requests),waits))
+            fail_session_operation(session_operation,session_selection_target,session_refusal());
+    }
+    // The list is read as soon as what goes on has ended; until then it counts as loading.
+    void wait_for_sessions(bool nextPage) {
+        if(sessions_wait)return;
+        if(account_unconfirmed() || !generic_authenticated || generic_retiring || !agent || agent->outputOwnerState()!=AssistantProvider::OutputOwnerState::Live) {
+            refuse_session_request();return;
+        }
+        sessions_wait=nextPage;sessions_error.clear();
+        look_for_sessions();
+        emit owner.sessionsChanged();
+    }
+    void look_for_sessions() {
+        const QPointer<AssistantViewModel> receiver(&owner);
+        QTimer::singleShot(100,&owner,[this,receiver] {
+            if(!receiver || receiver->state_.get()!=this || !sessions_wait)return;
+            const bool ended=!generic_authenticated || generic_retiring || account_unconfirmed();
+            if(!ended && !session_ready() && !sessions_loading){look_for_sessions();return;}
+            const bool nextPage=*std::exchange(sessions_wait,std::nullopt);
+            if(ended)refuse_session_request();
+            else if(sessions_loading)emit owner.sessionsChanged();  // another request took its place
+            else owner.refreshSessions(nextPage);
+        });
+    }
     static QJsonArray session_source_kinds() {
         return {"cli","vscode","exec","appServer","subAgent","subAgentReview","subAgentCompact","subAgentThreadSpawn","subAgentOther","unknown"};
     }
@@ -3583,7 +3631,7 @@ struct AssistantViewModel::State {
         // pagination discovers the actual archived subtree; do not guess
         // unrelated removals or require a local descendant walk.
         if(receiver && receiver->state_.get()==this && proof.input_current() && operation==session_operation &&
-            transport && agent.get()==transport && transport->outputGeneration()==request.transport)owner.refreshSessions();
+            transport && agent.get()==transport && transport->outputGeneration()==request.transport && session_idle())owner.refreshSessions();
     }
     void session_response(const QString& rpc,const QString& method,const Object& reply) noexcept {
         auto it=session_requests.find(rpc);if(it==session_requests.end())return;
@@ -18514,6 +18562,8 @@ struct AssistantViewModel::State {
                 accountStage("ACCOUNT_IDENTITY_UNAVAILABLE");session_account_observation["same_identity"]="unknown";
                 account_confirmation_pending=true;
                 error=QObject::tr("The account could not be confirmed, so new actions are paused. Your conversation and work are kept; connect again with the same account to continue.");
+                end_unconfirmed_session_requests();
+                if(!publication.input_current())return false;
                 notify();return false;
             }
             const bool same=sameUnnamed || (kind==account_kind() && expectedProof && emailProof && email==expected);
@@ -23101,7 +23151,7 @@ QStringList AssistantViewModel::availableEfforts() const {
 RowTableModel* AssistantViewModel::messages() const { return &state_->messages; }
 
 RowTableModel* AssistantViewModel::sessions() const { return &state_->sessions; }
-bool AssistantViewModel::sessionsLoading() const { return state_->sessions_loading; }
+bool AssistantViewModel::sessionsLoading() const { return state_->sessions_loading || state_->sessions_wait; }
 bool AssistantViewModel::sessionsHaveMore() const { return state_->sessions_more; }
 QString AssistantViewModel::sessionsError() const { return state_->session_browser_error(); }
 void AssistantViewModel::refreshSessions(bool nextPage) {
@@ -23110,8 +23160,9 @@ void AssistantViewModel::refreshSessions(bool nextPage) {
     const auto proof=original->file_projection();
     const auto current=[&]{return receiver && receiver->state_.get()==original && proof.input_current();};
     try {
-        if(QThread::currentThread()!=thread() || !original->session_idle() || original->sessions_loading)return;
+        if(QThread::currentThread()!=thread() || original->sessions_loading)return;
         if(nextPage && !original->sessions_more)return;
+        if(!original->session_ready()){original->wait_for_sessions(nextPage);return;}
         if(original->session_operation==UINT64_MAX)return;
         ++original->session_operation;
         original->sessions_loading=true;original->sessions_error.clear();
@@ -23123,7 +23174,8 @@ void AssistantViewModel::refreshSessions(bool nextPage) {
         }
         const auto epoch=original->sessions_epoch;
         emit sessionsChanged();
-        if(!current() || original->sessions_epoch!=epoch || !original->session_idle())return;
+        if(!current() || original->sessions_epoch!=epoch)return;
+        if(!original->session_ready()){original->sessions_loading=false;original->wait_for_sessions(nextPage);return;}
         original->session_page(nextPage?original->sessions_cursor:QString());
     }catch(...) {if(current() && original->generic_authenticated && !original->generic_retiring) {
         original->sessions_loading=false;original->sessions_error=tr("Session information could not be requested. Your conversation is unchanged.");emit sessionsChanged();}}
@@ -23136,8 +23188,13 @@ void AssistantViewModel::selectSession(const QString& threadId) {
     const QPointer<AssistantViewModel> receiver(this);auto* const original=state_.get();const auto proof=original->file_projection();
     const auto current=[&]{return receiver && receiver->state_.get()==original && proof.input_current();};
     try {
-        if(QThread::currentThread()!=thread() || (!original->session_switch_idle(false) || !original->generic_authenticated || !original->agent || original->agent->outputOwnerState()!=AssistantProvider::OutputOwnerState::Live) || original->sessions_loading)return;
-        if(!original->owned_session(original->session_metadata.value(threadId)))return;
+        if(QThread::currentThread()!=thread() || original->sessions_loading)return;
+        if(!original->session_ready()){original->refuse_session_request();return;}
+        if(!original->owned_session(original->session_metadata.value(threadId))) {
+            // After a change of the account the list may have failed, which says why itself.
+            if(original->sessions_error.isEmpty()){original->sessions_error=tr("This session is not in the account's list, so it was not opened.");emit sessionsChanged();}
+            return;
+        }
         if(original->session_operation==UINT64_MAX)return;
         ++original->session_operation;
         original->retire_startup_restore();
@@ -23147,7 +23204,8 @@ void AssistantViewModel::selectSession(const QString& threadId) {
         original->remember_current_session();
         if(!current())return;
         original->sessions_loading=true;original->sessions_error.clear();const auto epoch=original->sessions_epoch;emit sessionsChanged();
-        if(!current() || original->sessions_epoch!=epoch || !original->session_switch_idle(false))return;
+        if(!current() || original->sessions_epoch!=epoch)return;
+        if(!original->session_ready()){original->fail_session_operation(original->session_operation,threadId,original->session_refusal());return;}
         if(original->account_confirmation_pending) {
             original->session_selection_target=threadId;
             original->account_selection_wait=State::AccountSelectionWait{threadId,original->generic_thread,original->session_operation,proof};return;
@@ -23164,12 +23222,14 @@ void AssistantViewModel::archiveSession(const QString& threadId) {
     const QPointer<AssistantViewModel> receiver(this);auto* const original=state_.get();const auto proof=original->file_projection();
     const auto current=[&]{return receiver && receiver->state_.get()==original && proof.input_current();};
     try {
-        if(QThread::currentThread()!=thread() || !original->session_idle() || original->sessions_loading)return;
+        if(QThread::currentThread()!=thread() || original->sessions_loading)return;
+        if(!original->session_ready()){original->refuse_session_request();return;}
         if(!original->owned_session(original->session_metadata.value(threadId)))return;
         if(original->session_operation==UINT64_MAX)return;
         ++original->session_operation;
         original->sessions_loading=true;original->sessions_error.clear();const auto epoch=original->sessions_epoch;emit sessionsChanged();
-        if(!current() || original->sessions_epoch!=epoch || !original->session_idle())return;
+        if(!current() || original->sessions_epoch!=epoch)return;
+        if(!original->session_ready()){original->fail_session_operation(original->session_operation,threadId,original->session_refusal());return;}
         if(!original->owned_session(original->session_metadata.value(threadId)))throw std::runtime_error("The original listed app session changed before Archive");
         (void)original->session_request("thread/archive",{{"threadId",threadId}},"archive",threadId);
     }catch(...) {if(current() && original->generic_authenticated && !original->generic_retiring) {

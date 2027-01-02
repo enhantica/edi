@@ -1237,7 +1237,7 @@ Popup {
                     onContentHeightChanged: ApplicationInfo.prefetchSessionBrowser(panel, sessionsDialog, sessionsTable)
                     onHeightChanged: ApplicationInfo.prefetchSessionBrowser(panel, sessionsDialog, sessionsTable)
                     sourceModel: panel.assistant.sessions
-                    defaultInfoText: panel.assistant.sessionsLoading ? qsTr("Loading sessions…") : qsTr("No app-created sessions")
+                    defaultInfoText: panel.assistant.sessionsLoading ? qsTr("Loading sessions…") : panel.assistant.sessionsError.length > 0 ? qsTr("Sessions could not be listed") : qsTr("No app-created sessions")
                     columns: [numberColumnWidth, -1, AppSizes.unit * 14, AppSizes.iconColumnWidth]
                     spreadColumns: [1]
                     // Widths from column types, not rows (ADR-0103 rule 4): the session's title, which
