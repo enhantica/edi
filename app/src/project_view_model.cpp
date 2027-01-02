@@ -11649,8 +11649,9 @@ void ProjectViewModel::applyDatasetView(std::uint64_t request, int index, Datase
         // The chart shows the dataset the model now holds at once, its calculation not current until the next one
         // arrives: never one file's points while the model holds another's (the template's at a scan's first swap,
         // or an earlier followed file's when a finished scan settles on its last file, which comes with no frame).
-        if (ExperimentViewModel* experiment = currentExperiment()) {
-            experiment->capturePattern();
+        // Every experiment of a joint series, as another than the one in view can be chosen before that.
+        for (ExperimentViewModel* experiment : experiment_models_) {
+            if (experiment == currentExperiment() || series()) experiment->capturePattern();
         }
     }
     applied = true;

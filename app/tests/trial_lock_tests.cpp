@@ -353,6 +353,17 @@ private slots:
      fit->ended(*report);
      QTRY_VERIFY_WITH_TIMEOUT(!fit->running() && !fit->scanning() && !project.calculating(), 30000);
  }
+ // A series of two experiments fitted jointly, in `root`.
+ static void jointSeries(const QTemporaryDir& root) {
+     const std::filesystem::path fixtures(EDI_SOURCE_DIR "/tests/fixtures"), copy(root.path().toStdString());
+     std::filesystem::copy(fixtures / "app_cases/evolution_joint", copy, std::filesystem::copy_options::recursive);
+     QFile analysis(root.filePath("analysis/analysis.edi"));
+     QVERIFY(analysis.open(QIODevice::ReadWrite));
+     QByteArray text = analysis.readAll();
+     text.replace("../../../../tests/fixtures", (fixtures.string()).c_str());
+     QVERIFY(analysis.resize(0) && analysis.seek(0) && analysis.write(text) > 0);
+     analysis.close();
+ }
  // The reflections saved with a scan stand with the file they were saved with, also when the user comes back to it, and
  // with no other, where the table stays empty until that file is calculated. A series of joint fits saves them with each
  // experiment of its first point.
@@ -365,14 +376,8 @@ private slots:
      QFETCH(bool, joint);
      QTemporaryDir root;
      if (joint) {
-         const std::filesystem::path fixtures(EDI_SOURCE_DIR "/tests/fixtures"), copy(root.path().toStdString());
-         std::filesystem::copy(fixtures / "app_cases/evolution_joint", copy, std::filesystem::copy_options::recursive);
-         QFile analysis(root.filePath("analysis/analysis.edi"));
-         QVERIFY(analysis.open(QIODevice::ReadWrite));
-         QByteArray text = analysis.readAll();
-         text.replace("../../../../tests/fixtures", (fixtures.string()).c_str());
-         QVERIFY(analysis.resize(0) && analysis.seek(0) && analysis.write(text) > 0);
-         analysis.close();
+         jointSeries(root);
+         if (QTest::currentTestFailed()) return;
      } else {
          QCOMPARE(threeFileScan(root), QString());
      }
@@ -409,6 +414,38 @@ private slots:
      }
      QVERIFY(wrong.isEmpty());
      QCOMPARE(kept, QSet<int>{own});
+ }
+ // Another point of a joint series: every experiment's chart shows that point's data at once, not only the one in view,
+ // as the user can turn to another experiment before the calculation ends.
+ void everyExperimentOfAJointSeriesShowsItsPoint() {
+     QTemporaryDir root;
+     jointSeries(root);
+     if (QTest::currentTestFailed()) return;
+     Session session(nullptr);
+     QVERIFY2(session.openProject(QUrl::fromLocalFile(root.path())), qPrintable(session.lastError()));
+     ProjectViewModel& project = *session.project();
+     QCOMPARE(project.experimentModels().size(), 2);
+     QTRY_VERIFY_WITH_TIMEOUT(project.viewSettled() && !project.calculating(), 60000);
+     // The experiments whose chart does not draw the data they hold.
+     const auto behind = [&] {
+         QStringList names;
+         for (qsizetype at = 0; at < 2; ++at) {
+             const ExperimentViewModel* const experiment = project.experimentModels().at(at);
+             const auto& held = project.project().experiments[static_cast<std::size_t>(at)]->data;
+             const edi::PatternSource& drawn = experiment->patternSource();
+             if (!held || !drawn.meas || *drawn.meas != held->intensity_meas.get()) names << experiment->name();
+         }
+         return names;
+     };
+     QCOMPARE(behind(), QStringList());
+     const std::vector<double> before = project.project().experiments[1]->data->intensity_meas.get();
+     QVERIFY(project.viewDataset(1));
+     QTRY_COMPARE_WITH_TIMEOUT(project.projected_dataset_, 1, 60000);
+     QVERIFY(project.project().experiments[1]->data->intensity_meas.get() != before);
+     QVERIFY(project.calculating());
+     QCOMPARE(behind(), QStringList());
+     QTRY_VERIFY_WITH_TIMEOUT(project.viewSettled() && !project.calculating(), 60000);
+     QCOMPARE(behind(), QStringList());
  }
  // Another file as the scan's template, and its Undo, are edits too, but put other data into the experiment.
  void anotherTemplateKeepsNoReflections() {
