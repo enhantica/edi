@@ -16402,6 +16402,12 @@ void ProjectViewModel::tellCalculationWarnings() {
 
 void ProjectViewModel::tellEngineWarnings() {
     engine_told_.clear();
+    // First what is no longer true, so that a line said again below stays.
+    std::vector<std::string> ended;
+    std::vector<std::string> notes;
+    if (project_ != nullptr) notes = edi::take_calculation_notes(project_->message_scope, ended);
+    for (const std::string& note : ended) emit messageEnded(QString::fromStdString(note));
+    for (const std::string& note : notes) engine_told_ << QString::fromStdString(note);
     for (const std::string& warning : edi::take_engine_warnings()) engine_told_ << QString::fromStdString(warning);
     for (const QString& warning : QStringList(engine_told_)) emit message(warning);
 }
