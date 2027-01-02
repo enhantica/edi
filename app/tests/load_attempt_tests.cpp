@@ -18604,27 +18604,27 @@ private slots:
             session->closeProject();
         }
     }
-    // The widest row of the examples' tags, taken from each set of chips once, is the widest of all rows measured one by
-    // one. Both are measured out of sight, where a chip's icon takes no room.
-    void theWidestTagRowIsTheWidestOfAll() {
+    // The widest row of the examples' tags, taken from each set of chips once, is the widest of all rows drawn one by
+    // one, icons included: a list wraps its tags by this width.
+    void theWidestTagRowIsTheWidestDrawn() {
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
         QQmlComponent component(&engine);
         component.setData("import QtQuick\nimport edi.app\nItem {\n"
                           "TagRowsWidth { id: taken; model: Session.examples }\n"
-                          "Column { id: all\n visible: false\n Repeater { model: Session.examples\n delegate: Row { id: line\n"
+                          "Column { id: all\n Repeater { model: Session.examples\n delegate: Row { id: line\n"
                           "required property var tagLabels\n required property var tagIcons\n spacing: AppSizes.fieldSpacing / 2\n"
                           "Repeater { model: line.tagLabels\n delegate: TagChip { required property int index\n"
                           "label: line.tagLabels[index]\n icon: line.tagIcons[index] } } } } }\n"
-                          "readonly property real widest: taken.widest\n readonly property real each: all.implicitWidth }", QUrl());
+                          "readonly property real widest: taken.widest\n readonly property real drawn: all.implicitWidth }", QUrl());
         const QScopedPointer<QObject> owner(component.create());
         QVERIFY2(owner, qPrintable(component.errorString()));
         auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
         QVERIFY(session);
         QVERIFY(!session->examples()->chipRows().isEmpty());
         QVERIFY(session->examples()->chipRows().size() < session->examples()->rowCount());
-        QTRY_VERIFY(owner->property("each").toReal() > 100);
-        QTRY_COMPARE(owner->property("widest").toReal(), owner->property("each").toReal());
+        QTRY_VERIFY(owner->property("drawn").toReal() > 100);
+        QTRY_COMPARE(owner->property("widest").toReal(), owner->property("drawn").toReal());
     }
     // The window is closed while Home still builds the Project or the Structure page, after ever more slices of the app's
     // own controller; then the engine goes, as at the end of the program.
