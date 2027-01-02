@@ -258,6 +258,9 @@ static int assistantToolPeer() {
             event("thread/archived", {{"threadId", marked(".archived-in-confirmation")}});
             confirming = false;
         }
+        // While the test keeps this marker, the account is not answered yet.
+        if (method == "account/read")
+            for (int wait = 0; wait < 2000 && !marked(".account-held").isEmpty(); ++wait) QThread::msleep(5);
         if (method == "account/read")
             // With this marker the account names nobody, so it cannot be confirmed.
             result = {{"account", Object{{"type", "chatgpt"}, {"email", marked(".account-unnamed").isEmpty() ? QJsonValue(marked(".other-person").isEmpty() ? "ui@example.invalid" : "other@example.invalid") : QJsonValue()},
@@ -6863,10 +6866,11 @@ AppDialog {
                 if (QTest::currentTestFailed()) return;
                 QTRY_VERIFY_WITH_TIMEOUT(!assistant->sessionsLoading() && assistant->sessions()->rowCount() == 1, 10000);
             }
-            QVERIFY(mark(".account-unnamed", "1") && mark(".after-the-account", list ? "thread/list" : "thread/read"));
+            QVERIFY(mark(".account-unnamed", "1") && mark(".account-held", "1") && mark(".after-the-account", list ? "thread/list" : "thread/read"));
             if (list) openSessions(); else assistant->selectSession("load-thread-9");
             if (QTest::currentTestFailed()) return;
             QVERIFY2(assistant->sessionsLoading(), qPrintable(assistant->sessionsError()));
+            QVERIFY(QFile::remove(receipt + ".account-held"));
             QTRY_VERIFY2_WITH_TIMEOUT(!assistant->sessionsLoading(), "busy for an account that is not confirmed", 10000);
             QVERIFY2(assistant->sessionsError().contains("could not be confirmed"), qPrintable(assistant->sessionsError()));
             QTest::qWait(300);  // the late answer changes nothing
