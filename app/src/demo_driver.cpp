@@ -3744,6 +3744,21 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         std::erase_if(steps_, [&only, tutorial](const Step& step) {
             return !step.image.startsWith(only) && !(tutorial && step.image == QLatin1String("tutorials-00-start"));
         });
+    } else {
+        // Taken while a fit runs, or after a stop part way: how far it came differs in every run. Played, not captured.
+        static const QStringList kPartWay{"t16-02-fit-running", "t16-61-scan-running", "t16-62-scan-stopped",
+                                          "t16-63-scan-continue", "t16-72-scan-stopped-continue", "t16-77-evolution-mid-scan",
+                                          "t16-78-evolution-stopped"};
+        for (Step& step : steps_)
+            if (kPartWay.contains(step.image)) step.capture = false;
+        // In the whole demo a project is open already: its page is reached without going by Home, which takes 3 s each time.
+        const QStringList home = start + QStringList{"appBar.tab.project"};
+        for (Step& step : steps_)
+            for (qsizetype at = step.actions.indexOf(home.first()); at >= 0; at = step.actions.indexOf(home.first(), at + 1)) {
+                if (step.actions.mid(at, home.size()) != home) continue;
+                step.actions.remove(at, start.size());
+                if (step.actions.value(at + 1) == basic) step.actions.insert(at + 2, start.last());
+            }
     }
 }
 
