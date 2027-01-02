@@ -287,10 +287,14 @@ public:
         const std::string nativeSource=reportedSource?reportedSource:"";
         // The recorded headers are this commit's: EdiBlock and EdiDocument have gained members since the
         // earlier ones, so a document of another layout is never read through them.
-        const bool parserCompatible=nativeSource=="51a2bad668907ce20b7b3e29c2a7cbcc1409f5ff";
+        // ORIGIN.json beside them names the commits whose headers are the same, so a new pin is added there only.
+        const auto record=std::filesystem::path(root().toStdString())/"tests/fixtures/native_edi_document/ORIGIN.json";
+        const auto origin=QJsonDocument::fromJson(QByteArray::fromStdString(bytes(record))).object();
+        const bool parserCompatible=!nativeSource.empty() && origin.value("known_compatible_linked_build_commits").toArray()
+            .contains(QJsonValue(QString::fromStdString(nativeSource)));
         fact(QStringLiteral("native_parser_abi"),{{"linked_source",QString::fromStdString(nativeSource)},
             {"linked_version",QString::fromLatin1(crysta::version())},{"compatible",parserCompatible},
-            {"interface_reference_source","51a2bad668907ce20b7b3e29c2a7cbcc1409f5ff"},
+            {"interface_reference_source",origin.value("source_commit")},
             {"snapshot_header_sha256","3ff31950a5aa8f87f26de022c92b495794bb83f1154edefb6e03389b668da2dd"},
             {"original_header_sha256","e1426dc24098ae92aa2f2af127f6283b1b331d1cf3444902450cbd3cba2ea48d"}});
         check.require(parserCompatible,QStringLiteral("UNREACHED: linked native revision has no proved compatible FIRST document-header snapshot"));
