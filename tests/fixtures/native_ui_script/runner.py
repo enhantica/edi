@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.fixtures.node_runtime import environment_node
+from tests.fixtures.node_runtime import NODE_SECONDS, environment_node
 
 ROOT = Path(__file__).resolve().parents[3]
 HERE = Path(__file__).resolve().parent
@@ -61,7 +61,7 @@ def require_runner(runner: Path) -> None:
         )
 
 
-def run_javascript(program: str, *, timeout: float = 5) -> subprocess.CompletedProcess[str]:
+def run_javascript(program: str) -> subprocess.CompletedProcess[str]:
     node = environment_node()
     if not node.is_file():
         raise AssertionError('The declared test interpreter must provide its pinned Node parser')
@@ -71,7 +71,7 @@ def run_javascript(program: str, *, timeout: float = 5) -> subprocess.CompletedP
         text=True,
         capture_output=True,
         check=False,
-        timeout=timeout,
+        timeout=NODE_SECONDS,
     )
     if prepared.returncode:
         return prepared
@@ -83,7 +83,7 @@ def run_javascript(program: str, *, timeout: float = 5) -> subprocess.CompletedP
             text=True,
             capture_output=True,
             check=False,
-            timeout=timeout,
+            timeout=NODE_SECONDS,
         )
     runner = Path(os.environ.get('EDI_APP_TEST_RUNNER', ROOT / 'build/app/app/edi_app_tests'))
     require_runner(runner)
@@ -107,7 +107,7 @@ def run_javascript(program: str, *, timeout: float = 5) -> subprocess.CompletedP
         text=True,
         capture_output=True,
         check=False,
-        timeout=timeout,
+        timeout=NODE_SECONDS,
         env=env,
     )
     (work / 'runner.log').write_text(completed.stdout + completed.stderr)

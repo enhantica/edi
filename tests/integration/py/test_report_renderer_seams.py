@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from tests.fixtures.native_ui_script.report_projection import browser_model, complete_schema
+from tests.fixtures.node_runtime import NODE_SECONDS
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = ROOT / 'tests/fixtures/report_units'
@@ -185,7 +186,7 @@ def observe(tmp_path, *, structure=True):
         ['node', str(FIXTURE / 'observe_renderer.js'), str(source), str(path)],
         capture_output=True,
         text=True,
-        timeout=3,
+        timeout=NODE_SECONDS,
         check=False,
     )
     assert result.returncode == 0, (

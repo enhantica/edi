@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.fixtures.node_runtime import NODE_SECONDS
 from tools.installer import package
 
 if os.name == 'posix':
@@ -80,7 +81,7 @@ def test_success_removes_maintenance_tool_update_debris(tmp_path, driver, access
         capture_output=True,
         text=True,
         check=False,
-        timeout=8,
+        timeout=NODE_SECONDS,
     )
     assert result.returncode == 0, (
         'The update must complete through both the running controller and incoming component: '

@@ -12,6 +12,7 @@ import subprocess
 
 import pytest
 
+from tests.fixtures.node_runtime import NODE_SECONDS
 from tests.fixtures.public_verification import comparison_data, comparison_states
 from tests.fixtures.tutorial_cases.contract import ROOT
 
@@ -101,7 +102,7 @@ def test_delivered_report_spec_matches_the_apps_three_framed_panels(tmp_path, he
         text=True,
         capture_output=True,
         check=False,
-        timeout=5,
+        timeout=NODE_SECONDS,
     )
     assert result.returncode == 0, (
         'Gate 9: the delivered drawing program executes its actual Plotly call: ' + result.stderr

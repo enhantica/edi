@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from tests.fixtures.native_ui_script.report_projection import browser_model, complete_schema
-from tests.fixtures.node_runtime import environment_node
+from tests.fixtures.node_runtime import NODE_SECONDS, environment_node
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -40,7 +40,7 @@ def test_report_background_dash_and_solid_structure_outline(kind, tmp_path):
         capture_output=True,
         text=True,
         check=False,
-        timeout=3,
+        timeout=NODE_SECONDS,
     )
     assert observed.returncode == 0, (
         'The complete report script must execute its real chart consumer'

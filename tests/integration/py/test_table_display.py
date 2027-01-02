@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from tests.fixtures.node_runtime import NODE_SECONDS
 from tests.integration.py.test_scan_app_contract import (
     javascript,
     object_id,
@@ -48,7 +49,7 @@ def run_functions(source, names, calls, *, fit=None, consumer=None, bridge=None)
         capture_output=True,
         text=True,
         check=False,
-        timeout=5,
+        timeout=NODE_SECONDS,
     )
     assert result.returncode == 0, (
         'Scientific display executes the real QML function body: ' + result.stderr

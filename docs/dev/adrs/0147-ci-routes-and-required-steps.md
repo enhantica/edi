@@ -29,7 +29,7 @@ and two nightlies a day waited for each other.
 | Route | Started by | Contents |
 | --- | --- | --- |
 | fast | a pull request into `dev`, a push to `dev` | Linux build, lint and the selected tests (ADR-0128) |
-| candidate | by hand on `dev` with `release=true` | Linux: every test, both CIF matrices included. Windows: build, C++, command line, app cases and the Python tests of the `windows-platform` group. macOS: build and only what tests macOS: the C++ tests, the crysta consumer, the surface checks and the app tests of the `macos-platform` group, in two parts. The browser build and its checks |
+| candidate | by hand on `dev` with `release=true` | Linux: every test, both CIF matrices included. Windows: build, C++, command line, app cases and the Python tests of the `windows-platform` group. macOS: build and only what tests macOS: the C++ tests, the crysta consumer, the surface checks, the fits and checks its report asks for (the command line and Python fits agree, the CLI projects, the wiring vectors, the QML format and the fonts) and the app tests of the `macos-platform` group, in three parts. The browser build and its checks |
 | nightly | 05:00 UTC on `dev` | the candidate without the CIF matrices |
 | macOS full | Sunday after the nightly starts, and by hand with `macos_full=true` | every macOS test: core, C++, command line, assistant, all the app tests, the system tier and the CIF matrices, and no other platform. It runs outside the nightly's two hours, and its reds are routed like any other |
 
@@ -53,7 +53,7 @@ and two nightlies a day waited for each other.
   QML ahead of time, as the published app does, and only a full route keeps its app for reuse.
 - A test runs on one platform unless it tests that platform. The macOS parts of the nightly and the candidate get the
   `platform` cadence (`tools/ci/ci_shard.py`, `platform_units` in `ci-shards.json`) and `EDI_CORE_GROUP` and
-  `EDI_APP_GROUP` set to `macos-platform`; all of macOS fits two 30-minute parts that way, where the whole suite needed
+  `EDI_APP_GROUP` set to `macos-platform`; all of macOS fits three parts that way, where the whole suite needed
   about 13 (decision of 2026-12-18).
 - The regular macOS route leaves out the system tier and CIF matrices. The system files in the `macos-platform`
   group are app cases and run with the app's tests (owner, 2026-12-17).
