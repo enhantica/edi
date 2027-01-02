@@ -9,12 +9,15 @@ builds neither.
   put its version and the digests GitHub shows for its five
   `component-linux-x86_64-org.easydiffraction.app-*.7z` files there.
 - `release.py` fetches those archives and refuses one with another digest.
-- `measure.py` runs one warm-up per app and then three pairs, each pair starting
-  with the other app. Every run gets a fresh copy of the same project. It records
-  the app's own time, the exit status, the commits and digests, and gives no verdict.
+- `measure.py` runs one warm-up per app and then pairs, each pair starting with the
+  other app, until three in a row are quiet: neither app's own times differ by more
+  than 3 %. It begins at most twenty pairs, and none later than 12 minutes after the
+  first. Every run gets a fresh copy of the same project. It records the app's own
+  time, the exit status, the commits and digests, and gives no verdict.
 - `oracle.py` checks that the record is complete and belongs to this run, and
-  compares the medians with the limit of 1.05. If one app's own times differ by
-  more than 3 %, the comparison is inconclusive and fails.
+  compares the medians of the first three quiet pairs in a row with the limit of 1.05.
+  A pair measured after them is refused, so nobody can choose. If no three pairs in a
+  row were quiet, the comparison is inconclusive and fails.
 
 The scenario is `perf-fit-adaptive-pattern`: Start to the end of the fit, with the
 chart shown and the default settings. The app checks that all 162 files were

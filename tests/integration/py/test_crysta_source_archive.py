@@ -268,15 +268,19 @@ def test_source_bootstrap_checks_out_the_pin_filters_output_and_refuses_missing_
 
 
 def test_source_consumers_use_local_git_checkout_and_producer_stores_only_the_sdk():
-    producer = yaml.safe_load((ROOT / '.github/workflows/crysta-sdk.yml').read_text())
     installer = yaml.safe_load((ROOT / '.github/workflows/installers.yml').read_text())
-    for steps in (producer['jobs']['build']['steps'], installer['jobs']['installers']['steps']):
+    for steps in (installer['jobs']['installers']['steps'],):
         assert any(step.get('uses') == './.github/actions/crysta-source' for step in steps), (
             'The producer and installer fetch the exact source themselves'
         )
         assert all('crysta_source_archive.py' not in step.get('run', '') for step in steps), (
             'No producer or consumer invokes the former source archive transport'
         )
+    archives = yaml.safe_load((ROOT / '.github/workflows/crysta-archives.yml').read_text())
+    steps = archives['jobs']['resolve']['steps']
+    assert not any(step.get('uses') == './.github/actions/crysta-source' for step in steps), (
+        'Archive resolution requires no checkout of engine source'
+    )
     core = (ROOT / 'tools/ci/crysta-src.sh').read_text(encoding='utf-8')
     assert 'CRYSTA_SRC' in core and 'crysta_source_export.py' in core, (
         'The native source consumer exports its commit from the runner checkout'

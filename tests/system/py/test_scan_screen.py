@@ -246,6 +246,16 @@ def test_extras_choice_defaults_adaptive_and_survives_host_restart(screens, back
     )
 
 
+def around_the_release(item):
+    """What the worker and the view did in the two seconds on each side of the release."""
+    return '\n'.join(
+        f'{event["ms"] - item["releasedMs"]:+.0f} ms {event["event"]} '
+        f'{event.get("file", "").rsplit("/", 1)[-1]} shown={event.get("patternShown")}'
+        for event in item.get('followEvents', [])
+        if abs(event['ms'] - item['releasedMs']) <= 2000
+    )
+
+
 @pytest.mark.parametrize('backend', ['desktop', 'browser'])
 def test_adaptive_takes_newest_finished_file_when_chart_becomes_free(screens, backend):
     item = screens[backend]['results']['adaptive']
@@ -260,7 +270,7 @@ def test_adaptive_takes_newest_finished_file_when_chart_becomes_free(screens, ba
         resumed and positions[resumed[0]['file']] >= positions[finished[-1].rsplit('/', 1)[-1]]
     ), (
         'ADR-0029: when the chart becomes free its first live frame must be the '
-        'newest finished file'
+        'newest finished file\n' + around_the_release(item)
     )
 
 

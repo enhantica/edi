@@ -14,6 +14,7 @@ from tests.integration.py.ui_responsiveness_oracle import (
     first_frames,
     hidden_refreshes,
     timing,
+    views_that_hide,
     work_delivery,
 )
 from tests.integration.py.ui_trace_controls import completed_actions
@@ -125,6 +126,150 @@ def test_slow_pattern_actions_are_not_rapid_navigation():
     with pytest.raises(AssertionError, match='rapid navigation'):
         actions(trace, 'e58-pattern', CONTRACT['scenarios']['e58-pattern'])
     actions(trace, 'e58-pattern', CONTRACT['scenarios']['e58-pattern'], enforce_pace=False)
+
+
+def never_hidden_trace(*rows):
+    views = [{'kind': kind, 'shown': shown} for kind, shown in rows]
+    return [{'event': 'hidden-before', 'views': [{'kind': 'V1', 'shown': False}, *views]}]
+
+
+def test_only_the_two_views_that_never_hide_are_left_out():
+    asked = views_that_hide(never_hidden_trace(('V9', True)), CONTRACT)
+    assert CONTRACT['views'].keys() - asked == {'V9', 'V16'}, (
+        'Every kind of view but the Parameters table and the assistant panel needs a hidden one'
+    )
+
+
+@pytest.mark.parametrize(
+    'rows',
+    [
+        [('V9', False)],
+        [('V9', True), ('V9', False)],
+        [('V9', True), ('V16', False)],
+        [],
+    ],
+    ids=['table-hidden', 'second-table', 'assistant-in-a-page', 'table-missing'],
+)
+def test_a_view_that_can_hide_again_is_not_left_out(rows):
+    with pytest.raises(AssertionError, match='catch up like every other view'):
+        views_that_hide(never_hidden_trace(*rows), CONTRACT)
+
+
+def unchanged_input(trace, drawn):
+    """The hidden view's input does not change; it was drawn so often before it is shown."""
+    trace = [
+        r
+        for r in trace
+        if not (r['event'] in {'input-change', 'invalidate'} and r.get('view') == 'hidden')
+    ]
+    for row in trace:
+        for view in [*row.get('views', []), row]:
+            if view.get('view') == 'hidden' and 'input_generation' in view:
+                view.update(input_generation=0, input_hash='view-input-0', generation=0)
+                view.update(refreshes=drawn, uploads=drawn)
+    shown = next(r for r in trace if r['event'] == 'shown-after')
+    shown.update(wanted_generation=0, shown_input_hash='view-input-0')
+    return trace, shown
+
+
+@pytest.mark.parametrize('work', [0, 1])
+def test_a_view_never_drawn_may_draw_its_unchanged_input_once(work):
+    trace, shown = unchanged_input(view_trace(), 0)
+    shown.update(refreshes=work, uploads=work)
+    hidden_refreshes(trace, ['V1'])
+
+
+@pytest.mark.parametrize(
+    ('drawn', 'refreshes', 'uploads'),
+    [(0, 2, 2), (0, 1, 0), (1, 2, 2)],
+    ids=['drawn-twice', 'not-uploaded', 'drawn-before'],
+)
+def test_an_unchanged_view_is_not_drawn_again(drawn, refreshes, uploads):
+    trace, shown = unchanged_input(view_trace(), drawn)
+    shown.update(refreshes=refreshes, uploads=uploads)
+    with pytest.raises(AssertionError, match='catches up once'):
+        hidden_refreshes(trace, ['V1'])
+
+
+def sliding_trace(**changes):
+    """An output that is in a frame at once, in a tab that stands still 250 ms later."""
+    times = {'framed': 60, 'stands': 262, 'swapped': 270, 'drawn': False, 'dirty': False} | changes
+    trace = view_trace()
+    view = CONTRACT['builders'][0]
+    swap = next(r for r in trace if r['event'] == 'swap' and r['view'] == view)
+    swap['t_ms'] = times['swapped']
+    next(r for r in trace if r['event'] == 'render' and r['frame'] == swap['frame'])['t_ms'] = (
+        times['swapped']
+    )
+    trace.append({
+        'event': 'view-render',
+        'view': view,
+        'generation': swap['generation'],
+        'drawn': times['drawn'],
+        'dirty': times['dirty'],
+        't_ms': times['framed'],
+    })
+    if times['stands'] is not None:
+        trace.append({'event': 'show', 'view': view, 't_ms': times['stands']})
+    return trace
+
+
+def test_the_slide_of_a_new_tab_is_not_the_output_being_late():
+    work_delivery(sliding_trace())
+
+
+@pytest.mark.parametrize(
+    'changes',
+    [
+        {'stands': None},
+        {'framed': 200},
+        {'dirty': True},
+        {'drawn': True},
+        {'stands': 100},
+        {'stands': 500, 'swapped': 510},
+    ],
+    ids=[
+        'no-slide',
+        'late-frame',
+        'old-content',
+        'already-drawn',
+        'late-after-slide',
+        'long-slide',
+    ],
+)
+def test_a_late_output_is_refused_beside_a_sliding_tab(changes):
+    with pytest.raises(AssertionError, match='coalescing bound'):
+        work_delivery(sliding_trace(**changes))
+
+
+@pytest.mark.parametrize('case', ['optional', 'unknown', 'never-superseded'])
+def test_the_builders_are_the_ones_the_app_has(case):
+    trace = view_trace()
+    first = CONTRACT['superseded_builders'][0]
+    if case == 'never-superseded':
+        trace = [
+            r
+            for r in trace
+            if not (
+                r.get('builder') == first
+                and (r['event'] == 'supersede' or r.get('generation') == 1)
+            )
+        ]
+    else:
+        name = CONTRACT['optional_builders'][0] if case == 'optional' else 'another-builder'
+        copies = [copy.deepcopy(r) for r in trace if r.get('builder') == first]
+        for row in copies:
+            row.update(builder=name, view=name)
+            if row['event'] == 'swap':
+                row['frame'] = 900
+                trace.append({'event': 'render', 'frame': 900, 't_ms': row['t_ms']})
+        trace += copies
+    if case == 'optional':
+        work_delivery(trace)
+        return
+    message = 'known data-sized builders' if case == 'unknown' else 'exercises supersession'
+    with pytest.raises(AssertionError, match=message):
+        work_delivery(trace)
 
 
 def without_tab(trace, view='hidden'):

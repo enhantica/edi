@@ -216,6 +216,7 @@
     "app/tutorials/tour-sidebar.json",
     "app/tutorials/tour-texts.json",
     "app/tutorials/tour.json",
+    "core/src/adapter.cpp",
     "core/src/display.cpp",
     "core/src/fit_notes.cpp",
     "core/src/fit_sequence.cpp",
@@ -248,6 +249,7 @@
     "app/src/experiment_models.cpp",
     "app/src/fit_view_model.cpp",
     "app/src/project_view_model.cpp",
+    "core/src/adapter.cpp",
     "core/src/display.cpp",
     "core/src/fit_notes.cpp",
     "core/src/fit_sequence.cpp",
@@ -320,6 +322,7 @@
     "core/src/assistant.cpp",
     "core/src/data_load.cpp",
     "core/src/fit_notes.cpp",
+    "core/src/fullprof_import.cpp",
     "core/src/fullprof_irf.cpp",
     "core/src/nexus_read.cpp"
    ],
@@ -336,6 +339,7 @@
     "core/src/assistant.cpp",
     "core/src/data_load.cpp",
     "core/src/fit_notes.cpp",
+    "core/src/fullprof_import.cpp",
     "core/src/fullprof_irf.cpp",
     "core/src/nexus_read.cpp",
     "crysta:src/core/microstructure_units.cpp"

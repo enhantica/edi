@@ -480,18 +480,6 @@ OWN_STEPS = [
             'esac\n'
         ),
     ),
-    (
-        'crysta.yml',
-        'browser-observers',
-        'Check the parallel worker observers',
-        'pixi run -e app --skip-deps crysta-browser-observers threads "$RUNNER_TEMP/observers"',
-    ),
-    (
-        'crysta.yml',
-        'browser-observers',
-        'Check the scalar and SIMD observers',
-        'pixi run -e app --skip-deps crysta-browser-observers simd "$RUNNER_TEMP/observers"',
-    ),
 ]
 
 # ADR-0147, the fast route: "Linux build, lint and the selected tests". These accepted steps

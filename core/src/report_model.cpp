@@ -1028,6 +1028,28 @@ void add_scattering_source(ReportCategory& next, const BraggPdExperiment& experi
     }
 }
 
+// The time-of-flight calibration's term in 1/d: its row says that the calculation leaves it out.
+void mark_reciprocal_not_used(std::vector<ReportRow>& rows, const BraggPdExperiment& experiment, const ValueCells& cells) {
+    if (experiment.reflections || experiment.effective_beam_mode() != BeamModeEnum::TIME_OF_FLIGHT) return;
+    const Parameter& term = experiment.instrument.calib_d_to_tof_reciprocal;
+    if (term.value.get() == 0.0) return;
+    const std::string name = label_of(term, "calib_d_to_tof_reciprocal");
+    auto row = std::ranges::find(rows, name, &ReportRow::label);
+    if (row == rows.end()) row = rows.insert(rows.end(), {name, cells(term), units_of(term)});
+    row->label += ", not used";
+}
+
+// The atoms whose neutron scattering length is calculated with its real part only, where that matters.
+void add_incomplete_lengths(ReportExperiment& out, const Project& project, const BraggPdExperiment& experiment) {
+    std::string atoms;
+    for (const auto& [type, share] : incomplete_neutron_lengths(project, &experiment))
+        atoms += (atoms.empty() ? "" : ", ") + type + " (" + std::to_string(share) + " % of |b|²)";
+    if (atoms.empty()) return;
+    auto at = std::ranges::find(out.categories, "scattering_source", &ReportCategory::id);
+    if (at == out.categories.end()) at = out.categories.insert(out.categories.end(), category("scattering_source"));
+    at->rows.push_back({"Imaginary part of the scattering length, not used", atoms, ""});
+}
+
 // A single crystal's measured reflections: where they were read from and how many, after the experiment type;
 // then each reflection with its calculated F² and normalised residual, as the app's reflection group writes them
 // (edi ADR-0049). `reflections_shown`: whether Contents shows the long table; one it leaves out is not made.
@@ -1147,6 +1169,7 @@ ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& 
             add_data(next, listed, project, experiment, *experiment.data);
         } else if (listed.id == "instrument" || listed.id == "absorption") {
             add_fields(next.rows, listed.fields, value_cell);
+            if (listed.id == "instrument") mark_reciprocal_not_used(next.rows, experiment, value_cell);
         } else if (listed.id == "surface_roughness") {
             if (experiment.surface_roughness.declared()) {
                 next.rows.push_back({label("surface_roughness.type"),
@@ -1190,6 +1213,7 @@ ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& 
             out.categories.push_back(std::move(next));
         }
     }
+    add_incomplete_lengths(out, project, experiment);
     add_special_reflections(out, experiment, value_cell);
     if (experiment.reflections.has_value()) {
         add_measured_reflections(out, project, experiment, *experiment.reflections, reflections_shown);

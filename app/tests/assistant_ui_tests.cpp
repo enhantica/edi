@@ -2588,6 +2588,59 @@ private slots:
         QCOMPARE(table->cellAt(1, 0).format().background().color(), base);
         QCOMPARE(changes.size(), 1);
     }
+    // As for a shown message: the field took seconds to lay out a pasted run, and again at each key.
+    void aPastedLongRunKeepsTheMessageFieldQuick() {
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        const auto restore = offlinePeer(QJsonArray{}, storage.filePath("instructions.txt"));
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        QQmlComponent component(&engine);
+        component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(window);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        const auto discardRecovery = discardUntitledRecoveryOnExit(*session);
+        QVERIFY(session->hasProject() || session->startUntitledProject());
+        QVERIFY(openWorkflowTab(*window, "project", true));
+        auto* assistant = session->assistant();
+        assistant->signIn();
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+        const auto named = [&](const char* name) { return namedItem(window->contentItem(), QString::fromLatin1(name)); };
+        QQuickItem *toggle = nullptr, *message = nullptr;
+        QTRY_VERIFY(take(toggle, named("assistant.toggle")) && toggle->isVisible() && toggle->isEnabled());
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneBox(*toggle).center().toPoint());
+        const auto* popup = window->findChild<QObject*>("assistant.popup");
+        QTRY_VERIFY(popup && popup->property("opened").toBool() && take(message, named("assistant.composer")) && message->isEnabled());
+        message->forceActiveFocus();
+        const QString pasted = "Some words " + QString(512 * 1024, u'x');
+        QGuiApplication::clipboard()->setText(pasted);
+        const int words = message->property("wrapMode").toInt();
+        QElapsedTimer clock;
+        clock.start();
+        QTest::keyClick(window, Qt::Key_V, Qt::ControlModifier);
+        const auto paste = clock.restart();
+        QCOMPARE(message->property("text").toString(), pasted);
+        clock.restart();
+        QTest::keyClick(window, 'y');
+        const auto key = clock.restart();
+        QCOMPARE(message->property("text").toString(), pasted + "y");
+        QVERIFY2(paste < 5000 && key < 5000, qPrintable(QString("paste %1 ms, key %2 ms").arg(paste).arg(key)));
+        // With the run gone the words are whole again, and Undo brings the run back.
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        QTest::keyClick(window, 'z');
+        QCOMPARE(message->property("wrapMode").toInt(), words);
+        QVERIFY(QMetaObject::invokeMethod(message, "undo"));
+        QTRY_VERIFY(message->property("text").toString().startsWith(pasted));
+        QVERIFY(message->property("wrapMode").toInt() != words);
+        QVERIFY(QMetaObject::invokeMethod(message, "clear"));
+    }
     // Qt reads a run without a possible break to its end for each of its lines: 256 KB took about ten seconds.
     void aLongRunWithoutABreakIsLaidOutAtOnce_data() {
         QTest::addColumn<bool>("markdown");

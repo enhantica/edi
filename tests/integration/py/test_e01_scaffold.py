@@ -277,35 +277,13 @@ def assert_docs_collection_uses_the_candidate_checkout(job):
 
 
 def test_crysta_python_preparation_and_shards_build_the_edi_pin() -> None:
-    workflows = ROOT / '.github/workflows'
-    assert 'crysta' not in load_workflow(workflows / 'ci.yml')['jobs'], (
-        'Edi test runs do not run the Crysta suite'
+    jobs = load_workflow(ROOT / '.github/workflows/ci.yml')['jobs']
+    assert {'crysta', 'python-full-cache', 'python-full'}.isdisjoint(jobs), (
+        'The fast and full edi test runs never schedule engine qualification'
     )
-    caller = load_workflow(workflows / 'crysta-pin.yml')['jobs']['crysta']
-    assert caller['uses'] == './.github/workflows/crysta.yml' and caller['with']['crysta-sha'] == (
-        '${{ needs.pin.outputs.sha }}'
-    ), 'The pin workflow delegates Crysta tests at the exact resolved pin'
-    jobs = load_workflow(workflows / 'crysta.yml')['jobs']
-    for name in ('python-full-cache', 'python-full'):
-        assert name in jobs, f'{name} is declared in the edi reusable Crysta workflow'
-        job = jobs[name]
-        assert job['environment'] == 'crysta-source' and job['runs-on'] == 'ubuntu-22.04', (
-            f'{name} uses the reviewed credential boundary and the same Linux toolchain'
-        )
-        assert job['env']['CRYSTA_SHA'] == '${{ inputs.crysta-sha }}', (
-            f'{name} records the exact Crysta commit'
-        )
-        assert job['env']['SKBUILD_CMAKE_DEFINE'] == 'CRYSTA_REQUIRE_SIMD=ON', (
-            f'{name} compiles with the same SIMD requirement'
-        )
-        sources = [
-            step for step in job['steps'] if step.get('uses') == './.github/actions/crysta-source'
-        ]
-        assert (
-            len(sources) == 1
-            and sources[0]['with']['sha'] == '${{ inputs.crysta-sha }}'
-            and not sources[0].get('continue-on-error')
-        ), f'{name} fetches exactly one required source at the attested Crysta commit'
-        assert 'tools/agent-os/' not in json.dumps(job), (
-            f'{name} keeps the Crysta build in the product workflow'
-        )
+    assert jobs['crysta-sdk']['uses'] == './.github/workflows/crysta-archives.yml', (
+        'Both routes obtain crysta from the public archive reader'
+    )
+    assert jobs['crysta-sdk']['with']['crysta-sha'] == '${{ needs.changes.outputs.crysta_sha }}', (
+        'The reusable archive reader receives the exact edi pin'
+    )

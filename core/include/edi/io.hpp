@@ -518,6 +518,7 @@ struct ProjectRecordItem {
     bool text_field = false;
     bool text_closed = true;
     std::vector<std::string> text;
+    std::size_t line = 1;  ///< of its tag, from 1
 };
 std::vector<ProjectRecordItem> project_record_items(const std::string& text);
 

@@ -44,7 +44,7 @@ KEYS = (
     'attempt',
     'job',
 )
-# The name GitHub gives the SDK job: every caller of crysta-sdk.yml calls it as `crysta-sdk`.
+# The name GitHub gives the SDK job in the public crysta repository (ADR-0148).
 JOB = 'crysta-sdk / crysta SDK · {platform}'
 
 
@@ -186,7 +186,7 @@ def main() -> int:
     parser.add_argument('--sha', required=True)
     parser.add_argument('--platform', required=True, choices=PLATFORMS)
     parser.add_argument('--recipe', required=True)
-    # The run crysta_sdk_reuse.py checked as the archive's producer, when it is reused.
+    # The run that made the archive, when another run takes it.
     parser.add_argument('--producer', type=int)
     args = parser.parse_args()
     try:

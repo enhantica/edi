@@ -6472,7 +6472,7 @@
   },
   "qt_quick": {
     "run": 50517602281,
-    "about": "The scan-axis timing is the rounded sum of its separately scheduled cases using the archived 27 December Linux app test runner. Every other file has the longer of the night runs 53195509592 and 53236199245 of 2 January 2027, from its outcomes or from the log's time of its whole program, and the earlier time if it failed or was cut and that is longer. The table is keyed by the name alone: two files stand for tst_small_windows.qml and two for tst_sequential_data_directory.qml, and the time is that of the longer one. The 120 s of tst_scan_choose_while_fitting.qml are a guess, until a run has measured its new cases. The functions of the tutorial and filter files, which qt_functions lists, are from the same two runs, but for TutorialNavigation::test_rows_split_between_two_tiers_exist, timed on a developer's machine.",
+    "about": "The scan-axis timing is the rounded sum of its separately scheduled cases using the archived 27 December Linux app test runner. Every other file has the longer of the night runs 53195509592 and 53236199245 of 2 January 2027, from its outcomes or from the log's time of its whole program, and the earlier time if it failed or was cut and that is longer. The table is keyed by the name alone: two files stand for tst_small_windows.qml and two for tst_sequential_data_directory.qml, and the time is that of the longer one. The time of tst_e04_t2.qml is the sum of its four pieces in run 53157076020, which is longer still, where the piece that was cut is completed with the time of the 105 loop tables it had run. The 120 s of tst_scan_choose_while_fitting.qml are a guess, until a run has measured its new cases. The functions of the tutorial and filter files, which qt_functions lists, are from the same two runs, but for TutorialNavigation::test_rows_split_between_two_tiers_exist, timed on a developer's machine.",
     "Linux": {
       "tst_about_components.qml": 3.3,
       "tst_about_licence_links.qml": 2.0,
@@ -6546,7 +6546,7 @@
       "tst_e04_t1_amendments.qml": 20.3,
       "tst_e04_t1_display.qml": 235.0,
       "tst_e04_t1_projects.qml": 1408.3,
-      "tst_e04_t2.qml": 1298.0,
+      "tst_e04_t2.qml": 1428.0,
       "tst_e04_t4.qml": 123.0,
       "tst_e04_t5.qml": 334.1,
       "tst_e04_t9.qml": 553.3,

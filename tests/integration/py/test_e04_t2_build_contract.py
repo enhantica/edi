@@ -1434,106 +1434,15 @@ def test_loop_row_count_rejects_incomplete_or_extra_columns(row, tmp_path):
 
 
 def test_crysta_compiler_cache_binds_pin_recipe_scope_and_attempt():
-    jobs = load_workflow(ROOT / '.github/workflows/crysta.yml')['jobs']
-    producer = jobs['python-full-cache']
-    steps = producer['steps']
-    restore = next(step for step in steps if step.get('id') == 'warm-cache')
-    key, prefix = (restore['with'][field] for field in ('key', 'restore-keys'))
-    assert restore['with']['path'] == '${{ runner.temp }}/crysta-ccache', (
-        'The restored cache uses the runner directory that ccache reads'
+    workflow = load_workflow(ROOT / '.github/workflows/crysta-archives.yml')
+    job = workflow['jobs']['resolve']
+    assert all('actions/cache' not in step.get('uses', '') for step in job['steps']), (
+        'A cache keyed by another source, recipe or attempt can never satisfy release resolution'
     )
-    assert re.fullmatch(
-        r'ccache2-crysta-python-full-v\d+-ubuntu22-'
-        r"\$\{\{ hashFiles\('\.github/workflows/crysta\.yml', 'tools/ci/crysta_tasks\.py'\) \}\}-"
-        r'\$\{\{ steps\.ccache\.outputs\.lock \}\}-',
-        prefix,
-    ), 'A prefix match can cross crysta pins within the same runner, recipe and lock'
-    assert key == prefix + '${{ inputs.crysta-sha }}', (
-        'An exact cache hit still requires the same crysta pin'
+    take = next(step for step in job['steps'] if 'crysta_archives.py take' in step.get('run', ''))
+    assert take['env']['SHA'] == '${{ inputs.crysta-sha }}', (
+        'Only the requested immutable commit addresses the public archive'
     )
-    assert producer['outputs']['artifact'] == '${{ steps.cache-artifact.outputs.name }}', (
-        'The cache producer exports its own exact run-local artifact identity'
-    )
-    names = next(step for step in steps if step.get('id') == 'cache-artifact')
-    assert '$CRYSTA_SHA-$GITHUB_RUN_ATTEMPT' in names['run'], (
-        'A different pin or attempt cannot reuse a run-local cache name'
-    )
-    download = next(
-        step
-        for step in jobs['python-full']['steps']
-        if step.get('uses') == 'actions/download-artifact@v4'
-    )
-    assert download['with'] == {
-        'name': '${{ needs.python-full-cache.outputs.artifact }}',
-        'path': restore['with']['path'],
-    } and not download.get('continue-on-error'), (
-        'Shards require the exact cache from their producer in the same run and directory'
-    )
-    assert_crysta_cache_publication(steps, key, restore['with']['path'])
-
-
-def assert_crysta_cache_publication(steps, key, path):
-    stores = [step for step in steps if step.get('uses') == './.github/actions/store']
-    assert len(stores) == 3, (
-        'The producer publishes one run-local artifact, one persistent cache, and what the '
-        'stopped preparation of a pull request compiled'
-    )
-    share, save, stopped = stores
-    assert all(step['with']['path'] == path for step in stores), (
-        'Every destination carries the same compiler objects the shards restore'
-    )
-    checks = [step['with'].get('ccache') for step in (save, stopped)]
-    assert checks[0] and checks[0] == checks[1], (
-        'Every saved cache is checked entry by entry before it is stored'
-    )
-    assert stopped['with']['key'] == key + '-${{ github.run_id }}-${{ github.run_attempt }}', (
-        'An incomplete cache has a name of its own, which no exact restore can take'
-    )
-    assert 'drop-unused' not in stopped['with'], (
-        'A stopped preparation cannot know which objects are unused'
-    )
-    assert share['with']['artifact'] == '${{ steps.cache-artifact.outputs.name }}' and (
-        share['with']['if-no-files-found'] == 'error' and not share.get('continue-on-error')
-    ), 'Missing compiler objects fail the required same-run handoff'
-    assert save['with']['key'] == key, 'Persistent save and exact restore use the same identity'
-    prepare = next(step for step in steps if '--dependencies-only' in step.get('run', ''))
-    install = next(step for step in steps if 'pixi install ' in step.get('run', ''))
-    assert install['env']['CACHE_HIT'] == '${{ steps.warm-cache.outputs.cache-hit }}' and (
-        'if [ "$CACHE_HIT" = true ]; then options=(--skip crysta); fi' in install['run']
-        and '"${options[@]}"' in install['run']
-        and '--frozen' in install['run']
-    ), 'An exact cache hit can install just the locked cache tooling'
-    for hit, event, ref in itertools.product(
-        (False, True), ('workflow_dispatch', 'pull_request'), ('refs/heads/dev', 'refs/heads/main')
-    ):
-        outputs = {('warm-cache', 'cache-hit'): str(hit).lower()}
-        assert active(prepare, event, ref, outputs=outputs) is (not hit), (
-            'Only a miss warms the full suite dependency graph'
-        )
-        assert active(share, event, ref, outputs=outputs), (
-            'Every successful preparation publishes a run-local artifact'
-        )
-        assert active(save, event, ref, outputs=outputs) is (
-            not hit and (event == 'pull_request' or ref == 'refs/heads/dev')
-        ), 'Only a cache miss on dev, or of a pull request, may save the persistent cache'
-        for ended in ('success', 'skipped', 'failure', 'cancelled'):
-            assert active(
-                stopped,
-                event,
-                ref,
-                outputs=outputs | {('prepare', 'outcome'): ended},
-                states={'prepare': ended},
-                cancelled=ended == 'cancelled',
-            ) is (event == 'pull_request' and ended in {'failure', 'cancelled'}), (
-                'Only a pull request keeps what its stopped preparation compiled'
-            )
-    assert not active(
-        save,
-        'pull_request',
-        'refs/pull/42/merge',
-        outputs={('warm-cache', 'cache-hit'): 'false'},
-        cancelled=True,
-    ), 'A stopped preparation never saves under the name of a complete cache'
 
 
 def test_fast_app_build_makes_the_assistant_witness_executable(tmp_path):

@@ -77,6 +77,8 @@ using Clock = std::chrono::steady_clock;
 QJsonArray layer_points;
 int layer_draws = 0;
 std::ofstream work_stream, trace_stream;
+// Parallel fits report from several threads; each line is written whole.
+std::mutex work_lines;
 std::string stage;
 edi_app::ProjectViewModel* active = nullptr;
 std::atomic<int> completed{0};
@@ -829,6 +831,7 @@ void scan_contract_work(const std::string&, const crysta::Project& project) {
     for (const auto* values : {&data.grid, &data.intensity, &data.sigma})
         hash.addData(QByteArray(reinterpret_cast<const char*>(values->data()),
                                 static_cast<qsizetype>(values->size() * sizeof(double))));
+    const std::lock_guard lock(work_lines);
     if (stage == "pending-fit" || stage == "settled-fit")
         native_fit_inputs.append(QString::fromLatin1(hash.result().toHex()));
     work_stream << "entry\t" << stage << '\t' << ++work_index << '\t'
@@ -846,6 +849,7 @@ void scan_contract_fit_data(const std::vector<double>& grid, const std::vector<d
 }
 
 void scan_contract_work_receipt(const std::string& file) {
+    const std::lock_guard lock(work_lines);
     if (trace_stream.is_open()) trace_stream << "work\t" << stage << "\t" << file << std::endl;
     if (work_stream.is_open())
         work_stream << "receipt\t" << stage << '\t' << work_index << '\t' << file << std::endl;
