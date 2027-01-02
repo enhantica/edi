@@ -1244,6 +1244,17 @@ int main(int argc,char** argv) {
             return session && observed==session && (!project_present || project) && session->project()==project;
         };
     };
+    // While its sidebar or the chat slides the app takes no press from the system (ADR-0103 W7), though the controls
+    // that come with them can be reached already. A user's press comes after that, so each press here waits for it.
+    const auto at_rest = [&] {
+        const auto* state = engine ? engine->singletonInstance<QObject*>("edi.app", "AppState") : nullptr;
+        return state && !state->property("moving").toBool() && !state->property("sideMoving").toBool() &&
+               !state->property("sheetMoving").toBool();
+    };
+    const auto await_rest = [&] {
+        if (!QTest::qWaitFor(at_rest, 2000))
+            throw std::runtime_error("the sidebar or the chat still slides, so the app takes no press; no input was sent");
+    };
     auto input_reachable=[&](QObject* object)->bool {
         const auto owner_current=capture_input_owner();
         const QPointer<QQuickItem> item=qobject_cast<QQuickItem*>(object);
@@ -1328,6 +1339,7 @@ int main(int argc,char** argv) {
     };
     auto find=[&](const QString& name)->QObject* {return find_among(objects(window),name);};
     auto dispatch_click = [&](QQuickItem* target, QQuickWindow* recipient, const QPoint& point) {
+        if (!at_rest()) throw std::runtime_error("the sidebar or the chat began to slide before the press; no input was sent");
         if (!dispatch_trace) {
             QTest::mouseClick(recipient, Qt::LeftButton, Qt::NoModifier, point);
             return;
@@ -1677,6 +1689,7 @@ int main(int argc,char** argv) {
     QObject::connect(&guarded_input_timer, &QTimer::timeout, &guarded_input_timer, [&] {
         try {
             if (!observed || !window) throw std::runtime_error("original input owner retired");
+            if (guarded_input["action"].toString() != "stop" && !at_rest()) return;  // the app would take the press
             QQmlExpression guard(qmlContext(window), window, guarded_input["guard"].toString());
             const auto value = guard.evaluate();
             if (guard.hasError()) throw std::runtime_error(guard.error().toString().toStdString());
@@ -1712,6 +1725,9 @@ int main(int argc,char** argv) {
             qml_warning_operation=op;
             if (dispatch_trace) dispatch_trace->watch(observed ? observed->assistant() : nullptr);
             if((!observed || !window) && op!="inspect" && op!="destroy" && op!="session_fault_facts" && op!="property_notification_read")throw std::runtime_error("the original Main owner has retired");
+            static const QSet<QString> presses{"calibrate_observer","click","click_link","dialog_ok","file_answer","manual_key",
+                "markdown_copy","message_input","message_link_click","send_text","session_row_click","sign_in"};
+            if (presses.contains(op)) await_rest();
             if(op=="message_snapshot") {
                 e11_a2a_phase::requireDeclaredPhase();
                 const auto identity=input["row_id"].toString();

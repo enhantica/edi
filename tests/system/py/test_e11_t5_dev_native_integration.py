@@ -12588,6 +12588,19 @@ def test_confirmed_same_current_session_click_settles_its_original_browser_waite
     )
 
 
+def test_a_press_waits_until_nothing_slides(main_actor):
+    """The app takes no press while the sidebar or the chat slides; a user's comes after that."""
+    actor = main_actor([[]])
+    _session_fixture(actor)
+    actor.connect()
+    actor.until(lambda row: _unique_input_control(row, 'assistant.sessions') is not None)
+    # As a slide does, for long enough that the press certainly comes within it.
+    slides = qml(actor, '(AppState.movingLimit = 1500, AppState.pause(true), AppState.moving)')
+    assert slides, 'The app takes no press when the Sessions button is pressed'
+    actor.command('click', name='assistant.sessions')
+    assert qml(actor, 'AppState.dialogOpen'), 'The press on Sessions opens its dialog'
+
+
 def test_old_runtime_history_error_cannot_settle_newer_pending_browser_refresh(
     main_actor, tmp_path, monkeypatch
 ):
