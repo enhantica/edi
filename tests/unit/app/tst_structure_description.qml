@@ -6,6 +6,7 @@ import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import "UiInteraction.js" as Ui
 import "RenderedTable.js" as Render
+import "ExperimentText.js" as ExperimentText
 
 Item {
     id: surface
@@ -173,7 +174,12 @@ Item {
             const expected = SettingsProof.text(surface.uiSaved, "d20.edi");
             verify(expected.length > 0, "The expected text of the saved experiment is read");
             compare(SettingsProof.text(scratch, experiment), expected, "Save writes the older experiment in today's names and order, with every value and row kept in place");
-            const changed = referenceNames.filter(name => name !== experiment && saved[name] !== reference[name]);
+            // The structure's calculated Cartesian zeros are written as 0 today, and every other byte stays.
+            const structure = "structures/cosio.edi";
+            const original = SettingsProof.fileObservation(surface.uiReference, structure);
+            verify(original.exists && !original.error, "The stored structure is read");
+            compare(SettingsProof.fileObservation(scratch, structure).base64, Qt.btoa(ExperimentText.exactZeros(original.text)), "Save preserves every byte of the structure outside its calculated Cartesian zeros");
+            const changed = referenceNames.filter(name => name !== experiment && name !== structure && saved[name] !== reference[name]);
             compare(changed, [], "Ordinary Save preserves every compact project member outside the two clock fields: " +
                                  changed.join(", "));
         }
@@ -292,24 +298,27 @@ Item {
             Session.closeProject();
         }
         function test_legacy_saved_project_regression_pin_retains_bytes() {
-            const before = SettingsProof.fileObservation(surface.fullReference, "structures/cosio.edi");
+            const structure = "structures/cosio.edi";
+            const before = SettingsProof.fileObservation(surface.fullReference, structure);
             const projectBefore = SettingsProof.projectBytes(surface.fullReference);
             verify(!projectBefore.error, "The legacy-project witness reads every original project member");
             verify(before.exists && !before.error, "The byte-identity witness reads the original committed structure");
+            // The calculated Cartesian zeros are written as 0 today, and every other byte stays.
+            const expected = Qt.btoa(ExperimentText.exactZeros(before.text));
             verify(Session.save(), "The unchanged legacy project saves through the actual session");
-            verify(SettingsProof.fileObservation(scratch, "structures/cosio.edi").base64 === before.base64, "Opening and saving a legacy structure preserves every byte");
+            verify(SettingsProof.fileObservation(scratch, structure).base64 === expected, "Opening and saving a legacy structure preserves every byte outside its calculated Cartesian zeros");
             Session.closeProject();
             verify(Session.openProject(scratch), "The saved legacy project reopens through the actual loader");
             tryCompare(Session.project, "calculating", false, 15000, "The reopened legacy project finishes calculating");
             verify(Session.save(), "The reopened legacy project saves a second time");
-            verify(SettingsProof.fileObservation(scratch, "structures/cosio.edi").base64 === before.base64, "Save and reload retain the complete original structure bytes");
+            verify(SettingsProof.fileObservation(scratch, structure).base64 === expected, "Save and reload retain the structure bytes of the first save");
             const saved = SettingsProof.projectBytes(scratch);
             verify(!saved.error, "The saved legacy-project witness reads every project member");
             const beforeNames = Object.keys(projectBefore), savedNames = Object.keys(saved);
             const added = savedNames.filter(name => !beforeNames.includes(name));
             const removed = beforeNames.filter(name => !savedNames.includes(name));
             const experiment = "experiments/d20.edi";
-            const changed = beforeNames.filter(name => name !== experiment && savedNames.includes(name) && saved[name] !== projectBefore[name]);
+            const changed = beforeNames.filter(name => name !== experiment && name !== structure && savedNames.includes(name) && saved[name] !== projectBefore[name]);
             verify(added.length === 0 && removed.length === 0 && changed.length === 0, "Legacy save/reload preserves every other member byte outside its two clock values; added [" + added.join(", ") + "]; removed [" + removed.join(", ") + "]; changed [" + changed.join(", ") + "]");
             // The experiment is of an older format and is written in today's (edi ADR-0129): what stands before its data
             // is in saved/d20-head.edi, and every data row stays.
