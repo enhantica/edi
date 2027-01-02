@@ -1,4 +1,14 @@
-# Add one
+# Add one [[test]] per full pytest node id, including any parameter id.
+# A CI check that is not a test gets one [[check]] naming it; only the checks in known_reds.CHECKS read one.
+# List the platforms where the failure recurs and set a UTC expiry date at most 30 days ahead. Every entry has an
+# `issue`: the edi issue that owns the red, as its number in quotes, or "pending-<name>" until it is filed. The
+# release candidate reads this list too, so a red that is not on it stops the release. `error` is how the listed red
+# fails, as CI recorded it (KnownRed in known_reds.py): for pytest the exception class and the frame it fails at, for
+# a Qt Quick function its file(line) and wording; a browser check has none. Only that failure is the known red; any
+# other failure of the test is red, and an entry without `error` (or a `setup_error`) matches no failure. Fill them from
+# a run's saved outcomes, whose failed rows carry the identity CI saw (`phase` and `error`). A Python wrapper that
+# reports several different native errors at the same line can also require the specific `message_contains` text.
+#
 # While no test is listed, `test = []` stands here; the first [[test]] entry replaces it.
 
 test = []
