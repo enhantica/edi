@@ -1,4 +1,5 @@
 .pragma library
+.import edi.app as App
 
 function createTestWindow(component, width, height) {
     const window = component.createObject(null, {width, height, visible: true});
@@ -46,6 +47,22 @@ function waitForWorkflowPage(testCase, window, advanceClock = null, timeLeft = m
         return viewport && viewport.currentItem === selected &&
             Math.abs(selected.mapToItem(viewport, 0, 0).x) < 1;
     }, timeLeft(limit), "The selected workflow page is aligned with its viewport before input");
+}
+
+// While the sidebar, the chat or a tutorial's card moves, the app takes no press (ADR-0103 W7): a user waits until all
+// stand, and so does every press of this file. A case that presses during a move on purpose presses by itself and says
+// so in its name.
+function waitUntilStill(testCase, timeLeft = ms => ms, advanceClock = null) {
+    if (!App.InputPause.active)
+        return;
+    const moves = () => ["moving", "sideMoving", "sheetMoving"].filter(name => App.AppState[name]);
+    const deadline = Date.now() + timeLeft(2000);
+    while (moves().length > 0 && Date.now() < deadline) {
+        if (advanceClock)
+            advanceClock();
+        testCase.wait(5);
+    }
+    testCase.verify(moves().length === 0, "The app still slides (" + moves().join(", ") + "), so it takes no press; none was sent");
 }
 
 function windowRoot(window) {
@@ -155,6 +172,7 @@ function compactClickPoint(testCase, item) {
                 break;
             const x = viewport.contentX;
             const y = viewport.contentY;
+            waitUntilStill(testCase);
             testCase.mouseWheel(viewport, point.x, point.y, dx, dy);
             testCase.tryCompare(viewport, "moving", false, 2000, "The compact viewport finishes scrolling");
             if (viewport.contentX === x && viewport.contentY === y)
@@ -249,6 +267,7 @@ function selectSidebarTab(testCase, page, suffix, sidebar = null, window = null)
     }, timeLeft(5000), "The real sidebar exposes " + name + " after its page arrives");
     if (!tab.checked) {
         const point = window ? pointerAfterFrame(testCase, window, tab, null, timeLeft, true) : {x: tab.width / 2, y: tab.height / 2};
+        waitUntilStill(testCase, timeLeft);
         testCase.mouseClick(tab, point.x, point.y);
     }
     testCase.tryCompare(tab, "checked", true, 2000, "Pointer input selects " + name);
@@ -338,6 +357,7 @@ function click(testCase, probe, window, name, localLayout = false, advanceClock 
     const item = target(control(probe, window, name));
     const point = clickPoint(item);
     timeLeft(2000);
+    waitUntilStill(testCase, timeLeft, advanceClock);
     testCase.mouseClick(item, point.x, point.y, undefined, undefined, pressDelayFor(item));
     if (advanceClock)
         advanceClock();
@@ -422,6 +442,7 @@ function openAtomType(test, root, cell) {
     let point;
     test.tryVerify(() => cell && cell.enabled && (point = clickPoint(cell)) !== null,
                    3000, "The atom site's Type cell is an exposed click target");
+    waitUntilStill(test);
     test.mouseClick(cell, point.x, point.y);
     return experimentDialog(test, root, "atomType.dialog");
 }
@@ -445,6 +466,7 @@ function parameterPopup(test, cell, button) {
     scrollIntoView(cell);
     const point = clickPoint(cell);
     test.verify(point !== null, "The parameter number exposes a real pointer target");
+    waitUntilStill(test);
     test.mouseClick(cell, point.x, point.y, button ?? Qt.LeftButton, Qt.NoModifier, pressDelayFor(cell));
     return openedParameterPopup(test, cell);
 }
@@ -459,6 +481,7 @@ function parameterValue(test, cell, popup) {
 function focusParameter(test, editor) {
     const point = clickPoint(editor);
     test.verify(point !== null, "The actual value field is exposed");
+    waitUntilStill(test);
     test.mouseClick(editor, point.x, point.y);
     test.tryCompare(editor, "activeFocus", true, 2000, "Pointer input focuses the full value editor");
 }
@@ -709,6 +732,7 @@ function clickDrawn(testCase, window, item, button = Qt.LeftButton, timeLeft = m
         return point !== null && pointerCover(window, item, point) === "";
     }, timeLeft(3000), "The sidebar exposes the enabled, uncovered control: " + pointerName(item));
     const point = pointerAfterFrame(testCase, window, item, null, timeLeft);
+    waitUntilStill(testCase, timeLeft);
     testCase.mouseClick(item, point.x, point.y, button, Qt.NoModifier, pressDelayFor(item));
 }
 
@@ -743,6 +767,8 @@ function pressFirstDrawn(testCase, window, target, reveal, name) {
                 return;
             if (frame !== first.frame) {
                 problem = "another frame arrived before the press";
+            } else if (App.InputPause.active) {
+                problem = "the app slides, so it takes no press";
             } else {
                 const current = item.mapFromItem(window.contentItem, first.scene.x, first.scene.y);
                 if (visiblePointerPoint(window, item, current)) {
