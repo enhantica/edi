@@ -2180,6 +2180,7 @@ UNMEASURED:failed-in-this-run	tests/integration/cpp/test_magnetic_candidate_tran
 UNMEASURED:over-tier-bound-in-isolated-baseline-replay	tests/integration/cpp/test_magnetic_candidate_transaction.cpp::Cubic Gamma and X Add saves the restricted disjoint primary choice
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_magnetic_candidate_transaction.cpp::Cubic same-star Add offers a singleton and its disjoint primary choice
 0.034	tests/integration/cpp/test_magnetic_candidate_transaction.cpp::The candidate transaction accepts three independently valid staged rows
+0.161	tests/integration/cpp/test_magnetic_far_start.cpp::A fit comes back from a start far above the data
 0.484	tests/integration/cpp/test_magnetic_k_consumers.cpp::An equal metric and chemistry cannot substitute another iron orbit
 0.744	tests/integration/cpp/test_magnetic_k_consumers.cpp::Deposited magnetic children match their complete Crystal parents
 UNMEASURED:expected-product-red	tests/integration/cpp/test_magnetic_k_consumers.cpp::Edi relation compilation distinguishes held and free magnetic IDs
