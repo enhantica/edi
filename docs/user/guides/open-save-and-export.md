@@ -210,8 +210,9 @@ act on every edit of the project, not only on fits, and the tip of each button n
 ## What a save writes
 
 Values are rounded when they are saved: each value with an uncertainty to the uncertainty's last digit, the
-uncertainty with two digits (or by the IUCr rule, if the project says so), and values without an uncertainty to six
-significant digits. After a save the open project holds exactly the saved values, and its calculated pattern and R
-factors are recalculated from them, so what you see, what the file holds and what a reopened project shows agree.
+uncertainty with two digits (or by the IUCr rule, if the project says so). A value without an uncertainty keeps the
+digits you gave it, and one that edi works out, or that you set with a slider, has six significant digits. After a save
+the open project holds exactly the saved values, and its calculated pattern and R factors are recalculated from them, so
+what you see, what the file holds and what a reopened project shows agree.
 
 An older version of edi may not open a project that a newer one saved. Keep a copy of a project you still need there.

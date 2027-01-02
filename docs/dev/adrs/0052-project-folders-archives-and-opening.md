@@ -69,7 +69,9 @@ not the project being read (measured with the app's software renderer, as on the
    structure that has them all. A structure renamed in another program counts as gone. The
    same holds for an atom, an experiment, a phase, and an item that its atom or experiment no longer has. The
    record names only what was fitted, not what followed or was fixed again, so an owner it does not name counts as gone
-   where the item is one of edi's. Any other row is a typing error and refused. Aliases and constraints are
+   where the item is one of edi's. A misspelt name of a point or an atom looks the same, so the opening names each such
+   row that it leaves out. Any other row is a typing error and refused, and in the text of `analysis.edi` on the Text
+   tab so is every row that the record does not explain. Aliases and constraints are
    settings, not results: one that names a missing parameter is refused, and the message says what to delete.
 
 1. **Where the project is.** The Project page's Location is the project's folder or `.zip`, never an internal
