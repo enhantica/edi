@@ -7875,7 +7875,8 @@ static std::string structure_of_parameter(const std::string& name) {
     constexpr std::array<std::string_view, 7> kinds{"cell.length_", "cell.angle_", "atom_site.", "atom_site_aniso.", "atom_site_moment.", "magnetic_form_factor.",
                                                      "iso_"};
     for (std::size_t dot = name.find('.'); dot != std::string::npos; dot = name.find('.', dot + 1))
-        if (std::ranges::any_of(kinds, [&](std::string_view kind) { return name.compare(dot + 1, kind.size(), kind) == 0; }))
+        if (std::ranges::any_of(kinds, [&](std::string_view kind) { return name.compare(dot + 1, kind.size(), kind) == 0; }) &&
+            (name.compare(dot + 1, 4, "iso_") != 0 || name.find("mode.", dot) != std::string::npos))
             return name.substr(0, dot);
     return {};
 }
@@ -7940,6 +7941,69 @@ static std::string present_start_id(const std::string& id, const Project& projec
             return present;
     }
     return fitted.gone ? std::string() : id;
+}
+
+// What the fit's record names and the project no longer has: parameters by their full names, experiments, structures, and every
+// phase as `hrpt.lbco`, whose structure can be there without it.
+static std::vector<std::string> gone_from_record(const Block& block, const std::string& where, Project& project,
+                                                 std::vector<std::string> gone) {
+    std::set<std::string> present;
+    for (const NamedSlot& slot : named_slots(project)) present.insert(slot.unique_name);
+    for (const auto& pair : project.fit_result.correlations)
+        for (const std::string& name : {pair->parameter_unique_name_i.value(), pair->parameter_unique_name_j.value()})
+            if (!present.contains(name)) gone.push_back(name);
+    if (const auto banks = block.rows_with("_fit_result_bank.experiment_id", where, true))
+        for (const auto& row : banks->rows)
+            if (std::string id = loop_cell(*banks, row, "_fit_result_bank.experiment_id", where); !holds_experiment(project, id))
+                gone.push_back(std::move(id));
+    if (const auto phases = block.rows_with("_fit_result_phase.experiment_id", where, true)) {
+        for (const auto& row : phases->rows) {
+            const std::string id = loop_cell(*phases, row, "_fit_result_phase.structure_id", where);
+            const bool held = std::ranges::any_of(project.structures, [&id](const auto& structure) {
+                return KeyTraits<Structure>::canonical(structure->name.value()) == KeyTraits<Structure>::canonical(id);
+            });
+            if (!held) gone.push_back(id);
+            gone.push_back(loop_cell(*phases, row, "_fit_result_phase.experiment_id", where) + "." + id);
+        }
+    }
+    return gone;
+}
+
+// Whether what start value's row `id` belongs to is gone. Its owner is a leading part of the id: a structure
+// (`structure.si`), an atom (`structure.O`, `structure.si.O`), an experiment (`hrpt`), a phase (`hrpt.si`). The owner is gone
+// when it has no parameter left and the fit's record names it. Or the owner is there without the parameter, as when an
+// atom's displacement became anisotropic: then the item is one of edi's. Anything else is a typing error.
+static bool start_owner_is_gone(const std::string& id, const std::map<std::string, Parameter*>& slots,
+                                const std::vector<std::string>& gone) {
+    const auto has_part = [](const std::string& name, const std::string& part) {
+        for (std::size_t at = name.find(part); at != std::string::npos; at = name.find(part, at + 1)) {
+            const std::size_t end = at + part.size();
+            if ((at == 0 || name[at - 1] == '.' || name[at - 1] == '[') && (end == name.size() || name[end] == '.' || name[end] == ']'))
+                return true;
+        }
+        return false;
+    };
+    const bool of_structure = id.starts_with(kStructureStart);
+    const std::string experiment = id.substr(0, id.find('.'));
+    std::size_t from = of_structure ? kStructureStart.size() : 0;
+    for (std::size_t dot = id.find('.', from); dot != std::string::npos; dot = id.find('.', from)) {
+        const std::string owner = id.substr(0, dot + 1);
+        const auto next = slots.lower_bound(owner);
+        if (next == slots.end() || !next->first.starts_with(owner)) {
+            const std::string part = id.substr(from, dot - from);
+            return std::ranges::any_of(gone, [&](const std::string& name) {
+                return has_part(name, part) && (of_structure || name == experiment || name.starts_with(experiment + "."));
+            });
+        }
+        from = dot + 1;
+    }
+    constexpr std::array structure_kinds{"cell", "atom_site", "atom_site_aniso", "atom_site_moment"};
+    constexpr std::array experiment_kinds{"peak_profile", "instrument_profile", "instrument", "absorption",
+                                          "linked_structure", "preferred_orientation"};
+    const auto is_item = [&](const char* kind) {
+        return detail::is_numeric_dictionary_name(std::string("_") + kind + "." + id.substr(from));
+    };
+    return of_structure ? std::ranges::any_of(structure_kinds, is_item) : std::ranges::any_of(experiment_kinds, is_item);
 }
 
 // The last fit's correlations and the values its parameters started from, in the analysis file `where`.
@@ -8021,20 +8085,25 @@ static void read_fit_parameter_state(const Block& block, const std::string& wher
         const auto changes = older_unit_changes(block, project);
         std::map<std::string, Parameter> gone_starts;  // each read and checked as any other, and left out
         const FittedStructure fitted = fitted_structure(project, slot_map, gone, *fit_rows);
+        const std::vector<std::string> gone_names = gone_from_record(block, where, project, gone);
         for (const auto& row : fit_rows->rows) {
             // An older file's position name is refused, never guessed.
             const std::string id = detail::current_parameter_reference(
                 legacy_ids, experiment_versions,
                 loop_cell(*fit_rows, row, "_fit_parameter.id", where));
-            refuse_older_parameter_name(project, id);
             const std::string present = present_start_id(id, project, slot_map, fitted);
             const auto found = slot_map.find(present);
             const bool is_gone = found == slot_map.end();
-            // One of a structure or a parameter that the fit's record names, or that the text applied to another file took
-            // away; any other is a typing error.
+            // The names of an experiment that is gone cannot be told from older ones.
+            const std::string experiment = id.substr(0, id.find('.'));
+            const bool experiment_gone = is_gone && !holds_experiment(project, experiment) && start_owner_is_gone(id, slot_map, gone_names);
+            if (!experiment_gone) refuse_older_parameter_name(project, id);
+            // One of what is gone, or that the text applied to another file took away; any other is a typing error.
             if (is_gone && !present.empty() && !other_file_edited && (!gone.empty() || !project.fit_result.members.empty()) &&
-                std::ranges::none_of(gone, [&id](const std::string& name) { return is_start_of(id, name); }))
-                throw IoError(detail::joined({"analysis.edi: _fit_parameter row '", id, "' names no parameter: ", where}));
+                std::ranges::none_of(gone, [&id](const std::string& name) { return is_start_of(id, name); }) &&
+                !start_owner_is_gone(id, slot_map, gone_names))
+                throw IoError(detail::joined({"analysis.edi: _fit_parameter row '", id, "' names no parameter: ", where,
+                                              ". The row only serves Undo of the last fit: correct its id or delete it"}));
             Parameter* const slot = is_gone ? &gone_starts[id] : found->second;
             if (slot->start_value.has_value()) {
                 throw IoError(detail::joined({"analysis.edi: _fit_parameter declares '", id, "' more than once: ", where}));

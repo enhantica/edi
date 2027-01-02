@@ -86,6 +86,107 @@ def test_a_start_value_never_goes_to_a_structure_the_fit_does_not_name(fitted, c
     assert not [name for name in restored if name.startswith('structure.')]
 
 
+def _without_rows(path, name, begins='_atom_site'):
+    """Takes the rows of `name` out of the tables whose first item begins so."""
+    kept, table, first = [], False, ''
+    for line in path.read_text().splitlines():
+        words = line.split()
+        if line.strip() == 'loop_':
+            table, first = True, ''
+        elif not words:
+            table = False
+        elif table and words[0].startswith('_'):
+            first = first or words[0]
+        elif table and first.startswith(begins) and name in words[:1]:
+            continue
+        kept.append(line)
+    path.write_text('\n'.join(kept) + '\n')
+
+
+def _start_rows(folder):
+    """The names and the values of the start values in the record."""
+    text = (folder / 'analysis/analysis.edi').read_text()
+    table = re.search(r'loop_\n_fit_parameter\.id\n(?:_.+\n)*((?:[^\n_].*\n)+)', text)
+    return {line.split()[0]: line.split()[1] for line in table[1].splitlines()}
+
+
+def _add_start_rows(folder, *rows):
+    path = folder / 'analysis/analysis.edi'
+    text = path.read_text()
+    head = re.search(r'loop_\n_fit_parameter\.id\n(?:_.+\n)*', text)[0]
+    columns = head.count('_fit_parameter.')
+    lines = ''.join(f'{name} {value}{" ." * (columns - 2)}\n' for name, value in rows)
+    path.write_text(text.replace(head, head + lines, 1))
+
+
+def _two_fitted(folder):
+    """The saved fit as one of two structures, each with a cell length that follows by symmetry."""
+    shutil.copy(OTHER, folder / 'structures')
+    edi.Project.load(str(folder)).save()
+    path = folder / 'analysis/analysis.edi'
+    text = path.read_text()
+    row = re.search(r'^y2o3\.cell\.length_a (\S+) (\S+)$', text, re.MULTILINE)
+    path.write_text(text.replace(row[0], f'{row[0]}\nlbco.cell.length_a 3.89 0.001', 1))
+    _add_start_rows(
+        folder,
+        *((f'structure.lbco.cell.length_{axis}', 3.88) for axis in 'abc'),
+        ('structure.lbco.La.adp_iso', 0.4),
+    )
+
+
+def test_one_of_two_fitted_structures_can_be_removed(fitted, capfd):
+    expected = _undone(fitted)
+    _two_fitted(fitted)
+    assert _undone(fitted) == expected
+    (fitted / 'structures/lbco.edi').unlink()
+    capfd.readouterr()
+    assert _undone(fitted) == expected
+    assert capfd.readouterr().err.count(OUTDATED) == 1
+
+
+def test_a_removed_atom_takes_its_start_values_along(fitted, capfd):
+    # B was fitted once and fixed again, so the list does not name it.
+    record = (fitted / 'analysis/analysis.edi').read_text()
+    assert 'y2o3.atom_site.Y1.fract_x ' in record
+    assert 'y2o3.atom_site.Y1.adp_iso ' not in record.split('_fit_parameter_correlation.id')[0]
+    assert 'structure.Y1.adp_iso' in _start_rows(fitted)
+    _without_rows(fitted / 'structures/y2o3.edi', 'Y1')
+    project = edi.Project.load(str(fitted))
+    assert capfd.readouterr().err.count(OUTDATED) == 1
+    restored, _ = project._undo_fit()
+    assert 'structure.cell.length_a' in restored
+    assert not [name for name in restored if '.Y1.' in name]
+
+
+def test_a_removed_experiment_takes_its_start_values_along(fitted, capfd):
+    # Its background rows look like the names of older versions.
+    path = fitted / 'experiments/spodi.edi'
+    path.write_text(path.read_text().replace('data_spodi', 'data_other', 1))
+    path.rename(fitted / 'experiments/other.edi')
+    _add_start_rows(fitted, ('spodi.background.1.coef', 2.5), ('spodi.broad_lorentz_y', 0.1))
+    project = edi.Project.load(str(fitted))
+    assert capfd.readouterr().err.count(OUTDATED) == 1
+    restored, _ = project._undo_fit()
+    assert 'structure.cell.length_a' in restored
+    assert not [name for name in restored if name.startswith(('spodi.', 'other.'))]
+
+
+def test_an_item_the_atom_no_longer_has_is_left_out(fitted, capfd):
+    _add_start_rows(fitted, ('structure.Y1.adp_12', 0.1))
+    project = edi.Project.load(str(fitted))
+    assert capfd.readouterr().err.count(OUTDATED) == 1
+    assert 'structure.cell.length_a' in project._undo_fit()[0]
+
+
+@pytest.mark.parametrize(
+    'name', ['structure.Y1.adp_izo', 'structure.Y9.fract_x', 'spodi.broad_gaus_u', 'spodj.scale_x']
+)
+def test_a_misspelt_start_value_is_refused_with_advice(fitted, name):
+    _add_start_rows(fitted, (name, 0.1))
+    with pytest.raises(edi.IoError, match=r'names no parameter.*correct its id or delete it'):
+        edi.Project.load(str(fitted))
+
+
 def _without_fit_list(folder, correlations):
     """Takes the fit's list away, as in an older file, and keeps the correlations named."""
     path = folder / 'analysis/analysis.edi'
