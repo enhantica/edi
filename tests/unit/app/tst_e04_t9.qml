@@ -87,6 +87,17 @@ TestCase {
         verify(result !== null, " P5 chart contract exposes " + name);
         return result;
     }
+    // The place of a control, read again until two readings agree: a pointer's target is worked out from it.
+    function placeStands(item, why) {
+        let before = "";
+        tryVerify(() => {
+            const at = item.mapToItem(null, 0, 0), now = [at.x, at.y, item.width, item.height, item.from, item.to].join(" "), still = now === before;
+            before = now;
+            if (!still)
+                waitForRendering(appWindow.contentItem, 100);
+            return still;
+        }, 5000, why);
+    }
     // A change of the range is drawn as a movement: each reading waits until the view stands.
     function stands(axis, why) {
         let before = [NaN, NaN];
@@ -211,6 +222,7 @@ TestCase {
         });
         if (moved.length > 0) {
             verify(more.visible, "More is shown while the row has no room for every button");
+            placeStands(more, "More stands before the pointer presses it");
             mouseClick(more);
             const popup = findChild(row, "chart.toolbar.more.popup");
             tryCompare(popup, "opened", true, 2000, "A click opens the More popup");
@@ -297,6 +309,7 @@ TestCase {
             slider = Ui.control(Probe, appWindow, "parameters.slider");
             return slider !== null && slider.enabled;
         }, 5000, " O1 latency starts from a real enabled Analysis slider");
+        placeStands(slider, "O1 the slider and its limits stand before the pointer's targets are worked out");
         const selected = parameters.selected;
         verify(selected !== null && selected.name === "length_a", " O2 requested-state reference is the selected first cell parameter");
         // Keep the pointer down so slider limits stay fixed throughout each burst.
@@ -335,7 +348,8 @@ TestCase {
                 // Qt's handle geometry determines the exact value of real input. Compute its
                 // independent reference before releasing, then use that final requested state.
                 mouseRelease(slider, x, slider.height / 2);
-                verify(Math.abs(finalValue - requested) < 1e-8, " O1 real pointer dispatch reaches the precomputed distinct requested slider value");
+                verify(Math.abs(finalValue - requested) < 1e-8, " O1 real pointer dispatch reaches the precomputed distinct requested slider value: " +
+                    [scenario, sample, finalValue, requested, x, slider.from, slider.to, slider.availableWidth, handle].join(" "));
                 tryVerify(() => ChartOracle.result().complete, 15000, " O2 completion is the swapped frame that synchronised the requested calculated maximum");
                 verify(ChartOracle.guiPublication(), " I5 actual published signal is emitted on the GUI thread");
                 verify(Math.abs(maximum(ChartOracle.points(object("chart.series.calc"))) - expected.maximum) <= 1e-12 * expected.maximum,
