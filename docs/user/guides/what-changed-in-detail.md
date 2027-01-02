@@ -11,7 +11,7 @@ The notes in the app name the main changes. This page has all of them, the newes
 - A FullProf time-of-flight project that uses the term Dtt_1overD opens with a message: edi keeps the value but does not use it, so peaks are shifted.
 - Load powder CIF files that give weights: the uncertainties are 1/√weight, and points of weight 0 are left out.
 - Load FullProf data given by a start, a step and an end. A scan does not take such files.
-- Save project as and Save a copy can replace a .zip or NeXus project after you confirm it; the earlier file goes to the trash, or stays beside the new one where there is no trash. Folders are never replaced.
+- In the desktop app, Save project as and Save a copy can replace a .zip or NeXus project after you confirm it; the earlier file goes to the trash, or stays beside the new one where there is no trash. Folders are never replaced.
 - Home shows snow around the logo in January.
 
 ### Changed
@@ -21,9 +21,11 @@ The notes in the app name the main changes. This page has all of them, the newes
 - A constraint can no longer tie a B to a U. A project that has one opens with a warning, and is not calculated, fitted or saved until you change the constraint, switch it off or remove it.
 - Points at or below zero count in the fit when they have an uncertainty, in scans too. Without one they are left out, as before. Results can move when you load data again or run a scan.
 - Reset a scan begun in 26.21 or older before you go on with it, so that all its files are fitted with the same points.
+- A file of a scan that holds only zero counts is shown and named in Messages; no fit uses it.
 - Auto fit ties the scale of a magnetic phase to the nuclear one only where χ² rises by no more than 2 %, and names the datasets where it does not.
-- A fit result also reads Outdated after you exclude other points, change a weight of a joint fit or remove a fitted experiment, also after the project is opened again. After a change of a fixed value or the model it does so while the project is open.
+- A fit result also reads Outdated after you exclude other points, change a weight of a joint fit or remove a fitted experiment, also after the project is opened again. For a result saved by 26.21 or older edi cannot know this until the next fit. After a change of a fixed value or the model it does so while the project is open.
 - Saving no longer changes the figures of an outdated result.
+- A message says when loading data or opening a project replaces a fitted background by a new automatic estimate.
 - Removing an experiment, a structure or a row, or choosing another model, also removes the constraints and aliases that use what goes, and says so. In the app, a phase whose size, strain or texture an alias uses is still kept.
 - Setting a phase's size and strain to None puts its values to 0, and Undo brings them back.
 - A window too small for both shows either the chart or the sidebar; a new button in the app bar changes between them.
@@ -34,6 +36,7 @@ The notes in the app name the main changes. This page has all of them, the newes
 - Time-of-flight banks loaded together start with the highest detector angle. Saved projects keep their order.
 - Intensities a Le Bail or Pawley fit extracted are read-only on the Text tab.
 - A tutorial step opens a closed group itself, and its card keeps its place once it is shown.
+- Many examples start their fits from other values than in 26.21.
 - The Maintenance Tool lists the download size and the size on disk of each part.
 
 ### Fixed
