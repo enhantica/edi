@@ -45,6 +45,19 @@ CURRENT_ONLY_REPORT_FIELDS = {
     'warnings',
 }
 CURRENT_OPTIONAL_REPORT_FIELDS = {'blurred_cell', 'hints'}
+# How much higher than the live recording's each later end stands in the weighted sum of squares,
+# as measured on 2 January 2027 and rounded up in the third digit. It only keeps a new end from
+# being worse than that one. Six are the recording's own minimum, reached to the fit's stopping
+# rule; pd-xray-cwl_pbso4-lab is another one, 0.1 % higher (17158.30, the recording 17139.86).
+LATER_END_EXCESS = {
+    'pd-neut-cwl_lbco-hrpt': 0.000126,
+    'pd-neut-tof_ferrite-austenite-beer_joint': 0.0,
+    'pd-neut-tof_si-sepd': 0.00396,
+    'pd-neut-xray-cwl_pbso4-d1a-lab': 0.000460,
+    'pd-xray-cwl_pbso4-lab': 18.5,
+    'sc-neut-cwl_pr2nio4-5c2': 0.0481,
+    'sc-neut-tof_taurine-senju': 0.00320,
+}
 
 
 def peak_members(peak, path):
@@ -333,6 +346,42 @@ def recorded_end(case, archived, table):
         'A later end replaces only values that the recording has'
     )
     return {**archived, **end['report']}, end['report_table']
+
+
+def archived_report(case):
+    recording = json.loads((CAPTURES / case / 'chatgpt.json').read_text(encoding='utf-8'))
+    return recording['report']
+
+
+def check_later_end(case, recorded, later):
+    """A pin follows the fit, so the pin itself has to be no worse than it was."""
+    before, now = (report['weighted_sum_of_squares'] for report in (recorded, later))
+    allowed = LATER_END_EXCESS[case]
+    assert now - before <= allowed, (
+        f'{case}: the recorded end is worse than the one it replaces. Weighted sum of squares '
+        f'{now:.6f}, the live recording {before:.6f}: {now - before:.6f} higher, and '
+        f'{allowed:.6f} is where Auto fit stood. Find why the fit ends higher before pinning it.'
+    )
+
+
+def test_each_later_end_is_named_with_its_excess():
+    ends = {path.parent.name for path in CAPTURES.glob('*/recorded-end.json')}
+    assert ends == set(LATER_END_EXCESS), (
+        'Each later end beside a recording, and no other case, has its excess over the recording'
+    )
+
+
+@pytest.mark.parametrize('case', LATER_END_EXCESS)
+def test_a_later_end_is_no_worse_than_it_was(case):
+    recorded = archived_report(case)
+    later, table = recorded_end(case, recorded, '')
+    check_later_end(case, recorded, later)
+    assert f'Weighted sum of squares {later["weighted_sum_of_squares"]:.6f}' in (
+        table.splitlines()
+    ), 'The report and the table of a later end give the same weighted sum of squares'
+    worse = recorded['weighted_sum_of_squares'] + LATER_END_EXCESS[case] + 0.1
+    with pytest.raises(AssertionError, match='worse than the one it replaces'):
+        check_later_end(case, recorded, {**later, 'weighted_sum_of_squares': worse})
 
 
 def kept_summary_row(line):

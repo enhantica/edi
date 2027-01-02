@@ -248485,6 +248485,13 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_sequence_magnetic.p
 0.840	tests/system/py/test_assistant_sequence_magnetic.py::test_single_magnetic_group_keeps_normal_scale_fit
 0.000	tests/system/py/test_assistant_sequence_pbso4_lab.py::test_pbso4_lab_matches_reference_objective
 0.000	tests/system/py/test_assistant_sequence_pbso4_lab.py::test_pbso4_lab_matches_reference_parameters
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_assistant_sequence_recordings.py::test_a_later_end_is_no_worse_than_it_was[pd-neut-cwl_lbco-hrpt]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_assistant_sequence_recordings.py::test_a_later_end_is_no_worse_than_it_was[pd-neut-tof_ferrite-austenite-beer_joint]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_assistant_sequence_recordings.py::test_a_later_end_is_no_worse_than_it_was[pd-neut-tof_si-sepd]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_assistant_sequence_recordings.py::test_a_later_end_is_no_worse_than_it_was[pd-neut-xray-cwl_pbso4-d1a-lab]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_assistant_sequence_recordings.py::test_a_later_end_is_no_worse_than_it_was[pd-xray-cwl_pbso4-lab]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_assistant_sequence_recordings.py::test_a_later_end_is_no_worse_than_it_was[sc-neut-cwl_pr2nio4-5c2]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_assistant_sequence_recordings.py::test_a_later_end_is_no_worse_than_it_was[sc-neut-tof_taurine-senju]
 0.000	tests/system/py/test_assistant_sequence_recordings.py::test_adr_records_provider_as_not_yet_captured[Claude]
 0.000	tests/system/py/test_assistant_sequence_recordings.py::test_adr_records_provider_as_not_yet_captured[GitHub Copilot]
 0.000	tests/system/py/test_assistant_sequence_recordings.py::test_capture_binding_ignores_fit_output_but_binds_analysis_inputs
@@ -248516,6 +248523,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_sequence_magnetic.p
 0.010	tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_inputs_and_engine_report[pd-xray-cwl_pbso4-lab]
 0.000	tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_inputs_and_engine_report[sc-neut-cwl_pr2nio4-5c2]
 0.000	tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_inputs_and_engine_report[sc-neut-tof_taurine-senju]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_assistant_sequence_recordings.py::test_each_later_end_is_named_with_its_excess
 0.000	tests/system/py/test_assistant_sequence_recordings.py::test_report_comparison_refuses_a_bad_numeric_result[nan]
 0.000	tests/system/py/test_assistant_sequence_recordings.py::test_report_comparison_refuses_a_bad_numeric_result[unit-type]
 0.000	tests/system/py/test_assistant_sequence_recordings.py::test_report_comparison_refuses_a_bad_numeric_result[value]
