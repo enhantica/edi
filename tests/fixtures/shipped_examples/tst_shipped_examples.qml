@@ -37,7 +37,20 @@ TestCase {
     function calculated(what) {
         tryVerify(() => !Session.project.calculating, 60000, "The calculation ends: " + what);
     }
-    // A filled table has rows, and the first one shows a text.
+    // The words and numbers a row shows, without its row number and its icons.
+    function values(row) {
+        const shown = Ui.text(row).split("\n").map(text => text.trim()).filter(text => /[0-9A-Za-z\u0370-\u03ff]/.test(text));
+        const number = shown.indexOf(String(row.index + 1));
+        if (number >= 0)
+            shown.splice(number, 1);
+        return shown;
+    }
+    function messages(data, when) {
+        const said = Probe.rows(Session.loadWarnings).map(row => [row.severity, row.message]);
+        verify(said.length === data.messages.length && said.every(([severity, message], i) => severity === "information" && message.startsWith(data.messages[i])),
+               "The app says what the example's files give reason to and no more, " + when + "; said: " + JSON.stringify(said) + "; expected: " + JSON.stringify(data.messages));
+    }
+    // A filled table has rows, and the first one shows a value.
     function filled(page, tab, group, name, what) {
         click("appBar.tab." + page);
         Ui.selectSidebarTab(test, Ui.page(appWindow), tab, null, appWindow);
@@ -46,7 +59,7 @@ TestCase {
         tryVerify(() => (table = Ui.find(Ui.page(appWindow), name, true)) !== null && table.count > 0, 5000, "The table has rows: " + what + ", " + name);
         Ui.scrollIntoView(table);
         table.positionViewAtBeginning();
-        tryVerify(() => Ui.text(table.itemAtIndex(0)).trim() !== "", 5000, "The first row shows its values: " + what + ", " + name);
+        tryVerify(() => values(table.itemAtIndex(0)).length > 0, 5000, "The first row shows its values: " + what + ", " + name);
     }
 
     function test_each_shipped_example_opens_with_filled_tables_data() {
@@ -62,12 +75,17 @@ TestCase {
         const powder = project.currentExperiment.measuredRange;
         if (data.experiments[0].data)
             tryVerify(() => powder.points > 0, 10000, "The first pattern is read before the messages are");
-        const messages = Probe.rows(Session.loadWarnings).map(row => [row.severity, row.message]);
-        verify(messages.length === data.messages.length && messages.every(([severity, message], i) => severity === data.messages[i][0] && data.messages[i].slice(1).every(part => message.includes(part))),
-               "The app says what the example's files give reason to and no more; said: " + JSON.stringify(messages) + "; expected: " + JSON.stringify(data.messages));
+        messages(data, "after opening");
+        compare(Probe.rows(project.structures).map(row => row.name), data.structures.map(structure => structure.name), "The app lists the structures of the files");
+        tryCompare(project, "scan", data.scan || data.series, 10000, "A scan opens as one");
+        tryCompare(project, "series", data.series, 10000, "A scan of several patterns opens as one");
+        compare(Probe.rows(project.experiments).map(row => row.name), data.listed, "The app lists the patterns of the files");
+        if (data.series)
+            compare(project.bankLabels.length, data.experiments.length, "Each point has the patterns of the files");
 
         data.structures.forEach((structure, i) => {
             project.currentStructureIndex = i;
+            compare(project.currentStructure.name, structure.name, "The structure is chosen");
             filled("structure", "basic", "structures", "structures.list", structure.name);
             if (structure.atoms)
                 filled("structure", "basic", "atom_site", "atomSites.list", structure.name);
@@ -78,18 +96,23 @@ TestCase {
             else if (!data.scan)
                 project.currentExperimentIndex = i;
             calculated(experiment.name);
+            compare(project.currentExperiment.name, experiment.name, "The pattern is chosen");
             filled("experiment", "basic", data.scan ? "datasets" : "experiments", data.scan ? "datasets.list" : "experiments.list", experiment.name);
             if (experiment.background)
                 filled("experiment", "basic", "background", "background." + experiment.background, experiment.name);
             filled("experiment", "basic", "linked_structure", "linkedStructure.list", experiment.name);
             if (experiment.data)
                 filled("experiment", "info", "data", "data.list", experiment.name);
-            // A powder calculated over a declared range keeps no reflections (core/include/edi/categories.hpp).
+            // Open question: for a pattern calculated without data the app shows no reflections, though the library gives
+            // them (28 for pd-neut-cwl_lbco_simulation) and the dictionary describes the table as "The Bragg reflections of
+            // each linked structure". No ADR says that they are left out, so the table is not asked for here.
             if (experiment.singleCrystal)
                 filled("experiment", "extras", "refln", "singleCrystal.reflections", experiment.name);
             else if (experiment.data)
                 filled("experiment", "info", "refln", "reflections.list", experiment.name);
         });
         filled("analysis", "basic", "parameters", "parameters.list", data.id);
+        calculated(data.id);
+        messages(data, "after every page");
     }
 }

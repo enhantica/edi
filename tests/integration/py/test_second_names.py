@@ -50,6 +50,24 @@ def test_a_second_name_left_on_a_kept_file_fails_the_test(checkout, guard, tmp_p
     )
 
 
+def test_a_link_made_by_name_or_with_an_option_is_seen(checkout, guard, tmp_path):
+    os.link(src=checkout / 'kept.py', dst=tmp_path / 'by name')
+    os.link(checkout / 'kept.py', tmp_path / 'option', follow_symlinks=False)
+    (tmp_path / 'way').symlink_to(checkout / 'kept.py')
+    os.link(tmp_path / 'way', tmp_path / 'behind', follow_symlinks=True)
+    os.link(tmp_path / 'way', tmp_path / 'the way itself', follow_symlinks=False)
+    there = tmp_path.resolve()
+    assert guard.left() == [
+        f'kept.py is also {there / name}' for name in ('by name', 'option', 'behind')
+    ], 'The guard sees each second name of the file, and not that of the symbolic link'
+
+
+def test_a_source_that_has_gone_is_no_fault(checkout, guard, tmp_path):
+    os.link(checkout / 'kept.py', tmp_path / 'second')
+    (checkout / 'kept.py').unlink()
+    end_of_a_test(guard)
+
+
 def test_a_name_taken_away_or_replaced_is_no_fault(checkout, guard, tmp_path):
     os.link(checkout / 'kept.py', tmp_path / 'gone')
     (tmp_path / 'gone').unlink()

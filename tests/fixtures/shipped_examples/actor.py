@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from tests.fixtures.e04_t1.example_table import LIVE, ROOT, blocks, project_rows
+from tests.fixtures.e04_t1.example_table import LIVE, ROOT, blocks, one_block, project_rows
 from tests.fixtures.e04_t1.project_actor import (
     APP_IDS,
     native_arguments,
@@ -21,19 +21,20 @@ OPENS = 'test_each_shipped_example_opens_with_filled_tables'
 def shipped_example(identity):
     """What an example gives reason to expect, from its own files: its tables and its messages.
 
-    The rules for the messages are those of example_table.py. A point that the 2θ offset moves out
-    of 0° to 180° takes no part (ADR-0126) and is told.
+    A shipped example gives no warning. The points that the 2θ offset moves out of 0° to 180° take
+    no part (ADR-0126); their number is told.
     """
     project, experiments = project_rows({'id': identity}, LIVE)
+    # The project file may list its patterns in an order of its own (ADR-0150).
+    order = list(
+        one_block(ROOT / project['path'] / 'project.edi').find_values('_project_experiment.id')
+    )
+    experiments.sort(key=lambda case: order.index(case['experiment']) if order else 0)
     messages = [
-        ['warning', line.removeprefix('Warning: ')]
-        for line in project['loaderWarning'].split('\n')
-        if line
-    ]
-    messages += [
-        ['information', case['experiment'] + ': ', 'fall outside 0° to 180° once the 2θ offset']
+        f'{case["experiment"]}: {case["angleCorrection"]["excluded"]} point(s) fall outside '
+        '0° to 180° once the 2θ offset of '
         for case in experiments
-        if case.get('angleCorrection')
+        if 'angleCorrection' in case
     ]
     scan, series = bool(project['datasets']), project['series'] is not None
     measured = {
@@ -55,6 +56,11 @@ def shipped_example(identity):
         ],
         'scan': scan,
         'series': series,
+        # A scan lists its data files, a scan of several patterns its points.
+        'listed': [Path(row['file']).stem for row in project['datasets']]
+        or (
+            project['series']['points'] if series else [case['experiment'] for case in experiments]
+        ),
         'experiments': [
             {
                 'name': case['experiment'],
