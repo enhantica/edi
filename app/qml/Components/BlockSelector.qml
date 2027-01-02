@@ -192,7 +192,7 @@ Row {
                 return line;
             if (row.datasetList) {
                 line[1].color = AppColors.dataset(Number(row.blocks.text(index, "block")), row.project);
-                line[2] = FitOutcomes.datasetMark(row.blocks.text(index, "fitted") === "true");
+                line[2] = FitOutcomes.datasetMark(row.blocks.text(index, "fitted") === "true", outcome === "outdated");
                 if (row.datasetStartShown && isTemplate)
                     line.push({
                         "text": row.startText,
@@ -452,7 +452,7 @@ Row {
                         IconLine {
                             anchors.centerIn: parent
                             objectName: row.datasetList ? `datasets.popup.fitted.${entry.index}` : ""
-                            segments: row.datasetList ? [FitOutcomes.datasetMark(entry.model.fitted)] : []
+                            segments: row.datasetList ? [FitOutcomes.datasetMark(entry.model.fitted, entry.model.fitOutcome === "outdated")] : []
                         }
                     }
                     DatasetText {
