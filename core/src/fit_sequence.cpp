@@ -1276,6 +1276,8 @@ StageFit fit_once(Project& candidate, const FitSequenceCallbacks& callbacks, con
     candidate.minimizer_max_iterations = iterations;
     const auto held_outside_scope = hold_outside_scope(candidate);
     const CancelCallback should_cancel = start_only ? CancelCallback([] { return true; }) : callbacks.should_cancel;
+    // The candidate goes on from an earlier fit of the run: a start value that fit changed is told with this one's.
+    std::vector<std::string> start_adjustments = candidate.fit_result.start_adjustments;
     if (mode == "independent") {
         require_fittable_free(candidate);
         outcome.result = detail::fit_experiments_independently(
@@ -1285,6 +1287,9 @@ StageFit fit_once(Project& candidate, const FitSequenceCallbacks& callbacks, con
         outcome.result = mode == "joint" ? candidate.fit_joint(callbacks.on_iteration, callbacks.on_start, should_cancel)
                                          : candidate.fit(callbacks.on_iteration, callbacks.on_start, should_cancel);
     }
+    for (auto& moved : candidate.fit_result.start_adjustments)
+        if (!contains(start_adjustments, moved)) start_adjustments.push_back(std::move(moved));
+    candidate.fit_result.start_adjustments = std::move(start_adjustments);
     outcome.write_record = record_later.take();
     candidate.minimizer_max_iterations = declared;
     if (!held_outside_scope.empty())
@@ -3961,6 +3966,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         return report;
     };
     accepted = std::make_unique<Project>(project);
+    accepted->fit_result.start_adjustments.clear();  // of the fit before this run
     try {
         select_scope(*accepted, options);
         // A linked file that is not there leaves its experiment without data: refused before any stage is shown.
