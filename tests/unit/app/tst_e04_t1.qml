@@ -515,7 +515,7 @@ TestCase {
             const structureFile = "structures/" + expected.structure + ".edi", experimentFile = "experiments/" + expected.experiment + ".edi";
             const structureText = project.currentStructure.text.text;
             compare(ExperimentText.lostEndPoints(structureText, given(structureFile), reference.texts[structureFile]).join("; "), "", "A given 90. stays as typed in the structure Text");
-            compare(ExperimentText.structureProblem(plain(structureText), plain(reference.texts[structureFile])), "", "I8: structure Text keeps exact writer fields and tolerant calculated columns");
+            compare(ExperimentText.structureProblem(plain(structureText), ExperimentText.exactZeros(plain(reference.texts[structureFile]))), "", "I8: structure Text keeps exact writer fields and tolerant calculated columns");
             const frozenExperiment = reference.texts[experimentFile];
             compare(ExperimentText.lostEndPoints(experiment.text.text, given(experimentFile), frozenExperiment).join("; "), "", "A given 0. stays as typed in the experiment Text");
             compare(ExperimentText.problem(plain(experiment.text.text), plain(frozenExperiment)), "", " experiment Text equals Python writer bytes without identity masking");

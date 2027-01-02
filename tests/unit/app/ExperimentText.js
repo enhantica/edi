@@ -94,6 +94,33 @@ function structureProblem(actual, expected) {
                          ["_expanded_atom_site.", "_geom_bond."], "structure");
 }
 
+// The Cartesian frame of a right-angled cell has exact zeros, and a save writes them as 0. A file of an earlier save
+// has there what the rounding of a cosine left, such as 0.000000000000000293915. This is its text with those calculated
+// numbers as 0; every other character stays.
+function exactZeros(text) {
+    if (["alpha", "beta", "gamma"].some(angle => !new RegExp("^_cell\\.angle_" + angle + "[ \\t]+90\\.?0*$", "m").test(text)))
+        return text;
+    const left = word => /^-?0\.0{12,}\d+$/.test(word) ? "0" : word;
+    let columns = [], heading = false;
+    return text.split("\n").map(line => {
+        if (line === "loop_") {
+            columns = [];
+            heading = true;
+        } else if (heading && line.startsWith("_")) {
+            columns.push(line);
+        } else if (line === "" || line.startsWith("_")) {
+            columns = [];
+            if (/^_atom_sites_cartn_transform\.mat_(12|13|23) /.test(line))
+                return line.split(" ").map(left).join(" ");
+        } else {
+            heading = false;
+            return line.split(" ").map((word, index) =>
+                /^_expanded_atom_site\.cartn_[xyz]$/.test(columns[index] ?? "") ? left(word) : word).join(" ");
+        }
+        return line;
+    }).join("\n");
+}
+
 // A save keeps a given 90. or 6.0 as typed (ADR-0152 point 7); the reference writer wrote 90 and 6.
 function withoutEndPoints(text) {
     return text.replace(/(^|[ \t])(-?\d+)(?:\.0*|(\.\d*[1-9])0+)(?=[ \t(]|$)/gm, (all, before, whole, part) =>
