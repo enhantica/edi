@@ -152,8 +152,11 @@ file is written, and follows crysta's results publication, which already writes 
     - The web app compares the files of a place on the disk as it writes them (ADR-0052 decision 9) and refuses.
 
 11. **What a save does not keep is said when the project opens.** The structure, experiment, analysis and report files are
-    written new, so their comments and the items of categories edi does not read go with the next save. Opening warns,
-    naming the file and the items. `project.edi` keeps both.
+    written new, so their comments and the items edi does not read go with the next save: those of an unknown category, and a misspelt
+    or unknown item of a known one, whose setting then has no effect. Opening warns, naming the file, the items and their
+    lines. Results that an earlier version wrote are not named, as a save works them out again. `project.edi` keeps both. What
+    edi knows is asked of crysta's dictionary, for all files alike. So an item that stands in the wrong file is not
+    named, nor is a misspelt one under `_edi_…`, `_iso_…` or the older `_peak`, nor an `id` of a table that has none.
 
 ## Consequences
 
