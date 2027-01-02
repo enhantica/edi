@@ -2632,7 +2632,7 @@ private slots:
         const auto* popup = window->findChild<QObject*>("assistant.popup");
         QTRY_VERIFY(popup && popup->property("opened").toBool() && take(message, named("assistant.composer")) && message->isEnabled());
         message->forceActiveFocus();
-        const QString pasted = "Some words " + QString(512 * 1024, u'x');
+        const QString pasted = "Some words " + QString(qsizetype{512} * 1024, u'x');
         QGuiApplication::clipboard()->setText(pasted);
         const int words = message->property("wrapMode").toInt();
         QElapsedTimer clock;
