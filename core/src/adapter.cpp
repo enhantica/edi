@@ -15395,8 +15395,8 @@ int level_rank(const std::string& word) {
 std::mutex printed_mutex;
 std::set<std::string> printed;
 
-// The starting values a fit moved off zero, or off moments too small for the data to see (crysta's start notices),
-// each as "Co2 moments from 0 to 1 μB", kept for the fit's result whatever the message level.
+// The starting values a fit moved off zero (crysta's zero-start notices), each as "Co2 moments from 0 to 1 μB",
+// kept for the fit's result whatever the message level.
 std::vector<std::string> start_adjustments;
 
 void begin_fit_messages(std::uint64_t scope) {
@@ -15407,21 +15407,17 @@ void begin_fit_messages(std::uint64_t scope) {
 }
 
 void note_start_adjustment(const std::string& code, const std::string& message) {
-    if (code != "crysta.fit.zero_start" && code != "crysta.fit.fcj_zero_start" && code != "crysta.fit.moment_zero_start" &&
-        code != "crysta.fit.small_moment_start") {
+    if (code != "crysta.fit.zero_start" && code != "crysta.fit.fcj_zero_start" && code != "crysta.fit.moment_zero_start") {
         return;
     }
     static const std::regex site(R"(site '([^']+)': its free moment components start at (\S+ \S+) instead of 0)");
     static const std::regex parameter(R"(free parameter '([^']+)' starts at (\S+) instead of 0)");
-    static const std::regex unseen(R"(moments of (.+): the free values start at (.+) instead of (.+): so small)");
     std::smatch found;
     std::string text = message;
     if (std::regex_search(message, found, site)) {
         text = found[1].str() + " moments from 0 to " + found[2].str();
     } else if (std::regex_search(message, found, parameter)) {
         text = found[1].str() + " from 0 to " + found[2].str();
-    } else if (std::regex_search(message, found, unseen)) {
-        text = found[1].str() + " moments from " + found[3].str() + " to " + found[2].str();
     }
     const std::lock_guard<std::mutex> lock(printed_mutex);
     if (std::find(start_adjustments.begin(), start_adjustments.end(), text) == start_adjustments.end()) {
