@@ -230,7 +230,8 @@ ACTOR_STARTUP = {
     'tst_parametric_sharing.qml': (
         'default',
         'gateTurnSelector',
-        '9170a10f7e8add37b8a527b8b5026a79bd67db8a43f05044955fd4c0583d20e4',
+        # The `oldFade` property, which the actor puts back after each row, is new here.
+        'ac5d9547abdc93f74f96b49fae7d97bc49f9cc92f266170bacc2186d5092aa1a',
     ),
     'tst_post_release_stability.qml': (
         'direct',
@@ -250,7 +251,8 @@ ACTOR_STARTUP = {
     'tst_tutorial_navigation.qml': (
         'default',
         'gateTurnSelector',
-        '5427d1c6fceba874f533edbe5809e45caaeaca014e140328cdc0cdc542c5472a',
+        # New here: a binding, off until a picture leaves an item out, which puts the item back.
+        '5b1ac3f7acc106c7ff16cb45bc87ecfc347697faccfe29f7764aba48d8b502b3',
     ),
     'tst_untitled_work.qml': (
         'direct',
