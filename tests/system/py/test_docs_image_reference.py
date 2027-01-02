@@ -405,6 +405,31 @@ def test_the_capture_command_freshly_produces_each_set_in_each_theme(
     shutil.rmtree(tmp_path / 'source')
 
 
+# ADR-0060: pictures the capture command lists without taking them, and why none is the app.
+NOT_APP_PICTURES = {
+    'assets/interfaces/command-line.png': 'a terminal',
+    'assets/interfaces/python-notebook.png': 'a notebook',
+    'assets/learning/initial.svg': 'a chart before a fit, drawn by a script',
+    'assets/learning/refined.svg': 'a chart after a fit, drawn by a script',
+    'assets/learning/gui/initial.svg': 'the first chart in the style of the app',
+    'assets/learning/gui/refined.svg': 'the second chart in the style of the app',
+    **dict.fromkeys(UNFRAMED, 'a drawing of the Concepts page'),
+}
+
+
+def test_the_manifest_lists_no_other_picture_that_it_does_not_take():
+    listed = {
+        item['path'].replace('/dark/', '/')
+        for item in COMMITTED_MANIFEST['images']
+        if not item['path'].startswith('assets/gui/')
+    }
+    assert listed == set(NOT_APP_PICTURES), (
+        'A picture of the app belongs in assets/gui, where the capture command takes it again. '
+        'Any other picture is named here with what it shows: '
+        f'{sorted(listed ^ set(NOT_APP_PICTURES))}'
+    )
+
+
 @pytest.mark.parametrize(
     'fault',
     [

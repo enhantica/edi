@@ -338163,6 +338163,7 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.p
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_the_capture_command_freshly_produces_each_set_in_each_theme[y2o3-dark]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_the_capture_command_freshly_produces_each_set_in_each_theme[y2o3-light]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_the_capture_parts_hold_every_app_picture_of_the_site
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_the_manifest_lists_no_other_picture_that_it_does_not_take
 0.170	tests/system/py/test_dotted_experiment_sharing.py::test_joint_shared_refusal_names_the_dotted_experiment[calculate]
 0.220	tests/system/py/test_dotted_experiment_sharing.py::test_joint_shared_refusal_names_the_dotted_experiment[fit]
 0.120	tests/system/py/test_dotted_experiment_sharing.py::test_joint_shared_refusal_names_the_dotted_experiment[fit_joint]
