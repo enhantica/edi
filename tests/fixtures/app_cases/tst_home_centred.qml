@@ -108,24 +108,42 @@ TestCase {
     function sampleLogo() {
         const home = findChild(window, "workflow.home.mainContent");
         const mark = home.wordmark.markItem;
-        const decoration = home.wordmark.children.find(child => child instanceof Loader);
+        // A season may draw in two parts, one behind the mark and the name and one in front of them.
+        const parts = home.wordmark.children.filter(child => child instanceof Loader && child.sourceComponent !== null);
         const position = mark.mapToItem(null, 0, 0);
         return {
             x: position.x,
             y: position.y,
             right: position.x + mark.width,
-            decorated: !!decoration?.item?.visible
+            parts: parts.length,
+            decorated: parts.length > 0 && parts.every(part => !!part.item?.visible)
         };
     }
 
-    function test_start_preserves_the_logo_and_decoration() {
+    function test_start_preserves_the_logo_and_decoration_data() {
+        return [
+            {
+                tag: "December's hat",
+                effect: "cuff-flex",
+                parts: 1
+            },
+            {
+                tag: "January's snow",
+                effect: "snow-bank",
+                parts: 2
+            }
+        ];
+    }
+    function test_start_preserves_the_logo_and_decoration(row) {
         const home = findChild(window, "workflow.home.mainContent");
         const start = findChild(home, "home.start");
         const statusBar = findChild(window, "statusBar");
-        tryVerify(() => home.onHome && !statusBar.visible && start.visible);
-        home.idleEffect = "cuff-flex";
-        tryVerify(() => sampleLogo().decorated);
+        AppState.open(AppState.Page.Home);
+        tryVerify(() => home.onHome && !statusBar.visible && start.visible && Math.abs(home.mapToItem(null, 0, 0).x) < 0.5, 5000, "Home is shown and no longer slides in");
+        home.idleEffect = row.effect;
+        tryVerify(() => sampleLogo().decorated, 5000, "the logo wears " + row.tag);
         const initial = sampleLogo();
+        compare(initial.parts, row.parts, "every part of the decoration is there");
         samples = [];
         sampling = true;
         mouseClick(start);
@@ -134,10 +152,11 @@ TestCase {
         sampling = false;
 
         verify(Math.abs(first.y - initial.y) <= 1, "Start moved the logo vertically before the slide");
-        verify(first.decorated, "Start removed the hat before the slide");
+        verify(first.decorated, "Start removed the decoration before the slide");
         for (const frame of samples.filter(frame => frame.right > 0)) {
             verify(Math.abs(frame.y - initial.y) <= 1, "the logo moved vertically during the slide");
-            verify(frame.decorated, "the logo lost its hat during the slide");
+            verify(frame.decorated, "the logo lost its decoration during the slide");
+            compare(frame.parts, row.parts, "the logo keeps every part of its decoration during the slide");
         }
         tryVerify(() => sampleLogo().x < initial.x - 1, 1500, "Home slid left");
     }
