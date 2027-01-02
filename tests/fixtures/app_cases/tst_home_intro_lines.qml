@@ -50,11 +50,21 @@ TestCase {
         }
     }
 
+    // The share of the turn done: Qt's OutElastic for Home's spin and OutInElastic for the loading logo, both with
+    // amplitude 1 and period 0.3 (qeasingcurve.cpp).
+    function turned(share, loading) {
+        const wave = u => Math.sin((u - 0.3 / 4) * 2 * Math.PI / 0.3);
+        const out = u => Math.pow(2, -10 * u) * wave(u) + 1;
+        if (!loading)
+            return out(share);
+        return share < 0.5 ? out(2 * share) / 2 : 0.5 - Math.pow(2, 10 * (2 * share - 2)) * wave(2 * share - 2) / 2;
+    }
+
     function test_flakes_of_a_turn_data() {
-        return [{tag: "Home's spin", duration: 2500, endsFast: false}, {tag: "loading logo", duration: 2000, endsFast: true}];
+        return [{tag: "Home's spin", duration: 2500, loading: false}, {tag: "loading logo", duration: 2000, loading: true}];
     }
     function test_flakes_of_a_turn(row) {
-        const flakes = Snow.januarySnow(SnowFrames.januarySnowFrames).turnFlakes(row.duration, row.endsFast);
+        const flakes = Snow.januarySnow(SnowFrames.januarySnowFrames).turnFlakes(row.duration, row.loading);
         verify(flakes.length > 0 && flakes.length <= 12, "A few flakes");
         for (const flake of flakes) {
             verify(flake.start >= 0 && flake.start < row.duration && flake.life < 800, "It falls back at once");
@@ -64,8 +74,13 @@ TestCase {
                 verify(at.y + flake.size < 103, "It stays above the snow's lower edge");
             }
         }
-        const fast = flakes.filter(flake => Math.min(flake.start, row.endsFast ? row.duration - flake.start : flake.start) < row.duration * 0.15);
+        const fast = flakes.filter(flake => Math.min(flake.start, row.loading ? row.duration - flake.start : flake.start) < row.duration * 0.15);
         verify(fast.length > flakes.length / 2, "Most rise where the turn is fastest");
+        for (const flake of flakes) {
+            const clockwise = (row.loading ? 1 : -1) * (turned(flake.start / row.duration + 0.001, row.loading) - turned(flake.start / row.duration, row.loading));
+            const along = flake.place(flake.life).x - flake.place(0).x;
+            verify(Math.abs(along) > 10 && (along < 0) === (clockwise > 0), `It goes the way the foot runs: ${flake.start}`);
+        }
     }
 
     // Home draws them while its logo turns, and only then.
