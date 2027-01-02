@@ -100,6 +100,8 @@ TestCase {
     function shown(place) {
         Preferences.assistantShown = place === "chat";
         tryVerify(() => window.assistantPanel.opened === (place === "chat") && window.assistantPanel.visible === (place === "chat") && !AppState.moving, 20000);
+        // Found anew, as an edit builds the table again.
+        cell = findChild(findChild(window.contentItem, "workflow.structure.sidebarHost"), "atomSite.label.0");
         return place === "chat" ? message : cell;
     }
     function opens(modal) {
@@ -187,6 +189,21 @@ TestCase {
         keyClick(Qt.Key_Escape);
         keyClick(Qt.Key_Tab);
         verify(dialog.visible);
+        tryVerify(() => !dialog.visible);
+        tryVerify(() => field.activeFocus, 1000, `${window.activeFocusItem}`);
+        keyClick(Qt.Key_Escape);
+    }
+    function test_a_double_click_returns_the_focus_data() {
+        return rows(["chat", "cell"], [true, false]).filter(row => ["OK", "Cancel", "cross"].includes(row.way));
+    }
+    function test_a_double_click_returns_the_focus(data) {
+        const field = shown(data.place);
+        mouseClick(field);
+        tryVerify(() => field.activeFocus);
+        opens(data.modal);
+        ways[data.way]();
+        verify(dialog.visible);
+        ways[data.way]();
         tryVerify(() => !dialog.visible);
         tryVerify(() => field.activeFocus, 1000, `${window.activeFocusItem}`);
         keyClick(Qt.Key_Escape);
