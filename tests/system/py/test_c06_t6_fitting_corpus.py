@@ -169,7 +169,8 @@ _GUARD_ID = (
 def test_corpus_absent_at_pin_is_a_named_transition_state(transition: str) -> None:
     """State the transition loudly: the pinned crysta predates the fitting corpus."""
     if CORPUS_PRESENT:
-        pytest.skip('corpus present at the resolved root — the parametrized cases are the gate')
+        assert UNITS, 'The corpus at the resolved root must give the cases below something to fit'
+        return
     pytest.skip(
         f'{transition} (resolved root {ROOT}); the EDI_CRYSTA_CORPUS_ROOT override arms the '
         'both-sides contract pre-merge'
