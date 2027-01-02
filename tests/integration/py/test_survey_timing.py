@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.fixtures.node_runtime import NODE_SECONDS
+
 ROOT = Path(__file__).resolve().parents[3]
 DAY = 24 * 60 * 60 * 1000
 NOW = int(datetime(2026, 5, 19, 8, 12, 23, tzinfo=UTC).timestamp() * 1000)
@@ -39,7 +41,7 @@ def invoke(calls):
         input=json.dumps(request),
         capture_output=True,
         text=True,
-        timeout=10,
+        timeout=NODE_SECONDS,
         check=False,
     )
     assert run.returncode == 0, 'Survey invitations: the injected-clock policy executes offline'

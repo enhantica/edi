@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.fixtures.node_runtime import environment_node
+from tests.fixtures.node_runtime import NODE_SECONDS, environment_node
 
 LIMIT = 20_000
 ROOT = Path(__file__).resolve().parents[3]
@@ -87,7 +87,7 @@ def send(wording: Path, *texts: str) -> list[dict]:
         check=True,
         capture_output=True,
         encoding='utf-8',
-        timeout=20,
+        timeout=NODE_SECONDS,
     )
     return json.loads(done.stdout)
 

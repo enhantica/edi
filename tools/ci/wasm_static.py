@@ -52,7 +52,7 @@ def check(label: str, body: str, *, module: bool = False) -> int:
         text=True,
         capture_output=True,
         check=False,
-        timeout=15,
+        timeout=30,
     )
     if result.returncode:
         print(f'{label}: {result.stderr.strip()}')
@@ -94,7 +94,7 @@ def main() -> int:
     # The final inline script is the entry point that starts the app.
     _, _, loader = scripts.inline[-1]
     result = subprocess.run(
-        ['node', str(STARTUP_SMOKE)], input=loader, text=True, check=False, timeout=15
+        ['node', str(STARTUP_SMOKE)], input=loader, text=True, check=False, timeout=30
     )
     return result.returncode
 

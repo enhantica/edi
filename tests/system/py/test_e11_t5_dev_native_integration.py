@@ -7279,6 +7279,12 @@ def test_original_reveal_accepts_same_exposed_target_after_real_window_resize_wi
     actor.connect()
     wait_positive_tab(actor, 'appBar.tab.analysis')
     actor.command('click', name='appBar.tab.analysis')
+    # The constraints are in the Extras tab, and a tab makes its groups when it first opens.
+    actor.until(
+        lambda value: _unique_input_control(value, 'sideBar.tab.extras', fully=True) is not None
+    )
+    actor.command('click', name='sideBar.tab.extras')
+    actor.until(lambda _value: qml(actor, control_expression('group.constraint') + '!==null'))
     initial = qml(
         actor,
         '(function(){const before=window.height;window.height=window.minimumHeight;'
@@ -7286,8 +7292,9 @@ def test_original_reveal_accepts_same_exposed_target_after_real_window_resize_wi
     )
     marker = 'e11.reveal.resizeWitness'
     setup = r"""(function(){
-        const group=GROUP,field=FIELD;
-        if(!group||!field)return {installed:false,reason:'original_controls_absent'};
+        // A closed group has no Append button yet: it makes its content when it opens.
+        const group=GROUP,field=()=>FIELD;
+        if(!group||(!group.collapsed&&!field()))return {installed:false,reason:'original_controls_absent'};
         const o=Qt.createQmlObject('import QtQuick; Item {objectName:"e11.reveal.resizeWitness"; visible:false; width:0;height:0; property bool fired:false; property var originalProject:null; property var originalAssistant:null; property var target:null; property var viewport:null; property var callback:null; property var before:null; property var resized:null; property var samples:[]; property real requestedHeight:0; property string reason:"no_pending_original_scroll_cue"}',contentItem);
         o.originalProject=Session.project;o.originalAssistant=Session.assistant;
         function rect(x,base){const points=[[0,0],[x.width,0],[0,x.height],[x.width,x.height]].map(p=>x.mapToItem(base,p[0],p[1]));return {left:Math.min(...points.map(p=>p.x)),right:Math.max(...points.map(p=>p.x)),top:Math.min(...points.map(p=>p.y)),bottom:Math.max(...points.map(p=>p.y))};}
@@ -7302,7 +7309,7 @@ def test_original_reveal_accepts_same_exposed_target_after_real_window_resize_wi
         function snapshot(label){const v=o.viewport,t=o.target;return {label:label,ownerCurrent:owner(),project:String(Session.project),assistant:String(Session.assistant),target:String(t),viewport:String(v),window:String(contentItem.Window.window),height:window.height,requestedHeight:o.requestedHeight,targetEnabled:t?t.enabled:null,targetBounds:t?rect(t,contentItem):null,targetFullyExposed:t?fullyExposed(t):false,contentY:v?v.contentY:null,originY:v?v.originY:null,contentHeight:v?v.contentHeight:null,viewportHeight:v?v.height:null,interactive:v?v.interactive:null,atYEnd:v?v.atYEnd:null,atYBeginning:v?v.atYBeginning:null};}
         o.callback=function(position){
             if(o.fired||!owner())return;
-            const wanted=group.collapsed?group.titleArea:field;
+            const wanted=group.collapsed?group.titleArea:field();
             if(!wanted||!wanted.visible||!wanted.enabled||wanted.Window.window!==contentItem.Window.window)return;
             let viewport=null,bounds=null;
             // The nearest actual clipping scroll ancestor is the original

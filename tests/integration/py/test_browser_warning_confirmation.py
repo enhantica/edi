@@ -5,6 +5,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.fixtures.node_runtime import NODE_SECONDS
+
 ROOT = Path(__file__).resolve().parents[3]
 
 
@@ -16,7 +18,7 @@ def observer_receipts():
         cwd=ROOT,
         capture_output=True,
         text=True,
-        timeout=10,
+        timeout=NODE_SECONDS,
         check=False,
     )
 
