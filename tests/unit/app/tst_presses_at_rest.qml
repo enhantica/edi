@@ -60,8 +60,10 @@ TestCase {
     function test_press_counts_at_rest(data) {
         const button = Ui.control(Probe, app, "appBar.button.sideBar");
         const shown = button.shows;
+        const waits = Ui.waits;
         data.press();
         compare(button.shows, !shown, "A press at rest counts");
+        compare(Ui.waits, waits, "A press at rest does not wait");
     }
 
     function test_press_waits_for_the_slide_data() {
@@ -73,8 +75,10 @@ TestCase {
         AppState.movingLimit = 1500;
         AppState.pause(true);
         verify(InputPause.active, "The app takes no press now");
+        const waits = Ui.waits;
         data.press();
         compare(button.shows, !shown, "The press comes after the slide and counts");
+        compare(Ui.waits, waits + 1, "The press waited, it did not only come late");
     }
 
     function test_press_after_the_sidebar_begins_to_slide_data() {
@@ -86,8 +90,10 @@ TestCase {
         const shown = Preferences.toolTipLevel !== "Off";
         mouseClick(button);
         verify(InputPause.active, "The sidebar slides and the app takes no press");
+        const waits = Ui.waits;
         data.tips();
         compare(Preferences.toolTipLevel !== "Off", !shown, "The press comes after the slide and counts");
+        compare(Ui.waits, waits + 1, "The press waited, it did not only come late");
         data.tips();
         compare(Preferences.toolTipLevel !== "Off", shown, "The next press brings the choice back");
     }
