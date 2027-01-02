@@ -294,3 +294,8 @@ def test_required_image_slots_and_decoding_reach_the_browser_witness(tmp_path, f
         assert all('hero' not in row['source'] for row in witness[2]), (
             'The valid landing hero control must use ordinary asset names'
         )
+        shown = [Path(row['source']).name for row in witness[2] if row['visible']]
+        assert sorted(shown) == ['diagram.png', 'diagram.png', 'ordinary.png', 'ordinary.png'], (
+            'A picture drawn inside a content SVG counts in both schemes, like an ordinary one; '
+            "the seasonal picture of the site's logo in the menu does not"
+        )
