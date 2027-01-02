@@ -387,13 +387,17 @@ Popup {
             // A dialog opened within this call is Next's.
             panel.perform(panel.current.check);
             panel.ask(panel.step);
-            if (!panel.holds(panel.current.check) && !panel.takenAway()) {
+            const done = panel.holds(panel.current.check);
+            const passed = done ? "" : panel.takenAway();
+            if (!done && passed === "") {
                 panel.waitStep = panel.step;
                 panel.updateWait();
                 panel.place();
                 RunLog.note(`tutorial ${panel.tutorial.id}: step ${panel.step + 1 - panel.firstStep} waits for ${panel.current.check} (fits ${panel.fitsDone - panel.fitsAtStep}, results shown ${AppState.fitResultsShown - panel.resultsAtStep}, results open ${AppState.fitResultsOpen}${panel.groupState()})`);
                 return;
             }
+            if (!done)
+                RunLog.note(`tutorial ${panel.tutorial.id}: step ${panel.step + 1 - panel.firstStep} passed without ${panel.current.check}, ${passed}`);
         } else if (panel.current && (panel.current.check ?? "").startsWith("free-choice")) {
             // A Free · all (Fixed · all) already in effect: the menu closes as the choice would have closed it.
             panel.closesFreeMenu = true;
@@ -2089,21 +2093,39 @@ Popup {
     function usedFor(check): bool {
         return panel.followingUsed || !panel.ownValue(check);
     }
-    // Whether the step was done before and a choice made since took its control away (Size L, once the size model is a
-    // shape): Next goes on, as there is nothing left to set.
-    function takenAway(): bool {
-        const check = panel.current.check ?? "";
-        return panel.step < panel.foundUpTo && (panel.ownValue(check) || check.startsWith("text:")) && panel.isGone(Overlay.overlay.Window.window, panel.current.target);
+    // Why a step done before has nothing left to do, its control gone since: a later choice took the control away (Size L,
+    // once the size model is a shape), or the next step that asks for something is done, as after the OK of the dialog it
+    // stood in. Empty where the step is still to be done, and Next waits.
+    function takenAway(): string {
+        if (panel.step >= panel.foundUpTo || !panel.valueGone(panel.current))
+            return "";
+        // A choice on another page cannot be read from here.
+        if (panel.laterChoices().some(one => panel.locate(one.target, false) === null || panel.holds(one.check)))
+            return "a later choice took its control away";
+        // A parameter no later choice took left the model by the user's own change, and a later fit would miss it.
+        if (panel.current.target.startsWith("parameters.") && panel.current.target.includes("@"))
+            return "";
+        const next = panel.steps.slice(panel.step + 1).find(one => one.check && !panel.valueGone(one));
+        return next !== undefined && panel.holds(next.check) ? "its control is gone and the next step is done" : "";
     }
-    // The later choice that took the step's control away: the selector in the same group, which can bring it back.
+    // Whether a step sets a value, or searches the online database for one, and its control is gone.
+    function valueGone(step): bool {
+        const check = step.check ?? "";
+        return (panel.ownValue(check) || /^(text|web-search):/.test(check)) && panel.isGone(Overlay.overlay.Window.window, step.target);
+    }
+    // The choices of later steps that can take this step's control away: the selectors in its group or, for a row of the
+    // Parameters table, those whose name begins with the parameter's category. That finds the size and strain models of
+    // the microstructure, not the peak function, whose parameters are in another category than its own. The table's own
+    // filter only hides rows.
+    function laterChoices() {
+        const group = panel.groupsFound[panel.step] ?? "";
+        const category = panel.current.target.split("@")[1]?.split(".")[1];
+        return panel.steps.filter((one, step) => step > panel.step && step <= panel.foundUpTo && /^(pick|token):/.test(one.check ?? "") && (category ? one.target.startsWith(category + ".") : group !== "" && panel.groupsFound[step] === group));
+    }
+    // The later choice that took the step's control away, which can bring it back.
     function takenAwayBy() {
-        const group = panel.isGone(Overlay.overlay.Window.window, panel.current.target) ? panel.groupsFound[panel.step] ?? "" : "";
-        for (let step = panel.step + 1; group !== "" && step <= panel.foundUpTo; ++step) {
-            const later = panel.steps[step];
-            if (/^(pick|token):/.test(later.check ?? "") && panel.groupsFound[step] === group)
-                return panel.locate(later.target, false);
-        }
-        return null;
+        const choice = panel.isGone(Overlay.overlay.Window.window, panel.current.target) ? panel.laterChoices()[0] : undefined;
+        return choice ? panel.locate(choice.target, false) : null;
     }
     function groupOf(item): string {
         return panel.ancestors(item).reverse().find(ancestor => ancestor instanceof SideBarGroup)?.objectName ?? "";
