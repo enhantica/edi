@@ -237,7 +237,8 @@ def assert_case_passed(whole, case):
 def _projects_result(session, binary, reference, cases):
     binary = native_arguments([binary])[0]
     with TemporaryDirectory(prefix='edi-project-acceptance-') as scratch:
-        collection = project_collection(Path(scratch), cases, published=True)
+        # The expected values are read from the fixed copies, so the app opens those.
+        collection = project_collection(Path(scratch), cases)
         return _run_project_cases(binary, reference, cases, collection, progress(session, cases))
 
 
