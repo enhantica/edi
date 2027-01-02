@@ -293,6 +293,17 @@ def assert_core_failure_reporting(core):
     optional = [step for step in core['steps'] if step.get('continue-on-error')]
     if system:
         optional.remove(require_system_preparation_reporting(core['steps'], required[0]))
+        # Before: no other optional step but the machine's. After: also the builders' toolchain,
+        # which a test installs itself when this step could not.
+        command = 'pixi run -e app wasm-toolchain'
+        (toolchain,) = (step for step in core['steps'] if step.get('run', '').strip() == command)
+        assert toolchain['if'] == "${{ env.SYSTEM_TIER == 'builders' }}", (
+            'Only the app builders prepare the WebAssembly toolchain'
+        )
+        assert core['steps'].index(toolchain) < core['steps'].index(required[0]), (
+            'The toolchain is installed before the tests that build with it'
+        )
+        optional.remove(toolchain)
     allowed = {
         'Print the machine': 'machine.sh',
         'Print the machine after the build': 'machine.sh',
