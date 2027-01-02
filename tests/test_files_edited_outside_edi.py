@@ -16,6 +16,7 @@ FITTED = (
 )
 OTHER = fixture_project('pd-neut-cwl_lbco-hrpt') / 'structures/lbco.edi'
 RECORD = 'project.edi'
+ALIASED = Path(__file__).resolve().parent / 'fixtures/loaded_correlation_cache/release-26.20/joint'
 
 
 @pytest.fixture
@@ -144,18 +145,20 @@ def test_one_of_two_fitted_structures_can_be_removed(fitted, capfd):
     assert capfd.readouterr().err.count(OUTDATED) == 1
 
 
-def test_a_removed_atom_takes_its_start_values_along(fitted, capfd):
-    # B was fitted once and fixed again, so the list does not name it.
+@pytest.mark.parametrize('atom', ['Y1', 'Y2'])
+def test_a_removed_atom_takes_its_start_values_along(fitted, capfd, atom):
+    # The B of each was tied, so the list does not name it, and nothing else of Y2.
     record = (fitted / 'analysis/analysis.edi').read_text()
-    assert 'y2o3.atom_site.Y1.fract_x ' in record
-    assert 'y2o3.atom_site.Y1.adp_iso ' not in record.split('_fit_parameter_correlation.id')[0]
-    assert 'structure.Y1.adp_iso' in _start_rows(fitted)
-    _without_rows(fitted / 'structures/y2o3.edi', 'Y1')
+    fit = record[record.index('_fit_result.') :]
+    assert 'y2o3.atom_site.Y1.fract_x ' in fit
+    assert '.Y2.' not in fit
+    assert f'structure.{atom}.adp_iso' in _start_rows(fitted)
+    _without_rows(fitted / 'structures/y2o3.edi', atom)
     project = edi.Project.load(str(fitted))
     assert capfd.readouterr().err.count(OUTDATED) == 1
     restored, _ = project._undo_fit()
     assert 'structure.cell.length_a' in restored
-    assert not [name for name in restored if '.Y1.' in name]
+    assert not [name for name in restored if f'.{atom}.' in name]
 
 
 def test_a_removed_experiment_takes_its_start_values_along(fitted, capfd):
@@ -171,15 +174,26 @@ def test_a_removed_experiment_takes_its_start_values_along(fitted, capfd):
     assert not [name for name in restored if name.startswith(('spodi.', 'other.'))]
 
 
+def test_an_alias_of_a_removed_experiment_says_what_to_delete(tmp_path):
+    folder = tmp_path / 'project'
+    shutil.copytree(ALIASED, folder)
+    edi.Project.load(str(folder))
+    (folder / 'experiments/bank.edi').unlink()
+    with pytest.raises(ValueError, match=r'bank\.background\.1\.coef') as refused:
+        edi.Project.load(str(folder))
+    assert 'delete' in str(refused.value)
+    assert 'older' not in str(refused.value)
+
+
 def test_an_item_the_atom_no_longer_has_is_left_out(fitted, capfd):
-    _add_start_rows(fitted, ('structure.Y1.adp_12', 0.1))
+    _add_start_rows(fitted, ('structure.Y1.crystalaxis_x', 0.1))
     project = edi.Project.load(str(fitted))
     assert capfd.readouterr().err.count(OUTDATED) == 1
     assert 'structure.cell.length_a' in project._undo_fit()[0]
 
 
 @pytest.mark.parametrize(
-    'name', ['structure.Y1.adp_izo', 'structure.Y9.fract_x', 'spodi.broad_gaus_u', 'spodj.scale_x']
+    'name', ['structure.Y1.adp_izo', 'structure.Y9.fract_w', 'spodi.broad_gaus_u', 'spodj.scale_x']
 )
 def test_a_misspelt_start_value_is_refused_with_advice(fitted, name):
     _add_start_rows(fitted, (name, 0.1))

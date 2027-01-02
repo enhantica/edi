@@ -7600,7 +7600,8 @@ static void read_relation_rows(const Block& block, const std::string& where, Pro
                 legacy_names, experiment_versions,
                 loop_cell(*aliases, row, "_alias.parameter_unique_name", where));
             // An older file's position name is refused, never guessed.
-            refuse_older_parameter_name(project, name);
+            // The names of an experiment that is gone cannot be told from older ones; what is missing is said with its remedy.
+            if (holds_experiment(project, name.substr(0, name.find('.')))) refuse_older_parameter_name(project, name);
             alias.parameter_unique_name = name;
             project.aliases.push_back(alias);
         }
@@ -7971,8 +7972,9 @@ static std::vector<std::string> gone_from_record(const Block& block, const std::
 
 // Whether what start value's row `id` belongs to is gone. Its owner is a leading part of the id: a structure
 // (`structure.si`), an atom (`structure.O`, `structure.si.O`), an experiment (`hrpt`), a phase (`hrpt.si`). The owner is gone
-// when it has no parameter left and the fit's record names it. Or the owner is there without the parameter, as when an
-// atom's displacement became anisotropic: then the item is one of edi's. Anything else is a typing error.
+// when it has no parameter left and the fit's record names it. The record names only what was fitted, so a row with an item
+// of edi's is also one of what is gone: its owner is not there (an atom whose B was tied), or is there without the item (one
+// whose displacement became anisotropic). Anything else is a typing error.
 static bool start_owner_is_gone(const std::string& id, const std::map<std::string, Parameter*>& slots,
                                 const std::vector<std::string>& gone) {
     const auto has_part = [](const std::string& name, const std::string& part) {
@@ -7991,9 +7993,11 @@ static bool start_owner_is_gone(const std::string& id, const std::map<std::strin
         const auto next = slots.lower_bound(owner);
         if (next == slots.end() || !next->first.starts_with(owner)) {
             const std::string part = id.substr(from, dot - from);
-            return std::ranges::any_of(gone, [&](const std::string& name) {
-                return has_part(name, part) && (of_structure || name == experiment || name.starts_with(experiment + "."));
-            });
+            if (std::ranges::any_of(gone, [&](const std::string& name) {
+                    return has_part(name, part) && (of_structure || name == experiment || name.starts_with(experiment + "."));
+                }))
+                return true;
+            break;
         }
         from = dot + 1;
     }
@@ -8001,7 +8005,7 @@ static bool start_owner_is_gone(const std::string& id, const std::map<std::strin
     constexpr std::array experiment_kinds{"peak_profile", "instrument_profile", "instrument", "absorption",
                                           "linked_structure", "preferred_orientation"};
     const auto is_item = [&](const char* kind) {
-        return detail::is_numeric_dictionary_name(std::string("_") + kind + "." + id.substr(from));
+        return detail::is_numeric_dictionary_name(std::string("_") + kind + id.substr(id.rfind('.')));
     };
     return of_structure ? std::ranges::any_of(structure_kinds, is_item) : std::ranges::any_of(experiment_kinds, is_item);
 }
