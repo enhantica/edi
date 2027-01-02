@@ -3338,7 +3338,7 @@ void Session::syncTextMessages() {
 }
 
 void Session::syncCalculationMessages() {
-    if (project_ != nullptr) project_->tellOpenedWarnings();
+    if (project_ != nullptr) project_->tellCalculationWarnings();
     // One message per distinct refusal: a project-wide refusal reaches every experiment's pattern alike.
     QStringList refusals;
     if (project_ != nullptr) {

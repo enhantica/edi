@@ -1705,17 +1705,26 @@ std::string incomplete_neutron_lengths_note(const Project& project) {
            shares + "). The fitted scale, occupancies, displacement parameters and magnetic moments can be wrong.";
 }
 
-std::vector<std::string> new_reciprocal_notes(const Project& project) {
+std::vector<std::string> new_reciprocal_notes(const Project& project, std::vector<std::string>* ended) {
+    static std::mutex mutex;
+    static std::map<std::pair<std::uint64_t, std::string>, std::string> told;  // the last note of each experiment
+    const std::lock_guard<std::mutex> lock(mutex);
     std::vector<std::string> notes;
     for (const auto& experiment : project.experiments) {
         if (experiment->reflections || experiment->effective_beam_mode() != BeamModeEnum::TIME_OF_FLIGHT) continue;
         const double value = experiment->instrument.calib_d_to_tof_reciprocal.value.get();
-        if (value == 0.0 || !first_told(project, "1/d " + experiment->name.value())) continue;
-        notes.push_back(detail::joined(
-            {"Experiment '", experiment->name.value(), "' holds the time-of-flight term ",
-             shown_label("instrument.calib_d_to_tof_reciprocal"), " = ", detail::relation_number(value),
-             ". EasyDiffraction does not use it: each peak is calculated ", detail::relation_number(std::abs(value)),
-             "/d µs ", value > 0.0 ? "earlier" : "later", " than with it (d in Å). Check the peak positions at small d."}));
+        std::string& last = told[{project.message_scope, experiment->name.value()}];
+        std::string note;
+        if (value != 0.0)
+            note = detail::joined(
+                {"Experiment '", experiment->name.value(), "' holds the time-of-flight term ",
+                 shown_label("instrument.calib_d_to_tof_reciprocal"), " = ", detail::relation_number(value),
+                 ". EasyDiffraction does not use it: each peak is calculated ", detail::relation_number(std::abs(value)),
+                 "/d µs ", value > 0.0 ? "earlier" : "later", " than with it (d in Å). Check the peak positions at small d."});
+        if (note == last) continue;
+        if (ended && !last.empty()) ended->push_back(last);
+        if (!note.empty()) notes.push_back(note);
+        last = std::move(note);
     }
     return notes;
 }
@@ -15349,6 +15358,7 @@ std::mutex engine_warnings_mutex;
 struct EngineWarning {
     std::uint64_t scope = 0;  // of the project it is about
     std::string text;
+    bool own = false;  // edi's, not the engine's
     bool operator==(const EngineWarning&) const = default;
 };
 std::vector<EngineWarning> engine_warnings;
@@ -15425,7 +15435,7 @@ void collect_diagnostic(const std::string& severity, const std::string& code, co
         if (std::ranges::find(*engine_warnings_read, message) == engine_warnings_read->end()) engine_warnings_read->push_back(message);
         return;
     }
-    EngineWarning warning{messages_here != 0 ? messages_here : messages_of.load(), message};
+    EngineWarning warning{messages_here != 0 ? messages_here : messages_of.load(), message, code.starts_with("edi.")};
     const std::lock_guard<std::mutex> lock(engine_warnings_mutex);
     if (warning.scope >= engine_warnings_from && std::ranges::find(engine_warnings, warning) == engine_warnings.end()) {
         engine_warnings.push_back(std::move(warning));
@@ -15470,6 +15480,16 @@ std::vector<std::string> take_engine_warnings() {
         if (std::ranges::find(taken, warning.text) == taken.end()) taken.push_back(std::move(warning.text));
     }
     engine_warnings.clear();
+    return taken;
+}
+
+std::vector<std::string> take_calculation_notes() {
+    const std::lock_guard<std::mutex> lock(engine_warnings_mutex);
+    std::vector<std::string> taken;
+    std::erase_if(engine_warnings, [&taken](const EngineWarning& warning) {
+        if (warning.own && std::ranges::find(taken, warning.text) == taken.end()) taken.push_back(warning.text);
+        return warning.own;
+    });
     return taken;
 }
 
@@ -21232,8 +21252,8 @@ const bool peak_shapes_ready = [] {
     return true;
 }();
 
-// What the calculation leaves out, said once for each such set of atoms and each such experiment of a project: by its
-// loading, else by the first calculation or fit that has them.
+// What the calculation leaves out, said once for each such set of atoms and each such value of an experiment: by the
+// project's loading, else by the first calculation or fit that has them.
 void warn_of_parts_not_used(const Project& project) {
     const auto say = [&project](const std::string& code, const std::string& note) {
         messages_of = messages_here = project.message_scope;
@@ -21241,7 +21261,13 @@ void warn_of_parts_not_used(const Project& project) {
     };
     if (const std::string note = incomplete_neutron_lengths_note(project); !note.empty() && first_told(project, note))
         say("edi.scattering.real_part_only", note);
-    for (const std::string& note : new_reciprocal_notes(project)) say("edi.instrument.reciprocal_not_used", note);
+    std::vector<std::string> ended;
+    const std::vector<std::string> notes = new_reciprocal_notes(project, &ended);
+    if (!ended.empty()) {  // a value dragged past is not said
+        const std::lock_guard<std::mutex> lock(engine_warnings_mutex);
+        std::erase_if(engine_warnings, [&ended](const EngineWarning& warning) { return warning.own && std::ranges::find(ended, warning.text) != ended.end(); });
+    }
+    for (const std::string& note : notes) say("edi.instrument.reciprocal_not_used", note);
 }
 
 // An automatic background of data with only zero counts stays as it was. Said once for each such data of a project,

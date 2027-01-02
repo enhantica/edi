@@ -16381,8 +16381,16 @@ void ProjectViewModel::takeStaged(const QString& directory, const edi::Project& 
     if (!retired_ && !scan.unsaved.isEmpty()) emit message(scan.unsaved);
 }
 
-void ProjectViewModel::tellOpenedWarnings() {
-    if (calculated_once_ && !std::exchange(opened_told_, true)) tellEngineWarnings();
+void ProjectViewModel::tellCalculationWarnings() {
+    if (!calculated_once_) return;
+    if (!std::exchange(opened_told_, true)) return tellEngineWarnings();
+    if (fit_ != nullptr && fit_->running()) return;  // said at its end
+    for (const std::string& note : edi::take_calculation_notes()) {
+        const QString text = QString::fromStdString(note);
+        if (engine_told_.contains(text)) continue;
+        engine_told_ << text;
+        emit message(text);
+    }
 }
 
 void ProjectViewModel::tellEngineWarnings() {
