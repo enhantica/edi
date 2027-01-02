@@ -692,18 +692,21 @@ private slots:
         QVERIFY(refused({{start + "hrpt.background.3 ", start + "hrpt.background.3x "}}).find("'hrpt.background.3x' names no _fit_parameter row") != std::string::npos);
         const std::pair<std::string, std::string> gone{"\nhrpt.background.3.intensity ", "\nhrpt.background.99.intensity "};
         QCOMPARE(named({gone}), lost);
-        // A point's name is free, so a misspelt one cannot be told from a point that was removed: the project opens and names
-        // the row it left out. One that the fit's list explains is not named.
+        // A start value of nothing is a typing error, also beside a parameter that is gone: the row that says its uncertainty
+        // has lost it.
         const std::string starts = "_fit_parameter.start_tied\n";
+        QVERIFY(refused({gone, {starts + "hrpt.background.3 ", starts + "hrpt.background.5x "}}).find("_fit_parameter row 'hrpt.background.5x' names no parameter") != std::string::npos);
+        // A point's name is free, so one misspelt in both rows cannot be told from a point that was removed: the project opens
+        // and names the row it left out. One that the fit's list explains is not named.
         const auto said = [&](const Changes& changes) {
             std::string all;
             (void)edi::load_project(edited(changes), edi::WarningSink([&all](const std::string& message) { all += message + "\n"; }));
             return all;
         };
-        const Changes misspelt{gone, {starts + "hrpt.background.3 ", starts + "hrpt.background.5x "}};
+        const Changes misspelt{gone, {starts + "hrpt.background.3 ", starts + "hrpt.background.5x "}, {start + "hrpt.background.3 ", start + "hrpt.background.5x "}};
         QCOMPARE(named(misspelt), lost);
         QVERIFY(said(misspelt).find("Left out of _fit_parameter in analysis.edi, as the project has no such parameter: 'hrpt.background.5x'. ") != std::string::npos);
-        QVERIFY(said({gone, {starts + "hrpt.background.3 ", starts + "hrpt.background.99 "}}).find("Left out") == std::string::npos);
+        QVERIFY(said({gone, {starts + "hrpt.background.3 ", starts + "hrpt.background.99 "}, {start + "hrpt.background.3 ", start + "hrpt.background.99 "}}).find("Left out") == std::string::npos);
         // The Text tab shows no row of what was gone, so there the same row was typed.
         {
             const edi::Project open = edi::load_project(folder, quiet);

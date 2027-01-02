@@ -8084,6 +8084,10 @@ static std::vector<std::string> read_fit_parameter_state(const Block& block, con
     }
     const std::vector<std::string> gone = read_fitted_parameters(block, project, legacy_names, experiment_versions, where);
     std::vector<std::string> unexplained;
+    const auto refuse_start = [&where](const std::string& id) {
+        throw IoError(detail::joined({"analysis.edi: _fit_parameter row '", id, "' names no parameter: ", where,
+                                      ". The row only serves Undo of the last fit: correct its id or delete it"}));
+    };
     // Read the persisted pre-fit snapshot back onto the model. Each row's id resolves
     // through the SAME slot walk the writer emits from, so the two cannot drift; a duplicate
     // id is refused, one of a parameter that is gone is left out: there is nothing to put its
@@ -8146,8 +8150,7 @@ static std::vector<std::string> read_fit_parameter_state(const Block& block, con
                 std::ranges::none_of(gone, [&id](const std::string& name) { return is_start_of(id, name); }) &&
                 !start_owner_is_gone(id, slot_map, gone_names)) {
                 if (own_text || !start_owner_can_be_gone(id))
-                    throw IoError(detail::joined({"analysis.edi: _fit_parameter row '", id, "' names no parameter: ", where,
-                                                  ". The row only serves Undo of the last fit: correct its id or delete it"}));
+                    refuse_start(id);
                 unexplained.push_back(id);
             }
             Parameter* const slot = is_gone ? &gone_starts[id] : found->second;
@@ -8180,8 +8183,11 @@ static std::vector<std::string> read_fit_parameter_state(const Block& block, con
         seed_positional_start_companions(project, tied_rows, where);
     }
     for (const auto& [id, read] : had_none)
-        if (!read)
+        if (!read) {
+            // With one start value left out, its name was misspelt. Of several it is not known which.
+            if (unexplained.size() == 1) refuse_start(unexplained.front());
             throw IoError(detail::joined({"analysis.edi: _fit_start_state row '", id, "' names no _fit_parameter row: ", where}));
+        }
     if (project.fit_result.lost_part) return unexplained;
     std::set<std::string> present;
     for (const NamedSlot& slot : named_slots(project)) present.insert(slot.unique_name);
