@@ -92,13 +92,13 @@ def test_a_stopped_scan_goes_on_in_joint_past_a_file_of_zeros(tmp_path, stopped)
     )
 
 
-@pytest.mark.parametrize('mode', ['joint', 'sequential'])
-def test_a_scan_skips_a_position_its_excluded_regions_leave_empty(tmp_path, mode):
-    first, *others = joint_series.POINTS
-    directory = joint_scan(tmp_path / 'scan')
-    file = directory / 'scan' / f'{first}_b5.xy'
-    lines = file.read_text().splitlines(keepends=True)
-    file.write_text(''.join(line for line in lines if float(line.split()[0]) < 30))
+def below_30(path):
+    """Keep only the points of a file under 30 degrees."""
+    lines = path.read_text().splitlines(keepends=True)
+    path.write_text(''.join(line for line in lines if float(line.split()[0]) < 30))
+
+
+def exclude_below_30(directory):
     experiment = directory / 'experiments/0_zeta.edi'
     region = 'loop_\n_excluded_region.id\n_excluded_region.start\n_excluded_region.end\n1 0 30\n\n'
     text = experiment.read_text()
@@ -106,6 +106,14 @@ def test_a_scan_skips_a_position_its_excluded_regions_leave_empty(tmp_path, mode
     experiment.write_text(
         text.replace('loop_\n_data.two_theta', region + 'loop_\n_data.two_theta')
     )
+
+
+@pytest.mark.parametrize('mode', ['joint', 'sequential'])
+def test_a_scan_skips_a_position_its_excluded_regions_leave_empty(tmp_path, mode):
+    first, *others = joint_series.POINTS
+    directory = joint_scan(tmp_path / 'scan')
+    below_30(directory / 'scan' / f'{first}_b5.xy')
+    exclude_below_30(directory)
     project = edi.Project.load(directory)
     project.analysis.fitting_mode = mode
     project.analysis.fit()
@@ -113,3 +121,19 @@ def test_a_scan_skips_a_position_its_excluded_regions_leave_empty(tmp_path, mode
     assert [row['point'] for row in rows(directory / 'analysis/results.csv')] == others, (
         'The positions with points outside the region are fitted'
     )
+
+
+def test_a_fitted_file_that_a_region_empties_later_keeps_its_results(tmp_path):
+    first, *_ = joint_series.POINTS
+    directory = joint_scan(tmp_path / 'scan')
+    below_30(directory / 'scan' / f'{first}_b5.xy')
+    edi.Project.load(directory).analysis.fit()
+    before = joint_rows(directory)
+    assert first in {row['point'] for row in before}, 'The position is fitted without a region'
+    exclude_below_30(directory)
+    project = edi.Project.load(directory)
+    with pytest.raises(ValueError, match='Reset fits') as refusal:
+        project.analysis.fit()
+    assert f'{first}_b5.xy' in str(refusal.value), 'The refusal names the file that is empty now'
+    assert 'excluded regions' in str(refusal.value), 'It gives the reason'
+    assert joint_rows(directory) == before, 'The results of the earlier fit stay'

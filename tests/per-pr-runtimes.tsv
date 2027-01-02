@@ -2304,6 +2304,21 @@ UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_unpacked_hidden_mem
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_unpacked_hidden_members.cpp::an archive whose only folder starts with a point says why it does not open
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_unpacked_hidden_members.cpp::files the system adds by itself are left out without a warning
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_unpacked_hidden_members.cpp::opening an archive names the hidden files it left out
+UNMEASURED:awaiting-ci	tests/integration/py/test_absorbing_neutron_lengths.py::test_an_absorber_is_named_once_with_its_share[113Cd]
+UNMEASURED:awaiting-ci	tests/integration/py/test_absorbing_neutron_lengths.py::test_an_absorber_is_named_once_with_its_share[Cd-La]
+UNMEASURED:awaiting-ci	tests/integration/py/test_absorbing_neutron_lengths.py::test_an_absorber_is_named_once_with_its_share[Gd-Cd]
+UNMEASURED:awaiting-ci	tests/integration/py/test_absorbing_neutron_lengths.py::test_an_absorber_is_named_once_with_its_share[Gd]
+UNMEASURED:awaiting-ci	tests/integration/py/test_absorbing_neutron_lengths.py::test_an_absorber_is_named_once_with_its_share[Sm-Eu-B]
+UNMEASURED:awaiting-ci	tests/integration/py/test_absorbing_neutron_lengths.py::test_an_absorber_set_later_is_named_by_the_next_calculation
+UNMEASURED:awaiting-ci	tests/integration/py/test_absorbing_neutron_lengths.py::test_an_extracted_phase_does_not_silence_a_calculated_one
+UNMEASURED:awaiting-ci	tests/integration/py/test_absorbing_neutron_lengths.py::test_nothing_is_said_where_nothing_that_matters_is_left_out[le-bail]
+UNMEASURED:awaiting-ci	tests/integration/py/test_absorbing_neutron_lengths.py::test_nothing_is_said_where_nothing_that_matters_is_left_out[own-length-of-an-ion]
+UNMEASURED:awaiting-ci	tests/integration/py/test_absorbing_neutron_lengths.py::test_nothing_is_said_where_nothing_that_matters_is_left_out[own-length]
+UNMEASURED:awaiting-ci	tests/integration/py/test_absorbing_neutron_lengths.py::test_nothing_is_said_where_nothing_that_matters_is_left_out[pawley]
+UNMEASURED:awaiting-ci	tests/integration/py/test_absorbing_neutron_lengths.py::test_nothing_is_said_where_nothing_that_matters_is_left_out[weak-absorber]
+UNMEASURED:awaiting-ci	tests/integration/py/test_absorbing_neutron_lengths.py::test_nothing_is_said_where_nothing_that_matters_is_left_out[x-rays]
+UNMEASURED:awaiting-ci	tests/integration/py/test_absorbing_neutron_lengths.py::test_the_share_is_of_the_table_the_experiment_uses[by-default]
+UNMEASURED:awaiting-ci	tests/integration/py/test_absorbing_neutron_lengths.py::test_the_share_is_of_the_table_the_experiment_uses[by-name]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_adp_exact_zeros.py::test_isotropic_tensor_preserves_exact_zeros_and_oblique_values[change-Bani-cubic]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_adp_exact_zeros.py::test_isotropic_tensor_preserves_exact_zeros_and_oblique_values[change-Bani-hexagonal]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_adp_exact_zeros.py::test_isotropic_tensor_preserves_exact_zeros_and_oblique_values[change-Bani-monoclinic]
@@ -246472,6 +246487,11 @@ UNMEASURED:expected-red-on-baseline	tests/integration/py/test_unmeasured_powder_
 0.000	tests/integration/py/test_unmeasured_visibility.py::test_tof_offset_refuses_only_a_measured_channel[measured-linked]
 0.030	tests/integration/py/test_unmeasured_visibility.py::test_tof_offset_refuses_only_a_measured_channel[padding-embedded]
 0.030	tests/integration/py/test_unmeasured_visibility.py::test_tof_offset_refuses_only_a_measured_channel[padding-linked]
+UNMEASURED:awaiting-ci	tests/integration/py/test_unused_tof_reciprocal.py::test_a_term_of_zero_is_not_named
+UNMEASURED:awaiting-ci	tests/integration/py/test_unused_tof_reciprocal.py::test_a_typed_term_is_named_by_the_first_calculation[-0.75-later]
+UNMEASURED:awaiting-ci	tests/integration/py/test_unused_tof_reciprocal.py::test_a_typed_term_is_named_by_the_first_calculation[2.5-earlier]
+UNMEASURED:awaiting-ci	tests/integration/py/test_unused_tof_reciprocal.py::test_the_term_is_named_at_the_import_and_at_each_opening[-0.75-later]
+UNMEASURED:awaiting-ci	tests/integration/py/test_unused_tof_reciprocal.py::test_the_term_is_named_at_the_import_and_at_each_opening[2.5-earlier]
 0.210	tests/integration/py/test_wasm_ci_inputs.py::test_browser_build_and_tests_follow_full_matrix[pull_request-dev-None-False-False]
 0.240	tests/integration/py/test_wasm_ci_inputs.py::test_browser_build_and_tests_follow_full_matrix[pull_request-main-None-False-False]
 0.190	tests/integration/py/test_wasm_ci_inputs.py::test_browser_build_and_tests_follow_full_matrix[push--refs/heads/dev-False-False]
@@ -353605,6 +353625,7 @@ UNMEASURED:awaiting-ci	tests/system/py/test_zero_count_files_app.py::test_the_ap
 UNMEASURED:awaiting-ci	tests/system/py/test_zero_count_files_app.py::test_the_app_shows_zero_counts[test_scan_shows_every_file:first]
 UNMEASURED:awaiting-ci	tests/system/py/test_zero_count_files_app.py::test_the_app_shows_zero_counts[test_scan_shows_every_file:middle]
 UNMEASURED:awaiting-ci	tests/system/py/test_zero_count_files_app.py::test_the_app_shows_zero_counts[test_scan_shows_every_file:none]
+UNMEASURED:awaiting-ci	tests/system/py/test_zero_count_joint_scan.py::test_a_fitted_file_that_a_region_empties_later_keeps_its_results
 UNMEASURED:awaiting-ci	tests/system/py/test_zero_count_joint_scan.py::test_a_joint_scan_skips_a_position_with_a_file_of_zeros[T050K]
 UNMEASURED:awaiting-ci	tests/system/py/test_zero_count_joint_scan.py::test_a_joint_scan_skips_a_position_with_a_file_of_zeros[T300K]
 UNMEASURED:awaiting-ci	tests/system/py/test_zero_count_joint_scan.py::test_a_joint_scan_skips_a_position_with_a_file_of_zeros[T500K]

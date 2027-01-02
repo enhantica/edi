@@ -8604,6 +8604,14 @@ static Project load_project_folder(const std::string& given, const WarningSink& 
                  "_magnetic_form_factor.ion");
         }
     }
+    if (const std::string note = incomplete_neutron_lengths_note(project);
+        !note.empty() && first_told(project, note)) {
+        warn(note);
+    }
+    // The opening of a project only: an import says it of its own file.
+    if (as_read) {
+        for (const std::string& note : new_reciprocal_notes(project)) warn(note);
+    }
     rename_for_saving(project, on_warning);
     if (relations_hold) {
         remember_saved_scan_names(project);
