@@ -21,7 +21,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 LIST = 'app/CMakeLists.txt'
 # What the web build defines, and what it does not. A name in neither keeps both sides of its #if.
-VALUES = {'EDI_APP_ASSISTANT': False, 'EDI_APP_VOICE': False, '__EMSCRIPTEN__': True}
+VALUES = {
+    'EDI_APP_ASSISTANT': False,
+    'EDI_APP_VOICE': False,
+    'EDI_UI_INSTRUMENTATION': False,
+    '__EMSCRIPTEN__': True,
+}
 DEFINED = {'__EMSCRIPTEN__': True, 'Q_OS_WASM': True, 'EDI_APP_ASSISTANT': True} | dict.fromkeys(
     ('_WIN32', '_MSC_VER', '__APPLE__', 'Q_OS_WIN', 'Q_OS_MACOS', 'EDI_HAS_NATIVE_MATH'), False
 )
@@ -178,7 +183,7 @@ def uses(text: str, free: set[str], classes: dict[str, set[str]]) -> list[tuple[
             own = bool(
                 re.search(rf'\b[\w>&*]+[\s&*]+{function}\s*\([^;{{}}]*\)\s*(?:\w+\s*)*\{{', text)
             )
-        calls = rf'(?<![\w.>~]){"edi_app::" if own else "(?:edi_app::|::)?"}{function}\s*\('
+        calls = rf'(?<![\w.>~:]){"edi_app::" if own else "(?:edi_app::|::)?"}{function}\s*\('
         found += [(m.start(), f'{function}()') for m in re.finditer(calls, text)]
     for name, functions in classes.items():
         if name not in text:
@@ -234,6 +239,8 @@ ALLOWED = {
     'a call for the desktop': '#if EDI_APP_ASSISTANT && !defined(__EMSCRIPTEN__)\n'
     'void f() { wrap(0); }\n#endif\n',
     'the else of a web part': '#ifdef __EMSCRIPTEN__\n#else\nvoid f() { wrap(0); }\n#endif\n',
+    'a part of the observation trace': '#if EDI_UI_INSTRUMENTATION\nvoid f() { wrap(0); }\n#endif\n',
+    'the same name elsewhere': 'void f() { edi::wrap(0); Other::wrap(0); }\n',
     'a member of that name': 'void f(Other& o) { o.wrap(0); }\n',
     'a function of its own': 'void Other::wrap(int) {}\nvoid Other::f() { wrap(0); }\n',
     'a comment and a text': '// wrap(0)\nconst char* t = "wrap(0)";\n',

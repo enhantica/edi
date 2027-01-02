@@ -182,7 +182,8 @@ link to download it. `tools/ci/wasm-assistant-check.sh` runs after every kit lin
 
 A source that stays may include the header of one that is left out, so a call to its functions compiles and only the
 linker finds it, at the end of the web build. `tools/checks/web_calls.py`, part of `tools/ci/lint.sh`, finds such a call
-in the text: the use belongs under `#if EDI_APP_ASSISTANT`.
+in the text: the use belongs under `#if EDI_APP_ASSISTANT`. A member function called on an object made elsewhere is
+still found only by the linker.
 
 ## Consequences
 
