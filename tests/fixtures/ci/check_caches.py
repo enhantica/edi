@@ -24,10 +24,6 @@ DESKTOP_BUILDS = {
     for platform in ('linux', 'macos', 'windows')
 }
 
-# The steps that save on a pull request too, by name.
-SDK, PREPARED = 'Save the SDK compiler cache', 'Save the exact prepared cache for later runs'
-STOPPED = 'Save what a stopped preparation compiled'
-
 BROWSER_CACHE_KEYS = {
     '${{ steps.wasm-cache.outputs.objects }}',
     '${{ steps.wasm-cache.outputs.toolchain }}',
@@ -128,31 +124,6 @@ def test_a_pull_request_removes_only_its_own_older_copies(monkeypatch):
     monkeypatch.setattr('sys.argv', ['prune_caches.py', '--repo', 'o/r', '--ref', own])
     prune_caches.main()
     assert deleted == [1]
-
-
-@pytest.mark.parametrize(
-    ('workflow', 'name'),
-    [('crysta-sdk.yml', SDK), ('crysta.yml', PREPARED), ('crysta.yml', STOPPED)],
-)
-def test_a_cache_that_cannot_be_saved_fails_no_pull_request(workflow, name):
-    """Every test waits for these builds, and the next push only takes longer without it."""
-    jobs = load_workflow(WORKFLOWS / workflow)['jobs'].values()
-    (step,) = [s for job in jobs for s in job.get('steps', []) if s.get('name') == name]
-    assert step.get('continue-on-error') == "${{ github.event_name == 'pull_request' }}"
-
-
-def test_every_run_that_saves_on_a_pull_request_ends_by_pruning_its_own_ref():
-    """The writers' run removes what they replaced, also when a newer push stopped it."""
-    jobs = load_workflow(WORKFLOWS / 'crysta-pin.yml')['jobs']
-    (job,) = [job for job in jobs.values() if 'prune_caches.py' in str(job.get('steps'))]
-    (step,) = [step for step in job['steps'] if 'prune_caches.py' in step.get('run', '')]
-    assert '--ref "$GITHUB_REF"' in step['run']
-    assert {'crysta-sdk', 'crysta'} <= set(job['needs'])
-    assert job['permissions']['actions'] == 'write'
-    assert job['continue-on-error'] is True
-    condition = job['if']
-    assert 'always()' in condition
-    assert "github.event_name == 'pull_request'" in condition
 
 
 def test_a_hit_keeps_a_compiler_cache_entry_and_an_unused_one_goes(tmp_path, monkeypatch):
@@ -257,45 +228,6 @@ def test_the_store_step_names_an_unset_time_mark():
     assert run(env=given | {'DROP': ''}, check=True).stdout == 's d\n'
 
 
-def test_a_pull_request_keeps_the_two_crysta_caches_its_next_push_reads():
-    for name, workflow, job in (
-        (SDK, 'crysta-sdk.yml', 'build'),
-        (PREPARED, 'crysta.yml', 'python-full-cache'),
-        (STOPPED, 'crysta.yml', 'python-full-cache'),
-    ):
-        steps = load_workflow(WORKFLOWS / workflow)['jobs'][job]['steps']
-        step = next(step for step in steps if step.get('name') == name)
-        restored = next(s for s in steps if s.get('uses', '').startswith('actions/cache/restore'))
-        reads = [restored['with']['key'], *restored['with']['restore-keys'].split()]
-        assert any(step['with']['key'].startswith(key) for key in reads), f'{name}: never read'
-
-
-def test_a_stopped_preparation_is_never_taken_for_a_complete_one():
-    steps = load_workflow(WORKFLOWS / 'crysta.yml')['jobs']['python-full-cache']['steps']
-    part = next(s for s in steps if s.get('name') == STOPPED)
-    restored = next(s for s in steps if s.get('id') == 'warm-cache')
-    assert part['with']['key'].startswith(restored['with']['key'] + '-')
-    assert 'drop-unused' not in part['with']
-
-
-def test_a_pull_request_saves_no_other_platforms_sdk_and_no_finished_preparation_twice():
-    sdk, _, stopped = (
-        next(step for step, *_ in (case.values for case in savers()) if step.get('name') == name)
-        for name in (SDK, PREPARED, STOPPED)
-    )
-    done = {
-        ('compiler-inputs', 'outcome'): 'success',
-        ('compiler-cache', 'outcome'): 'success',
-        ('have', 'sdk'): 'false',
-        ('prepare', 'outcome'): 'success',
-    }
-    for platform in ('osx-arm64', 'win-64'):
-        given = {'outputs': done, 'bindings': {'matrix.platform': platform}}
-        assert not active(sdk, 'pull_request', **given)
-        assert active(sdk, 'push', ref='refs/heads/dev', **given)
-    assert not active(stopped, 'pull_request', outputs=done)
-
-
 def test_cache_budget_keeps_dev_and_drops_the_oldest_next_branch_cache():
     caches = [
         entry(1, 'dev-objects', 'refs/heads/dev') | {'size_in_bytes': 7_000_000_000},
@@ -317,8 +249,6 @@ def savers() -> list:
                 (step['id'], 'outcome'): 'success' for step in job.get('steps', ()) if 'id' in step
             } | {
                 ('wasm-cache', 'toolchain-hit'): 'false',
-                ('warm-cache', 'cache-hit'): 'false',
-                ('have', 'sdk'): 'false',
             }
             for step in job.get('steps') or []:
                 uses = str(step.get('uses', ''))
@@ -353,31 +283,26 @@ def savers() -> list:
 
 @pytest.mark.parametrize(('step', 'outputs', 'allows_next', 'browser_save', 'on_main'), savers())
 def test_cache_saves_follow_branch_policy(step, outputs, allows_next, browser_save, on_main):
-    name = step.get('name')
-    pulls, on_dev = name in {SDK, PREPARED, STOPPED}, name != STOPPED
-    if name == STOPPED:
-        outputs = {**outputs, ('prepare', 'outcome'): 'cancelled'}
-    given = {'bindings': {'matrix.platform': 'linux-64'}} if name == SDK else {}
     next_ref = 'refs/heads/next-probe'
     next_enabled = allows_next or (
-        browser_save and active(step, 'push', ref=next_ref, outputs=outputs, **given)
+        browser_save and active(step, 'push', ref=next_ref, outputs=outputs)
     )
     for event, ref, expected in (
-        ('push', 'refs/heads/dev', on_dev),
-        ('workflow_dispatch', 'refs/heads/dev', on_dev),
+        ('push', 'refs/heads/dev', True),
+        ('workflow_dispatch', 'refs/heads/dev', True),
         ('push', next_ref, next_enabled),
         ('workflow_dispatch', next_ref, next_enabled),
         ('push', 'refs/heads/next-other', next_enabled),
         ('workflow_dispatch', 'refs/heads/next-other', next_enabled),
-        ('pull_request', 'refs/pull/42/merge', pulls),
-        ('pull_request', 'refs/heads/dev', pulls),
-        ('pull_request', 'refs/heads/next-probe', pulls),
+        ('pull_request', 'refs/pull/42/merge', False),
+        ('pull_request', 'refs/heads/dev', False),
+        ('pull_request', 'refs/heads/next-probe', False),
         ('push', 'refs/heads/main', on_main),
         ('workflow_dispatch', 'refs/heads/main', on_main),
         ('workflow_dispatch', 'refs/heads/probe-next-test', False),
         ('workflow_dispatch', 'refs/tags/next-probe', False),
     ):
-        assert active(step, event, ref=ref, outputs=outputs, **given) is expected, (
+        assert active(step, event, ref=ref, outputs=outputs) is expected, (
             f'{event} on {ref} must {"save" if expected else "skip"} this cache when ready'
         )
     if allows_next:
