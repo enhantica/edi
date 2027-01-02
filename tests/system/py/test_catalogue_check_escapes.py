@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import sys
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -20,6 +21,7 @@ from tests.fixtures.example_catalogue.current_selection import (
     tutorial_case_ids,
 )
 from tests.integration.py.test_example_catalogue import page_cases, selected
+from tools.testing.second_names import second_names
 
 pytestmark = pytest.mark.live_examples(
     'The release checker and packaging must refuse corrupted published catalogue data.'
@@ -41,9 +43,9 @@ def write_json(path, value):
     replace(path, json.dumps(value, indent=2) + '\n')
 
 
-def copy_fixture(source, destination):
+def copy_fixture(source, destination, link):
     try:
-        os.link(source, destination)
+        link(source, destination)
     except OSError as error:
         if error.errno != errno.EXDEV:
             raise
@@ -53,12 +55,18 @@ def copy_fixture(source, destination):
             Path(destination).symlink_to(source)
 
 
+@pytest.fixture
 def clone(tmp_path):
+    with second_names() as link:
+        yield copy_catalogue(tmp_path, partial(copy_fixture, link=link))
+
+
+def copy_catalogue(tmp_path, copy):
     assert (ROOT / CHECKER).is_file(), 'The catalogue needs its executable consistency check'
     # The check also reads the lesson records, for the cases Python lessons prepare.
     folders = ['docs/user/cli', 'docs/user/tutorials', 'docs/user/lessons/records', 'app/examples']
     for name in folders:
-        shutil.copytree(ROOT / name, tmp_path / name, copy_function=copy_fixture)
+        shutil.copytree(ROOT / name, tmp_path / name, copy_function=copy)
     shutil.copytree(ROOT / 'tools', tmp_path / 'tools')
     for name in ['app/CMakeLists.txt', 'mkdocs.yml', 'pixi.toml']:
         target = tmp_path / name
@@ -113,8 +121,8 @@ def damage_downloaded_load(root, *, notebook):
         'unlisted-dataset',
     ],
 )
-def test_check_refuses_each_broken_catalogue_form(tmp_path, damage):  # noqa: PLR0912, PLR0914 - damage matrix
-    root = clone(tmp_path)
+def test_check_refuses_each_broken_catalogue_form(clone, damage):  # noqa: PLR0912, PLR0914 - damage matrix
+    root = clone
     baseline = check(root)
     assert baseline.returncode == 0, 'The intact catalogue must pass before each damage control'
     case = HO_NI if damage in {'wrong-load', 'notebook-disagrees', 'double-load'} else SPECIMEN
@@ -257,8 +265,8 @@ def change_tutorial_files(root, change, original, replacement):
 
 
 @pytest.mark.parametrize('change', ['deletion', 'substitution', 'permutation'])
-def test_owner_selection_rejects_coordinated_consumer_changes(tmp_path, change):
-    root = clone(tmp_path)
+def test_owner_selection_rejects_coordinated_consumer_changes(clone, change):
+    root = clone
     assert check(root).returncode == 0, 'Coordinated controls require an intact catalogue'
     original = SPECIMEN
     replacement = (
@@ -399,8 +407,8 @@ def prepared_load_control(root):
         'bare-project',
     ],
 )
-def test_check_requires_an_executable_load_in_both_tutorial_forms(tmp_path, damage):
-    root = clone(tmp_path)
+def test_check_requires_an_executable_load_in_both_tutorial_forms(clone, damage):
+    root = clone
     assert check(root).returncode == 0, 'The actual catalogue must pass before inert-load damage'
     prepared = prepared_load_control(root)
     assert_damaged_load(root, damage, *prepared, 'must open the prepared project')

@@ -37,6 +37,7 @@ from compression import zstd
 from tests.fixtures.e09_t75_workflow import STORE_ACTION, active, artifact_options, source_ci_jobs
 from tests.fixtures.fast_ci.workflow import run_shell
 from tests.integration.py import test_crysta_source_archive as source_archive
+from tools.testing.second_names import second_names
 
 ROOT = Path(__file__).resolve().parents[3]
 ORACLE = json.loads((ROOT / 'tests/fixtures/e04_t12_public_release/oracle.json').read_text())
@@ -2293,29 +2294,24 @@ def test_secret_scanner_checks_the_prepared_tree(tmp_path, publication_scan_part
         start = len(lines) * part // PUBLICATION_SCAN_PARTS
         end = len(lines) * (part + 1) // PUBLICATION_SCAN_PARTS
         target.write_bytes(b''.join(lines[start:end]))
-    linked = []
-    for relative in parts[part]:
-        source, target = ROOT / relative, prepared / relative
-        target.parent.mkdir(parents=True, exist_ok=True)
-        if source.is_symlink():
-            target.symlink_to(source.readlink())
-        else:
-            os.link(source, target)
-            linked.append(target)
-    # Part zero includes the largest indivisible input. Its five-second limit fired
-    # on the macOS system runner, where the full case took 5.18 seconds.
-    deadline = time.monotonic() + (8 if part == 0 else 5)
-    result = run(
-        sys.executable,
-        str(script('scan.py')),
-        '--tree',
-        str(prepared),
-        timeout=max(0, deadline - time.monotonic()),
-    )
-    # A later test may offer one of these files to the assistant, which takes no file with a
-    # second name.
-    for target in linked:
-        target.unlink()
+    with second_names() as link:
+        for relative in parts[part]:
+            source, target = ROOT / relative, prepared / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if source.is_symlink():
+                target.symlink_to(source.readlink())
+            else:
+                link(source, target)
+        # Part zero includes the largest indivisible input. Its five-second limit fired
+        # on the macOS system runner, where the full case took 5.18 seconds.
+        deadline = time.monotonic() + (8 if part == 0 else 5)
+        result = run(
+            sys.executable,
+            str(script('scan.py')),
+            '--tree',
+            str(prepared),
+            timeout=max(0, deadline - time.monotonic()),
+        )
     require_success(result, 'the production scanner must inspect every prepared-tree partition')
 
 

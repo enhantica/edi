@@ -108,8 +108,13 @@ TestCase {
         let previous = Qt.point(-1, -1);
         for (const [name, tooltip] of buttons) {
             const button = object("structure.toolbar." + name);
-            // The program finds the bonds after the atoms, and shows their button then.
-            tryVerify(() => button.visible && Ui.exposed(button), deadline(), " I18 available features have visible buttons: " + name);
+            // The toolbar gives a new button its place in a later layout: wait until two readings agree.
+            let place = "";
+            tryVerify(() => {
+                const at = button.mapToItem(view, 0, 0), now = [at.x, at.y, button.width, button.height].join(" "), stands = now === place;
+                place = now;
+                return stands && button.visible && Ui.exposed(button);
+            }, 2000, " I18 available features have visible buttons: " + name);
             compare(button.toolTip, tooltip, " I18 the ordered Structure control has its published tooltip: " + name);
             if (name !== "atoms")
                 compare(button.width, button.height, " I18 the icon buttons keep their square shape");
