@@ -247987,6 +247987,7 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_series_edit_history.py::test
 3.720	tests/system/app/test_series_edit_history.py::test_save_as_copies_every_joint_series_member[archive]
 4.510	tests/system/app/test_series_edit_history.py::test_save_as_copies_every_joint_series_member[folder]
 2.810	tests/system/app/test_series_edit_history.py::test_save_as_missing_joint_series_member_leaves_no_partial_copy
+0.002	tests/system/app/test_shipped_examples_open.py::test_every_shipped_example_opens_with_filled_tables
 UNMEASURED:failed-in-this-run	tests/system/app/test_shown_assistant_create_draft.py::test_shown_create_leaves_previous_project_draft_behind
 UNMEASURED:awaiting-uncontended-app-measurement	tests/system/app/test_shown_fit_free_boxes.py::test_discarded_shown_fit_restores_every_box
 UNMEASURED:awaiting-uncontended-app-measurement	tests/system/app/test_shown_fit_free_boxes.py::test_fixing_background_uses_the_header_only_if_every_free_box_must_clear[fixed-all]
@@ -359469,6 +359470,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 84.777	tests/system/app/test_replaced_data_drawn.py
 # module-cost: 3.863	tests/system/app/test_save_carried_scan.py
 # module-cost: 1.510	tests/system/app/test_save_linked_scan.py
+# module-cost: 299.438	tests/system/app/test_shipped_examples_open.py
 # module-cost: 52.130	tests/system/app/test_shown_assistant_create_draft.py
 # module-cost: 1.215	tests/system/app/test_shown_press_hits.py
 # module-cost: 0.603	tests/system/app/test_stability_feedback.py

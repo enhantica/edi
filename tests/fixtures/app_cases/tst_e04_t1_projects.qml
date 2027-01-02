@@ -9,6 +9,7 @@ import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import "../e04_t1/oracle.js" as Oracle
 import "../e04_t1/app_selection.js" as Selection
+import "../e04_t1/opener.js" as Opener
 
 TestCase {
     id: test
@@ -67,41 +68,7 @@ TestCase {
         Ui.click(test, Probe, appWindow, name);
     }
     function openPublished(id) {
-        click("appBar.tab.project");
-        const pane = Ui.selectSidebarTab(test, Ui.page(appWindow), "basic");
-        Ui.expandGroup(test, Probe, appWindow, "group.examples");
-        let list, search;
-        tryVerify(() => {
-            list = Ui.find(pane, "examples.list", true);
-            search = Ui.find(pane, "examples.search", true);
-            return list !== null && search !== null;
-        }, 2000, "The selected Main pane materializes the example list and search after expansion");
-        compare(list.count, expectedAppIds().length, "Every catalogue and declared app-only example reaches its row");
-        verify(Probe.rows(Session.examples).some(row => row.exampleId === id), "The requested example is in the unfiltered catalogue: " + id);
-        Ui.scrollIntoView(search);
-        tryVerify(() => search.enabled && visibleControl("examples.search") === search && Ui.exposed(search), 2000, "Scrolling exposes the actual catalogue search field for input");
-        click("examples.search");
-        verify(SettingsProof.type(search, id), "Actual input searches for the registered example ID: " + id);
-        tryCompare(Session.examples, "searchText", id, 2000, "The catalogue applies the text typed into its search field");
-        let index = -1;
-        tryVerify(() => {
-            index = Probe.rows(Session.examples).map(row => row.exampleId).indexOf(id);
-            return index >= 0;
-        }, 2000, "The filtered catalogue still contains the exact registered ID: " + id);
-        list.positionViewAtIndex(index, ListView.Contain);
-        list.forceLayout();
-        tryVerify(() => list.itemAtIndex(index)?.exampleId === id, 2000, "Positioning materializes the matching catalogue row: " + id);
-        const row = list.itemAtIndex(index);
-        Ui.scrollIntoView(row);
-        tryVerify(() => {
-            const target = visibleControl("examples.open." + id);
-            return target !== null && target.exampleId === id && target.enabled && Ui.exposed(target);
-        }, 2000, "The matching catalogue row is visible and enabled for real input: " + id);
-        click("examples.open." + id);
-        // Rendering a frame does not prove that a deferred row press opened its
-        // project. Observe the result, including identity, before reading it.
-        tryVerify(() => (Session.hasProject && Session.openedExample === id) || Session.lastError !== "", 2000, "I19: the selected Example completes its open: " + id);
-        verify(Session.hasProject && Session.openedExample === id, "I19: the selected Example opens without refusal: " + id + " " + Session.lastError);
+        Opener.openPublished(test, appWindow, expectedAppIds(), id);
     }
 
     function showMessages() {

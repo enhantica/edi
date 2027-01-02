@@ -78,7 +78,7 @@
   "static_shards": {"Linux": 7, "macOS": 2, "WebAssembly": 1},
   "core_tests": {"Linux": 1024, "macOS": 1362, "Windows": 80},
   "app_python": {"Linux": 8588, "macOS": 4488},
-  "night_app_python": {"Linux": 15100},
+  "night_app_python": {"Linux": 15400},
   "units": {
     "cpp_unit": {"seconds": {"Linux": 83, "macOS": 84, "Windows": 532}},
     "fit_agree": {"seconds": {"Linux": 3, "macOS": 3, "Windows": 3}},
