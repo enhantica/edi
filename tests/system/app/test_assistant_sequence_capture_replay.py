@@ -1,4 +1,9 @@
-"""Replay the captured ChatGPT exchanges through the real desktop assistant."""
+"""Replay the captured ChatGPT exchanges through the real desktop assistant.
+
+Where a recorded-end.json lies beside a recording, its numbers are regression pins: edi's own
+fit from the recording's start, no independent reference. The recording itself stays unchanged
+as the record of the live conversation.
+"""
 
 import os
 from difflib import unified_diff
@@ -16,6 +21,7 @@ from tests.system.py.test_assistant_sequence_recordings import (
     fit_capture_directly,
     load_chatgpt_recording,
     prepare_chatgpt_project,
+    recorded_end,
 )
 
 pytestmark = pytest.mark.skipif(os.name == 'nt', reason='The offline peers use shell launchers')
@@ -31,7 +37,8 @@ def native_capture_replays(request, tmp_path_factory):
         reply, rendered = replay_fit_reply(
             path, environment, 'chatgpt', source, arguments, capture=capture
         )
-    return case, reply, rendered, source, arguments, capture['report'], table
+    # What the engine test compares with too: the recording's end, or the pinned later one.
+    return case, reply, rendered, source, arguments, *recorded_end(case, capture['report'], table)
 
 
 def test_chatgpt_capture_reaches_the_real_adapter(native_capture_replays):
