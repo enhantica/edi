@@ -95,6 +95,40 @@ def indexed(rows):
     return result
 
 
+def views_that_hide(trace, contract):
+    """The kinds of view that have to have a hidden one.
+
+    Before: every kind. After: every kind but the two that are never hidden, and the recording has
+    to show that they are not.
+    """
+    never = contract['never_hidden']
+    seen = [
+        (row['kind'], row['shown'])
+        for row in one(trace, 'hidden-before')['views']
+        if row['kind'] in never
+    ]
+    require(
+        seen == [('V9', True)],
+        'the Parameters table is shown throughout and no page holds the assistant panel; '
+        'one that can be hidden has to catch up like every other view',
+    )
+    return contract['views'].keys() - never
+
+
+def caught_up_once(view, start, end, changed):
+    """A hidden view draws once when shown if its input changed.
+
+    Before: one whose input did not change did no work. After: one that was never drawn may draw
+    its input once, as it has nothing on screen yet.
+    """
+    allowed = {1} if changed else {0, int(start['refreshes'] == start['uploads'] == 0)}
+    work = end['refreshes'] - start['refreshes']
+    require(
+        work == end['uploads'] - start['uploads'] and work in allowed,
+        'U1 a dirty view catches up once on show and a clean view does no work: ' + view,
+    )
+
+
 def hidden_refreshes(trace, kinds):
     causal.lifecycle(trace, kinds)
     census = indexed(one(trace, 'census')['views'])
@@ -152,13 +186,7 @@ def hidden_refreshes(trace, kinds):
         start, end = shown_before[key], shown_after[key]
         require(start['shown'] is False and end['shown'] is True, 'the real shown chain changes')
         changed = starts[key]['input_generation'] != ends[key]['input_generation']
-        expected_work = int(changed)
-        require(
-            end['refreshes'] - start['refreshes']
-            == end['uploads'] - start['uploads']
-            == expected_work,
-            'U1 a dirty view catches up once on show and a clean view does no work',
-        )
+        caught_up_once(key, start, end, changed)
         require(
             end['generation'] == end['wanted_generation'],
             'the catch-up consumes the newest pending input of this view',
