@@ -1,3 +1,17 @@
+--- tools/ci/build-crysta.sh
++++ tools/ci/build-crysta.sh
+@@ -3,2 +3,2 @@
+-# Acquire crysta as a CMake package: the C++ SDK of the pinned crysta commit, built and tested by edi's
+-# own crysta-sdk workflow (edi ADR-0083). This script compiles nothing.
++# Acquire crysta as a CMake package: the C++ SDK of the pinned crysta commit, built, tested and
++# released by the public crysta repository (ADR-0148). This script compiles nothing.
+@@ -7,2 +7,2 @@
+-# when it is that commit's SDK, else unpacks the archive the crysta-sdk workflow left in
+-# CRYSTA_SDK_ARCHIVES, and checks its toolchain fingerprint against this environment's pixi.lock (I25),
++# when it is that commit's SDK, else unpacks the archive in CRYSTA_SDK_ARCHIVES,
++# which a desk downloads from the commit's release when it has none, and checks its toolchain fingerprint against this environment's pixi.lock (I25),
+@@ -51,0 +52 @@
++  [ -n "${CI:-}" ] || python tools/ci/crysta_archives.py desk "$PLATFORM" >&2
 --- tools/ci/cpp-test.sh
 +++ tools/ci/cpp-test.sh
 @@ -53 +53,2 @@

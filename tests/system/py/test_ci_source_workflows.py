@@ -430,7 +430,13 @@ def test_compiler_cache_save_skips_a_manifest_without_results(tmp_path, ci_runne
     assert len(manifests) == 1, 'The compile creates a real ccache manifest beside its result'
     (manifest,) = manifests
     forget(result)
-    inputs = {**compiler_save_inputs(*CACHE_ROUTES[0]), 'path': str(cache)}
+    # Before: the job that compiled crysta asked for the trim. After: no job of edi compiles it
+    # (ADR-0148), so the case asks the action itself.
+    inputs = {
+        **compiler_save_inputs(*CACHE_ROUTES[0]),
+        'path': str(cache),
+        'drop-unused': 'true',
+    }
     action = yaml_file(ROOT, ACTIONS / 'store/action.yml')
     checked, handoff, receipt = run_compiler_cache_save(tmp_path, env, inputs, action)
     assert checked.returncode == 0 and manifest.is_file() and not result.exists(), (
