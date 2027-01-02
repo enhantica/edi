@@ -355556,6 +355556,7 @@ UNMEASURED:awaiting-candidate-run	tests/test_scan_file_checks.py::test_the_last_
 0.980	tests/test_scan_progress_row_end.py::test_a_saved_fit
 0.190	tests/test_scan_progress_row_end.py::test_a_stopped_fit
 8.500	tests/test_shipped_examples_open_quietly.py::test_no_shipped_example_warns_about_what_a_save_does_not_keep
+UNMEASURED:awaiting-ci	tests/test_shipped_examples_open_quietly.py::test_no_shipped_pattern_holds_only_a_part_of_its_calculation
 3.346	tests/test_single_fit_scope.py::test_a_due_background_of_another_experiment_is_left_alone[False]
 2.602	tests/test_single_fit_scope.py::test_a_due_background_of_another_experiment_is_left_alone[True]
 0.402	tests/test_single_fit_scope.py::test_a_refused_or_cancelled_fit_keeps_the_background
