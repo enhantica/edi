@@ -30,9 +30,10 @@ an independent numerical fit validation.
 Session path, filesystem existence, Session.locationText (the Project tab's
 binding), and any realized project.location text item. The expected last-open
 parent is separate from the actual Create destination. Refused tools are retained
-as refusals, listed under `refused`, and the replay then ends with an error;
-their mere invocation does not establish a fit or Undo. Driver/setup
-failures are recorded separately. The original project is copied before opening;
+as refusals, listed under `refused`; their mere invocation does not establish a
+fit or Undo. A save that did not write `project.edi` and a fit that did not
+converge are listed under `unmet`. Driver/setup failures are recorded under
+`driver_error`. Each of the three is printed and ends the replay with an error. The original project is copied before opening;
 all work happens in the evidence directory or the probe's temporary Documents.
 
 No new production entry point is required. A binary missing an existing probe

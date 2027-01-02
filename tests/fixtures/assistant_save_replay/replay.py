@@ -93,7 +93,13 @@ def main():
             def file_id(suffix):
                 return next(row['id'] for row in files if suffix in json.dumps(row))
 
+            def file_written():
+                # When the open project's own file was last written, or nothing without one.
+                file = Path(mode['steps'][-1]['path']) / 'project.edi'
+                return file.stat().st_mtime_ns if file.is_file() else None
+
             def call(tool, **arguments):
+                written = file_written()
                 identity = 'save-bisect-' + str(len(mode['steps'])) + '-' + tool
                 native = driver.tool_call(tool, identity, **arguments)
                 if not any(
@@ -124,6 +130,13 @@ def main():
                 record(tool, response)
                 if response.get('result', {}).get('success') is not True:
                     mode.setdefault('refused', []).append(tool)
+                # create_project makes the file already, so its presence alone does not show that a save wrote it.
+                elif tool == 'save_project' and file_written() in {None, written}:
+                    mode.setdefault('unmet', []).append('save_project wrote no project.edi')
+                elif tool == 'run_fit':
+                    fit = json.loads(response['result']['contentItems'][0]['text'])
+                    if fit.get('converged') is not True:
+                        mode.setdefault('unmet', []).append('run_fit did not converge')
                 return response
 
             call('create_project', name='lbco_save_bisect', title='LBCO neutron Save replay')
@@ -159,7 +172,7 @@ def main():
             call('undo_fit')
             call('save_project', destination='current')
         except Exception as error:
-            mode['driver_error'] = str(error)
+            mode['driver_error'] = repr(error)
             if (
                 actor
                 and actor.process.poll() is None
@@ -170,10 +183,12 @@ def main():
             if actor:
                 actor.close()
             (output / 'RESULT.json').write_text(json.dumps(summary, indent=2) + '\n')
+    faults = ('refused', 'unmet', 'driver_error')
     for mode in summary['modes']:
-        if mode.get('refused'):
-            print(f'Show actions {mode["show_actions"]}: refused {", ".join(mode["refused"])}')
-    return int(any(mode.get('driver_error') or mode.get('refused') for mode in summary['modes']))
+        for fault in faults:
+            if mode.get(fault):
+                print(f'Show actions {mode["show_actions"]}: {fault}: {mode[fault]}')
+    return int(any(mode.get(fault) for mode in summary['modes'] for fault in faults))
 
 
 if __name__ == '__main__':
