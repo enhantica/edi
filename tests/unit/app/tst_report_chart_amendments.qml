@@ -9,6 +9,7 @@ import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import EasyApplication.Gui.Style as Style
 import "RenderedTable.js" as Render
+import "UiInteraction.js" as Ui
 import EasyApplication.Gui.Globals as Globals
 import "../../fixtures/scan_views/input.js" as Input
 
@@ -127,7 +128,7 @@ Item {
                 compare(chart.scan.count, data.count, "The Stacked scan model contains every independently identified file");
                 const layer = findChild(chart, "scanView.stacked.layer");
                 verify(layer !== null, "The dense scan exposes its live Stacked layer");
-                tryVerify(() => layer.drawnDatasetCount > 0 && waitForRendering(chart), 8000, "The Stacked scan layer has a finished frame with real measured data");
+                tryVerify(Ui.kept(() => layer.drawnDatasetCount > 0 && waitForRendering(chart)), 8000, "The Stacked scan layer has a finished frame with real measured data");
                 const expected = Approved.patternColours(SettingsProof, data.scheme, data.count, data.dark, structurePositions);
                 const actual = Array.from({length: data.count}, (_, i) => String(layer.colourOf(i)).toLowerCase());
                 compare(actual, expected, "The real Stacked layer gives all hundred files the independently computed Oklab shades in file order");

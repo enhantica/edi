@@ -326,7 +326,8 @@ TestCase {
                 verify(span > 0, "O1 the real slider offers a nonzero range for the selected cell length");
                 const handle = slider.handle ? slider.handle.width : 0;
                 const x = Math.round(slider.leftPadding + handle / 2 + fraction * (slider.availableWidth - handle));
-                const requested = slider.from + ((x - slider.leftPadding - handle / 2) / (slider.availableWidth - handle)) * (slider.to - slider.from);
+                // A value set by the slider takes six digits (ADR-0152).
+                const requested = Number((slider.from + ((x - slider.leftPadding - handle / 2) / (slider.availableWidth - handle)) * (slider.to - slider.from)).toPrecision(6));
                 verify(requested > slider.from && requested < slider.to,
                     "O1 both rounded pointer targets stay inside the current slider bounds");
                 verify(Math.abs(selected.value - requested) >= span / 5,
