@@ -85,7 +85,10 @@ Window {
             if (currentCase.pane === "bragg") {
                 const rows = objects(chart).filter(item => item.objectName === "chart.bragg.label" && item.visible);
                 counts.structures = rows.length;
-                rows.forEach(row => add(texts(row).filter(item => item.isIcon !== true), "structure-name"));
+                // The coloured icon alone names the structure here; its name is the tooltip's (edi ADR-0084 section 7).
+                counts.structureIcons = rows.map(row => texts(row).filter(item => item.isIcon === true).length);
+                counts.structureNames = rows.map(row => texts(row).filter(item => item.isIcon !== true).length);
+                counts.structureTooltips = rows.map(row => objects(row).filter(item => item.text === row.modelData.text && item.text !== "").length);
             }
             if (currentCase.kind === "scan" && currentCase.mode !== "evolution") {
                 counts.rowLabels = chart.rowLabels;
