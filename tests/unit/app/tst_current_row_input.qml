@@ -442,8 +442,19 @@ Item {
             window.update();
             verify(waitForRendering(root), "The mouse leaves the actual table before its background is observed");
         }
+        // Without a graphics card the frame drawn last as a dialog fades in can stay, one step of 255 too bright in the
+        // dark style although every opacity is 1, until the window is drawn anew.
+        function drawAnew() {
+            const root = table.Window.window.contentItem;
+            for (const opacity of [0.5, 1]) {
+                root.opacity = opacity;
+                table.Window.window.update();
+                verify(waitForRendering(root), "The whole window is drawn anew before the rows' colours are read");
+            }
+        }
         function noFill(data) {
             leaveRows();
+            drawAnew();
             console.log("ROW_BACKGROUND " + JSON.stringify({
                 table: data.table,
                 mode: data.mode,
