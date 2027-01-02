@@ -147,16 +147,16 @@ var januarySnow = frames => {
     // The few flakes a turning mark throws up at its foot, behind the front snow, into which they fall back at once.
     // Each goes, in a small arc, to the side the mark's foot is running as Qt's elastic turn swings to and fro.
     // `loading` and `home` are its start as a share of the two turns: the loading logo turns clockwise, so its foot runs
-    // left first, and it is also fast at its end; Home's spin is the fast start alone, the other way round.
+    // left first, and it is also fast at its end; Home's spin is the fast start alone, slower and the other way round.
     const thrown = [
         { loading: 0.919, home: 0.004, x: 36, vx: -62, vy: 104, size: 2.0 },
         { loading: 0.931, home: 0.022, x: 30, vx: -50, vy: 86, size: 1.5 },
         { loading: 0.946, home: 0.044, x: 40, vx: -70, vy: 112, size: 1.7 },
         { loading: 0.9625, home: 0.064, x: 27, vx: -44, vy: 74, size: 1.9 },
-        { loading: 0.046, home: 0.092, x: 63, vx: 54, vy: 108, size: 2.0 },
-        { loading: 0.058, home: 0.116, x: 69, vx: 46, vy: 90, size: 1.5 },
-        { loading: 0.073, home: 0.146, x: 60, vx: 58, vy: 98, size: 1.8 },
-        { loading: 0.131, home: 0.262, x: 33, vx: -44, vy: 76, size: 1.6 },
+        { loading: 0.046, home: 0.142, x: 63, vx: 54, vy: 108, size: 2.0 },
+        { loading: 0.058, home: 0.166, x: 69, vx: 46, vy: 90, size: 1.5 },
+        { loading: 0.073, home: 0.196, x: 60, vx: 58, vy: 98, size: 1.8 },
+        { loading: 0.131, home: 0.31, x: 33, vx: -44, vy: 76, size: 1.6 },
         { loading: 0.845, x: 66, vx: 42, vy: 78, size: 1.7 },
     ];
     const pull = 420;  // per second squared

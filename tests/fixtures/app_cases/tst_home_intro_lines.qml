@@ -51,13 +51,14 @@ TestCase {
     }
 
     // The share of the turn done: Qt's OutElastic for Home's spin and OutInElastic for the loading logo, both with
-    // amplitude 1 and period 0.3 (qeasingcurve.cpp).
+    // amplitude 1 and period 0.3 (qeasingcurve.cpp). Each half of the second rises by 0.5 only, and so its swings come
+    // earlier.
     function turned(share, loading) {
-        const wave = u => Math.sin((u - 0.3 / 4) * 2 * Math.PI / 0.3);
-        const out = u => Math.pow(2, -10 * u) * wave(u) + 1;
+        const height = loading ? 0.5 : 1;
+        const wave = u => Math.pow(2, -10 * Math.abs(u)) * Math.sin((u - 0.3 / (2 * Math.PI) * Math.asin(height)) * 2 * Math.PI / 0.3);
         if (!loading)
-            return out(share);
-        return share < 0.5 ? out(2 * share) / 2 : 0.5 - Math.pow(2, 10 * (2 * share - 2)) * wave(2 * share - 2) / 2;
+            return wave(share) + 1;
+        return share < 0.5 ? wave(2 * share) + 0.5 : 0.5 - wave(2 * share - 2);
     }
 
     function test_flakes_of_a_turn_data() {
