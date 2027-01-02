@@ -13,6 +13,8 @@ from tests.fixtures.tutorial_cases.notebook_fit import environment, local_collec
 from tests.integration.app.native_actor import NativeActor
 from tests.system.py import test_required_tutorial_replays as replay_support
 from tests.system.py.test_required_tutorial_replays import (
+    REQUIRED,
+    context_markers,
     markers,
     outcome,
     replays,
@@ -157,7 +159,7 @@ CASES = [
         )
         and (
             case != 'field_pointer_aims_at_the_input_center'
-            or step_windows.field_measured_alone(lesson, index)
+            or step_windows.field_measured_alone(lesson, index, walked=lesson['id'] in REQUIRED)
         )
     ],
     *[f'callout_{c}:{t}' for c in ('uses_amber', 'text_is_readable') for t in ('light', 'dark')],
@@ -480,6 +482,44 @@ def test_written_tutorial_navigation(case, navigation_actor, request):
         check_replayed_view(request.getfixturevalue('authored_view_receipts'), path)
     else:
         navigation_actor(case)
+
+
+@pytest.mark.parametrize(
+    'check',
+    [
+        'field_has_an_explicit_group_and_tab_predecessor',
+        'field_pointer_aims_at_the_input_center',
+        'status_strip_stays_fixed_and_drives_the_same_tutorial',
+    ],
+)
+def test_every_row_of_a_split_check_is_played_once(check, replay_host, tmp_path):
+    """No row is lost when a lesson grows: each has one of the three places that play rows."""
+    runner, env = replay_host
+    assert runner is not None, 'The rows of a check come from the real Qt tutorial host'
+    teller = 'TutorialNavigation::test_rows_split_between_two_tiers_exist:' + check
+    with replays(runner, [teller], tmp_path, env) as (program,):
+        run = outcome(program)
+    context = f'::test_rows_split_between_two_tiers_exist({check})'
+    told = context_markers(run, 'TUTORIAL_ROWS ', context)
+    assert len(told) == 1, 'The app test tells its own rows once: ' + run.stdout[-2000:]
+    # Alone in the system tests; alone in the app tests (qt_tier.py); or, for a pointer in a
+    # window that earlier steps opened, in the walk of its whole lesson, which measures it there
+    # (test_each_tutorial_is_walked_to_its_end_past_every_current_target).
+    system = [case.partition(':')[2] for case in ALL_CASES if case.startswith(check + ':')]
+    app = step_windows.APP_ROWS['test_' + check]
+    walked = []
+    if check == 'field_pointer_aims_at_the_input_center':
+        walked = [
+            f'{entry["id"]}-{index + 1}'
+            for entry in SCRIPTS
+            if entry['id'] in REQUIRED
+            for index in step_windows.needs_the_walk(entry['steps'])
+        ]
+        walked = [row for row in walked if row in told[0]['tags']]
+    assert sorted([*system, *app, *walked]) == sorted(told[0]['tags']), (
+        f'Every row of {check} is played in exactly one place. Name a new row that only the app '
+        'tests can play in short_walks.json.'
+    )
 
 
 @pytest.mark.parametrize('tutorial', ['lesson-2.1', 'lesson-3.2'])

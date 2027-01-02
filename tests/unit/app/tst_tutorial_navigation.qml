@@ -1725,6 +1725,24 @@ TestCase {
     function test_field_has_an_explicit_group_and_tab_predecessor_data() {
         return lessonRows();
     }
+    // Checks that grow with the lessons are played row by row in the system tests; short_walks.json names the
+    // rows that the app tests play. test_every_row_of_a_split_check_is_played_once (test_tutorial_navigation.py) reads the rows told here.
+    function test_rows_split_between_two_tiers_exist_data() {
+        return ["test_field_has_an_explicit_group_and_tab_predecessor", "test_field_pointer_aims_at_the_input_center",
+            "test_status_strip_stays_fixed_and_drives_the_same_tutorial"].map(name => ({
+                    tag: name.replace("test_", ""),
+                    name: name
+                }));
+    }
+    function test_rows_split_between_two_tiers_exist(data) {
+        const tags = test[data.name + "_data"]().map(row => row.tag);
+        verify(tags.length > 0, "A check that is split between the tiers has rows: " + data.name);
+        compare(new Set(tags).size, tags.length, "Each row has a name of its own: " + data.name);
+        const fixture = SettingsProof.text(Qt.resolvedUrl("../../fixtures/tutorial_cases"), "short_walks.json");
+        const absent = JSON.parse(fixture)[data.name].filter(tag => !tags.includes(tag));
+        compare(absent.join(), "", "The app tests name only rows that the check has: " + data.name);
+        console.info("TUTORIAL_ROWS " + JSON.stringify({name: data.name, tags: tags}));
+    }
     function registeredSidebarFields(lesson) {
         const fixture = SettingsProof.text(Qt.resolvedUrl("../../fixtures/tutorial_cases"),
             "authored_group_fields.json");
@@ -2061,6 +2079,8 @@ TestCase {
     // A field in a window that an earlier step opened, measured where the whole walk of the lesson brings the learner to it.
     function measureWalkedField(tutorial, step, control, index) {
         const table = tutorial === "lesson-5.5" && step.target === "generated.space_group_symop_magn_centering.list";
+        // The choices that make up a new structure's or experiment's type: the card points at the group, not at one box.
+        const choices = /\.createDialog\.type$/.test(step.target);
         const anchoredCell = tutorial === "lesson-3.5" && /^(parameters\.[^@]+@|correlations\.)/.test(step.target);
         if (!table && /^(appBar|workflow|mainArea|statusBar|group|sideBar)\.|(\.list|freeHeader)$/.test(step.target))
             return;
@@ -2078,10 +2098,10 @@ TestCase {
                 inputs = inputFields(liveTarget(step.target), true);
                 return inputs.length === 1;
             }, 5000, "A walked text or choice field shows its input: " + step.target);
-        const measureInput = !table && inputs.length > 0;
-        const surface = measureInput ? inputs[0].background : table || anchoredCell ? Ui.target(control) : null;
-        if (table || anchoredCell)
-            verify(Ui.rendered(surface), "The authored card reaches its rendered table, cell or tool: " + step.target);
+        const measureInput = !table && !choices && inputs.length > 0;
+        const surface = measureInput ? inputs[0].background : table || choices || anchoredCell ? Ui.target(control) : null;
+        if (table || choices || anchoredCell)
+            verify(Ui.rendered(surface), "The authored card reaches its rendered table, choices, cell or tool: " + step.target);
         if (surface !== null) {
             let before = "";
             tryVerify(() => {

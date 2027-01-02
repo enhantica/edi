@@ -598,12 +598,15 @@ import EasyApplication.Gui.Globals as Globals; QtObject { property Settings sett
                 };
             mouseClick(tab, tab.width / 2, tab.height / 2);
             tryCompare(tab, "checked", true, 1000, "A populated pattern Settings tab opens through real pointer input");
+            tryVerify(() => !Ui.moving(page), 2000, "The Settings pane stands still before its groups are clicked");
             const loader = Render.descendants(page).find(item => item.sourceComponent !== undefined && item.sourceComponent === page.settingsItem);
             verify(loader !== undefined && loader.item !== null, "The active Settings tab exposes its actual loaded content");
             const root = loader.item;
             for (const group of Render.descendants(root).filter(item => typeof item.collapsed === "boolean" && item.titleArea)) {
-                if (group.collapsed)
-                    mouseClick(group.titleArea, group.titleArea.width / 2, group.titleArea.height / 2);
+                if (!group.collapsed)
+                    continue;
+                mouseClick(group.titleArea, group.titleArea.width / 2, group.titleArea.height / 2);
+                tryCompare(group, "collapsed", false, 1000, "A click on its title opens the Settings group");
             }
             verify(waitForPolish(root), "Every remaining Settings group expands before inspecting its actual choices");
             return {

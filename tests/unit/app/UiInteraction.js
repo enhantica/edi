@@ -36,7 +36,7 @@ function kept(condition) {
     return () => met || (met = Boolean(condition()));
 }
 
-function waitForWorkflowPage(testCase, window, advanceClock = null, timeLeft = ms => ms) {
+function waitForWorkflowPage(testCase, window, advanceClock = null, timeLeft = ms => ms, limit = 5000) {
     testCase.tryVerify(() => {
         if (advanceClock)
             advanceClock();
@@ -45,7 +45,7 @@ function waitForWorkflowPage(testCase, window, advanceClock = null, timeLeft = m
         const viewport = selected?.parent?.parent;
         return viewport && viewport.currentItem === selected &&
             Math.abs(selected.mapToItem(viewport, 0, 0).x) < 1;
-    }, timeLeft(5000), "The selected workflow page is aligned with its viewport before input");
+    }, timeLeft(limit), "The selected workflow page is aligned with its viewport before input");
 }
 
 function windowRoot(window) {
@@ -353,6 +353,9 @@ function click(testCase, probe, window, name, localLayout = false, advanceClock 
         return !moving(window.contentItem);
     }, timeLeft(2000),
                        "I10/I19: the selected viewport finishes moving before the next input");
+    // The pages slide in without saying that they move. The limit is the shortest one the callers set for it themselves.
+    if (name.startsWith("appBar.tab.") && page(window))
+        waitForWorkflowPage(testCase, window, advanceClock, timeLeft, 2000);
 }
 
 function expandGroup(testCase, probe, window, name, localLayout = false, timeLeft = ms => ms) {

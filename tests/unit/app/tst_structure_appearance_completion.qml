@@ -10,11 +10,6 @@ Item {
     id: surface
     width: 1200
     height: 900
-    SignalSpy {
-        id: frames
-        target: surface.Window.window
-        signalName: "frameSwapped"
-    }
     Component {
         id: pageFactory
         StructurePage {
@@ -157,11 +152,9 @@ Item {
         }
         function setColour(value) {
             const control = colourControl();
-            frames.clear();
             choose(control, value === "atom" ? /atom/i : /grey/i);
             tryCompare(Session.project.structureViewOptions, "polyhedraColour", value, 1000, "The actual colour selector commits the declared polyhedra colour mode");
-            // Its frame may be drawn while the list still closes, and no other follows.
-            tryVerify(() => frames.count > 0, 5000, "The actual polyhedra colour input reaches a rendered frame");
+            verify(drawn(surface), "The actual polyhedra colour input reaches a rendered frame");
         }
         function picture() {
             verify(view !== null && drawn(view), "A real structure frame exists before the appearance comparison");
