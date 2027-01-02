@@ -354837,6 +354837,13 @@ UNMEASURED:awaiting-candidate-run	tests/test_cli_usage.py::test_native_subcomman
 UNMEASURED:awaiting-candidate-run	tests/test_cli_usage.py::test_native_subcommand_prints_its_usage_on_a_wrong_count[arguments2-Usage: edi instrument load PROJECT EXPERIMENT FILE [--bank N]]
 UNMEASURED:awaiting-candidate-run	tests/test_cli_usage.py::test_native_subcommand_prints_its_usage_on_a_wrong_count[arguments3-Usage: edi export PROGRAM PROJECT DIRECTORY [--fixed]]
 UNMEASURED:awaiting-candidate-run	tests/test_cli_usage.py::test_native_subcommand_prints_its_usage_on_a_wrong_count[arguments4-Usage: edi export-fullprof PROJECT DIRECTORY [--fixed]]
+UNMEASURED:awaiting-candidate-run	tests/test_collection_formats.py::test_a_project_file_newer_than_the_release_reads_is_named[analysis/analysis.edi-7]
+UNMEASURED:awaiting-candidate-run	tests/test_collection_formats.py::test_a_project_file_newer_than_the_release_reads_is_named[experiments/pattern.edi-7]
+UNMEASURED:awaiting-candidate-run	tests/test_collection_formats.py::test_a_project_file_newer_than_the_release_reads_is_named[project.edi-3]
+UNMEASURED:awaiting-candidate-run	tests/test_collection_formats.py::test_a_project_file_newer_than_the_release_reads_is_named[structures/phase.edi-4]
+UNMEASURED:awaiting-candidate-run	tests/test_collection_formats.py::test_a_scan_table_in_newer_units_is_named
+UNMEASURED:awaiting-candidate-run	tests/test_collection_formats.py::test_a_single_file_and_a_later_block_are_read
+UNMEASURED:awaiting-candidate-run	tests/test_collection_formats.py::test_the_limits_are_those_of_the_last_release
 UNMEASURED:awaiting-candidate-run	tests/test_collection_index_reader.py::test_entry_of_several_files_keeps_them_in_index_order
 UNMEASURED:awaiting-candidate-run	tests/test_collection_index_reader.py::test_listing_puts_the_learning_order_first_and_the_rest_by_id
 UNMEASURED:awaiting-candidate-run	tests/test_collection_index_reader.py::test_refused_entry_is_named_with_the_reason[cell-of-five]

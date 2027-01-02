@@ -127,7 +127,7 @@ python -m edi export GSAS-II path/to/project lbco-gsas-ii
 python -m edi export TOPAS path/to/project lbco-topas --fixed
 ```
 
-The table lists the four programs added in 27.1; cryspy and FullProf are exported the same way.
+The table lists the four programs added in 26.21; cryspy and FullProf are exported the same way.
 
 | Program | Writes | Takes | Refuses, for example |
 |---|---|---|---|
