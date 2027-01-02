@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import math
 import re
@@ -50,6 +51,10 @@ except ImportError:  # pragma: no cover - the environment decides
     edi = None
 
 SCHEMA = 'edi-data-index/1'
+# The newest _edi.schema_version the last released edi opens, by the kind of file. To be renewed
+# with each release.
+LAST_RELEASE = '26.21'
+RELEASE_READS = {'project': 3, 'structures': 4, 'experiments': 7, 'analysis': 7}
 KINDS = ('structure', 'experiment', 'data', 'project')
 FOLDERS = {
     'structure': 'structures',
@@ -828,6 +833,50 @@ def _structure_texts(output: Path, entry: dict, by_id: dict) -> list[str]:
         return []  # its digest or size check reports the damaged file
 
 
+def _formats(name: str, raw: bytes) -> list[tuple[str, str, int]]:
+    """Each part of the project format in a file: the file, its kind of document, its version."""
+    if name.endswith('.zip'):
+        with zipfile.ZipFile(io.BytesIO(raw)) as zipped:
+            return [
+                found
+                for member in zipped.namelist()
+                for found in _formats(f'{name}: {member}', zipped.read(member))
+            ]
+    parts = re.split(r'[/ ]', name)
+    kind = next((part for part in reversed(parts) if part in RELEASE_READS), 'experiments')
+    if name.endswith('.edi'):
+        kind = 'project' if parts[-1] == 'project.edi' else kind
+        found = re.findall(rb'^_edi\.schema_version[ \t]+[\'"]?(\d+)', raw, re.MULTILINE)
+    elif name.endswith('.csv') and kind == 'analysis':
+        # A table of results says in its last column which units its numbers have.
+        rows = raw.decode('utf-8').splitlines()
+        marked = rows and rows[0].split(',')[-1].strip() == '_edi.schema_version'
+        found = [row.rsplit(',', 1)[-1] for row in rows[1:]] if marked else []
+    else:
+        return []
+    return [(name, kind, version) for version in sorted({int(text) for text in found})]
+
+
+def newer_formats(output: Path) -> list[str]:
+    """The files of the collection that the last released edi refuses, each with its format.
+
+    An installed app takes a changed example from online, so an example in a newer format is one
+    its users can no longer open.
+    """
+    problems = []
+    for path in sorted(output.glob('*/*')):
+        if path.suffix not in {'.edi', '.zip', '.csv'}:
+            continue
+        name = path.relative_to(output).as_posix()
+        for file, kind, version in _formats(name, path.read_bytes()):
+            if version > RELEASE_READS[kind]:
+                problems.append(
+                    f'{file} is in format {version}, and edi {LAST_RELEASE} reads {kind} files '
+                    f'up to {RELEASE_READS[kind]}: use the oldest format that holds its values'
+                )
+    return problems
+
+
 def _entry_problems(output: Path, entry: dict, seen: set, by_id: dict) -> list[str]:
     entry_id = entry.get('id')
     where = f'entry {entry_id!r}'
@@ -969,6 +1018,7 @@ def check(output: Path) -> int:
     _, entries, problems = _index_document(path)
     if reader := _reader_problem(output):
         problems.append(f'the core reader refuses the index: {reader}')
+    problems.extend(newer_formats(output))
     seen: set = set()
     by_id = {e['id']: e for e in entries if isinstance(e.get('id'), str)}
     for entry in entries:

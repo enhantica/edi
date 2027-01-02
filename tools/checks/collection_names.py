@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-3-Clause
-"""Check that the example collection holds every entry the app, lessons and tutorials ask for.
+"""Check that the example collection holds every entry asked for, in formats users can open.
+
+The app, lessons and tutorials ask for its entries, and installed apps read it too: no file may be
+in a format the last released edi refuses (``build_collection.newer_formats``).
 
 The collection's files and names come from this checkout (``tools/data/build_collection.py``,
 edi ADR-0068), so an example that is renamed, split or joined renames its entries. This check
@@ -59,12 +62,15 @@ def main() -> int:
         with contextlib.redirect_stdout(io.StringIO()):
             build_collection.populate(Path(folder))
         held = {entry['id'] for entry in build_collection.entries_of(Path(folder))}
+        newer = build_collection.newer_formats(Path(folder))
     names = asked()
     missing = {name: files for name, files in names.items() if name not in held}
     for name, files in sorted(missing.items()):
         print(f'collection names: no entry {name}, asked for by {", ".join(sorted(files))}')
+    for problem in newer:
+        print(f'collection formats: {problem}')
     print(f'collection names: {len(names)} asked for, {len(missing)} missing')
-    return 1 if missing or not names else 0
+    return 1 if missing or newer or not names else 0
 
 
 if __name__ == '__main__':

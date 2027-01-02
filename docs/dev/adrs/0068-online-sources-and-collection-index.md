@@ -127,6 +127,7 @@ no database server.
   from the collection when a step needs them.
 - The collection is `enhantica/edi-data` (GitHub raw as the built-in source, `data.easydiffraction.org` as the
   mirror); `tools/data/build_collection.py populate` writes its content from the examples and the tutorial files.
+  Installed apps read it too, so no file may be in a format the last released edi refuses (`newer_formats` there).
 
 ## Amendment, 2026-12: button names
 
