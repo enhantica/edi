@@ -255,10 +255,11 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                         // background rows unclipped until the page is drawn anew;
                                         // leaving and returning redraws it.
                                         "appBar.tab.analysis", experiment}});
+    // The experiment loaded above is not saved: opening another example asks about it. The row's middle is its type,
+    // which opens a dialog, so the click is on the name.
     steps_.push_back({"27-experiment-xray", open_example("pd-neut-xray-cwl_pbso4-d1a-lab") +
-                                                // The row's middle is its type, which opens a dialog.
-                                                QStringList{experiment, basic, "experiments.name.1", extras,
-                                                            "group.scattering_source"}});
+                                                QStringList{"unsavedChanges.discard", experiment, basic,
+                                                            "experiments.name.1", extras, "group.scattering_source"}});
     // ... then the owner's review notes, each on the page it changed (the note-to-image map is
     // docs/dev/design/app-review-captures.json): the constant-wavelength instrument, the linked structure table,
     // the peak cutoff, the Analysis sidebar with a parameter selected, and the Report's Text at a

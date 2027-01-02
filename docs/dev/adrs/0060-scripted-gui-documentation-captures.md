@@ -90,4 +90,6 @@ several receipts it estimates their merge, and with `--split-at` the two parts o
   drawings of the user guide's Concepts page, which have frames of their own.
 - One command, `tools/docs/capture_all.py`, takes every app picture of the site again, except those in
   `assets/gui/assistant`: they show a live conversation and are taken by hand when the look of the app changes.
+  `--only SET THEME` takes one set in one theme and keeps the other images. The test takes all ten parts, each as a test
+  of its own, so that none reaches the limit of one test.
 - Option lists and icon names in the docs come from the app, so the docs cannot list options the app does not offer.

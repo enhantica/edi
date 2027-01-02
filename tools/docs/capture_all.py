@@ -3,6 +3,7 @@
 """Capture every app image of the docs site in both themes, import them and write a manifest.
 
     pixi run -e app python tools/docs/capture_all.py OUTPUT   # capture, import, write the manifest
+    pixi run -e app python tools/docs/capture_all.py OUTPUT --only scan dark   # one set, one theme
     pixi run python tools/docs/capture_all.py --check           # what is missing or stale
 
 The plans of `y2o3` and `scan` are the app's own, in `app/docs`; that of every other set is the
@@ -55,52 +56,54 @@ def walkthrough(folder: str, theme: str) -> str:
     return script.replace('"theme:light"', '"theme:dark"')
 
 
-def capture(output: Path) -> dict[str, Path]:
-    """Run every set in both themes; answer each run's bundle folder by `<set>-<theme>`."""
+def one_at_a_time() -> list[str]:
+    """One heavy local job at a time on a machine that shares a lock with its builds."""
+    return ['flock', LOCK] if Path(LOCK).parent.is_dir() else []
+
+
+def capture(output: Path, parts: list[tuple[str, str]]) -> dict[str, Path]:
+    """Run these sets and themes; answer each run's bundle folder by `<set>-<theme>`."""
     scripts = output / 'scripts'
     scripts.mkdir(parents=True, exist_ok=True)
     bundles = {}
-    for folder in SETS:
-        for theme in THEMES:
-            name = f'{folder}-{theme}'
-            script = scripts / f'{name}.js'
-            script.write_text(walkthrough(folder, theme), encoding='utf-8')
-            bundle = output / name
-            print(f'capture: {name}', flush=True)
-            # One heavy local job at a time on this machine; the lock is shared with builds.
-            subprocess.run(
-                [
-                    'flock',
-                    LOCK,
-                    'bash',
-                    'tools/docs/capture-gui.sh',
-                    str(bundle),
-                    '--docs-script',
-                    str(script),
-                ],
-                cwd=ROOT,
-                check=True,
-            )
-            bundles[name] = bundle
+    for folder, theme in parts:
+        name = f'{folder}-{theme}'
+        script = scripts / f'{name}.js'
+        script.write_text(walkthrough(folder, theme), encoding='utf-8')
+        bundle = output / name
+        print(f'capture: {name}', flush=True)
+        subprocess.run(
+            [
+                *one_at_a_time(),
+                'bash',
+                'tools/docs/capture-gui.sh',
+                str(bundle),
+                '--docs-script',
+                str(script),
+            ],
+            cwd=ROOT,
+            check=True,
+        )
+        bundles[name] = bundle
     return bundles
 
 
 def import_bundles(bundles: dict[str, Path]) -> None:
+    """Import these runs; a set without a new one keeps the bundle it has."""
     command = [
         sys.executable,
         'website/import_gui_captures.py',
-        str(bundles['y2o3-light']),
-        '--reference-bundle',
-        str(bundles['scan-light']),
-        '--joint-bundle',
-        str(bundles['joint-light']),
-        '--group-bundle',
-        f'sc={bundles["sc-light"]}',
-        '--group-bundle',
-        f'magnetic={bundles["magnetic-light"]}',
+        str(bundles.get('y2o3-light', GUI / 'y2o3')),
     ]
+    for folder, option in (('scan', '--reference-bundle'), ('joint', '--joint-bundle')):
+        if f'{folder}-light' in bundles:
+            command += [option, str(bundles[f'{folder}-light'])]
+    for folder in ('sc', 'magnetic'):
+        if f'{folder}-light' in bundles:
+            command += ['--group-bundle', f'{folder}={bundles[f"{folder}-light"]}']
     for folder in SETS:
-        command += ['--dark-bundle', f'{folder}={bundles[folder + "-dark"]}']
+        if f'{folder}-dark' in bundles:
+            command += ['--dark-bundle', f'{folder}={bundles[f"{folder}-dark"]}']
     subprocess.run(command, cwd=ROOT, check=True)
 
 
@@ -199,6 +202,12 @@ def main() -> int:
     parser.add_argument(
         'output', nargs='?', type=Path, help='a new folder for the capture bundles'
     )
+    parser.add_argument(
+        '--only',
+        nargs=2,
+        metavar=('SET', 'THEME'),
+        help=f'take one set ({", ".join(SETS)}) in one theme and keep the other images',
+    )
     parser.add_argument('--check', action='store_true', help='report missing or stale images only')
     args = parser.parse_args()
     if args.check:
@@ -207,7 +216,12 @@ def main() -> int:
         parser.error('give an OUTPUT folder, or --check')
     if args.output.exists() and any(args.output.iterdir()):
         parser.error(f'{args.output} must be new or empty')
-    import_bundles(capture(args.output.resolve()))
+    parts = [(folder, theme) for folder in SETS for theme in THEMES]
+    if args.only:
+        if tuple(args.only) not in parts:
+            parser.error(f'--only takes a set of {SETS} and a theme of {THEMES}')
+        parts = [tuple(args.only)]
+    import_bundles(capture(args.output.resolve(), parts))
     write_manifest()
     return check()
 
