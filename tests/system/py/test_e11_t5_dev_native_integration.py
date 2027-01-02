@@ -295,6 +295,11 @@ class MainActor:
                 value,
             )
             self.last = value
+            if 'press_wait' in value:
+                self.press_waits = [
+                    *getattr(self, 'press_waits', []),
+                    {'op': op, 'name': arguments.get('name'), **value['press_wait']},
+                ]
             ui = value.get('ui', {})
             (self.folder / 'last-observation.json').write_text(
                 json.dumps(
@@ -8616,8 +8621,45 @@ def test_a_press_waits_until_nothing_slides(main_actor):
     # As a slide does, for long enough that the press certainly comes within it.
     slides = qml(actor, '(AppState.movingLimit = 1500, AppState.pause(true), AppState.moving)')
     assert slides, 'The app takes no press when the Sessions button is pressed'
-    actor.command('click', name='assistant.sessions')
+    waited = actor.command('click', name='assistant.sessions').get('press_wait', {})
     assert qml(actor, 'AppState.dialogOpen'), 'The press on Sessions opens its dialog'
+    assert waited.get('waited_ms', 0) > 0, f'The press came within the slide: {waited}'
+    assert waited['moved'] == ['moving'], f'The reply says what moved: {waited}'
+
+
+def test_a_timed_press_waits_and_a_slide_without_end_is_named(main_actor):
+    actor = main_actor([[]])
+    _session_fixture(actor)
+    actor.connect()
+    actor.until(lambda row: _unique_input_control(row, 'assistant.sessions') is not None)
+    due = {'action': 'click', 'name': 'assistant.sessions', 'guard': '\'{"due": true}\''}
+
+    def receipt():
+        actor.until(
+            lambda _value: (
+                len(actor.command('guarded_input_receipt', keep_armed=True)['reply']) > 1
+            )
+        )
+        return actor.last['reply']
+
+    assert qml(actor, '(AppState.movingLimit = 60000, AppState.pause(true), AppState.moving)'), (
+        'The app takes no press from now on'
+    )
+    with pytest.raises(AssertionError, match=r'still slides after 2 s \(moving\)'):
+        actor.command('click', name='assistant.sessions')
+    actor.command('arm_guarded_input', **due)
+    refused = receipt()
+    assert not refused['delivered'], f'No press is sent into a slide: {refused}'
+    assert 'the timed press was due (moving)' in refused['error'], f'It says why: {refused}'
+    assert not qml(actor, '(AppState.pause(false), AppState.dialogOpen)'), 'Nothing was pressed'
+    assert qml(actor, '(AppState.movingLimit = 1500, AppState.pause(true), AppState.moving)'), (
+        'The app takes no press when the timed press is due'
+    )
+    actor.command('arm_guarded_input', **due)
+    sent = receipt()
+    assert sent['delivered'], f'The timed press is sent once nothing slides: {sent}'
+    assert sent['waited_ms'] > 0, f'The timed press was due within the slide: {sent}'
+    assert qml(actor, 'AppState.dialogOpen'), 'The timed press opens the dialog'
 
 
 def test_app_session_browser_pages_updated_sessions_without_foreign_cwd_or_source_ownership(
@@ -12602,7 +12644,7 @@ def test_confirmed_same_current_session_click_settles_its_original_browser_waite
 
 
 def test_old_runtime_history_error_cannot_settle_newer_pending_browser_refresh(
-    main_actor, tmp_path, monkeypatch
+    main_actor, tmp_path, monkeypatch, capsys
 ):
     actor = main_actor([[], []])
     _session_configure(
@@ -12697,6 +12739,10 @@ def test_old_runtime_history_error_cannot_settle_newer_pending_browser_refresh(
             )
         )
     finally:
+        # Told in a green run too: whether a press would have come within a slide (ADR-0103 W7).
+        with capsys.disabled():
+            waits = json.dumps(getattr(restored, 'press_waits', 'not told by this probe'))
+            print(f'\nPresses after the restart waited: {waits}', flush=True)
         release_items.touch()
         release_list.touch()
         _close_explicit_restart_actor(restored)
