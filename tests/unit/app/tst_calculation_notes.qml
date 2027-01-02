@@ -99,6 +99,14 @@ TestCase {
 
     function test_a_term_set_back_to_an_earlier_value_has_one_line() {
         copied("fitted_calibration");
+        // A fit needs measured points: the peak at d = 3 Å, which the calibration puts at 1500 * 3 µs.
+        const file = "experiments/pulse.edi";
+        let text = SettingsProof.text(folder, file) + "loop_\n_data.time_of_flight\n_data.intensity_meas\n_data.intensity_meas_su\n";
+        for (let step = -100; step <= 100; step += 5) {
+            const counts = Math.round(40 + 900 * Math.exp(-((step / 12) ** 2) / 2));
+            text += (4500 + step) + " " + counts + " " + Math.sqrt(counts).toFixed(4) + "\n";
+        }
+        verify(SettingsProof.write(folder, file, text), "The measured peak is written");
         open();
         const project = Session.project;
         const term = project.currentExperiment.instrument.parameterNamed("calib_d_to_tof_reciprocal");
