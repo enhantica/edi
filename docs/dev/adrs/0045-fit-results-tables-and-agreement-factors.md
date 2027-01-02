@@ -36,19 +36,21 @@ datasets the table ran off the bottom of the screen, the same factor appeared on
    or a column is drawn so, and in it only the quantity it starts with: a value, an experiment or an atom named `H_G`
    stays as its user wrote it.
 6. **The Report page's background** is the Text tab's.
-7. **Notes below the tables** (the owner, 2026-12-26). What the user must know of a single or joint fit stands in at most
-   four lines below the tables, then "and N more"; nothing to say, no line, and never a popup. "Not physical", in red: a
-   value that cannot be true, with its uncertainty and what may be missing. A displacement less than two
-   s.u. below zero has "Zero within its uncertainty." instead. "Held at 0", in amber: Auto fit held it, with the
-   value it would have had, until the user changes it. "Not determined", in amber: the uncertainty is larger than the
-   value, or the data do not tell it. It names each parameter with its row ("background point at 165°", "atom O B iso"),
-   a size or strain coefficient by its basis label ("phase lamno3 strain S400"), at most six of them, a longer list
-   as five "and N more", and says what to do: a background point near which the fit used no data kept its value and
-   is fixed or removed, so all such points are named; of the others so many must be fixed. That it had no data is the
-   fit's own finding, a derivative of zero at every point, so a later change of the excluded regions does not alter
-   it; a point moved since the fit and a reopened project get the general advice. A value of one dataset of a series
-   has the dataset with its name. The app, the reports, Python and the command lines take these sentences from
-   `edi::rank_notes`. A value the user keeps fixed has no line. The row "Undetermined" of the first table is gone.
+7. **Notes below the tables** (the owner, 2026-12-26). What the user must know of a single or joint fit stands in at
+   most four lines below the tables, then "and N more"; nothing to say, no line, and never a popup. "Not physical", in
+   red: a value that cannot be true, with its uncertainty and what may be missing. A displacement less than two s.u.
+   below zero has "Zero within its uncertainty." instead. "Held at 0", in amber: Auto fit held it, with the value it
+   would have had, until the user changes it. "Not determined", in amber: the uncertainty is larger than the value, or
+   the data do not tell it. "Start changed": the fit began with larger moments than the file has, as the data could not
+   tell those from zero; it gives both values, and not for a term held at the end. "Not determined" names each parameter
+   with its row ("background point at 165°", "atom O B iso"), a size or strain coefficient by its basis label ("phase
+   lamno3 strain S400"), at most six of them, a longer list as five "and N more", and says what to do: a background
+   point near which the fit used no data kept its value and is fixed or removed, so all such points are named; of the
+   others so many must be fixed. That it had no data is the fit's own finding, a derivative of zero at every point, so a
+   later change of the excluded regions does not alter it; a point moved since the fit and a reopened project get the
+   general advice. A value of one dataset of a series has the dataset with its name. The app, the reports, Python and
+   the command lines take these sentences from `edi::rank_notes`. A value the user keeps fixed has no line. The row
+   "Undetermined" of the first table is gone.
 8. **Steps of Auto fit.** After Auto fit a button "Show steps" stands beside OK, where "Show evolution" is after a scan. It
    lists each step with its mark (kept, taken back, held), its parameters in plain words, χ² after it and one line with the
    reason. A plain fit has no steps, and a run without a fit has no button.
