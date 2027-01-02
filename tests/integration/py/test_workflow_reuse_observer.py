@@ -12,54 +12,22 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 def test_actual_shared_sdk_exposes_all_platform_runners_and_only_source_read_scope():
-    job = {'uses': './.github/workflows/crysta-sdk.yml'}
+    job = {'uses': './.github/workflows/crysta-archives.yml'}
     workflow = yaml.safe_load((ROOT / job['uses']).read_text())
-    assert workflow['env']['CRYSTA_SOURCE'] == '${{ vars.CRYSTA_SOURCE }}', (
-        'The reusable workflow takes its source repository from the organization setting'
+    assert workflow['permissions'] == {'contents': 'read'}, (
+        'The public archive workflow uses only a read token'
     )
-    runners = self_hosted_runners(job)
-    assert {tuple(row) for row in runners} == {
-        ('github-hosted', 'Linux', 'X64'),
-        ('github-hosted', 'macOS', 'ARM64'),
-        ('github-hosted', 'Windows', 'X64'),
-    }, 'Actual shared sdk exposes all platform runners and only source read scope.'
     expanded = expanded_jobs({'jobs': {'sdk': job}}, ROOT)
-    source_action = './.github/actions/crysta-source'
-    calls = [
-        (name, step['with'])
-        for name, child in expanded
-        for step in child.get('steps', [])
-        if step.get('uses') == source_action
-    ]
-    assert calls == [
-        (
-            f'sdk/{producer}',
-            {
-                'sha': '${{ needs.resolve.outputs.sha }}',
-                'app-id': '${{ vars.ENHANTICA_APP_ID }}',
-                'private-key': '${{ secrets.CRYSTA_READ_KEY }}',
-            },
-        )
-        for producer in ('build', 'compiled')
-    ], 'Only the requested platform job delegates an exact pinned read using CRYSTA_READ_KEY'
-    assert dict(expanded)['sdk/resolve']['outputs']['sha'] == '${{ steps.pin.outputs.sha }}', (
-        'The resolver exposes the requested revision without acquiring private source'
+    assert [name for name, _ in expanded] == ['sdk', 'sdk/resolve'], (
+        'The reusable workflow expands to one public resolver'
     )
-    action = yaml.safe_load((ROOT / source_action / 'action.yml').read_text())
-    caller_steps = [step for _, child in expanded for step in child.get('steps', [])]
-    tokens = [
-        step
-        for step in [*caller_steps, *action['runs']['steps']]
-        if step.get('uses', '').startswith('actions/create-github-app-token@')
-    ]
-    assert len(tokens) == 1, 'One narrowly scoped token supplies the private source read'
-    assert tokens[0]['with'] == {
-        'app-id': '${{ inputs.app-id }}',
-        'private-key': '${{ inputs.private-key }}',
-        'owner': '${{ github.repository_owner }}',
-        'repositories': '${{ env.CRYSTA_SOURCE }}',
-        'permission-contents': 'read',
-    }, 'The composite token can only read contents of the intended source repository'
+    assert {tuple(row) for row in self_hosted_runners(job)} == {
+        ('github-hosted', 'Linux', 'X64')
+    }, 'All platforms are taken by a single hosted Linux download job'
+    steps = dict(expanded)['sdk/resolve']['steps']
+    assert not any(
+        'crysta-source' in step.get('uses', '') or 'secrets.' in str(step) for step in steps
+    ), 'Archive resolution needs no private source token'
 
 
 @pytest.mark.parametrize('damage', ['remote', 'missing', 'cycle', 'malformed'])

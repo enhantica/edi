@@ -539,8 +539,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The project takes a published staged save: `staged` is the staged copy, which already wrote `directory`. It works
     // there and holds the staged values and results, and a scan the listing `scan` read. Reads and writes no file.
     void takeStaged(const QString& directory, const edi::Project& staged, StagedScan scan);
-    // Once the values a project opened with are calculated, lists what the engine warned of there. Later calls do nothing.
-    void tellOpenedWarnings();
+    // Once the values a project opened with are calculated, lists what the engine warned of there. After a later
+    // calculation, what that leaves out or cannot estimate, once each; what the engine warns of waits for the fit's end.
+    void tellCalculationWarnings();
     // Lists what the engine warned of during the fit, scan or first calculation that ended.
     void tellEngineWarnings();
     // After a save adopted the template: a dataset read in flight took its values before, so it is dropped and the
@@ -1552,6 +1553,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void filesChecked(int request, bool accepted);
     // A message for the status bar's Messages (Session lists it): a load's account.
     void message(const QString& text);
+    // A message told before is no longer true: it leaves the list.
+    void messageEnded(const QString& text);
     // An information entry for the Messages: a removed structure's links, or why an estimate with the calculated peaks
     // set to auto subtracted or ignored them (the owner, 2026-10-20).
     void information(const QString& text);
@@ -2605,8 +2608,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     const StepExtra* heldFitOf(const std::string& file, const std::vector<const edi::History::Step*>& steps) const;
     // The undo steps, without the one with this id: the one going back.
     std::vector<const edi::History::Step*> stepsBut(edi::History::Id going) const;
-    QStringList engine_told_;  // what the engine warned of in the last fit and the saves since, listed once each
-    bool opened_told_ = false;  // tellOpenedWarnings has listed them
+    QStringList engine_told_;  // what was warned of in the last fit, and the saves and calculations since, listed once each
+    bool opened_told_ = false;  // tellCalculationWarnings has listed them
     std::string view_fitted_;  // the dataset viewDatasetNow shows as its own fit left it
     std::uint64_t view_last_start_ = 0;  // and that fit's last_start
     // The identity of the template a run is fitting from (ScanSession::templateIdentity), for its provenance.

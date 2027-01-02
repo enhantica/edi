@@ -10,6 +10,7 @@ import os
 import re
 import shutil
 import subprocess
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -953,6 +954,10 @@ def test_app_parallel_fits_matches_the_main_batch_route(tmp_path, scan_app_harne
     assert observed['chosen'] == '4' and observed['run']['entered'], (
         'The real app analysis setting selects four simultaneous Sequential fits'
     )
+    assert Counter(row[0] for row in observed['work']) == {
+        'sequential-batch-app': 18,
+        'app-batches': 9,
+    }, 'Parallel fits report each file of the three runs in a whole line of its own'
     app_rows, main_rows, chain_rows = map(
         read_csv, (observed['app'], observed['reference'], observed['chain'])
     )

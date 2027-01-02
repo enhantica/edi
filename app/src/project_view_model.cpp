@@ -16443,12 +16443,33 @@ void ProjectViewModel::takeStaged(const QString& directory, const edi::Project& 
     if (!retired_ && !scan.unsaved.isEmpty()) emit message(scan.unsaved);
 }
 
-void ProjectViewModel::tellOpenedWarnings() {
-    if (calculated_once_ && !std::exchange(opened_told_, true)) tellEngineWarnings();
+void ProjectViewModel::tellCalculationWarnings() {
+    if (!calculated_once_) return;
+    if (!std::exchange(opened_told_, true)) return tellEngineWarnings();
+    if (fit_ != nullptr && fit_->running()) return;  // said at its end
+    std::vector<std::string> ended;
+    const std::vector<std::string> notes = edi::take_calculation_notes(project_->message_scope, ended);
+    for (const std::string& note : ended) {
+        const QString text = QString::fromStdString(note);
+        engine_told_.removeAll(text);
+        emit messageEnded(text);
+    }
+    for (const std::string& note : notes) {
+        const QString text = QString::fromStdString(note);
+        if (engine_told_.contains(text)) continue;
+        engine_told_ << text;
+        emit message(text);
+    }
 }
 
 void ProjectViewModel::tellEngineWarnings() {
     engine_told_.clear();
+    // First what is no longer true, so that a line said again below stays.
+    std::vector<std::string> ended;
+    std::vector<std::string> notes;
+    if (project_ != nullptr) notes = edi::take_calculation_notes(project_->message_scope, ended);
+    for (const std::string& note : ended) emit messageEnded(QString::fromStdString(note));
+    for (const std::string& note : notes) engine_told_ << QString::fromStdString(note);
     for (const std::string& warning : edi::take_engine_warnings()) engine_told_ << QString::fromStdString(warning);
     for (const QString& warning : QStringList(engine_told_)) emit message(warning);
 }

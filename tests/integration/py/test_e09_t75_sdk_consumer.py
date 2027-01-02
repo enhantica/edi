@@ -12,7 +12,6 @@ import shutil
 import subprocess
 import sys
 import tarfile
-import tempfile
 import tomllib
 from pathlib import Path
 from types import SimpleNamespace
@@ -21,7 +20,6 @@ import pytest
 import yaml
 
 from tests.fixtures.e09_t75_commands import assert_no_swallowed_refusal, checked_program
-from tests.fixtures.e09_t75_workflow import local_action_steps, resolve_runner_matrix
 from tests.fixtures.native_process import (
     environment_bash,
     fixture_program,
@@ -382,49 +380,15 @@ def test_d2_pin_is_platform_complete_and_osx64_is_retired():
     assert {'linux-64', 'osx-arm64'} <= set(platforms), (
         'The root environments must retain both supported native host platforms'
     )
-    producer = yaml.safe_load((ROOT / '.github/workflows/crysta-sdk.yml').read_text())
-    jobs = producer['jobs']
-    step = next(step for step in jobs['resolve']['steps'] if step.get('id') == 'build')
-    assert step['env'] == {'LINUX_ONLY': '${{ inputs.linux-only }}'}, (
-        'The pin owner selects Linux-only or complete qualification'
+    archives = yaml.safe_load((ROOT / '.github/workflows/crysta-archives.yml').read_text())
+    handoff = {
+        step['with']['name'].removeprefix('edi-crysta-sdk-')
+        for step in archives['jobs']['resolve']['steps']
+        if step.get('uses', '').startswith('actions/upload-artifact@')
+    }
+    assert handoff == {'linux-64', 'osx-arm64', 'win-64', 'wasm32', 'linux-64-tsan'}, (
+        'The public archive reader covers all supported SDK platforms'
     )
-    for linux_only, native, extra in (
-        (True, {'linux-64': 'ubuntu-24.04'}, []),
-        (
-            False,
-            {'linux-64': 'ubuntu-24.04', 'osx-arm64': 'macos-15', 'win-64': 'windows-2022'},
-            ['wasm32', 'linux-64-tsan'],
-        ),
-    ):
-        with tempfile.TemporaryDirectory() as directory:
-            output = Path(directory) / 'github-output'
-            subprocess.run(
-                ['bash', '-e', '-c', step['run']],
-                env={
-                    **os.environ,
-                    'LINUX_ONLY': str(linux_only).lower(),
-                    'GITHUB_OUTPUT': str(output),
-                },
-                check=True,
-                timeout=5,
-            )
-            selected = dict(line.split('=', 1) for line in output.read_text().splitlines())
-        build = resolve_runner_matrix(
-            jobs['build'],
-            producer,
-            resolver=jobs['resolve'],
-            bindings={'inputs.linux-only': linux_only},
-        )
-        builds = build['strategy']['matrix']['include']
-        assert {row['platform']: row['runner'] for row in builds} == native and (
-            len(builds) == len(native)
-        ), 'Each native archive has exactly one build on its prescribed host'
-        assert json.loads(selected['compile']) == extra, (
-            'Only full qualification builds the browser and sanitizer archives'
-        )
-    assert jobs['build']['strategy']['matrix']['include'] == (
-        '${{ fromJSON(needs.resolve.outputs.build) }}'
-    ), 'The native jobs must consume the resolved archive matrix'
     for target in doc.get('target', {}).values():
         assert not {'CRYSTA_SDK_TAG', 'CRYSTA_SDK_SHA256'} & set(
             target.get('activation', {}).get('env', {})
@@ -432,56 +396,18 @@ def test_d2_pin_is_platform_complete_and_osx64_is_retired():
 
 
 def test_d3_update_token_and_trigger_are_distinct_from_the_readonly_app():
-    doc = yaml.safe_load((ROOT / '.github/workflows/crysta-sdk.yml').read_text())
-    assert doc['permissions'] == {'contents': 'read'}, (
-        'The SDK producer must retain a read-only repository token'
+    doc = yaml.safe_load((ROOT / '.github/workflows/crysta-archives.yml').read_text())
+    assert doc['permissions'] == {'contents': 'read'}, 'Archive consumption uses a read-only token'
+    assert set(doc.get('on', doc.get(True))) == {'workflow_call'}, (
+        'Only the edi workflow caller selects the release'
     )
-    trigger = doc.get('on', doc.get(True))
-    assert set(trigger) == {'workflow_call'}, 'Only a caller selects the SDK source commit'
-    owner = yaml.safe_load((ROOT / '.github/workflows/crysta-pin.yml').read_text())
-    dispatch = owner.get('on', owner.get(True))['workflow_dispatch']
-    assert {'crysta-sha', 'set', 'again'} <= dispatch['inputs'].keys(), (
-        'An explicit diagnostic subject is qualified by the pin owner'
+    steps = doc['jobs']['resolve']['steps']
+    encoded = json.dumps(steps)
+    assert 'create-github-app-token' not in encoded and 'secrets.' not in encoded, (
+        'Public archive reads require no private build or release credentials'
     )
-    assert owner['jobs']['crysta-sdk']['with']['crysta-sha'] == ('${{ needs.pin.outputs.sha }}'), (
-        'The pin owner passes the same immutable subject to archive builds'
-    )
-    source_calls = [
-        (name, step)
-        for name, job in doc['jobs'].items()
-        for step in job.get('steps', [])
-        if step.get('uses') == './.github/actions/crysta-source'
-    ]
-    assert source_calls and all(
-        step['with']['sha'] == '${{ needs.resolve.outputs.sha }}' for _, step in source_calls
-    ), 'Every archive producer reads only the source pin published by the resolver'
-    tokens = [
-        step
-        for job in doc['jobs'].values()
-        for step in local_action_steps(job.get('steps', []), ROOT)
-        if step.get('uses', '').startswith('actions/create-github-app-token@')
-    ]
-    assert tokens, 'Archive production must use a scoped source token'
-    for step in tokens:
-        assert step['with']['permission-contents'] == 'read', 'Source tokens are read-only'
-    token = tokens[0]['with']
-    assert token['repositories'] == '${{ env.CRYSTA_SOURCE }}', (
-        'The SDK token may read only the configured engine repository'
-    )
-    assert token['owner'] == '${{ github.repository_owner }}', (
-        'The source-read token must address the workflow repository owner'
-    )
-    assert token['permission-contents'] == 'read', (
-        'The SDK source token must never grant write access'
-    )
-    assert not any(
-        key.startswith('permission-') and value != 'read' for key, value in token.items()
-    ), 'Source acquisition must not request updater or publication permissions'
-    assert not (ROOT / '.github/workflows/crysta-sdk-update.yml').exists(), (
-        'The retired release updater cannot compete with the exact committed source pin'
-    )
-    assert 'gh pr create' not in json.dumps(doc), (
-        'SDK source production must not open or mutate pull requests'
+    assert not any('gh pr create' in step.get('run', '') for step in steps), (
+        'Archive acquisition never mutates a pin or pull request'
     )
 
 

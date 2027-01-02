@@ -13,11 +13,17 @@ and Xcode; portable build/runtime libraries come from Pixi. Native compilation u
 
 ## Local Linux build
 
-Obtain the `edi-crysta-sdk-linux-64` artifact from a successful `Crysta pin` run
-for the commit pinned in `pixi.toml`. Keep its SDK and checksum together in
-`build/crysta-sdk-archives`, or set `CRYSTA_SDK_ARCHIVES` to that directory. The packager verifies
+Download the crysta archive of the commit pinned in `pixi.toml` from its public release. This needs no login:
+
+```sh
+pixi run python tools/ci/crysta_archives.py desk linux-64
+```
+
+It puts the archive and its checksum into `build/crysta-sdk-archives`. To use archives from elsewhere, set
+`CRYSTA_SDK_ARCHIVES` to their directory. The packager verifies
 the qualification, source identity, binary hashes and compatibility with the installer lock.
-The source checkout below must name that same commit; it is not compiled. A missing or incompatible
+The checkout of crysta's source below must be at that same commit; it is not compiled. That source is private,
+so only people with access to it can build an installer. A missing or incompatible
 SDK fails before configuration rather than falling back to an engine rebuild.
 
 Install the locked toolchain, then build using that SDK:

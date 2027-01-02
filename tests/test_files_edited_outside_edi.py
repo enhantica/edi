@@ -183,6 +183,35 @@ def test_a_removed_background_point_takes_its_start_value_along(fitted, capfd):
     assert 'spodi.background.22' not in restored
 
 
+@pytest.mark.parametrize(
+    'name',
+    [
+        'spodi.background.1.5',
+        'structure.Mn1.j2_coefficient',
+        'structure.Mn1.spherical_polar',
+        'structure.iso_displacivemode.1.value',
+        'structure.iso_magneticmode.2.value',
+        'spodi.mosaic_spread',
+        'spodi.coefficient_12',
+        'spodi.y2o3.extinction',
+        'spodi.y2o3.march_r',
+        'spodi.y2o3.size_lorentz',
+        'spodi.y2o3.size_tau',
+        'spodi.y2o3.microstructure_strain_coefficient.S400',
+        'spodi.abscor1',
+        'spodi.asym_fcj_sl',
+        'spodi.suortti_a',
+    ],
+)
+def test_a_start_value_of_any_kind_goes_with_what_it_belonged_to(fitted, capfd, name):
+    _add_start_rows(fitted, (name, 0.1))
+    project = edi.Project.load(str(fitted))
+    assert capfd.readouterr().err.count(OUTDATED) == 1
+    restored, _ = project._undo_fit()
+    assert 'structure.cell.length_a' in restored
+    assert name not in restored
+
+
 def test_an_alias_of_a_removed_experiment_says_what_to_delete(tmp_path):
     folder = tmp_path / 'project'
     shutil.copytree(ALIASED, folder)

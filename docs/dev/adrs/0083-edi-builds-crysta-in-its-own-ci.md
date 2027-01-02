@@ -4,11 +4,11 @@
 - **Date:** 2026-11-10
 - **Implementation:** 🟡 Shared production and native consumers implemented; Windows and final consumer qualification pending
 - **Priority:** High
-- **Amended by:** [ADR-0147](0147-ci-routes-and-required-steps.md). Only `crysta-pin.yml` calls the SDK workflow,
-  also by hand for any crysta commit; every other workflow takes the archives it made.
+- **Amended by:** [ADR-0148](0148-crysta-built-in-its-own-public-repository.md). The public crysta repository builds the
+  archives and edi takes its releases. The workflows named below as their producer are gone from edi.
 - **Supersedes:** ADR-0017 (edi consumes crysta as a pinned, prebuilt C++ SDK)
-- **Forward constraint (binding on new features):** an edi job or product that needs crysta takes the SDK and
-  source of the pinned commit from the crysta-sdk workflow; it neither downloads crysta builds nor clones crysta.
+- **Forward constraint (binding on new features):** an edi job or product that needs crysta takes the archive of the
+  pinned commit from its public release and reads the source only through `.github/actions/crysta-source`.
 
 ## Context
 
@@ -118,6 +118,8 @@ can restore a cache of main. CI therefore keeps built crysta only.
    must mean the same file on every platform, and a link must name a file of the commit along its own folders.
 
 ## Shared production and exact artifact transfer
+
+This section describes how edi's CI built the archives until ADR-0148 moved that to the public crysta repository.
 
 The producer is only called, with the crysta commit as its input; a person runs it by hand through
 `crysta-pin.yml`, for any crysta commit. Its resolving job records the engine pin and hashes what decides an

@@ -49,6 +49,11 @@ else:
     print(home)
 """
 
+# As tools/ci/crysta_archives.py: at a desk it brings the pinned commit's archive first.
+CRYSTA_ARCHIVES = """import os, pathlib, sys
+pathlib.Path('asked.txt').write_text(' '.join([*sys.argv[1:], os.environ['PIN']]))
+"""
+
 # The two programs the thread check runs: the control must report a race, the probe must not.
 TSAN_PROJECT = (
     PROJECT
@@ -125,11 +130,15 @@ def test_thread_check_follows_a_moved_pin(tree: Path) -> None:
     _write(tree / script, (ROOT / script).read_text(encoding='utf-8'))
     _large_files_first(tree)
     _write(tree / 'tools/ci/crysta_sdk.py', CRYSTA_SDK)
+    _write(tree / 'tools/ci/crysta_archives.py', CRYSTA_ARCHIVES)
     _write(tree / 'tools/ci/crysta-compile.sh', 'echo key')
     _write(tree / 'tests/unit/cpp/e04_t9_tsan_probe.cpp', '')
     _write(tree / 'tools/ci/tsan/CMakeLists.txt', TSAN_PROJECT)
     for pin in ('pin1', 'pin2'):
         out = _run(tree, 'bash', script, PIN=pin)
+        assert (tree / 'asked.txt').read_text(encoding='utf-8') == f'desk linux-64-tsan {pin}', (
+            'the thread check asks for the public archive of the pinned commit first'
+        )
         assert f'(crysta {pin} and' in out, 'the check prints the pinned commit'
         assert f'probe ran with {pin}' in out, 'the check runs with the pinned commit'
 
