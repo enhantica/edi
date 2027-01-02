@@ -17,7 +17,7 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        part: [new-metal, new-software, new-limits, v26.18, v26.21]
+        part: [new-metal, new-software, new-limits, v26.18, v26.18.2, v26.21]
     env:
       GH_TOKEN: ${{ github.token }}
       PART: ${{ matrix.part }}
@@ -58,7 +58,20 @@ jobs:
           go() { python3 tools/scratch/joint_fit.py --app "$APP" --cli docs/user/cli --out "$RUNNER_TEMP/out" --until "$UNTIL" "$@" || touch "$RUNNER_TEMP/red"; }
           case "$PART" in
             new-metal|v26.21) go --label "$PART" --examples $all ;;
-            v26.18) go --label "$PART" --examples $all --kinds edit stop close ;;
+            v26.18.2) go --label "$PART" --examples $all --kinds edit stop close ;;
+            v26.18)
+              # This version takes no script from a file; its own steps fit two of the joint examples.
+              for n in $(seq 1 10); do
+                for steps in t16-2 sccheck-12; do
+                  [ "$(date +%s)" -lt "$UNTIL" ] || { echo "$steps $n: not run, out of time"; continue; }
+                  mkdir -p "$RUNNER_TEMP/out/$steps-$n/shots"
+                  code=0
+                  perl -e 'alarm 120; exec @ARGV' "$APP" --demo "$RUNNER_TEMP/out/$steps-$n/shots" --demo-only "$steps" \
+                    > "$RUNNER_TEMP/out/$steps-$n/log.txt" 2>&1 || code=$?
+                  echo "$PART $steps $n: exit $code | $(tail -1 "$RUNNER_TEMP/out/$steps-$n/log.txt" | cut -c1-200)"
+                  [ "$code" = 0 ] || touch "$RUNNER_TEMP/red"
+                done
+              done ;;
             new-software) go --label "$PART" --examples $all --env QT_QUICK_BACKEND=software ;;
             new-limits)
               clang -O1 -dynamiclib -o "$RUNNER_TEMP/stack.dylib" tools/scratch/stack.c
