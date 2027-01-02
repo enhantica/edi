@@ -13820,7 +13820,11 @@ void ApplicationInfo::composerConversationRetired(QObject* composer) const {
     composerDraftWrite(*frame, frame->view, "submittedDrafts", frame->engine->newArray());
     if (frame->live()) composerDraftWrite(*frame, frame->view, "workReportDraft", QJSValue(QJSValue::NullValue));
 }
-void ApplicationInfo::composerWrapsLongRuns(QQuickItem* editor) const { edi_app::wrap_long_runs(editor); }
+void ApplicationInfo::composerWrapsLongRuns([[maybe_unused]] QQuickItem* editor) const {
+#if EDI_APP_ASSISTANT  // the web app is built without the assistant
+    edi_app::wrap_long_runs(editor);
+#endif
+}
 
 void ApplicationInfo::composerDraftEdited(QObject* composer, QObject* editor, bool publishText) const {
     const auto frame = composerDraftFrame(composer, editor);
