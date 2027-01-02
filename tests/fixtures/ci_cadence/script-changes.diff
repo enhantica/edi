@@ -51,19 +51,20 @@
 +        if not key or manifest.get('key') != key:
 +            refuse(f'{sdk_dir} was compiled as {manifest.get("key")!r}, not {key!r}')
 +        return manifest
-@@ -357,4 +369,7 @@
+@@ -357,4 +369,8 @@
 -                f'{tarball} is missing: CI takes it from the crysta-sdk workflow; at a desk, '
 -                'pack it '
 -                f'in a crysta checkout at {sha} (pixi run -e cpp-ci sdk-pack {sha} {platform} '
 -                f'{archives}) or set CRYSTA_SDK_DIR'
-+                f'{tarball} is missing: it comes from the release of that commit in the public crysta repository; without one, '
++                f'{tarball} is missing: the public crysta repository has it in the release of '
++                f'that commit; without one, '
 +                + (
 +                    f'compile it (pixi run -e app crysta-compile {platform})'
 +                    if platform in COMPILED
 +                    else f'pack it in a crysta checkout at {sha} (pixi run -e cpp-ci sdk-pack '
 +                    f'{sha} {platform} {archives}) or set CRYSTA_SDK_DIR'
 +                )
-@@ -375,0 +391,34 @@
+@@ -375,0 +392,34 @@
 +
 +
 +def pack(prefix: Path, sha: str, tree: str, platform: str, key: str, archives: Path) -> Path:
@@ -98,24 +99,24 @@
 +    checksum = archive.with_name(archive.name + '.sha256')
 +    checksum.write_text(f'{sha256(archive)}  {archive.name}\n', encoding='ascii', newline='\n')
 +    return archive
-@@ -446 +495 @@
+@@ -446 +496 @@
 -    pre.add_argument('--platform', required=True, choices=PLATFORMS)
 +    pre.add_argument('--platform', required=True, choices=NATIVE)
-@@ -460,0 +510,6 @@
+@@ -460,0 +511,6 @@
 +    made = sub.add_parser('pack')
 +    for name in ('--sha', '--tree', '--key'):
 +        made.add_argument(name, required=True)
 +    made.add_argument('--platform', required=True, choices=COMPILED)
 +    for name in ('--prefix', '--archives'):
 +        made.add_argument(name, required=True, type=Path)
-@@ -461,0 +517 @@
+@@ -461,0 +518 @@
 +        command.add_argument('--key')
-@@ -482,0 +539,4 @@
+@@ -482,0 +540,4 @@
 +        return
 +    if a.cmd == 'pack':
 +        archive = pack(a.prefix, a.sha, a.tree, a.platform, a.key, a.archives)
 +        print(f'crysta: packed {archive.name}')
-@@ -497 +557 @@
+@@ -497 +558 @@
 -        key: getattr(a, key) for key in ('lockfile', 'environment') if getattr(a, key, None)
 +        key: getattr(a, key) for key in ('lockfile', 'environment', 'key') if getattr(a, key, None)
 --- tools/ci/edi_native.py
