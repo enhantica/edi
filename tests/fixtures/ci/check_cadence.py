@@ -283,6 +283,14 @@ def test_expired_entry_ends_alone(tmp_path):
         registry.write_text(broken)
         with pytest.raises(ValueError, match=r'duplicate|owner'):
             known_reds.read(registry, today=day)
+    # A list without entries is valid, and the CI step that checks it says so.
+    registry.write_text('# No known red.\n')
+    assert known_reds.read(registry, today=day) == {}
+    checker = tmp_path / 'known_reds.py'
+    checker.write_bytes(Path(known_reds.__file__).read_bytes())
+    run = subprocess.run([sys.executable, checker], capture_output=True, text=True, check=False)
+    assert run.returncode == 0, run.stderr
+    assert run.stdout == 'known reds: 0 active entries, 0 expired\n'
 
 
 def test_expired_entry_fails_only_its_own_test(tmp_path, monkeypatch):
