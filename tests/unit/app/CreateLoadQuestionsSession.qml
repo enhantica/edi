@@ -54,6 +54,8 @@ LoadFileMenuSession {
                    "The uncalibrated TOF data have a time-of-flight draft");
         app.width = data.width;
         tryCompare(app, "width", data.width, 5000, "The production window uses the requested viewport width");
+        // A window manager gives the window its new size a moment before its content.
+        tryCompare(app.contentItem, "width", data.width, 5000, "The window's content takes the requested width");
         settle();
         if (data.width === 360) {
             const sidebar = findChild(Ui.page(app), "workflow.experiment.sidebarHost");
@@ -242,6 +244,14 @@ LoadFileMenuSession {
         if (answer === "escape") {
             const box = findChild(question.contentItem, "dataLoad.scale");
             verify(box?.visible, "The question offers an automatic step to click before Escape");
+            // Weston leaves the keyboard with the closed file chooser, where a desktop returns it to the window.
+            // The question gets it here; the clicks below must then leave Escape to it.
+            if (app.activeFocusItem === null) {
+                app.requestActivate();
+                tryVerify(() => !app.active || app.activeFocusItem !== null, 5000, "The closed file chooser gives up the keyboard");
+                question.forceActiveFocus();
+                verify(question.activeFocus, "The open question has the keyboard before the clicks");
+            }
             for (const turn of [1, 2]) {
                 const point = box.indicator.mapToItem(app.contentItem, box.indicator.width / 2, box.indicator.height / 2);
                 mouseClick(app.contentItem, point.x, point.y, Qt.LeftButton);

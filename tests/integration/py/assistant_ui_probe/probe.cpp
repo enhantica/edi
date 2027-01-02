@@ -1244,6 +1244,36 @@ int main(int argc,char** argv) {
             return session && observed==session && (!project_present || project) && session->project()==project;
         };
     };
+    // While its sidebar or the chat slides the app takes no press from the system (ADR-0103 W7), though the controls
+    // that come with them can be reached already. A user's press comes after that, so each press here waits for it.
+    const auto sliding = [&] {
+        const auto* state = engine ? engine->singletonInstance<QObject*>("edi.app", "AppState") : nullptr;
+        if (!state) throw std::runtime_error("the app's AppState is not found, so nothing says whether it takes a press; no input was sent");
+        QStringList names;
+        for (const char* name : {"moving", "sideMoving", "sheetMoving"})
+            if (state->property(name).toBool()) names.append(name);
+        return names;
+    };
+    constexpr int longest_slide = 2000;
+    // What a press waited for: in milliseconds, and which of the three moved.
+    Object press_wait;
+    const auto await_rest = [&] {
+        QStringList moved = sliding();
+        QElapsedTimer waited;
+        waited.start();
+        for (auto now = moved; !now.isEmpty(); now = sliding()) {
+            if (waited.elapsed() > longest_slide)
+                throw std::runtime_error(("the app still slides after 2 s (" + now.join(", ") + "), so it takes no press; no input was sent").toStdString());
+            QTest::qWait(1);
+            moved += now;
+        }
+        moved.removeDuplicates();
+        press_wait = {{"waited_ms", moved.isEmpty() ? 0 : std::max<qint64>(1, waited.elapsed())}, {"moved", Array::fromStringList(moved)}};
+    };
+    const auto refuse_in_slide = [&] {
+        if (const auto now = sliding(); !now.isEmpty())
+            throw std::runtime_error(("the app began to slide before the press (" + now.join(", ") + "); no input was sent").toStdString());
+    };
     auto input_reachable=[&](QObject* object)->bool {
         const auto owner_current=capture_input_owner();
         const QPointer<QQuickItem> item=qobject_cast<QQuickItem*>(object);
@@ -1328,6 +1358,7 @@ int main(int argc,char** argv) {
     };
     auto find=[&](const QString& name)->QObject* {return find_among(objects(window),name);};
     auto dispatch_click = [&](QQuickItem* target, QQuickWindow* recipient, const QPoint& point) {
+        refuse_in_slide();
         if (!dispatch_trace) {
             QTest::mouseClick(recipient, Qt::LeftButton, Qt::NoModifier, point);
             return;
@@ -1674,17 +1705,27 @@ int main(int argc,char** argv) {
     guarded_input_timer.setInterval(10);
     Object guarded_input;
     Object guarded_input_receipt;
+    QElapsedTimer guarded_slide;
     QObject::connect(&guarded_input_timer, &QTimer::timeout, &guarded_input_timer, [&] {
         try {
             if (!observed || !window) throw std::runtime_error("original input owner retired");
             QQmlExpression guard(qmlContext(window), window, guarded_input["guard"].toString());
             const auto value = guard.evaluate();
             if (guard.hasError()) throw std::runtime_error(guard.error().toString().toStdString());
-            if (value.toString() == "null") return;
+            if (value.toString() == "null") {
+                guarded_slide.invalidate();
+                return;
+            }
             const auto before = decode(value.toString().toUtf8()).toObject();
             if (before.isEmpty()) throw std::runtime_error("guard must return an original boundary or null");
-            guarded_input_timer.stop();
             const auto action = guarded_input["action"].toString();
+            if (const auto now = action == "stop" ? QStringList() : sliding(); !now.isEmpty()) {
+                // The app would take the press, so sample again.
+                if (!guarded_slide.isValid()) guarded_slide.start();
+                if (guarded_slide.elapsed() <= longest_slide) return;
+                throw std::runtime_error(("the app still slides 2 s after the timed press was due (" + now.join(", ") + "); no input was sent").toStdString());
+            }
+            guarded_input_timer.stop();
             if (action == "click") click(find_control(guarded_input["name"].toString()), {}, false);
             else if (action == "key") {
                 auto* focus = window->activeFocusItem();
@@ -1692,7 +1733,7 @@ int main(int argc,char** argv) {
                     throw std::runtime_error("original search field is no longer the real input recipient");
                 QTest::keyClick(window, guarded_input["key"].toString().at(0).toLatin1());
             } else observed->assistant()->cancel();
-            guarded_input_receipt = {{"delivered", true}, {"before", before}};
+            guarded_input_receipt = {{"delivered", true}, {"before", before}, {"waited_ms", guarded_slide.isValid() ? guarded_slide.elapsed() : 0}};
         } catch (const std::exception& error) {
             guarded_input_timer.stop();
             guarded_input_receipt = {{"delivered", false}, {"error", QString::fromUtf8(error.what())}};
@@ -1712,6 +1753,10 @@ int main(int argc,char** argv) {
             qml_warning_operation=op;
             if (dispatch_trace) dispatch_trace->watch(observed ? observed->assistant() : nullptr);
             if((!observed || !window) && op!="inspect" && op!="destroy" && op!="session_fault_facts" && op!="property_notification_read")throw std::runtime_error("the original Main owner has retired");
+            static const QSet<QString> presses{"calibrate_observer","click","click_link","dialog_ok","file_answer","manual_key",
+                "markdown_copy","message_input","message_link_click","send_text","session_row_click","sign_in"};
+            press_wait = {};
+            if (presses.contains(op)) await_rest();
             if(op=="message_snapshot") {
                 e11_a2a_phase::requireDeclaredPhase();
                 const auto identity=input["row_id"].toString();
@@ -2111,6 +2156,7 @@ int main(int argc,char** argv) {
                     throw std::invalid_argument("one guarded click, single search key, or Stop is required");
                 guarded_input = input;
                 guarded_input_receipt = {{"delivered", false}};
+                guarded_slide.invalidate();
                 guarded_input_timer.start();
             } else if(op=="guarded_input_receipt") {
                 if (!input["keep_armed"].toBool()) guarded_input_timer.stop();
@@ -2166,6 +2212,7 @@ int main(int argc,char** argv) {
                         if(!QRect(QPoint(),chooser->size()).contains(center) || !entry->isVisible() || !entry->isEnabled())
                             throw std::runtime_error("the actual chooser file entry is not reachable");
                         chooser->requestActivate();drain();
+                        refuse_in_slide();
                         QTest::mouseDClick(chooser,Qt::LeftButton,Qt::NoModifier,center);drain();
                         result={{"answered",bool(original)&&!original->property("visible").toBool()},
                             {"physical",true},{"selected_file",original?original->property("selectedFile").toUrl().toString():QString()}};
@@ -3030,6 +3077,7 @@ int main(int argc,char** argv) {
                 const auto source=presentation->source();QPointer<QQuickTextDocument> original_document=presentation->document();
                 if (primary)
                     clear();
+                refuse_in_slide();
                 QTest::mouseMove(window,a.toPoint());QTest::mousePress(window,Qt::LeftButton,Qt::NoModifier,a.toPoint());
                 QTest::mouseMove(window,b.toPoint());QTest::mouseRelease(window,Qt::LeftButton,Qt::NoModifier,b.toPoint());drain();
                 if (!primary)
@@ -3333,6 +3381,7 @@ int main(int argc,char** argv) {
             drain();
             if (dispatch_trace && !dispatch_trace->healthy()) throw std::runtime_error("passive dispatch trace is incomplete");
             auto output=fixture.snapshot();output["reply"]=result;
+            if (!press_wait.isEmpty()) output["press_wait"]=press_wait;
             output["ui"]=(op=="messages_probe" || op=="message_input") ? Object{{"alive",bool(observed)&&bool(window)},{"state",observed?observed->assistant()->state():QString()},{"connected",observed&&observed->assistant()->connected()},{"can_cancel",observed&&observed->assistant()->canCancel()}} : ui_snapshot();
             output["test_storage"]=storage.path();output["history_restore"]=history_restore_info;output["settings_restore"]=settings_restore_info;output["cache_restore"]=cache_restore_info;output["initial_cache_read_binding"]=initial_cache_read_binding;output["test_settings"]=Object{{"path",edi_app::settings_file_path()},{"native_store_path",edi_app::settings_store_path()},{"default_qsettings_path",QSettings().fileName()},{"application_name",QGuiApplication::applicationName()},{"organization_name",QGuiApplication::organizationName()},{"application_name_override",test_application_name},{"app_local_data",edi_app::app_local_data_location()}};
             output["state"]=observed ? Object{{"last_error",observed->assistant()->lastError()}} : QJsonValue();

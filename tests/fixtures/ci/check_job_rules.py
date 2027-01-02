@@ -154,6 +154,17 @@ def test_the_first_measurement_replaces_the_provisional_limit():
     assert ci_shape.job_cap('x.yml/job', table) == 30
 
 
+def test_each_limit_of_the_mac_tests_has_its_own_cap():
+    workflow, _ = workflow_of('macOS')
+    job = workflow['jobs']['test-macos']
+    assert job['timeout-minutes'] == MAC_MINUTES, 'The Mac tests have one limit for each cadence'
+    assert ci_shape.runner_timeouts('ci.yml', workflow) == [], 'Both limits are within their caps'
+    for longer, key in (('240 || 31', 'test-macos'), ('241 || 30', 'test-macos · full')):
+        job['timeout-minutes'] = MAC_MINUTES.replace('240 || 30', longer)
+        (problem,) = ci_shape.runner_timeouts('ci.yml', workflow)
+        assert f'ci.yml/{key}' in problem, f'A minute more is refused by name: {key}'
+
+
 def test_a_job_without_an_entry_is_refused():
     job = {'runs-on': 'ubuntu-24.04', 'timeout-minutes': 5}
     (problem,) = ci_shape.runner_timeouts('x.yml', {'jobs': {'new': job}})
@@ -162,11 +173,15 @@ def test_a_job_without_an_entry_is_refused():
 
 SYSTEMS = [
     ('Linux', 'night', 30),
-    ('macOS', 'platform', 240),
+    ('macOS', 'platform', 30),
     ('macOS', 'push', 240),
     ('Windows', 'night', 30),
     ('WebAssembly', 'night', 60),
 ]
+
+
+# A full Mac run, with the assistant's interface, takes longer than the platform files alone.
+MAC_MINUTES = "${{ needs.changes.outputs.macos_cadence == 'push' && 240 || 30 }}"
 
 
 def planned_ends(monkeypatch, cadence, part, minutes):
@@ -204,7 +219,8 @@ def test_a_part_that_ends_within_three_minutes_of_its_stop_is_refused(
     monkeypatch, platform, cadence, minutes
 ):
     workflow, table = workflow_of(platform)
-    assert workflow['jobs'][f'test-{platform.lower()}']['env']['JOB_MINUTES'] == minutes, (
+    given = MAC_MINUTES if platform == 'macOS' else minutes
+    assert workflow['jobs'][f'test-{platform.lower()}']['env']['JOB_MINUTES'] == given, (
         'The limit of each system is the one this test counts from'
     )
     # ADR-0147: tests stop 5 minutes before the job's limit, and a part ends 3 before that.

@@ -575,6 +575,14 @@ def _assert_licence_delivery_controls(jobs, active):
                 _assert_licence_delivery(changed, active)
 
 
+def _outside_ci(groups):
+    return [
+        f'--{"deselect" if "::" in name else "ignore"}={name}'
+        for lot in groups['outside-ci']['tests']
+        for name in lot['names']
+    ]
+
+
 def _assert_platform_nightly_partition(groups, tasks, jobs, active):
     nightly_paths = [
         'tests/system/py/test_scan_app_execution.py',
@@ -679,6 +687,7 @@ def _assert_platform_nightly_partition(groups, tasks, jobs, active):
                 *ignores,
                 *left_out,
                 *selector_ignores,
+                *_outside_ci(groups),
                 '--ignore=tests/system/app',
                 '--ignore=' + LICENCE_MODULE,
                 '--ignore=tests/system/py/test_survey_events.py',
@@ -1011,9 +1020,19 @@ def assert_full_mac_assistant_part(jobs, ui):
         'These parts use the app artifact and leave general app tests to the other parts'
     )
     job = jobs['test-macos']
-    assert job['timeout-minutes'] == int(job['env']['JOB_MINUTES']) == 240, (
-        'The Mac app parts give the job and outcome recorder the same 240-minute budget'
+    assert job['timeout-minutes'] == job['env']['JOB_MINUTES'], (
+        'The Mac app parts give the job and outcome recorder the same budget'
     )
+    for selected, minutes in (('push', 240), ('platform', 30)):
+        limit = expression_value(
+            job['timeout-minutes'],
+            'workflow_dispatch',
+            bindings={**bindings, 'needs.changes.outputs.macos_cadence': selected},
+        )
+        assert int(limit) == minutes, (
+            f'A Mac part of the {selected} cadence has {minutes} minutes: only the parts of a '
+            'full Mac run, with the assistant, may take longer than 30'
+        )
     switches = {
         **bindings,
         'runner.os': 'macOS',

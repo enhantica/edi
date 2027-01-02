@@ -6,6 +6,7 @@ from tests.integration.app.test_create_load_questions import (
     QUESTIONS,
     check_question,
     question_host,
+    window_for,
 )
 
 
@@ -16,5 +17,6 @@ def narrow_host(tmp_path_factory):
 
 
 @pytest.mark.parametrize(('kind', 'answer'), QUESTIONS)
-def test_create_load_question_fits_a_narrow_window(narrow_host, kind, answer):
-    check_question(narrow_host, kind, answer, 360)
+def test_create_load_question_fits_a_narrow_window(narrow_host, kind, answer, tmp_path):
+    with window_for(answer, narrow_host, tmp_path) as host:
+        check_question(host, kind, answer, 360)

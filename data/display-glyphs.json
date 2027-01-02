@@ -1198,6 +1198,7 @@
     "core/src/nexus_read.cpp",
     "crysta:src/core/absorption.cpp",
     "crysta:src/core/diagnostic.cpp",
+    "crysta:src/core/fit.cpp",
     "crysta:src/core/magnetic.cpp",
     "crysta:src/core/magnetic_modes.cpp",
     "crysta:src/core/magnetic_scattering.cpp",

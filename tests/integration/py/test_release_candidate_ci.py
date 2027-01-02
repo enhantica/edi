@@ -3,6 +3,7 @@
 import copy
 import importlib.util
 import json
+import subprocess
 import sys
 from datetime import date
 from pathlib import Path
@@ -703,10 +704,23 @@ def test_candidate_does_not_inherit_the_full_nightly_workflow_schedule(monkeypat
         for tier in ('integration', 'system')
         for path in (ROOT / 'tests' / tier / 'app').glob('test_*.py')
     }
-    candidate_python = {path for path in qt_tier.group_paths() if path.endswith('.py')}
-    assert candidate_python == {path for path in cohort if path.endswith('.py')} < full_python, (
+    shown = subprocess.run(
+        [sys.executable, str(ROOT / 'tools/ci/qt_tier.py'), '--python-files'],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert shown.returncode == 0, f'The candidate must name its app pytest files: {shown.stderr}'
+    candidate_python = set(shown.stdout.split())
+    assert candidate_python == {path for path in cohort if '/app/test_' in path} < full_python, (
         'Candidate pytest uses the named cohort and full macOS includes the remaining app files'
     )
+    core = {path for path in cohort if path.endswith('.py')} - candidate_python
+    assert core == {
+        'tests/system/py/test_new_names_on_any_drive.py',
+        'tests/test_tied_b_and_u.py',
+    }, "The candidate's Mac runs the files whose cases only its own disks can show"
     workflow = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text(encoding='utf-8'))
     jobs = workflow['jobs']
     event = 'workflow_dispatch'

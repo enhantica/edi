@@ -8,6 +8,7 @@ import subprocess
 import sys
 import time
 import tomllib
+from collections import Counter
 from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
@@ -16,6 +17,7 @@ import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
+GROUPS = ROOT / 'tests/test-groups.json'
 sys.path[:0] = [str(ROOT / 'tools/ci'), str(ROOT)]
 
 import ci_shard  # noqa: E402
@@ -1465,7 +1467,7 @@ SAYS_SO = [
     (('Linux', 'pr', 'false'), 6, [1, 2, 3, 4, 5, 6]),
     (('Linux', 'push', 'true'), 34, []),
     (('Linux', 'night', 'true'), 110, [86, 87, 88]),
-    (('macOS', 'platform', 'true'), 3, []),
+    (('macOS', 'platform', 'true'), 4, []),
     (('macOS', 'push', 'true'), 7, []),
     (('Windows', 'pr', 'true'), 2, []),
     (('Windows', 'night', 'true'), 2, []),
@@ -1758,6 +1760,61 @@ def test_no_linux_night_part_is_planned_over_fifteen_minutes_of_tests():
             late[number] = round(took / 60, 1)
     assert not over, f'ADR-0147: these parts are planned over 15 minutes of tests: {over}'
     assert not late, f'These parts are planned past the 25 minutes at which tests stop: {late}'
+
+
+def mac_part_times(runs, weights):
+    """The seconds of each test of a Mac part, and of each project its tests open together."""
+    both = {*app_test_shard.SAME_PROJECTS, *app_test_shard.SAME_PROJECTS.values()}
+    alone, projects = {}, {}
+    for node in runs:
+        path, _, test = node.partition('::')
+        if path in both:
+            name = test.partition('[')[2] or test
+            projects[name] = max(projects.get(name, 0), weights[node])
+        else:
+            alone[node] = weights[node]
+    return alone, projects
+
+
+def test_the_mac_platform_parts_are_planned_under_25_minutes_and_open_each_project_once():
+    data = ci_shard.table()
+    group = set(
+        json.loads(GROUPS.read_text(encoding='utf-8'))['groups']['macos-platform']['paths']
+    )
+    weights = app_test_shard.app_weights('macOS', 'platform')
+    nodes = [node for node in weights if '::' in node and node.partition('::')[0] in group]
+    placed, opened, late = Counter(), Counter(), {}
+    starts = [
+        data['platform_set_up']['macOS'] + start
+        for start in app_test_shard.part_starts(data, 'macOS', 'platform')[0]
+    ]
+    dealt = app_test_shard.plan_parts(nodes, data, 'macOS', 'platform')
+    for number, (start, mine) in enumerate(zip(starts, dealt, strict=True), 1):
+        runs = [node for node in nodes if node in mine or node.partition('::')[0] in mine]
+        alone, projects = mac_part_times(runs, weights)
+        placed.update(runs)
+        opened.update(projects.keys())
+        minutes = (start + sum(alone.values()) + sum(projects.values())) / 60
+        if minutes > 25:
+            late[number] = round(minutes, 1)
+    assert placed == Counter(nodes), 'Each app test of the macOS group runs in exactly one part'
+    assert len(opened) > 80, 'The two files that open every project are among those tests'
+    twice = [name for name, count in opened.items() if count > 1]
+    assert not twice, f'All tests of a project run in one part, which opens it once: {twice}'
+    assert not late, f'No CI job may take over 30 minutes; these parts are planned over 25: {late}'
+
+
+def test_no_mac_platform_file_needs_the_onboarding_capture():
+    # Before: each macOS part made the capture, eight minutes long. After: none of them does.
+    group = json.loads(GROUPS.read_text(encoding='utf-8'))['groups']['macos-platform']['paths']
+    readers = [
+        path
+        for path in group
+        if re.search(
+            r'onboarding-capture|ONBOARDING_CAPTURE', (ROOT / path).read_text(encoding='utf-8')
+        )
+    ]
+    assert not readers, f'These files read the capture, which their part does not make: {readers}'
 
 
 def test_the_two_lesson_parts_replay_each_lesson_once():
