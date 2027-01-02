@@ -3800,8 +3800,13 @@ QImage DemoDriver::grab() {
 #if EDI_UI_INSTRUMENTATION
     const int id = ++tool_id_;
     trace_measurement(true, id, QStringLiteral("QQuickWindow::grabWindow"));
+    grabbing_ = true;
     QImage frame = window_.grabWindow();
+    grabbing_ = false;
     trace_measurement(false, id, QStringLiteral("QQuickWindow::grabWindow"));
+    if (std::any_of(frame_watches_.cbegin(), frame_watches_.cend(),
+                    [](const FrameWatch& watch) { return watch.presented && !watch.settled; }))
+        window_.update();  // its settled frame is still to come; requestUpdate() alone would draw none
     return frame;
 #else
     return window_.grabWindow();
@@ -4254,6 +4259,8 @@ void DemoDriver::trace_watch() {
     // what the frame shows; the frame's swap then writes them, with the transitions published for it, at one instant.
     // Both run on the render thread: they are dropped before quitting, so none can run while the driver goes away.
     trace_sync_ = connect(&window_, &QQuickWindow::afterSynchronizing, this, [this] {
+        // A grab synchronises too but is never swapped: what it took here, the next frame would lose.
+        if (grabbing_) return;
         const QJsonObject displayed = trace_state();
         const int selection = displayed.value(QStringLiteral("selection")).toInt();
         QJsonArray frames, presented;
