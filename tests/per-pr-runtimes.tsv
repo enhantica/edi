@@ -354896,47 +354896,62 @@ UNMEASURED:awaiting-ci	tests/test_fcj_table_interchange.py::test_fullprof_table_
 UNMEASURED:awaiting-ci	tests/test_fcj_table_interchange.py::test_fullprof_table_shared_column_keeps_refinement[sample-U-broad_gauss_u-strain_gauss-0]
 UNMEASURED:awaiting-ci	tests/test_fcj_table_interchange.py::test_fullprof_table_shared_column_keeps_refinement[sample-X-broad_lorentz_x-strain_lorentz-3]
 UNMEASURED:awaiting-ci	tests/test_fcj_table_interchange.py::test_fullprof_table_shared_column_keeps_refinement[sample-Y-broad_lorentz_y-size_lorentz-4]
-0.800	tests/test_files_edited_outside_edi.py::test_a_byte_order_mark_before_a_comment_hides_nothing
-0.100	tests/test_files_edited_outside_edi.py::test_a_byte_order_mark_in_another_file_changes_nothing[analysis]
-0.090	tests/test_files_edited_outside_edi.py::test_a_byte_order_mark_in_another_file_changes_nothing[experiments]
-0.090	tests/test_files_edited_outside_edi.py::test_a_byte_order_mark_in_another_file_changes_nothing[structures]
+1.120	tests/test_files_edited_outside_edi.py::test_a_byte_order_mark_before_a_comment_hides_nothing
+0.130	tests/test_files_edited_outside_edi.py::test_a_byte_order_mark_in_another_file_changes_nothing[analysis]
+0.100	tests/test_files_edited_outside_edi.py::test_a_byte_order_mark_in_another_file_changes_nothing[experiments]
+0.100	tests/test_files_edited_outside_edi.py::test_a_byte_order_mark_in_another_file_changes_nothing[structures]
 0.020	tests/test_files_edited_outside_edi.py::test_a_byte_order_mark_that_hides_the_first_item_is_refused
-0.130	tests/test_files_edited_outside_edi.py::test_a_comment_behind_the_version_and_the_rule
-0.030	tests/test_files_edited_outside_edi.py::test_a_misspelt_start_value_is_refused_with_advice[spodi.broad_gaus_u]
-0.030	tests/test_files_edited_outside_edi.py::test_a_misspelt_start_value_is_refused_with_advice[spodj.scale_x]
+0.120	tests/test_files_edited_outside_edi.py::test_a_comment_behind_the_version_and_the_rule
+0.020	tests/test_files_edited_outside_edi.py::test_a_misspelt_start_value_is_refused_with_advice[spodi.broad_gaus_u]
+0.020	tests/test_files_edited_outside_edi.py::test_a_misspelt_start_value_is_refused_with_advice[spodj.scale_x]
 0.030	tests/test_files_edited_outside_edi.py::test_a_misspelt_start_value_is_refused_with_advice[structure.Y1.adp_izo]
-0.050	tests/test_files_edited_outside_edi.py::test_a_misspelt_start_value_is_refused_with_advice[structure.Y9.fract_w]
-0.080	tests/test_files_edited_outside_edi.py::test_a_removed_atom_takes_its_start_values_along[Y1]
-0.250	tests/test_files_edited_outside_edi.py::test_a_removed_atom_takes_its_start_values_along[Y2]
-0.110	tests/test_files_edited_outside_edi.py::test_a_removed_background_point_takes_its_start_value_along
-0.110	tests/test_files_edited_outside_edi.py::test_a_removed_experiment_takes_its_start_values_along
-0.150	tests/test_files_edited_outside_edi.py::test_a_start_value_never_goes_to_a_structure_the_fit_does_not_name[one]
-0.150	tests/test_files_edited_outside_edi.py::test_a_start_value_never_goes_to_a_structure_the_fit_does_not_name[two-alike]
-0.090	tests/test_files_edited_outside_edi.py::test_a_start_value_never_goes_to_a_structure_the_fit_does_not_name[two]
+0.030	tests/test_files_edited_outside_edi.py::test_a_misspelt_start_value_is_refused_with_advice[structure.Y9.fract_w]
+0.050	tests/test_files_edited_outside_edi.py::test_a_removed_atom_takes_its_start_values_along[Y1]
+0.050	tests/test_files_edited_outside_edi.py::test_a_removed_atom_takes_its_start_values_along[Y2]
+0.060	tests/test_files_edited_outside_edi.py::test_a_removed_background_point_takes_its_start_value_along
+0.050	tests/test_files_edited_outside_edi.py::test_a_removed_experiment_takes_its_start_values_along
+0.060	tests/test_files_edited_outside_edi.py::test_a_start_value_never_goes_to_a_structure_the_fit_does_not_name[one]
+0.110	tests/test_files_edited_outside_edi.py::test_a_start_value_never_goes_to_a_structure_the_fit_does_not_name[two-alike]
+0.080	tests/test_files_edited_outside_edi.py::test_a_start_value_never_goes_to_a_structure_the_fit_does_not_name[two]
+0.060	tests/test_files_edited_outside_edi.py::test_a_start_value_of_any_kind_goes_with_what_it_belonged_to[spodi.abscor1]
+0.060	tests/test_files_edited_outside_edi.py::test_a_start_value_of_any_kind_goes_with_what_it_belonged_to[spodi.asym_fcj_sl]
+0.090	tests/test_files_edited_outside_edi.py::test_a_start_value_of_any_kind_goes_with_what_it_belonged_to[spodi.background.1.5]
+0.070	tests/test_files_edited_outside_edi.py::test_a_start_value_of_any_kind_goes_with_what_it_belonged_to[spodi.coefficient_12]
+0.050	tests/test_files_edited_outside_edi.py::test_a_start_value_of_any_kind_goes_with_what_it_belonged_to[spodi.mosaic_spread]
+0.060	tests/test_files_edited_outside_edi.py::test_a_start_value_of_any_kind_goes_with_what_it_belonged_to[spodi.suortti_a]
+0.060	tests/test_files_edited_outside_edi.py::test_a_start_value_of_any_kind_goes_with_what_it_belonged_to[spodi.y2o3.extinction]
+0.080	tests/test_files_edited_outside_edi.py::test_a_start_value_of_any_kind_goes_with_what_it_belonged_to[spodi.y2o3.march_r]
+0.090	tests/test_files_edited_outside_edi.py::test_a_start_value_of_any_kind_goes_with_what_it_belonged_to[spodi.y2o3.microstructure_strain_coefficient.S400]
+0.060	tests/test_files_edited_outside_edi.py::test_a_start_value_of_any_kind_goes_with_what_it_belonged_to[spodi.y2o3.size_lorentz]
+0.050	tests/test_files_edited_outside_edi.py::test_a_start_value_of_any_kind_goes_with_what_it_belonged_to[spodi.y2o3.size_tau]
+0.050	tests/test_files_edited_outside_edi.py::test_a_start_value_of_any_kind_goes_with_what_it_belonged_to[structure.Mn1.j2_coefficient]
+0.080	tests/test_files_edited_outside_edi.py::test_a_start_value_of_any_kind_goes_with_what_it_belonged_to[structure.Mn1.spherical_polar]
+0.100	tests/test_files_edited_outside_edi.py::test_a_start_value_of_any_kind_goes_with_what_it_belonged_to[structure.iso_displacivemode.1.value]
+0.080	tests/test_files_edited_outside_edi.py::test_a_start_value_of_any_kind_goes_with_what_it_belonged_to[structure.iso_magneticmode.2.value]
 0.030	tests/test_files_edited_outside_edi.py::test_a_start_value_of_no_parameter_is_still_refused
-1.430	tests/test_files_edited_outside_edi.py::test_a_structure_added_after_a_fit_keeps_its_undo
+1.630	tests/test_files_edited_outside_edi.py::test_a_structure_added_after_a_fit_keeps_its_undo
 0.020	tests/test_files_edited_outside_edi.py::test_a_value_it_cannot_read_is_refused_with_its_line["Yttria" at 300 K-unexpected token 'at']
-0.030	tests/test_files_edited_outside_edi.py::test_a_value_it_cannot_read_is_refused_with_its_line[# mine-has no value]
-0.040	tests/test_files_edited_outside_edi.py::test_a_value_it_cannot_read_is_refused_with_its_line['Yttria at 300 K-quote]
-0.030	tests/test_files_edited_outside_edi.py::test_a_value_it_cannot_read_is_refused_with_its_line[Yttria at 300 K-unexpected token 'at']
-0.920	tests/test_files_edited_outside_edi.py::test_a_value_of_the_project_file_reads_as_in_the_others["Yttria at 300 K"  # mine-Yttria at 300 K-True]
-1.010	tests/test_files_edited_outside_edi.py::test_a_value_of_the_project_file_reads_as_in_the_others[''--False]
-0.660	tests/test_files_edited_outside_edi.py::test_a_value_of_the_project_file_reads_as_in_the_others['?'-?-False]
-0.640	tests/test_files_edited_outside_edi.py::test_a_value_of_the_project_file_reads_as_in_the_others['Yttria at 300 K' # it's mine-Yttria at 300 K-True]
-0.910	tests/test_files_edited_outside_edi.py::test_a_value_of_the_project_file_reads_as_in_the_others['Yttria at 300 K'-Yttria at 300 K-False]
-0.720	tests/test_files_edited_outside_edi.py::test_a_value_of_the_project_file_reads_as_in_the_others['it's warm'-it's warm-False]
-0.800	tests/test_files_edited_outside_edi.py::test_a_value_of_the_project_file_reads_as_in_the_others['run #2'-run #2-False]
-1.000	tests/test_files_edited_outside_edi.py::test_a_value_of_the_project_file_reads_as_in_the_others['the "good" run'-the "good" run-False]
-0.810	tests/test_files_edited_outside_edi.py::test_a_value_of_the_project_file_reads_as_in_the_others[. # none--True]
-0.640	tests/test_files_edited_outside_edi.py::test_a_value_of_the_project_file_reads_as_in_the_others[? # not known--True]
-0.770	tests/test_files_edited_outside_edi.py::test_a_value_of_the_project_file_reads_as_in_the_others[Yttria # mine-Yttria-True]
-0.710	tests/test_files_edited_outside_edi.py::test_a_value_of_the_project_file_reads_as_in_the_others[Yttria#2-Yttria#2-False]
-0.030	tests/test_files_edited_outside_edi.py::test_an_alias_of_a_removed_experiment_says_what_to_delete
-0.310	tests/test_files_edited_outside_edi.py::test_an_experiment_of_the_added_structures_name_changes_nothing
-0.080	tests/test_files_edited_outside_edi.py::test_an_item_the_atom_no_longer_has_is_left_out
-0.090	tests/test_files_edited_outside_edi.py::test_by_shape_not_where_two_structures_fit
-0.110	tests/test_files_edited_outside_edi.py::test_by_shape_only_where_the_fit_names_no_structure
-1.050	tests/test_files_edited_outside_edi.py::test_one_of_two_fitted_structures_can_be_removed
+0.020	tests/test_files_edited_outside_edi.py::test_a_value_it_cannot_read_is_refused_with_its_line[# mine-has no value]
+0.020	tests/test_files_edited_outside_edi.py::test_a_value_it_cannot_read_is_refused_with_its_line['Yttria at 300 K-quote]
+0.070	tests/test_files_edited_outside_edi.py::test_a_value_it_cannot_read_is_refused_with_its_line[Yttria at 300 K-unexpected token 'at']
+1.350	tests/test_files_edited_outside_edi.py::test_a_value_of_the_project_file_reads_as_in_the_others["Yttria at 300 K"  # mine-Yttria at 300 K-True]
+1.740	tests/test_files_edited_outside_edi.py::test_a_value_of_the_project_file_reads_as_in_the_others[''--False]
+1.320	tests/test_files_edited_outside_edi.py::test_a_value_of_the_project_file_reads_as_in_the_others['?'-?-False]
+1.110	tests/test_files_edited_outside_edi.py::test_a_value_of_the_project_file_reads_as_in_the_others['Yttria at 300 K' # it's mine-Yttria at 300 K-True]
+2.360	tests/test_files_edited_outside_edi.py::test_a_value_of_the_project_file_reads_as_in_the_others['Yttria at 300 K'-Yttria at 300 K-False]
+1.070	tests/test_files_edited_outside_edi.py::test_a_value_of_the_project_file_reads_as_in_the_others['it's warm'-it's warm-False]
+1.160	tests/test_files_edited_outside_edi.py::test_a_value_of_the_project_file_reads_as_in_the_others['run #2'-run #2-False]
+0.930	tests/test_files_edited_outside_edi.py::test_a_value_of_the_project_file_reads_as_in_the_others['the "good" run'-the "good" run-False]
+0.920	tests/test_files_edited_outside_edi.py::test_a_value_of_the_project_file_reads_as_in_the_others[. # none--True]
+1.020	tests/test_files_edited_outside_edi.py::test_a_value_of_the_project_file_reads_as_in_the_others[? # not known--True]
+1.330	tests/test_files_edited_outside_edi.py::test_a_value_of_the_project_file_reads_as_in_the_others[Yttria # mine-Yttria-True]
+0.860	tests/test_files_edited_outside_edi.py::test_a_value_of_the_project_file_reads_as_in_the_others[Yttria#2-Yttria#2-False]
+0.070	tests/test_files_edited_outside_edi.py::test_an_alias_of_a_removed_experiment_says_what_to_delete
+0.170	tests/test_files_edited_outside_edi.py::test_an_experiment_of_the_added_structures_name_changes_nothing
+0.070	tests/test_files_edited_outside_edi.py::test_an_item_the_atom_no_longer_has_is_left_out
+0.140	tests/test_files_edited_outside_edi.py::test_by_shape_not_where_two_structures_fit
+0.100	tests/test_files_edited_outside_edi.py::test_by_shape_only_where_the_fit_names_no_structure
+0.970	tests/test_files_edited_outside_edi.py::test_one_of_two_fitted_structures_can_be_removed
 0.090	tests/test_files_edited_outside_edi.py::test_the_correlations_name_the_structure_where_there_is_no_list
 0.940	tests/test_fit_identity.py::test_a_digest_that_is_none_is_refused_by_name
 2.580	tests/test_fit_identity.py::test_a_fit_says_which_points_and_weights_it_had[None]
