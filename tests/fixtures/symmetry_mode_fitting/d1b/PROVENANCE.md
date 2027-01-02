@@ -71,13 +71,43 @@ squared differences against the same observed counts and divides by 347 degrees
 of freedom, keeping all 51 fit directions in the denominator. The FullProf
 residual comes from the converged plot's Diff column with the Iwg=0 observed
 variance. Half the last decimal place of FullProf's reported Chi² sets the
-parity allowance at 0.0005. The remaining HT assertions use the original capture.
+parity allowance at 0.0005.
 The LT fit keeps its original comparison.
 
 With FCJ active, the converged unrestrained FullProf capture reports Chi² 3.855 over
 349 degrees of freedom. EasyDiffraction reported 3.854242 over the same denominator.
 This comparison is reported here, and the difference in the two FCJ profile conventions
 is documented in [the FullProf import ADR](../../../../docs/dev/adrs/0096-fullprof-project-import.md#calculated-differently-the-project-imports-results-differ).
+
+### The magnetic modes of the HT case
+
+The HT observations are from above the ordering temperature. The archive control
+restrains each of the six free magnetic modes to 0.01 with a sigma of 0.03, and
+its summary prints 0.010(30) for each, which is the restraint. EasyDiffraction
+has no restraints, so its modes are compared with the FullProf fit without them.
+`HoBaCuO-HT_y0modes-unrestrained.tsv` holds that fit's modes and standard
+uncertainties, 0.9 to 2.7 in FullProf's units, and the Chi² of the unrestrained
+fit with FCJ. Each mode must agree within FullProf's standard uncertainty alone.
+
+`Rp` and `Rwp` must not be above FullProf's within their printed precision. They
+may be lower. The data do not determine the six modes, so a fit may stop anywhere
+in the flat bottom they leave. What counts as flat is the 95 % point of chi-squared
+with six degrees of freedom, 12.59, times 3.855, the reduced chi-squared of these
+data: 48.5 in the sum of weighted squares of about 1345. The fitted sum may be
+above FullProf's by no more than that, and the sum with the six modes held at 0
+above the fitted one by less than that. Displacements, cells and scales are compared as in
+the LT case, and the fixed modes stay 0.
+
+The modes come from a run on 2027-01-02 of the symmetric control described below,
+with the same executable. It converged at cycle 414 with the same factors as the
+first run at cycle 410. The final control of that first run,
+`Sequential-Modes/HoBaCuO-HT_y0modes-symmetric-final.pcr`, is a second witness: its
+modes are the same within 1.5 %. The complete .out SHA-256 of the later run is
+`45757a32fd02f6749e1e88b8d27884215620d340cc8f321b3e3bd066e01f50e9`.
+The unrestrained control with FCJ, run again on that day, printed the same Chi²
+3.855. Its modes agree within a hundredth of these uncertainties and its
+uncertainties within an eighth, but it used all 3000 cycles without converging, so
+it is not the reference.
 
 ### Reproduce the symmetric HT comparison
 
@@ -122,5 +152,6 @@ pins the original controls, shared input data and frozen outputs.
 ```bash
 python tests/fixtures/symmetry_mode_fitting/capture_d1b.py EXTRACTED_CW ALL_FITS \
   --ht-unrestrained-output FCJ_ON.out --ht-symmetric-output FCJ_OFF.out \
-  --ht-symmetric-endpoint FCJ_OFF_FINAL.pcr --ht-symmetric-plot FCJ_OFF_01.plt
+  --ht-symmetric-endpoint FCJ_OFF_FINAL.pcr --ht-symmetric-plot FCJ_OFF_01.plt \
+  --ht-modes-output FCJ_OFF_MODES.out
 ```

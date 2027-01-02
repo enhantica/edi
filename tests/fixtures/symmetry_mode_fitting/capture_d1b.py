@@ -13,6 +13,9 @@ CASES = ('HoBaCuO-HT_y0modes', 'HoBaCuO-LT_y0modes')
 ACTIVE_FACTORS = ('Rp', 'Rwp', 'Rexp', 'Chi2')
 ALL_INCLUDED = 'RELIABILITY FACTORS WITH ALL NON-EXCLUDED POINTS'
 HT_UNRESTRAINED = Path('FullProf-8.50/HoBaCuO-HT_y0modes-unrestrained.out')
+HT_MODES = Path('FullProf-8.50/HoBaCuO-HT_y0modes-symmetric-modes.out')
+HT_MODE_TARGETS = Path('HoBaCuO-HT_y0modes-unrestrained.tsv')
+MODE_HEADING = '=> Amplitudes of magnetic symmetry modes ==>'
 HT_SYMMETRIC_CONTROL = Path('Sequential-Modes/HoBaCuO-HT_y0modes-symmetric.pcr')
 HT_SYMMETRIC_OUTPUT = Path('FullProf-8.50/HoBaCuO-HT_y0modes-symmetric.out')
 HT_SYMMETRIC_ENDPOINT = HT_SYMMETRIC_CONTROL.with_stem(HT_SYMMETRIC_CONTROL.stem + '-final')
@@ -217,7 +220,41 @@ def wanted_table(root, case):
     return '\n'.join(rows) + '\n'
 
 
-def save_unrestrained_excerpt(path, *, symmetric=False):
+def unrestrained_table(root):
+    """The magnetic modes of the HT fit without restraints, each with its s.u., and its Chi2.
+
+    The original control restrains every mode to 0.01 with a sigma of 0.03, so that fit's
+    values and s.u. repeat the restraint. They do not come from the observations.
+    """
+    case = CASES[0]
+    control = (root / f'Sequential-Modes/{case}.pcr').read_text()
+    output = (root / f'FullProf-8.50/{case}.out').read_text()
+    scales = mode_norms(control, output, 'magnetic')
+    modes = (root / HT_MODES).read_text()
+    ht_unrestrained_chi2(output, modes)
+    symmetric_aperture_rows(modes)
+    printed = re.findall(
+        r'(?m)^\s*(A(\d+)_\S+)\s+([-\d.]+)\s+[-\d.]+\s+([\d.]+)$',
+        modes.split(MODE_HEADING, 1)[1],
+    )
+    rows = []
+    for (name, number, value, sigma), (start_name, _, code) in zip(
+        printed, mode_block(control, 'MA_MODES', 3), strict=True
+    ):
+        if name != start_name:
+            msg = f'The unrestrained mode {name!r} does not match the PCR row {start_name!r}'
+            raise ValueError(msg)
+        norm = scales[int(number)]
+        free = int(float(code) != 0)
+        rows.append(
+            f'magnetic.{number}\t{float(value) * norm:.17g}\t{float(sigma) * norm:.17g}\t{free}'
+        )
+    chi2, margin = ht_unrestrained_chi2(output, (root / HT_UNRESTRAINED).read_text())
+    rows.append(f'agreement.Chi2\t{chi2:.17g}\t{margin:.17g}\t-1')
+    return '\n'.join(rows) + '\n'
+
+
+def save_unrestrained_excerpt(path, *, symmetric=False, modes=False):
     output = path.read_text()
     if 'Strong DIVERGENCE' in output or 'GENERAL LINEAR RESTRAINTS' in output:
         msg = 'The FullProf control output must finish without linear restraints or divergence'
@@ -243,6 +280,10 @@ def save_unrestrained_excerpt(path, *, symmetric=False):
         ]
         excerpt = '\n'.join(lines) + '\n\n' + excerpt
     destination = HT_SYMMETRIC_OUTPUT if symmetric else HT_UNRESTRAINED
+    if modes:
+        table = output.split(MODE_HEADING, 1)[1].strip('\n').split('\n\n', 1)[0]
+        excerpt += f'\n\n {MODE_HEADING}\n\n{table}'
+        destination = HT_MODES
     (ROOT / destination).write_text(
         '\n'.join(line.rstrip() for line in excerpt.splitlines()).rstrip() + '\n'
     )
@@ -279,6 +320,7 @@ def freeze(
     ht_symmetric_output=None,
     ht_symmetric_endpoint_path=None,
     ht_symmetric_plot_path=None,
+    ht_modes_output=None,
 ):
     symmetric_capture = (ht_symmetric_output, ht_symmetric_endpoint_path, ht_symmetric_plot_path)
     if any(path is not None for path in symmetric_capture) and None in symmetric_capture:
@@ -324,6 +366,9 @@ def freeze(
         )
         (ROOT / HT_SYMMETRIC_ENDPOINT).write_bytes(endpoint)
         (ROOT / HT_SYMMETRIC_PLOT).write_bytes(plot)
+    if ht_modes_output is not None:
+        save_unrestrained_excerpt(ht_modes_output, symmetric=True, modes=True)
+    (ROOT / HT_MODE_TARGETS).write_text(unrestrained_table(ROOT))
     for case in CASES:
         (ROOT / f'{case}.tsv').write_text(wanted_table(ROOT, case))
     manifest = {
@@ -346,6 +391,7 @@ if __name__ == '__main__':
     parser.add_argument('--ht-symmetric-output', type=Path)
     parser.add_argument('--ht-symmetric-endpoint', type=Path)
     parser.add_argument('--ht-symmetric-plot', type=Path)
+    parser.add_argument('--ht-modes-output', type=Path)
     args = parser.parse_args()
     freeze(
         args.source,
@@ -354,4 +400,5 @@ if __name__ == '__main__':
         args.ht_symmetric_output,
         args.ht_symmetric_endpoint,
         args.ht_symmetric_plot,
+        args.ht_modes_output,
     )

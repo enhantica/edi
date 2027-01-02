@@ -20,12 +20,13 @@ struct Target {
     double tolerance;
     int free;
 };
+using Targets = std::map<std::string, Target>;
 
-std::map<std::string, Target> d1b_targets(const std::filesystem::path& path) {
+Targets d1b_targets(const std::filesystem::path& path) {
     std::ifstream input(path);
     input.imbue(std::locale::classic());
     REQUIRE_MESSAGE(input.good(), "The frozen FullProf summary targets are present");
-    std::map<std::string, Target> targets;
+    Targets targets;
     std::string key;
     Target row{};
     while (input >> key >> row.value >> row.tolerance >> row.free) {
@@ -45,8 +46,24 @@ void check_summary_value(double observed, const Target& expected) {
         "The fitted quantity agrees with the FullProf summary within its printed tolerance");
 }
 
-void check_agreement(const edi::FitResultRecord& fit,
-                     const std::map<std::string, Target>& targets, bool compare_chi2) {
+/// What six free parameters change the sum of weighted squares by where there is nothing to find:
+/// the 95 % point of chi-squared with six degrees of freedom, times the reduced chi-squared of
+/// these data. Fits that stop within it describe the data equally well.
+double chance(const Targets& unrestrained) {
+    return 12.59 * unrestrained.at("agreement.Chi2").value;
+}
+
+/// The highest sum of weighted squares that is as good as FullProf's unrestrained fit.
+double highest_sum(const Targets& unrestrained, std::size_t degrees_of_freedom) {
+    const auto& chi2 = unrestrained.at("agreement.Chi2");
+    return (chi2.value + chi2.tolerance) * static_cast<double>(degrees_of_freedom) +
+           chance(unrestrained);
+}
+
+/// With `unrestrained` the fit is freer than the FullProf fit of `targets`, so it may end lower,
+/// and higher only by chance.
+void check_agreement(const edi::FitResultRecord& fit, const Targets& targets,
+                     const Targets* unrestrained) {
     const std::map<std::string, std::optional<double>> values{
         {"Rp", fit.prof_r_factor},
         {"Rwp", fit.prof_wr_factor},
@@ -54,9 +71,20 @@ void check_agreement(const edi::FitResultRecord& fit,
         {"Chi2", fit.reduced_chi_square},
     };
     for (const auto& [label, value] : values) {
-        if (label == "Chi2" && !compare_chi2) continue;
         CAPTURE(label);
         REQUIRE_MESSAGE(value.has_value(), "The fit exposes each all-included agreement factor");
+        if (unrestrained && label != "Rexp") {
+            const auto& factor = targets.at("agreement." + label);
+            const double observed = *value * (label == "Chi2" ? fit.degrees_of_freedom : 100);
+            const double limit = label == "Chi2"
+                                     ? highest_sum(*unrestrained, fit.degrees_of_freedom)
+                                     : factor.value + factor.tolerance;
+            CAPTURE(observed);
+            CAPTURE(limit);
+            CHECK_MESSAGE(observed <= limit,
+                          "The unrestrained fit ends no higher than FullProf's but for chance");
+            continue;
+        }
         check_summary_value(*value * (label == "Chi2" ? 1 : 100),
                             targets.at("agreement." + label));
     }
@@ -64,8 +92,30 @@ void check_agreement(const edi::FitResultRecord& fit,
                   "The fit and FullProf use the same all-included degrees of freedom");
 }
 
-void check_modes(const edi::Structure& structure, const std::map<std::string, Target>& targets,
-                 std::size_t count) {
+/// The free magnetic modes against FullProf's fit without restraints, within its s.u. The data
+/// above the ordering temperature do not determine them, and the s.u. of this fit, which grow as a
+/// mode nears 0, set no limit.
+void check_undetermined_modes(const edi::Structure& structure, const Targets& unrestrained) {
+    double overlap = 0;
+    int compared = 0;
+    for (const auto& mode : structure.mode_amplitudes) {
+        const auto row = unrestrained.find(mode->id.value());
+        if (row == unrestrained.end() || row->second.free != 1) continue;
+        ++compared;
+        overlap += mode->value.value.get() * row->second.value /
+                   (row->second.tolerance * row->second.tolerance);
+    }
+    REQUIRE_MESSAGE(compared == 6, "The fit has the six free magnetic modes of the FullProf fit");
+    for (const auto& mode : structure.mode_amplitudes) {
+        const auto row = unrestrained.find(mode->id.value());
+        if (row == unrestrained.end() || row->second.free != 1) continue;
+        CAPTURE(row->first);
+        check_summary_value((overlap < 0 ? -1 : 1) * mode->value.value.get(), row->second);
+    }
+}
+
+void check_modes(const edi::Structure& structure, const Targets& targets, std::size_t count,
+                 const Targets* unrestrained) {
     REQUIRE_MESSAGE(
         structure.mode_amplitudes.size() == count,
         "The main phase keeps every coded FullProf magnetic and displacement amplitude");
@@ -85,11 +135,13 @@ void check_modes(const edi::Structure& structure, const std::map<std::string, Ta
         const double sign = id.starts_with("magnetic.") ? magnetic_sign : 1;
         CHECK_MESSAGE(mode->value.free.get() == (expected.free == 1),
                       "The fitted mode keeps the freedom of its original PCR codeword");
+        if (unrestrained && id.starts_with("magnetic.") && expected.free == 1) continue;
         check_summary_value(sign * mode->value.value.get(), expected);
     }
+    if (unrestrained) check_undetermined_modes(structure, *unrestrained);
 }
 
-void check_phases(const edi::Project& project, const std::map<std::string, Target>& targets) {
+void check_phases(const edi::Project& project, const Targets& targets) {
     const auto& links = project.experiments[0]->linked_structures;
     REQUIRE_MESSAGE(links.size() == 2, "The fit retains both D1B contributions");
     for (std::size_t index = 0; index < project.structures.size(); ++index) {
@@ -121,8 +173,7 @@ edi::Project load_symmetric_ht(const std::filesystem::path& path) {
 }
 
 void check_matched_ht_chi2(const std::filesystem::path& endpoint,
-                          const std::filesystem::path& profile,
-                          const std::map<std::string, Target>& targets) {
+                           const std::filesystem::path& profile, const Targets& targets) {
     auto project = load_symmetric_ht(endpoint);
     project.calculate();
     const auto& data = *project.experiment().data;
@@ -175,8 +226,41 @@ void check_matched_ht_chi2(const std::filesystem::path& endpoint,
                   "Chi2 at FullProf's final parameters agrees to its printed precision");
 }
 
-void check_symmetric_ht_fit(const std::filesystem::path& path,
-                            const std::map<std::string, Target>& targets) {
+/// The sum of weighted squares where every free magnetic mode is held at `amplitude`.
+double chi_square_with_modes_held(const std::filesystem::path& path, double amplitude) {
+    auto project = edi::load_project(path.string());
+    int held = 0;
+    for (auto& mode : project.structures[0]->mode_amplitudes) {
+        if (!mode->id.value().starts_with("magnetic.") || !mode->value.free.get()) continue;
+        mode->value.value = amplitude;
+        mode->value.free = false;
+        ++held;
+    }
+    REQUIRE_MESSAGE(held == 6, "All six free magnetic modes are held");
+    REQUIRE_MESSAGE(project.fit().converged, "The fit of the other parameters converges");
+    const auto& fit = project.fit_result;
+    return *fit.reduced_chi_square * fit.degrees_of_freedom;
+}
+
+/// Above the ordering temperature there is no moment to find, so six free modes lower chi-squared
+/// by chance only.
+void check_no_moment_is_found(const std::filesystem::path& path, const edi::FitResultRecord& fit,
+                              const Targets& unrestrained) {
+    const double fitted = *fit.reduced_chi_square * fit.degrees_of_freedom;
+    const double without = chi_square_with_modes_held(path, 0);
+    CAPTURE(fitted);
+    CAPTURE(without);
+    CHECK_MESSAGE(without - fitted < chance(unrestrained),
+                  "The six modes describe no more than noise");
+    // The limit of chi-squared must be able to refuse moments these data exclude.
+    const double excluded = chi_square_with_modes_held(path, 1);
+    CAPTURE(excluded);
+    CHECK_MESSAGE(excluded > highest_sum(unrestrained, fit.degrees_of_freedom),
+                  "Modes of 1 in these data end above FullProf's Chi2");
+}
+
+void check_symmetric_ht_fit(const std::filesystem::path& path, const Targets& targets,
+                            const Targets& unrestrained) {
     auto project = load_symmetric_ht(path);
     const auto result = project.fit();
     REQUIRE_MESSAGE((result.iterations > 0 && result.converged),
@@ -188,8 +272,10 @@ void check_symmetric_ht_fit(const std::filesystem::path& path,
     const double ceiling = targets.at("agreement.Chi2").value;
     CAPTURE(*fit.reduced_chi_square);
     CAPTURE(ceiling);
-    CHECK_MESSAGE(*fit.reduced_chi_square <= ceiling,
-                  "The symmetric fit from the archive starts reaches FullProf's converged Chi2 or lower");
+    CHECK_MESSAGE(
+        *fit.reduced_chi_square <= ceiling,
+        "The symmetric fit from the archive starts reaches FullProf's converged Chi2 or lower");
+    check_undetermined_modes(*project.structures[0], unrestrained);
 }
 
 void fit_d1b(const std::string& name, std::size_t mode_count, bool symmetric_chi2 = false) {
@@ -199,7 +285,11 @@ void fit_d1b(const std::string& name, std::size_t mode_count, bool symmetric_chi
     REQUIRE_MESSAGE(
         targets.size() == mode_count + 19,
         "The reference includes every amplitude, the two phase records and agreement factors");
-    auto project = edi::load_project((root / "Sequential-Modes" / (name + ".pcr")).string());
+    Targets unrestrained;
+    if (symmetric_chi2) unrestrained = d1b_targets(root / (name + "-unrestrained.tsv"));
+    const Targets* freer = symmetric_chi2 ? &unrestrained : nullptr;
+    const auto control = root / "Sequential-Modes" / (name + ".pcr");
+    auto project = edi::load_project(control.string());
     REQUIRE_MESSAGE(project.structures.size() == 2, "The D1B control imports both of its phases");
     REQUIRE_MESSAGE(project.experiments.size() == 1,
                     "The D1B control imports its single observed bank");
@@ -210,14 +300,15 @@ void fit_d1b(const std::string& name, std::size_t mode_count, bool symmetric_chi
     REQUIRE_MESSAGE(project.fit_result.held(),
                     "The completed D1B fit publishes its agreement record");
     CHECK_MESSAGE(result.converged, "The D1B fit reaches its convergence criterion");
-    check_modes(*project.structures[0], targets, mode_count);
+    check_modes(*project.structures[0], targets, mode_count, freer);
     check_phases(project, targets);
-    check_agreement(project.fit_result, targets, !symmetric_chi2);
+    check_agreement(project.fit_result, targets, freer);
     if (symmetric_chi2) {
+        check_no_moment_is_found(control, project.fit_result, unrestrained);
         const auto controls = root / "Sequential-Modes";
         check_matched_ht_chi2(controls / (name + "-symmetric-final.pcr"),
                               root / "FullProf-8.50" / (name + "-symmetric_01.plt"), targets);
-        check_symmetric_ht_fit(controls / (name + "-symmetric.pcr"), targets);
+        check_symmetric_ht_fit(controls / (name + "-symmetric.pcr"), targets, unrestrained);
     }
 }
 

@@ -44,6 +44,9 @@ def test_frozen_d1b_targets_are_derived_from_the_captured_fullprof_summaries(cas
             if line.startswith('! Current global Chi2')
         )
         assert float(final_chi2) == chi2, 'The final PCR carries the converged symmetric Chi2'
+        assert ref.unrestrained_table(ref.ROOT) == (ref.ROOT / ref.HT_MODE_TARGETS).read_text(), (
+            'The modes without restraints and their s.u. come from the converged FullProf output'
+        )
     summary = (ref.ROOT / f'FullProf-8.50/{case}.sum').read_text()
     assert 'Version 8.50' in summary, 'The independent fitted values come from FullProf 8.50'
     assert ref.wanted_table(ref.ROOT, case) == (ref.ROOT / f'{case}.tsv').read_text(), (
