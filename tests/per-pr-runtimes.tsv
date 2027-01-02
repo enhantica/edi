@@ -359140,6 +359140,7 @@ UNMEASURED:failed-in-this-run	tests/unit/py/test_report_model_json.py::test_repo
 0.000	tests/unit/py/test_saved_calculation_bytes.py::test_derived_reflection_adapter_refuses_each_numeric_and_original_data_escape[zero-outside]
 0.000	tests/unit/py/test_saved_calculation_bytes.py::test_derived_reflection_bytes_keep_every_other_token_and_the_original_precision
 0.020	tests/unit/py/test_saved_calculation_bytes.py::test_fitted_reference_recovery_cannot_replace_any_existing_pin_byte
+UNMEASURED:awaiting-ci	tests/unit/py/test_scan_pair_oracle.py::test_noisy_pairs_are_measured_again_and_the_first_quiet_ones_compared
 0.040	tests/unit/py/test_scan_pair_oracle.py::test_paired_scan_bound_accepts_only_complete_matching_evidence_at_the_boundary[1.05]
 0.050	tests/unit/py/test_scan_pair_oracle.py::test_paired_scan_bound_accepts_only_complete_matching_evidence_at_the_boundary[1.0]
 0.000	tests/unit/py/test_scan_pair_oracle.py::test_paired_scan_oracle_refuses_each_ordinary_measurement_escape[concurrent]
@@ -359159,6 +359160,13 @@ UNMEASURED:failed-in-this-run	tests/unit/py/test_report_model_json.py::test_repo
 0.000	tests/unit/py/test_scan_pair_oracle.py::test_paired_scan_oracle_refuses_each_ordinary_measurement_escape[wrong-host]
 0.000	tests/unit/py/test_scan_pair_oracle.py::test_paired_scan_oracle_refuses_each_ordinary_measurement_escape[wrong-input]
 0.000	tests/unit/py/test_scan_pair_oracle.py::test_paired_scan_oracle_refuses_each_ordinary_measurement_escape[wrong-run]
+UNMEASURED:awaiting-ci	tests/unit/py/test_scan_pair_oracle.py::test_pairs_that_never_get_quiet_are_refused[all]
+UNMEASURED:awaiting-ci	tests/unit/py/test_scan_pair_oracle.py::test_pairs_that_never_get_quiet_are_refused[too-many]
+UNMEASURED:awaiting-ci	tests/unit/py/test_scan_pair_oracle.py::test_quiet_pairs_after_noise_keep_the_limit_of_five_percent
+UNMEASURED:awaiting-ci	tests/unit/py/test_scan_pair_oracle.py::test_the_measurement_stops_at_the_first_quiet_pairs[never-quiet]
+UNMEASURED:awaiting-ci	tests/unit/py/test_scan_pair_oracle.py::test_the_measurement_stops_at_the_first_quiet_pairs[out-of-time]
+UNMEASURED:awaiting-ci	tests/unit/py/test_scan_pair_oracle.py::test_the_measurement_stops_at_the_first_quiet_pairs[quiet-at-once]
+UNMEASURED:awaiting-ci	tests/unit/py/test_scan_pair_oracle.py::test_the_measurement_stops_at_the_first_quiet_pairs[quiet-later]
 0.010	tests/unit/py/test_source_uncertainty_projection.py::test_free_marker_projection_is_bound_to_whole_inputs_and_six_significant_digits
 0.004	tests/unit/py/test_task_input_domains.py::test_actual_current_catalogue_inputs_preserve_their_original_raw_custody[lbco]
 0.000	tests/unit/py/test_task_input_domains.py::test_actual_current_catalogue_inputs_preserve_their_original_raw_custody[ncaf]

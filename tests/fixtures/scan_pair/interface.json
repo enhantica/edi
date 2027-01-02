@@ -9,7 +9,6 @@
     "share": "28550132f00a9692922c1ba904e2ac2155f3a220f3d9e0f30313cd59534aa576"
   },
   "scenario": "perf-fit-adaptive-pattern",
-  "pairs": 3,
   "file_count": 162,
   "timeout_seconds": 180
 }
