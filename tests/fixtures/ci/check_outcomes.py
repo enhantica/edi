@@ -1514,6 +1514,26 @@ def test_a_list_says_that_its_route_has_no_tests(tmp_path, mode, core, lessons, 
     assert run_report.gather(tmp_path) == ([], [])
 
 
+def test_the_browser_lists_its_tests_without_the_native_extension():
+    """Its build job has none, so the plugins of conftest.py that import edi are left out."""
+    script = (ROOT / 'tools/ci/list-tests.sh').read_text(encoding='utf-8')
+    browser = script[script.index('= WebAssembly ]; then') : script.index('\nelse\n')]
+    plugins = re.findall(
+        r"'(tools\.testing\.\w+)',", (ROOT / 'conftest.py').read_text(encoding='utf-8')
+    )
+    need_edi = {
+        plugin
+        for plugin in plugins
+        if re.search(
+            r'^(import|from) edi\b',
+            (ROOT / f'{plugin.replace(".", "/")}.py').read_text(encoding='utf-8'),
+            re.MULTILINE,
+        )
+    }
+    assert need_edi
+    assert set(re.findall(r'-p no:(\S+)', browser)) == need_edi
+
+
 # The jobs of ci.yml that start pytest and keep no outcomes: what they check is not a test of the
 # lists. A job with tests of its own keeps their outcomes instead of a line here.
 NO_OUTCOMES = {

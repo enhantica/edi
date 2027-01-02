@@ -29,6 +29,9 @@ conditional expression that copies a type without a copy constructor. crysta and
    in `tools/checks/cpp_portability_allowlist.txt`. crysta and edi hold the same lint, except for the Windows names,
    which only edi checks.
 
+   `tools/checks/one_platform.py` reads each C++ file as Linux, macOS and Windows compile it and refuses a name that an
+   `#if` declares for one of them and another uses, such as a function under `Q_OS_LINUX` called outside it.
+
    The Windows names are a list in the script (`small`, `near`, `IN`, `DELETE` and others), refused below a Windows
    header from its list that the same file includes. Includes and `#undef` lines are followed in the order of the file
    and only in branches Windows compiles. `ERROR` is free after `windows_sdk.hpp`, which undefines it. Three cases are

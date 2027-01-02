@@ -203,6 +203,8 @@ def main():
                 and '"success": false' not in json.dumps(reply)
                 for reply in fitted
             )
+            fit = json.loads(fitted[1]['result']['contentItems'][0]['text'])
+            mode['fitted'] = mode['fitted'] and fit.get('converged') is True
         except Exception as error:
             mode['driver_error'] = repr(error)
         finally:

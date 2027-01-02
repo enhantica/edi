@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "chart_models.hpp"
 
-#include <QCoreApplication>
 #include <QEvent>
 #include <QLatin1StringView>
 
 namespace edi_app {
 
 namespace {
-// A Loader and a Repeater take a chart out of its window before they destroy it. What Qt Graphs had queued for the
-// chart's axes at its last frame then ran without a window and logged a critical message, for each frame and chart.
-// A chart put into a window again gets a new frame, which queues it again.
-void drop_queued_axes(const QQuickItem& view) {
-    for (QQuickItem* item : view.childItems())
-        if (QLatin1StringView(item->metaObject()->className()) == QLatin1StringView("AxisRenderer"))
-            QCoreApplication::removePostedEvents(item, QEvent::MetaCall);
+// Qt Graphs queues the start of a chart's axes at every frame and change of size. A Loader and a Repeater take a chart
+// out of its window before they destroy it, and it may still change its size then. Without a window the start only logs
+// a critical message. A chart put into a window again gets a new frame, which queues it again.
+bool starts_without_window(const QObject* watched, const QEvent* event) {
+    if (event->type() != QEvent::MetaCall) return false;
+    const auto* const item = qobject_cast<const QQuickItem*>(watched);
+    return item != nullptr && item->window() == nullptr &&
+           QLatin1StringView(item->metaObject()->className()) == QLatin1StringView("AxisRenderer");
 }
 }  // namespace
 
@@ -22,15 +22,14 @@ void ChartHoverGuard::setView(QQuickItem* view) {
     if (view_ == view) return;
     if (view_) {
         view_->removeEventFilter(this);
-        disconnect(view_, nullptr, this, nullptr);
+        for (QObject* child : view_->children()) child->removeEventFilter(this);
     }
     view_ = view;
     if (view_) {
         view_->setAcceptHoverEvents(false);
         view_->installEventFilter(this);
-        connect(view_, &QQuickItem::windowChanged, this, [this](const QQuickWindow* window) {
-            if (window == nullptr && view_) drop_queued_axes(*view_);
-        });
+        for (QObject* child : view_->children())
+            if (child != this) child->installEventFilter(this);
     }
     emit viewChanged();
 }
@@ -41,6 +40,11 @@ bool ChartHoverGuard::eventFilter(QObject* watched, QEvent* event) {
         event->ignore();
         return true;
     }
+    if (watched == view_ && event->type() == QEvent::ChildAdded) {
+        QObject* const child = static_cast<QChildEvent*>(event)->child();
+        if (child != this) child->installEventFilter(this);
+    }
+    if (starts_without_window(watched, event)) return true;
     return QObject::eventFilter(watched, event);
 }
 

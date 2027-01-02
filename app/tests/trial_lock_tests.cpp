@@ -289,11 +289,28 @@ private slots:
      if (report) fit->ended(*report);
      QTRY_VERIFY_WITH_TIMEOUT(!fit->running() && !fit->scanning() && !project.calculating(), 30000);
  }
+ // Gives an experiment file the reflections of a calculation saved with it, which no calculation here gives.
+ static bool saveReflections(const QString& file) {
+     QFile experiment(file);
+     return experiment.open(QIODevice::Append) &&
+            experiment.write("\nloop_\n_refln.id\n_refln.index_h\n_refln.index_k\n_refln.index_l\n_refln.d_spacing\n"
+                             "_refln.f_squared_calc\n1 9 9 9 1.5 10\n2 9 9 8 1.6 20\n") > 0;
+ }
+ static bool savedOnes(const QAbstractItemModel* rows) {
+     return rows->rowCount() == 2 && rows->data(rows->index(0, 0), rows->roleNames().key("hkl")).toString() == "9 9 9";
+ }
  // While a scan is fitted and followed, the next file's pattern comes before its calculation: the reflections of the
- // file before never stand under its name.
+ // file before never stand under its name, nor do those saved with the scan's first file.
+ void aFollowedScanShowsNoEarlierReflections_data() {
+     QTest::addColumn<bool>("saved");
+     QTest::newRow("none saved") << false;
+     QTest::newRow("saved") << true;
+ }
  void aFollowedScanShowsNoEarlierReflections() {
+     QFETCH(bool, saved);
      QTemporaryDir root;
      QCOMPARE(threeFileScan(root), QString());
+     if (saved) QVERIFY(saveReflections(root.filePath("experiments/bank.edi")));
      Session session(nullptr);
      QVERIFY2(session.openProject(QUrl::fromLocalFile(root.path())), qPrintable(session.lastError()));
      ProjectViewModel& project = *session.project();
@@ -321,7 +338,8 @@ private slots:
      connect(project.currentExperiment(), &ExperimentViewModel::patternSourceChanged, &project, [&] {
          const int at = project.projected_dataset_;
          if (shown.isEmpty() || shown.last() != at) shown << at;
-         if (!edi::detail::holds_calculation(*project.project().experiments[0]) && rows->rowCount() > 0) uncalculated << at;
+         if (edi::detail::holds_calculation(*project.project().experiments[0]) || rows->rowCount() == 0) return;
+         if (!saved || at != project.templateIndex() || !savedOnes(rows)) uncalculated << at;
      });
      for (const int file : {0, 1, 2}) {
          project.followScanFrame(files[static_cast<std::size_t>(file)].file_name, frame, 0);
@@ -335,10 +353,68 @@ private slots:
      fit->ended(*report);
      QTRY_VERIFY_WITH_TIMEOUT(!fit->running() && !fit->scanning() && !project.calculating(), 30000);
  }
+ // The reflections saved with a scan stand with the file they were saved with, also when the user comes back to it, and
+ // with no other, where the table stays empty until that file is calculated. A series of joint fits saves them with each
+ // experiment of its first point.
+ void savedReflectionsStandWithTheirOwnFile_data() {
+     QTest::addColumn<bool>("joint");
+     QTest::newRow("scan") << false;
+     QTest::newRow("joint series") << true;
+ }
+ void savedReflectionsStandWithTheirOwnFile() {
+     QFETCH(bool, joint);
+     QTemporaryDir root;
+     if (joint) {
+         const std::filesystem::path fixtures(EDI_SOURCE_DIR "/tests/fixtures"), copy(root.path().toStdString());
+         std::filesystem::copy(fixtures / "app_cases/evolution_joint", copy, std::filesystem::copy_options::recursive);
+         QFile analysis(root.filePath("analysis/analysis.edi"));
+         QVERIFY(analysis.open(QIODevice::ReadWrite));
+         QByteArray text = analysis.readAll();
+         text.replace("../../../../tests/fixtures", (fixtures.string()).c_str());
+         QVERIFY(analysis.resize(0) && analysis.seek(0) && analysis.write(text) > 0);
+         analysis.close();
+     } else {
+         QCOMPARE(threeFileScan(root), QString());
+     }
+     const QDir experiments(root.filePath("experiments"));
+     for (const QString& file : experiments.entryList({"*.edi"})) QVERIFY(saveReflections(experiments.filePath(file)));
+     Session session(nullptr);
+     QVERIFY2(session.openProject(QUrl::fromLocalFile(root.path())), qPrintable(session.lastError()));
+     ProjectViewModel& project = *session.project();
+     QCOMPARE(project.experimentModels().size(), joint ? 2 : 1);
+     for (const auto& experiment : project.project().experiments) QVERIFY(experiment->carried_reflections.has_value());
+     const auto calculated = [&] {
+         return project.viewSettled() && !project.calculating() &&
+                edi::detail::holds_calculation(*project.project().experiments[0]);
+     };
+     QTRY_VERIFY_WITH_TIMEOUT(calculated(), 60000);
+     const int own = project.templateIndex();
+     QCOMPARE(own, 0);
+     QSet<int> kept, wrong;  // the datasets that the saved rows, and that any others before their calculation, stood with
+     const auto note = [&] {
+         for (qsizetype at = 0; at < project.experimentModels().size(); ++at) {
+             const QAbstractItemModel* rows = project.experimentModels().at(at)->reflections();
+             if (edi::detail::holds_calculation(*project.project().experiments[static_cast<std::size_t>(at)]) ||
+                 rows->rowCount() == 0) continue;
+             (savedOnes(rows) ? kept : wrong) << project.projected_dataset_;
+         }
+     };
+     for (const ExperimentViewModel* experiment : project.experimentModels())
+         connect(experiment, &ExperimentViewModel::patternSourceChanged, &project, note);
+     for (const int at : {1, 2, own}) {
+         QVERIFY(project.viewDataset(at));
+         QTRY_COMPARE_WITH_TIMEOUT((note(), project.projected_dataset_), at, 60000);
+         note();
+         QTRY_VERIFY_WITH_TIMEOUT((note(), calculated()), 60000);
+     }
+     QVERIFY(wrong.isEmpty());
+     QCOMPARE(kept, QSet<int>{own});
+ }
  // Another file as the scan's template, and its Undo, are edits too, but put other data into the experiment.
  void anotherTemplateKeepsNoReflections() {
      QTemporaryDir root;
      QCOMPARE(threeFileScan(root), QString());
+     QVERIFY(saveReflections(root.filePath("experiments/bank.edi")));
      Session session(nullptr);
      QVERIFY2(session.openProject(QUrl::fromLocalFile(root.path())), qPrintable(session.lastError()));
      ProjectViewModel& project = *session.project();
@@ -352,7 +428,7 @@ private slots:
      QTRY_VERIFY_WITH_TIMEOUT(calculated(), 30000);
      project.undo();
      QVERIFY(project.calculating());
-     QCOMPARE(rows(), 0);
+     QVERIFY(rows() == 0 || savedOnes(project.currentExperiment()->reflections()));
      QTRY_VERIFY_WITH_TIMEOUT(calculated(), 30000);
  }
  // Undo is an edit: the reflections stay until the calculation of the state it brings back, which are those of before.

@@ -6,6 +6,7 @@ import importlib.util
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 from collections import defaultdict
@@ -365,9 +366,71 @@ def test_only_a_listed_picture_is_taken_by_hand(tmp_path, left_out, by_hand, ref
         )
 
 
-def test_declared_capture_command_freshly_produces_the_required_app_images(images, tmp_path):
+COMMITTED_MANIFEST = json.loads(
+    (ROOT / 'website/surfaces/docs/assets/capture-manifest.json').read_text(encoding='utf-8')
+)
+CAPTURE_PARTS = reference('capture').app_parts(COMMITTED_MANIFEST)
+
+
+def test_the_capture_parts_hold_every_app_picture_of_the_site(images):
     manifest, required = capture_plan(images)
-    reference('capture').execute(ROOT, manifest, required, tmp_path)
+    assert reference('capture').app_parts(manifest) == CAPTURE_PARTS, (
+        'The capture parts below are those of the built site'
+    )
+    lost = sorted(required - set().union(*CAPTURE_PARTS.values()))
+    assert not lost, f'Every app picture that the site shows is taken by one of the parts: {lost}'
+
+
+@pytest.fixture(scope='module')
+def checkout_examples():
+    spec = importlib.util.spec_from_file_location(
+        'docs_replay_plans', ROOT / 'tools/docs/replay_plans.py'
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.checkout_sources()
+
+
+@pytest.mark.parametrize('part', sorted(CAPTURE_PARTS), ids='-'.join)
+def test_the_capture_command_freshly_produces_each_set_in_each_theme(
+    part, checkout_examples, tmp_path, monkeypatch
+):
+    """All parts together take every app picture; each ends within the time a test has in CI."""
+    monkeypatch.setenv('EDI_ONLINE_SOURCES', checkout_examples)
+    expected = CAPTURE_PARTS[part]
+    assert (
+        reference('capture').execute(ROOT, COMMITTED_MANIFEST, expected, tmp_path, part=part)
+        == expected
+    ), f'The capture command takes every picture of {part[0]} in the {part[1]} theme anew'
+    assert not (tmp_path / 'source/.pixi').exists(), (
+        "The capture runs in the project's environment and installs none in its copy"
+    )
+    shutil.rmtree(tmp_path / 'source')
+
+
+# ADR-0060: pictures the capture command lists without taking them, and why none is the app.
+NOT_APP_PICTURES = {
+    'assets/interfaces/command-line.png': 'a terminal',
+    'assets/interfaces/python-notebook.png': 'a notebook',
+    'assets/learning/initial.svg': 'a chart before a fit, drawn by a script',
+    'assets/learning/refined.svg': 'a chart after a fit, drawn by a script',
+    'assets/learning/gui/initial.svg': 'the first chart in the style of the app',
+    'assets/learning/gui/refined.svg': 'the second chart in the style of the app',
+    **dict.fromkeys(UNFRAMED, 'a drawing of the Concepts page'),
+}
+
+
+def test_the_manifest_lists_no_other_picture_that_it_does_not_take():
+    listed = {
+        item['path'].replace('/dark/', '/')
+        for item in COMMITTED_MANIFEST['images']
+        if not item['path'].startswith('assets/gui/')
+    }
+    assert listed == set(NOT_APP_PICTURES), (
+        'A picture of the app belongs in assets/gui, where the capture command takes it again. '
+        'Any other picture is named here with what it shows: '
+        f'{sorted(listed ^ set(NOT_APP_PICTURES))}'
+    )
 
 
 @pytest.mark.parametrize(

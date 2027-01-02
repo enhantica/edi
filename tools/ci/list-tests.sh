@@ -28,9 +28,9 @@ if [ "$APP_PLATFORM" = WebAssembly ]; then
     files+=(tests/system/py/test_e04_t11_wasm_fit.py tests/system/py/test_e04_t11_wasm_delivery.py
       tests/system/py/test_web_multithread_loader.py)
   fi
-  # The browser's build job has no native extension, which the fit policy plugin imports; listing needs no policy.
-  EDI_OUTCOME_PART=browser run python -m pytest -p tools.ci.outcomes -p no:tools.testing.fit_policy "${files[@]}" \
-    -q --collect-only
+  # The browser's build job has no native extension, which these two plugins import; listing needs neither.
+  EDI_OUTCOME_PART=browser run python -m pytest -p tools.ci.outcomes -p no:tools.testing.fit_policy \
+    -p no:tools.testing.live_example_guard "${files[@]}" -q --collect-only
   python3 tools/ci/outcomes.py checks "$CADENCE" "$EDI_TEST_LIST"
 else
   if [ "$MODE" != fast ] || [ "${FAST_CORE:-}" = true ]; then

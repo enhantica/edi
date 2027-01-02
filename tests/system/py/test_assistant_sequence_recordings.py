@@ -49,9 +49,10 @@ CURRENT_OPTIONAL_REPORT_FIELDS = {'blurred_cell', 'hints'}
 # as measured on 2 January 2027 and rounded up in the third digit. It only keeps a new end from
 # being worse than that one. Six are the recording's own minimum, reached to the fit's stopping
 # rule; pd-xray-cwl_pbso4-lab is another one, 0.1 % higher (17158.30, the recording 17139.86).
+# BEER ends at the same sum: its step is the last digit that the table prints.
 LATER_END_EXCESS = {
     'pd-neut-cwl_lbco-hrpt': 0.000126,
-    'pd-neut-tof_ferrite-austenite-beer_joint': 0.0,
+    'pd-neut-tof_ferrite-austenite-beer_joint': 0.000001,
     'pd-neut-tof_si-sepd': 0.00396,
     'pd-neut-xray-cwl_pbso4-d1a-lab': 0.000460,
     'pd-xray-cwl_pbso4-lab': 18.5,
@@ -353,9 +354,15 @@ def archived_report(case):
     return recording['report']
 
 
-def check_later_end(case, recorded, later):
+def table_sum(table):
+    """The weighted sum of squares that the table of an end prints."""
+    (line,) = (row for row in table.splitlines() if row.startswith('Weighted sum of squares '))
+    return float(line.removeprefix('Weighted sum of squares '))
+
+
+def check_later_end(case, recorded, now):
     """A pin follows the fit, so the pin itself has to be no worse than it was."""
-    before, now = (report['weighted_sum_of_squares'] for report in (recorded, later))
+    before = recorded['weighted_sum_of_squares']
     allowed = LATER_END_EXCESS[case]
     assert now - before <= allowed, (
         f'{case}: the recorded end is worse than the one it replaces. Weighted sum of squares '
@@ -374,14 +381,17 @@ def test_each_later_end_is_named_with_its_excess():
 @pytest.mark.parametrize('case', LATER_END_EXCESS)
 def test_a_later_end_is_no_worse_than_it_was(case):
     recorded = archived_report(case)
-    later, table = recorded_end(case, recorded, '')
+    end = json.loads((CAPTURES / case / 'recorded-end.json').read_text(encoding='utf-8'))
+    printed = table_sum(end['report_table'])
+    # BEER's end has no sum in its report, so the one of its table counts.
+    later = end['report'].get('weighted_sum_of_squares', printed)
     check_later_end(case, recorded, later)
-    assert f'Weighted sum of squares {later["weighted_sum_of_squares"]:.6f}' in (
-        table.splitlines()
-    ), 'The report and the table of a later end give the same weighted sum of squares'
-    worse = recorded['weighted_sum_of_squares'] + LATER_END_EXCESS[case] + 0.1
+    assert f'{later:.6f}' == f'{printed:.6f}', (
+        'The report and the table of a later end give the same weighted sum of squares'
+    )
+    worse = recorded['weighted_sum_of_squares'] + 1.01 * LATER_END_EXCESS[case]
     with pytest.raises(AssertionError, match='worse than the one it replaces'):
-        check_later_end(case, recorded, {**later, 'weighted_sum_of_squares': worse})
+        check_later_end(case, recorded, worse)
 
 
 def kept_summary_row(line):

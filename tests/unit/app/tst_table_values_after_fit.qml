@@ -65,6 +65,11 @@ TestCase {
         compare(found.length, 1, "The page has one value cell of that name");
         return found[0];
     }
+    // The value's colour fades to the one its state asks for, in as many frames as the computer draws: a picture taken
+    // before the last of them differs from the next one in every pixel of the text.
+    function faded(value) {
+        tryVerify(() => Qt.colorEqual(value.color, value.inkColor), 5000, "The value's colour reaches the one its state asks for before the window is read");
+    }
     // The cell's pixels, from a picture of the whole window: grabImage(item) reads another place for an item this deep.
     function drawn(item) {
         const picture = grabImage(appWindow.contentItem);
@@ -144,6 +149,7 @@ TestCase {
         const value = cell("parameters.value.2");
         const before = value.item.value;
         const textBefore = value.text;
+        faded(value);
         const drawnBefore = drawn(value);
 
         if (data.away) {
@@ -157,9 +163,11 @@ TestCase {
         }
 
         verify(value.item.value !== before && value.text !== textBefore, "The fit changes the value the cell holds");
+        faded(value);
         const drawnAfter = drawn(value);
         value.update();
         shown();
+        faded(value);
         const redrawn = drawn(value);
         // Run 52594267624 showed one level of software shading at the cell's right border.
         const softwareBorder = !data.away && GraphicsInfo.api === GraphicsInfo.Software;
