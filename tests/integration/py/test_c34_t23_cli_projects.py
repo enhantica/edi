@@ -662,8 +662,8 @@ def assert_registry_wiring(manifest, workflow, *, routes=None):
     for (event, route, full), cli_selected in scenarios:
         platforms = registry_platforms(manifest, raw, event, route, full)
         fast = route['bindings'].get('needs.changes.outputs.mode') == 'fast'
-        full_hosts = ['Linux', 'Windows'] if routes is None else ['Linux', 'Windows', 'macOS']
-        expected = full_hosts if full else ['Linux'] if fast and cli_selected else []
+        every_host = ['Linux', 'Windows', 'macOS']
+        expected = every_host if full else ['Linux'] if fast and cli_selected else []
         assert sorted(platforms) == expected, (
             'CI executes the full CLI registry exactly once per selected OS and skips '
             f'unselected Linux CLI work on {event}: observed {platforms}'
