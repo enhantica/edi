@@ -149,9 +149,8 @@ def test_one_of_two_fitted_structures_can_be_removed(fitted, capfd):
 def test_a_removed_atom_takes_its_start_values_along(fitted, capfd, atom):
     # The B of each was tied, so the list does not name it, and nothing else of Y2.
     record = (fitted / 'analysis/analysis.edi').read_text()
-    fit = record[record.index('_fit_result.') :]
-    assert 'y2o3.atom_site.Y1.fract_x ' in fit
-    assert '.Y2.' not in fit
+    assert 'y2o3.atom_site.Y1.fract_x ' in record
+    assert 'atom_site.Y2.' not in record
     assert f'structure.{atom}.adp_iso' in _start_rows(fitted)
     _without_rows(fitted / 'structures/y2o3.edi', atom)
     project = edi.Project.load(str(fitted))
