@@ -108,7 +108,8 @@ TestCase {
         let previous = Qt.point(-1, -1);
         for (const [name, tooltip] of buttons) {
             const button = object("structure.toolbar." + name);
-            verify(button.visible && Ui.exposed(button), " I18 available features have visible buttons: " + name);
+            // The program finds the bonds after the atoms, and shows their button then.
+            tryVerify(() => button.visible && Ui.exposed(button), deadline(), " I18 available features have visible buttons: " + name);
             compare(button.toolTip, tooltip, " I18 the ordered Structure control has its published tooltip: " + name);
             if (name !== "atoms")
                 compare(button.width, button.height, " I18 the icon buttons keep their square shape");

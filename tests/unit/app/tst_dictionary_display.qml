@@ -234,7 +234,7 @@ TestCase {
     // A press on a title that still moves with the opening sidebar can end beside it.
     function atRest(name) {
         let last = "";
-        tryVerify(() => {
+        tryVerify(Ui.kept(() => {
             const group = Ui.find(Ui.page(appWindow), name, true);
             appWindow.update();
             if (group === null || !waitForRendering(appWindow.contentItem, 200))
@@ -243,7 +243,7 @@ TestCase {
             const rests = now === last;
             last = now;
             return rests;
-        }, 5000, "The title stands still in the opened sidebar: " + name);
+        }), 5000, "The title stands still in the opened sidebar: " + name);
     }
     function test_category(data) {
         if (data.desktop) {

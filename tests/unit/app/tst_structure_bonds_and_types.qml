@@ -246,7 +246,7 @@ Item {
                 return editor !== null && !editor.readOnly && apply !== null && Ui.exposed(apply);
             };
             const deadline = Date.now() + 1000;
-            tryVerify(() => {
+            tryVerify(Ui.kept(() => {
                 if (!paneReady())
                     return false;
                 const remaining = deadline - Date.now();
@@ -254,7 +254,7 @@ Item {
                     return false;
                 window.update();
                 return waitForRendering(tab, remaining) && Date.now() <= deadline && paneReady();
-            }, 1000, "The editable Text pane and Apply are in place and drawn within one second");
+            }), 1000, "The editable Text pane and Apply are in place and drawn within one second");
             const before = editor.text;
             const edit = () => {
                 editor.text = before.replace(/^(\s*Fe1\s+[^\n]*?)\b(?:H|D)\b/m, (_, prefix) => prefix + symbol);
