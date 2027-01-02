@@ -54,6 +54,7 @@ def test_catalogue_projection_refuses_every_retained_input_escape(
         ],
         'loops': [
             'tests/fixtures/e04_t2/loops.json',
+            'tests/fixtures/e04_t2/reflections.json',
             'tests/fixtures/e04_t2/generate.py',
             'tests/fixtures/e04_t2/replacement-input.json',
         ],
