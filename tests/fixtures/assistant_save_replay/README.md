@@ -19,7 +19,8 @@ or change a checkout. Keep this fixture and its native driver support at the
 current revision while passing an older executable to `--binary`.
 
 Each mode opens a retained LBCO project to establish a last-open parent, admits a
-CIF and HRPT measurements, creates and imports into a fresh project, saves,
+CIF and HRPT measurements, creates and imports into a fresh project, sets the
+wavelength the measurements were made with, loads them, saves,
 selects only its independent scale for a trial fit, invokes Undo, and saves again.
 The CIF transcription and source are recorded in provenance.json. This is a
 reconstruction of the reported workflow, not the owner's exact attachment or
@@ -29,7 +30,8 @@ an independent numerical fit validation.
 Session path, filesystem existence, Session.locationText (the Project tab's
 binding), and any realized project.location text item. The expected last-open
 parent is separate from the actual Create destination. Refused tools are retained
-as refusals; their mere invocation does not establish a fit or Undo. Driver/setup
+as refusals, listed under `refused`, and the replay then ends with an error;
+their mere invocation does not establish a fit or Undo. Driver/setup
 failures are recorded separately. The original project is copied before opening;
 all work happens in the evidence directory or the probe's temporary Documents.
 

@@ -101,6 +101,8 @@ def main():
                 )
                 response = actor.responses()[-1]
                 mode['steps'].append({'step': tool, 'response': response})
+                if response.get('result', {}).get('success') is not True:
+                    mode.setdefault('refused', []).append(tool)
                 (folder / 'steps.json').write_text(json.dumps(mode, indent=2) + '\n')
                 return response
 
@@ -210,6 +212,7 @@ def main():
     return int(
         any(
             mode.get('driver_error')
+            or mode.get('refused')
             or not mode.get('loaded')
             or not mode.get('relations')
             or not mode.get('fitted')

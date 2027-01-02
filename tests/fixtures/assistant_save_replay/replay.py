@@ -122,6 +122,8 @@ def main():
                 )
                 response = actor.responses()[-1]
                 record(tool, response)
+                if response.get('result', {}).get('success') is not True:
+                    mode.setdefault('refused', []).append(tool)
                 return response
 
             call('create_project', name='lbco_save_bisect', title='LBCO neutron Save replay')
@@ -137,6 +139,13 @@ def main():
                 axis='radiationProbe',
                 token='neutron',
             )
+            # The data take the wavelength they were measured with, HRPT's, so it is set before them.
+            wavelength = next(
+                row['path']
+                for row in actor.last['ui']['project']['parameters']
+                if row['path'].endswith('instrument.setup_wavelength')
+            )
+            call('set_parameters', values=[{'path': wavelength, 'value': 1.494}])
             call('load_data', experiment=experiment, file_id=file_id('.xye'))
             call('save_project', destination='current')
             parameters = actor.last['ui']['project']['parameters']
@@ -161,7 +170,10 @@ def main():
             if actor:
                 actor.close()
             (output / 'RESULT.json').write_text(json.dumps(summary, indent=2) + '\n')
-    return int(any(mode.get('driver_error') for mode in summary['modes']))
+    for mode in summary['modes']:
+        if mode.get('refused'):
+            print(f'Show actions {mode["show_actions"]}: refused {", ".join(mode["refused"])}')
+    return int(any(mode.get('driver_error') or mode.get('refused') for mode in summary['modes']))
 
 
 if __name__ == '__main__':
