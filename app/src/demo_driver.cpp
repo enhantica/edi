@@ -727,27 +727,6 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     // A time-of-flight single crystal's Instrument group: its reflections' wavelength band, read-only.
     steps_.push_back({"sccheck-14-taurine-instrument",
                       start + open_example("sc-neut-tof_taurine-senju") + QStringList{experiment, basic, "group.instrument"}});
-    // A single crystal's reflections through the row's Load data: FullProf's .int (its wavelength taken), a plain
-    // h k l F² su file, then a malformed one; each into a created experiment linked to the project's structure.
-    // The files are named by EDI_DEMO_SC_FILES, a folder holding prnio.int, tbti.dat and malformed.dat;
-    // without it these steps are left out.
-    const QString sc_files = qEnvironmentVariable("EDI_DEMO_SC_FILES");
-    const QStringList create_sc{experiment, basic, "expand:group.experiments", "experiments.create",
-                                "experiments.createDialog.type.sampleForm", "choose:single crystal", "choose:Create"};
-    if (!sc_files.isEmpty()) {
-        steps_.push_back({"sccheck-10a-int-loaded", QStringList{"resize:1280x768"} + start + open_example("sc-neut-cwl_pr2nio4-5c2")
-                                                        + create_sc + QStringList{"load-reflections:" + sc_files + "/prnio.int"}});
-        steps_.push_back({"sccheck-10b-int-message", {"statusBar.warnings"}});
-        steps_.push_back({"sccheck-10c-int-wavelength", {"choose:OK", "expand:group.instrument"}});
-        steps_.push_back({"sccheck-10d-int-reflections", {extras, "expand:group.refln"}});
-        // The two single crystals fit together, each with its own scale.
-        steps_.push_back({"sccheck-10e-int-joint-fitted", {analysis, basic, "statusBar.fit.button", "wait-fit"}});
-        steps_.push_back({"sccheck-10f-dat-loaded", QStringList{"choose:OK"} + start + open_example("sc-neut-cwl_tb2ti2o7-heidi")
-                                                        + create_sc + QStringList{"load-reflections:" + sc_files + "/tbti.dat"}});
-        steps_.push_back({"sccheck-10g-dat-message", {"statusBar.warnings"}});
-        steps_.push_back({"sccheck-10h-malformed", {"choose:OK", experiment, basic, "experiments.create", "experiments.createDialog.type.sampleForm",
-                                                    "choose:single crystal", "choose:Create", "load-reflections:" + sc_files + "/malformed.dat"}});
-    }
     // The extinction type selector: the Tb2Ti2O7 example's mixed type with its three fields, the type choices, and
     // type II with the domain radius alone.
     // Taurine's six datasets: every experiment on one chart on the Stacked tabs, its legend shown, and the Pattern
