@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
+import QtGraphs
 import QtQuick
 import QtTest
 import edi.app
@@ -17,6 +18,19 @@ Rectangle {
         Component {
             id: reportFactory
             ReportPage {}
+        }
+        Component {
+            id: chartFactory
+            ChartView {
+                width: 480
+                height: 320
+                axisX: ValueAxis {
+                    max: 10
+                }
+                axisY: ValueAxis {
+                    max: 10
+                }
+            }
         }
         function init() {
             Session.closeProject();
@@ -45,6 +59,17 @@ Rectangle {
             contents.collapsed = false;
             verify(waitForPolish(contents), "The live Contents delegates are laid out before replacing their model");
             tryVerify(() => Render.descendants(contents).some(item => String(item.objectName).startsWith("report.contents.")), 2000, "The warning witness actually creates Contents delegates rather than testing an empty repeater");
+        }
+        // The report's figures go this way when the project closes right after they were made: out of the window,
+        // then to another height as the project's values go, then destroyed.
+        function test_chart_resized_outside_its_window_has_no_console_warning() {
+            const chart = createTemporaryObject(chartFactory, parent);
+            verify(chart !== null && chart.Window.window !== null, "The chart is in the window, and its axes have yet to start");
+            chart.parent = null;
+            chart.height = 200;
+            wait(0);
+            chart.parent = parent;
+            verify(waitForPolish(chart) && waitForRendering(chart), "The chart is drawn again once it is back in the window");
         }
         function test_report_project_lifecycle_has_no_console_warning_data() {
             return [
