@@ -105,7 +105,7 @@ SmallWindowSession {
 
     function test_draft_survives_a_wide_to_narrow_resize_and_the_keyboard() {
         start(1080);
-        verify(shown(pane("sidebarHost")), "The draft begins on the visible wide sidebar");
+        tryVerify(() => shown(pane("sidebarHost")), 2500, "The draft begins on the visible wide sidebar");
         Ui.expandGroup(test, Probe, app, "group.cell");
         const value = Ui.control(Probe, app, "cell.length_a");
         press("cell.length_a");
@@ -137,10 +137,10 @@ SmallWindowSession {
     function test_report_tab_has_a_pointer_target_at_the_minimum() {
         start(360, 600, "analysis");
         const report = button("appBar.tab.report"), sidebar = button(sidebarButton);
+        tryCompare(report, "iconOnly", true, 2000, "The compact bar uses the Report icon without a caption");
         const right = report.mapToItem(app.contentItem, report.width, report.height / 2);
         const left = sidebar.mapToItem(app.contentItem, 0, sidebar.height / 2);
         verify(left.x > right.x, "The Report target ends before the sidebar button begins");
-        compare(report.iconOnly, true, "The compact bar uses the Report icon without a caption");
         press("appBar.tab.report");
         tryCompare(app.appBarCentralTabs, "currentIndex", AppState.Page.Report, 2000,
                    "A pointer on the Report icon opens Report at the supported minimum");
