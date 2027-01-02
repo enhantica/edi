@@ -196,6 +196,11 @@ std::uint64_t evict(std::uint64_t limit, const std::vector<std::string>& keep);
 /// Delete every entry but those `keep` names (Clear in Preferences).
 void clear_cache(const std::vector<std::string>& keep);
 
+/// What the cache keeps about the files of the scan folder `key` (a digest; ScanFileMemory writes it), or nothing.
+std::optional<std::string> kept_scan_files(const std::string& key);
+/// Keeps `text` for it, whole or not at all; throws std::invalid_argument when it cannot be written. Clear removes it.
+void keep_scan_files(const std::string& key, const std::string& text);
+
 /// The entries an open project reads from, which evict and clear_cache keep whatever they are asked to keep, so upkeep
 /// never removes data a project is using. Each call replaces what `owner` held; an empty list releases it.
 void hold_cache_entries(const void* owner, const std::vector<std::string>& digests);

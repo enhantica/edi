@@ -58,9 +58,11 @@ class ScanSession : public QObject {
     /// Only a data-directory path under from follows to; external paths remain.
     /// Retains snapshot as the immutable source. No read, calculation or row change.
     void relocate(std::shared_ptr<const edi::Project> snapshot, const QString& from, const QString& to);
-    // Reads the files that have a row once, in the background, and tells which hold other data than their fit read
-    // (dataChecked). A check under way for an earlier index or listing delivers nothing.
+    // Compares, in the background, the files that have a row with the data their fit read, and tells when a mark moves
+    // (dataChecked). Only a file this machine does not remember with its size and time is read (edi::ScanFileMemory).
+    // A check under way for an earlier index or listing delivers nothing; a run, a save that copies files and closing stop it.
     void checkData();
+    void stopDataCheck();
     // The run keeps only the rows of `kept`: of the others, the files changed since.
     void keepRows(const std::vector<std::string>& kept);
     // Indexes the results again (after a run or an undo); the refusal, if any.
@@ -287,9 +289,9 @@ class ScanSession : public QObject {
     std::shared_ptr<const edi::Project> source_;  // what the files' extract rules are read with
     bool whole_index_ = false;  // the index is as one read of the finished files gave it, no row written since
     std::shared_ptr<std::atomic<bool>> metadata_stop_;
-    std::shared_ptr<std::atomic<bool>> data_stop_;  // the check of the files under way (checkData)
-    void stopDataCheck();
-    void checkDataFrom(std::size_t place, std::vector<std::string> digests, const std::shared_ptr<std::atomic<bool>>& stop);
+    struct DataCheck;
+    std::shared_ptr<DataCheck> data_check_;  // the check of the files under way (checkData)
+    void checkDataFrom(std::size_t place, const std::shared_ptr<DataCheck>& check);
     void readWanted();
     QString readRun(const edi::Project& project);
     void migrateRunBytes(std::optional<std::string>& bytes) const;

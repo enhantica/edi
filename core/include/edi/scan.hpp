@@ -225,15 +225,36 @@ ScanResultIndex index_scan_results(const Project& project, const ScanDatasets& d
 ScanResultIndex index_scan_results(const Project& project, const ScanDatasets& datasets,
                                    const std::unordered_map<std::string, std::size_t>& places, bool writing = false);
 
-/// The digest of dataset `place`'s file as it is now, as crysta records it with a fit; empty for an HDF5 series, for a
-/// series of joint fits, whose files are not read for this (ADR-0088), and where the file is not here or cannot be read,
-/// which is no change. Nothing is downloaded. A file read once is known by its path, size and time until
-/// forget_scan_digests, which an opened project, a folder linked anew and the start of a fit ask for.
-std::string scan_dataset_digest(const ScanDatasets& datasets, std::size_t place);
-void forget_scan_digests();
-/// Marks the rows whose data are other data now: `digests` by dataset place, empty where not known. In one fit of the
-/// whole scan the shared values come from every file, so one changed file marks every row. Returns whether any mark moved.
-bool mark_changed_rows(const Project& project, ScanResultIndex& index, const std::vector<std::string>& digests);
+/// What this machine remembers of the files of a scan's folder: each file's size, time and digest when it was last read.
+/// It is kept in the local data cache, never in the project, so a folder opened again is read only where a file's size
+/// or time differs, or the file is not remembered (ADR-0026).
+class ScanFileMemory {
+   public:
+    explicit ScanFileMemory(const ScanDatasets& datasets);
+    /// The digest of dataset `place`'s data as they are now, as crysta records it with a fit, and adds to `read` how many
+    /// files it had to read. Empty for an HDF5 series and where a file is not here or cannot be read, which is no change.
+    std::string digest(const ScanDatasets& datasets, std::size_t place, std::size_t& read);
+    /// The same from memory alone: empty where a file's size or time differs or it is not remembered. Reads no file.
+    std::string remembered(const ScanDatasets& datasets, std::size_t place) const;
+    /// Writes what was read since to the cache. A cache that cannot be written is no fault: the files are read again.
+    void save() noexcept;
+
+   private:
+    struct Entry {
+        std::uintmax_t size = 0;
+        std::int64_t time = 0;  ///< the file's modification time, in ticks of the file clock
+        std::int64_t read = 0;  ///< when it was read, on the same clock
+        std::string digest;
+    };
+    std::string point_digest(const ScanDatasets& datasets, std::size_t place,
+                             const std::function<std::string(const std::string&)>& of) const;
+    std::string key_;  ///< the folder's name in the cache
+    std::unordered_map<std::string, Entry> files_;
+    bool added_ = false;
+};
+/// Marks the rows whose data are other data now: `changed` by dataset place. In one fit of the whole scan the shared
+/// values come from every file, so one changed file marks every row. Returns whether any mark moved.
+bool mark_changed_rows(const Project& project, ScanResultIndex& index, std::vector<bool> changed);
 
 /// A digest of a row's cells (FNV-1a, each cell followed by a separator no cell holds).
 std::uint64_t scan_row_digest(const std::vector<std::string>& cells) noexcept;

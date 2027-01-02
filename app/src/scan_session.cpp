@@ -589,45 +589,69 @@ void ScanSession::followRun(const edi::Project& project, const OwnRun& run) {
     noteIndexedStamp(project);
 }
 
-constexpr std::size_t kDataCheckBatch = 16;  // files read per background task
+constexpr std::size_t kDataCheckReads = 16;       // files read per background task
+constexpr std::size_t kDataCheckCompared = 2000;  // and files whose size and time alone are compared
+
+struct ScanSession::DataCheck {
+    std::atomic<bool> stop{false};
+    std::optional<edi::ScanFileMemory> memory;  // read by the first background task, used by one task at a time
+    std::vector<bool> changed;                  // by dataset place
+};
 
 void ScanSession::stopDataCheck() {
-    if (data_stop_) data_stop_->store(true);
-    data_stop_.reset();
+    if (data_check_) data_check_->stop.store(true);
+    data_check_.reset();
 }
 
 void ScanSession::checkData() {
     stopDataCheck();
-    if (source_ == nullptr || index().digest < 0 || index().fitted == 0) return;
-    data_stop_ = std::make_shared<std::atomic<bool>>(false);
-    checkDataFrom(0, std::vector<std::string>(datasets_.files.size()), data_stop_);
+    if (source_ == nullptr || index().digest < 0 || index().fitted == 0 || datasets_.series) return;
+    data_check_ = std::make_shared<DataCheck>();
+    data_check_->changed.resize(index().rows.size(), false);
+    checkDataFrom(0, data_check_);
 }
 
-void ScanSession::checkDataFrom(std::size_t place, std::vector<std::string> digests,
-                                const std::shared_ptr<std::atomic<bool>>& stop) {
+void ScanSession::checkDataFrom(std::size_t place, const std::shared_ptr<DataCheck>& check) {
     // A few files at a time: in the browser a batch runs between two events of the window.
-    std::vector<std::size_t> batch;
-    for (; place < index().rows.size() && batch.size() < kDataCheckBatch; ++place)
-        if (!index().rows[place].file_digest.empty()) batch.push_back(place);
+    std::vector<std::pair<std::size_t, std::string>> batch;  // places with the digest their fit recorded
+    std::size_t next = place;
+    for (; next < index().rows.size() && batch.size() < kDataCheckCompared; ++next)
+        if (const std::string& fitted = index().rows[next].file_digest; !fitted.empty()) batch.emplace_back(next, fitted);
     if (batch.empty()) {
-        data_stop_.reset();
+        data_check_.reset();
+        run_in_background([check] {
+            if (check->memory) check->memory->save();
+        });
         const bool whole = whole_index_;  // no row is written here
-        const bool moved = edi::mark_changed_rows(*source_, writableIndex(), digests);
+        const bool moved = edi::mark_changed_rows(*source_, writableIndex(), check->changed);
         whole_index_ = whole;
         if (moved) emit dataChecked();
         return;
     }
     const QPointer<ScanSession> self(this);
     // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
-    run_in_background([self, stop, place, batch = std::move(batch), digests = std::move(digests), datasets = sharedDatasets()]() mutable {
-        for (const std::size_t each : batch) {
-            if (stop->load()) return;
-            digests[each] = edi::scan_dataset_digest(*datasets, each);
+    run_in_background([self, check, next, batch = std::move(batch), datasets = sharedDatasets()]() mutable {
+        if (!check->memory) check->memory.emplace(*datasets);
+        std::size_t read = 0;
+        for (const auto& [each, fitted] : batch) {
+            if (check->stop.load() || read >= kDataCheckReads) {
+                next = each;
+                break;
+            }
+            const std::string now = check->memory->digest(*datasets, each, read);
+            check->changed[each] = !now.empty() && now != fitted;
+        }
+        if (check->stop.load()) {
+            check->memory->save();  // a stopped check goes on from here the next time
+            return;
         }
         QMetaObject::invokeMethod(
             QCoreApplication::instance(),
-            [self, stop, place, digests = std::move(digests)]() mutable {
-                if (!self.isNull() && !stop->load()) self->checkDataFrom(place, std::move(digests), stop);
+            [self, check, next] {
+                if (!self.isNull() && !check->stop.load())
+                    self->checkDataFrom(next, check);
+                else
+                    run_in_background([check] { check->memory->save(); });
             },
             Qt::QueuedConnection);
     });

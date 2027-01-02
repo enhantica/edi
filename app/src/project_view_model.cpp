@@ -2670,6 +2670,7 @@ bool ProjectViewModel::showSaveCopy(qint64 done, qint64 total) {
 #if !EDI_WORKER_OWNER_THREAD
     if (!save_copy_) {
         save_copy_.emplace();
+        if (scan_session_ != nullptr) scan_session_->stopDataCheck();  // the copy reads the same disk
         save_copy_->started.start();
         save_copy_->shown.start();
         // The window closed for good: nobody waits for the save.
@@ -2697,6 +2698,7 @@ void ProjectViewModel::endSaveCopy() {
     disconnect(save_copy_->closed);
     save_copy_.reset();
     endLoadWork();
+    if (!retired_ && scan_session_ != nullptr) scan_session_->checkData();
 }
 
 QString ProjectViewModel::savedFileHash(const QString& file, const QString& was) const {
@@ -9842,7 +9844,6 @@ void ProjectViewModel::loadScan() {
     else takeSetAside();
     if (!results_missing_.isEmpty())  // said once a window can show it
         QMetaObject::invokeMethod(this, [this] { announceRefused(results_missing_); }, Qt::QueuedConnection);
-    edi::forget_scan_digests();
     scan_refusal_ = scan_session_->load(project);
     // Results no run of the app described (no provenance file at all) are taken as this template's: an edit from
     // here marks them out of date, and the provenance is written with the next save. A provenance file that is
@@ -9953,7 +9954,6 @@ void ProjectViewModel::followScanDeclaration(bool copied) {
     }
     const bool anew = scan_declaration_.empty();  // linked again (declareDataFolder): the files can hold other data
     scan_linked_anew_ = anew;
-    if (anew) edi::forget_scan_digests();
     // What says which data are the scan's (scanDeclaration): the folder and the pattern, which come first, and what each
     // experiment reads, after them. A download changes only the places between.
     const auto data = [](const std::string& text) {
@@ -11875,7 +11875,6 @@ QString ProjectViewModel::prepareScan(bool fresh, bool refit) {
     }
     scan_session_->beginRun();
     scan_linked_anew_ = false;
-    edi::forget_scan_digests();
     // Whether a run over retained rows continues them or fits every file anew is the scan's own decision (crysta's
     // drivers report it before the first fit; scanPassDecided).
     if (!fresh) {

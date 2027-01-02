@@ -29,6 +29,9 @@ a long experiment.
    files" below). A run appends one row per file. The app reads the
    new row from the end of the file as each file completes, and the whole file only when a project
    opens or a run ends. No fitted model is kept per file.
+   **Proposed 2027-01-02, not yet accepted:** after everything is shown, the app compares in the background the size and
+   time of each fitted file with what this computer remembers of it in its local cache, and reads, a few at a time and
+   stopped by a fit, a save that copies files or closing, only a file that differs or is not remembered.
 3. **Bounded read-ahead.** crysta's driver reads at most four files ahead of the fit on a worker
    thread, so the fit does not wait for the disk; the single-threaded web build reads each file
    when it fits it.

@@ -9242,48 +9242,108 @@ ScanResultIndex index_scan_rows(const Project& project, const ScanDatasets& data
 }  // namespace
 
 namespace {
-// The digests of the scan files read so far, by path, size and modification time.
-std::mutex scan_digests_mutex;
-std::map<std::tuple<std::string, std::uintmax_t, std::filesystem::file_time_type>, std::string> scan_digests;
+// A file changed twice within one step of its disk's clock keeps its time (2 s on FAT), so one read this soon after its
+// last change is read again the next time.
+constexpr std::chrono::seconds kFileTimeStep{3};
+constexpr std::string_view kScanFilesHeading = "edi scan files 1\n";
 
-std::string scan_file_digest(const std::filesystem::path& path) {
+// A file's size and time, or none where it is not here.
+std::optional<std::pair<std::uintmax_t, std::int64_t>> size_and_time(const std::filesystem::path& path) {
     std::error_code error;
-    if (!std::filesystem::is_regular_file(path, error)) return {};
+    if (!std::filesystem::is_regular_file(path, error)) return std::nullopt;
     const std::uintmax_t size = std::filesystem::file_size(path, error);
-    if (error) return {};
+    if (error) return std::nullopt;
     const auto time = std::filesystem::last_write_time(path, error);
-    if (error) return {};
-    const auto key = std::make_tuple(path.string(), size, time);
-    {
-        const std::lock_guard<std::mutex> lock(scan_digests_mutex);
-        if (const auto known = scan_digests.find(key); known != scan_digests.end()) return known->second;
-    }
-    try {
-        std::string digest = crysta::sequential_file_digest(path.string());
-        const std::lock_guard<std::mutex> lock(scan_digests_mutex);
-        return scan_digests.insert_or_assign(key, std::move(digest)).first->second;
-    } catch (const std::exception&) {
-        return {};  // a file that cannot be read is refused where it is used
-    }
+    if (error) return std::nullopt;
+    return std::pair{size, static_cast<std::int64_t>(time.time_since_epoch().count())};
 }
 }  // namespace
 
-std::string scan_dataset_digest(const ScanDatasets& datasets, std::size_t place) {
-    if (datasets.series || datasets.joint() || place >= datasets.files.size()) return {};
-    return scan_file_digest(std::filesystem::path(datasets.directory) / datasets.files[place]);
-}
-
-void forget_scan_digests() {
-    const std::lock_guard<std::mutex> lock(scan_digests_mutex);
-    scan_digests.clear();
-}
-
-bool mark_changed_rows(const Project& project, ScanResultIndex& index, const std::vector<std::string>& digests) {
-    std::vector<bool> changed(index.rows.size(), false);
-    for (std::size_t place = 0; place < index.rows.size() && place < digests.size(); ++place) {
-        const ScanResultIndex::Row& row = index.rows[place];
-        changed[place] = row.offset >= 0 && !row.file_digest.empty() && !digests[place].empty() && row.file_digest != digests[place];
+ScanFileMemory::ScanFileMemory(const ScanDatasets& datasets) {
+    if (datasets.series || datasets.directory.empty()) return;
+    std::error_code error;
+    const std::filesystem::path folder = std::filesystem::absolute(datasets.directory, error).lexically_normal();
+    if (error) return;
+    key_ = online::sha256_hex(folder.generic_string());
+    const std::optional<std::string> text = online::kept_scan_files(key_);
+    if (!text || !text->starts_with(kScanFilesHeading)) return;
+    std::istringstream lines(text->substr(kScanFilesHeading.size()));
+    for (std::string line; std::getline(lines, line);) {
+        std::istringstream cells(line);
+        Entry entry;
+        std::string name;
+        if (cells >> entry.size >> entry.time >> entry.read >> entry.digest && cells.get() == '\t' && std::getline(cells, name))
+            files_.insert_or_assign(std::move(name), std::move(entry));
     }
+}
+
+std::string ScanFileMemory::point_digest(const ScanDatasets& datasets, std::size_t place,
+                                         const std::function<std::string(const std::string&)>& of) const {
+    if (datasets.series || place >= datasets.files.size()) return {};
+    if (!datasets.joint()) return of(datasets.files[place]);
+    std::vector<std::string> digests;
+    for (const std::string& file : datasets.point_files.at(place)) {
+        digests.push_back(of(file));
+        if (digests.back().empty()) return {};
+    }
+    return crysta::sequential_point_digest(digests);
+}
+
+std::string ScanFileMemory::remembered(const ScanDatasets& datasets, std::size_t place) const {
+    return point_digest(datasets, place, [&](const std::string& file) -> std::string {
+        const auto known = files_.find(file);
+        if (known == files_.end()) return {};
+        const auto now = size_and_time(std::filesystem::path(datasets.directory) / file);
+        return now && *now == std::pair{known->second.size, known->second.time} ? known->second.digest : std::string();
+    });
+}
+
+std::string ScanFileMemory::digest(const ScanDatasets& datasets, std::size_t place, std::size_t& read) {
+    constexpr std::int64_t step = std::chrono::duration_cast<std::filesystem::file_time_type::duration>(kFileTimeStep).count();
+    return point_digest(datasets, place, [&](const std::string& file) -> std::string {
+        const std::filesystem::path path = std::filesystem::path(datasets.directory) / file;
+        const auto before = size_and_time(path);
+        if (!before) return {};
+        if (const auto known = files_.find(file);
+            known != files_.end() && *before == std::pair{known->second.size, known->second.time} &&
+            known->second.read - known->second.time >= step)
+            return known->second.digest;
+        ++read;
+        const auto at = static_cast<std::int64_t>(std::filesystem::file_time_type::clock::now().time_since_epoch().count());
+        std::string digest;
+        try {
+            digest = crysta::sequential_file_digest(path.string());
+        } catch (const std::exception&) {
+            return {};  // a file that cannot be read is refused where it is used
+        }
+        // A file written during the read, or a name the cache's lines cannot hold, is not remembered.
+        if (size_and_time(path) == before && file.find('\n') == std::string::npos) {
+            files_.insert_or_assign(file, Entry{before->first, before->second, at, digest});
+            added_ = true;
+        }
+        return digest;
+    });
+}
+
+void ScanFileMemory::save() noexcept {
+    if (!added_ || key_.empty()) return;
+    try {
+        std::string text(kScanFilesHeading);
+        for (const auto& [name, entry] : files_) {
+            text += std::to_string(entry.size) + ' ' + std::to_string(entry.time) + ' ' + std::to_string(entry.read) + ' ' +
+                    entry.digest + '\t' + name + '\n';
+        }
+        online::keep_scan_files(key_, text);
+        added_ = false;
+    } catch (const std::exception&) {
+        added_ = true;  // tried again at the next save
+    }
+}
+
+bool mark_changed_rows(const Project& project, ScanResultIndex& index, std::vector<bool> changed) {
+    changed.resize(index.rows.size(), false);
+    for (std::size_t place = 0; place < changed.size(); ++place)
+        changed[place] = changed[place] && index.rows[place].offset >= 0;
     if (fit_kind(project) == "parametric" && std::ranges::find(changed, true) != changed.end()) {
         for (std::size_t place = 0; place < changed.size(); ++place) changed[place] = index.rows[place].offset >= 0;
     }

@@ -837,7 +837,32 @@ std::uint64_t cache_size() {
     const std::string root = cache_root();
     if (root.empty()) return 0;
     // With the older collection/ folder, which clear_cache removes too.
-    return folder_size(fs::path(root) / "data") + folder_size(fs::path(root) / "views") + folder_size(fs::path(root) / "collection");
+    return folder_size(fs::path(root) / "data") + folder_size(fs::path(root) / "views") + folder_size(fs::path(root) / "collection") +
+           folder_size(fs::path(root) / "scan-files");
+}
+
+std::optional<std::string> kept_scan_files(const std::string& key) {
+    if (!is_digest(key) || cache_root().empty()) return std::nullopt;
+    const fs::path path = fs::path(cache_root()) / "scan-files" / key;
+    std::error_code ec;
+    if (!inside_real_cache(path) || !fs::is_regular_file(fs::symlink_status(path, ec))) return std::nullopt;
+    return edi::detail::whole_file(path);
+}
+
+void keep_scan_files(const std::string& key, const std::string& text) {
+    if (!is_digest(key) || cache_root().empty()) return;
+    const fs::path folder = fs::path(cache_root()) / "scan-files";
+    make_cache_folder(folder);
+    const fs::path staged = folder / ("." + key + "." + private_suffix() + ".partial");
+    std::ofstream out(staged, std::ios::binary | std::ios::trunc);
+    out << text;
+    out.close();
+    if (!out) {
+        std::error_code ec;
+        remove_cached(staged, ec);
+        throw std::invalid_argument("cannot write " + staged.string());
+    }
+    publish_by_rename(staged, folder / key);
 }
 
 void hold_cache_entries(const void* owner, const std::vector<std::string>& digests) {
@@ -908,6 +933,7 @@ void clear_cache(const std::vector<std::string>& keep) {
         remove_cached(it->path(), remove_ec, true);
     }
     remove_cached(fs::path(root) / "collection", ec, true);
+    remove_cached(fs::path(root) / "scan-files", ec, true);
     release_views(keep);
 }
 

@@ -363,10 +363,16 @@ ScanTemplate scan_template_of(const Project& scan) {
     }
     const ScanPlaces places = scan_places(datasets);
     ScanResultIndex index = index_scan_results(scan, datasets, places);
-    std::vector<std::string> digests(index.rows.size());
-    for (std::size_t place = 0; place < digests.size(); ++place)
-        if (!index.rows[place].file_digest.empty()) digests[place] = scan_dataset_digest(datasets, place);
-    (void)mark_changed_rows(scan, index, digests);
+    // From what the app has found: a report reads no scan file for this (ADR-0026).
+    const ScanFileMemory memory(datasets);
+    std::vector<bool> changed(index.rows.size(), false);
+    for (std::size_t place = 0; place < changed.size(); ++place) {
+        const std::string& fitted = index.rows[place].file_digest;
+        if (fitted.empty()) continue;
+        const std::string now = memory.remembered(datasets, place);
+        changed[place] = !now.empty() && now != fitted;
+    }
+    (void)mark_changed_rows(scan, index, std::move(changed));
     out.changed = index.changed;
     out.files = datasets.files.size();
     if (const auto found = places.find(file); found != places.end()) {
