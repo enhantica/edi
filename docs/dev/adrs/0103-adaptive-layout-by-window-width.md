@@ -106,7 +106,7 @@ built from it was accepted on 2026-11-21.
      other field is typed in and no button or finger is down, after a click where the assistant closed over a message
      being written. A save takes a held text only while its side is out of sight and its value is the one it was typed
      over. A menu that is back with its text stays open at the first press on its field, which may have been on its way
-     before the menu showed. Where the assistant comes or goes too, only its sheet moves. While the sidebar, that sheet
+     before the menu showed, and at the second press of a double click there. Where the assistant comes or goes too, only its sheet moves. While the sidebar, that sheet
      or a tutorial's card is on its way, no press, wheel, touch, pen or key is taken anywhere in the app, by one
      filter (`InputPause`), for 400 ms at most (the keys of a text being typed still are where the user started no
      move); only the button that started a slide and a tutorial's Stop, also by Escape, answer. The release of each

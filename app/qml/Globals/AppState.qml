@@ -357,8 +357,10 @@ QtObject {
     property Item heldInMain: null
     property var heldValues: ({})
     // A menu that opened by itself with its text. Whoever goes back to its field may press there just after that, which
-    // would close the menu and drop half a number: the next press on the field leaves the menu (`keptOpen`) open, once.
+    // would close the menu and drop half a number: the next press on the field leaves the menu (`keptOpen`) open, and so
+    // does the second one of a double click, up to the time `keptUntil` (0 before the first press has ended).
     property Item cameBack: null
+    property real keptUntil: 0
     property var keptOpen: null
     // A mouse button or a finger is down: no text comes back before the release has done what it was for.
     property bool pressed: false
@@ -432,17 +434,21 @@ QtObject {
     // A press begins, on the items that `over` says.
     function keepCameBack(over: var): void {
         const owner = cameBack !== null && cameBack === typedIn ? cameBack.popupOwner : null;
-        cameBack = null;
-        if (owner === null || !over(owner.menuAnchor))
+        if (owner === null || !over(owner.menuAnchor) || keptUntil > 0 && Date.now() > keptUntil) {
+            cameBack = null;
             return;
+        }
         keptOpen = owner.contextMenu;
         keptOpen.closePolicy = 0;  // Popup.NoAutoClose
     }
     // After the release, which closes a menu as well.
     function letClose(): void {
-        if (keptOpen)
-            keptOpen.closePolicy = undefined;
+        if (pressed || !keptOpen)
+            return;
+        keptOpen.closePolicy = undefined;
         keptOpen = null;
+        if (keptUntil === 0)
+            keptUntil = Date.now() + Qt.styleHints.mouseDoubleClickInterval;
     }
     // The user went back to a held text, which goes on as any other.
     function endHold(): void {
@@ -462,6 +468,7 @@ QtObject {
             if (editor.popupOwner) {
                 editor.popupOwner.openContextMenu(editor.popupOwner, at);
                 cameBack = editor;
+                keptUntil = 0;
             } else
                 editor.forceActiveFocus();
             appState[place] = null;

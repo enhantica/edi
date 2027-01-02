@@ -1006,7 +1006,17 @@ TestCase {
                     tag: `${name}, ${when}`,
                     group: group,
                     name: name,
-                    later: later
+                    later: later,
+                    twice: false
+                });
+        for (const [group, name] of [["group.cell", "cell.length_a"], ["group.atom_site_aniso", "atomSiteAdp.iso.0"]])
+            for (const [when, later] of [["as the menu comes", 0], ["once it is open", 500]])
+                rows.push({
+                    tag: `${name}, a double click ${when}`,
+                    group: group,
+                    name: name,
+                    later: later,
+                    twice: true
                 });
         return rows;
     }
@@ -1040,7 +1050,14 @@ TestCase {
         tryVerify(() => pressed);
         wait(80);
         mouseRelease(field, 20, field.height / 2);
-        wait(400);
+        if (data.twice) {
+            // With the time of a hand between: what the first press and its release put off is done by then.
+            wait(120);
+            mousePress(field, 20, field.height / 2);
+            wait(80);
+            mouseRelease(field, 20, field.height / 2);
+        }
+        wait(Qt.styleHints.mouseDoubleClickInterval + 50);
         compare(editor.text, "3.9e");
         verify(editor.activeFocus && editor.visible);
         compare(field.item.value, before);
