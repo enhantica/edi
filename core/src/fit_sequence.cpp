@@ -759,6 +759,44 @@ bool has_extinction(const Project& project, const std::string& phase, const std:
 
 bool is_moment(const std::string& path) { return path.find(".atom_site_moment[") != std::string::npos || path.find(".iso_magneticmode[") != std::string::npos; }
 
+// What a line of a fit's changed starts is about: "Co1, Co2 in cosio moments from ...", "mode 1 moments from ...",
+// "asym_fcj_sl from ...", "cosio.iso_magneticmode.1.value from ...".
+struct StartTold {
+    bool moments = false;
+    std::string crystal;             // empty where the line names none
+    std::vector<std::string> terms;  // the atoms and modes, or the parts of the one parameter's name
+    explicit StartTold(const std::string& line) {
+        constexpr std::string_view kMoments = " moments", kIn = " in ", kAnd = ", ";
+        std::string what = line.substr(0, line.find(" from "));
+        moments = what.ends_with(kMoments);
+        if (moments) what.resize(what.size() - kMoments.size());
+        if (const auto in = what.rfind(kIn); moments && in != std::string::npos) {
+            crystal = what.substr(in + kIn.size());
+            what.resize(in);
+        }
+        const std::string_view between = moments ? kAnd : std::string_view(".");
+        for (std::size_t from = 0, to = 0; to != std::string::npos; from = to + between.size()) {
+            to = what.find(between, from);
+            terms.push_back(what.substr(from, to == std::string::npos ? to : to - from));
+        }
+    }
+    bool names(const ParameterEntry& one) const {
+        if (moments) {
+            if (!is_moment(one.path) || (!crystal.empty() && crystal != one.block_name)) return false;
+            const std::string name = (one.category == "iso_magneticmode" ? "mode " : "") + one.row_label;
+            return std::ranges::any_of(terms, [&](const std::string& term) { return term == name || term == one.block_name + "." + name; });
+        }
+        // Modes at 0 start together: "cosio.iso_magneticmode".
+        if (terms.back() == one.category) return terms.size() == 1 || (terms.size() == 2 && terms[0] == one.block_name);
+        if (one.name != terms.back()) return false;
+        // The name as it is, or with its row, its category and its crystal or dataset before it.
+        std::size_t left = terms.size() - 1;
+        if (!one.row_label.empty() && (left == 0 || terms[--left] != one.row_label)) return false;
+        if (left > 0 && terms[left - 1] == one.category) --left;
+        return left == 0 || (left == 1 && terms[0] == one.block_name);
+    }
+};
+
 // The scale of a phase of magnetic peaks alone on one pattern, and what it follows (ADR-0171 rule 8): scale_mag =
 // scale_nuc * (V_nuc / V_mag)^2. crysta multiplies the scale by |F|^2 with no cell-volume term, and a structure factor
 // summed over a cell k times larger carries k^2 of the intensity per cell.
@@ -1276,6 +1314,8 @@ StageFit fit_once(Project& candidate, const FitSequenceCallbacks& callbacks, con
     candidate.minimizer_max_iterations = iterations;
     const auto held_outside_scope = hold_outside_scope(candidate);
     const CancelCallback should_cancel = start_only ? CancelCallback([] { return true; }) : callbacks.should_cancel;
+    // The candidate goes on from an earlier fit of the run: a start value that fit changed is told with this one's.
+    std::vector<std::string> start_adjustments = candidate.fit_result.start_adjustments;
     if (mode == "independent") {
         require_fittable_free(candidate);
         outcome.result = detail::fit_experiments_independently(
@@ -1285,6 +1325,9 @@ StageFit fit_once(Project& candidate, const FitSequenceCallbacks& callbacks, con
         outcome.result = mode == "joint" ? candidate.fit_joint(callbacks.on_iteration, callbacks.on_start, should_cancel)
                                          : candidate.fit(callbacks.on_iteration, callbacks.on_start, should_cancel);
     }
+    for (auto& moved : candidate.fit_result.start_adjustments)
+        if (!contains(start_adjustments, moved)) start_adjustments.push_back(std::move(moved));
+    candidate.fit_result.start_adjustments = std::move(start_adjustments);
     outcome.write_record = record_later.take();
     candidate.minimizer_max_iterations = declared;
     if (!held_outside_scope.empty())
@@ -3404,6 +3447,21 @@ struct FitSequenceRun::State : KeptResult {
                 report.hints.push_back("Held, as the fit cannot tell it from " + short_name(edi_name_of(*with), several) + ": " + short_name(edi_name_of(*one), several) + ".");
         }
     }
+    // A start value one fit of the run changed is not told when a later one held the term: the result does not have it.
+    void forget_starts_of_held_terms() {
+        const auto entries = parameter_entries(*accepted);
+        std::erase_if(accepted->fit_result.start_adjustments, [&](const std::string& moved) {
+            const StartTold told(moved);
+            bool found = false, free = false;
+            for (const ParameterEntry& one : entries) {
+                const bool named = told.names(one);
+                if (!named || !one.parameter) continue;
+                found = true;
+                free = free || one.parameter->free;
+            }
+            return found && !free;
+        });
+    }
     // The terms fitted along a limit by a relation the project does not get are fixed where they are, without an s.u.: free
     // they would leave the limit. All other s.u. are of that fit, which had these terms free too.
     void fix_what_moved_with_a_limit() {
@@ -3961,6 +4019,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         return report;
     };
     accepted = std::make_unique<Project>(project);
+    accepted->fit_result.start_adjustments.clear();  // of the fit before this run
     try {
         select_scope(*accepted, options);
         // A linked file that is not there leaves its experiment without data: refused before any stage is shown.
@@ -4051,6 +4110,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             accepted_result->iterations = iterations;
             accepted_result->multistart_probe_iterations = probe_iterations;
             accepted->fit_result.iterations = iterations;
+            forget_starts_of_held_terms();
         }
         report.result = accepted_result;
         report.status = status;

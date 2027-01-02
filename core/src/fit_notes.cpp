@@ -35,6 +35,7 @@ struct NoteKind {
 constexpr NoteKind kNotPhysical{"not_physical", "Not physical", true};
 constexpr NoteKind kHeld{"held", "Held at 0", false};
 constexpr NoteKind kNotDetermined{"not_determined", "Not determined", false};
+constexpr NoteKind kStart{"start", "Start changed", false};
 
 // What may be missing when a displacement is below zero.
 constexpr const char* kDisplacementMissing = " Something may be missing: absorption, surface roughness, atom type.";
@@ -627,6 +628,13 @@ void add_not_determined(Notes& at, const ShortName& short_name) {
     if (!without.others.empty()) at.add(kNotDetermined, "the fit gave no uncertainty for " + listed_short(without.others) + ".", {});
 }
 
+// Moments typed so small that the fit started them anew. A start at exactly 0 is only in the report.
+void add_start(Notes& at) {
+    for (const std::string& moved : at.project.fit_result.start_adjustments)
+        if (moved.find(" moments from (") != std::string::npos)
+            at.add(kStart, moved + ", as the data could not tell them from zero.", {});
+}
+
 }  // namespace
 
 FitNotes fit_notes(const Project& project, const FitSequenceReport* sequence, const ShortName& short_name,
@@ -643,6 +651,7 @@ FitNotes fit_notes(const Project& project, const FitSequenceReport* sequence, co
     add_not_physical(at, widths);
     add_held(at);
     add_not_determined(at, short_name);
+    add_start(at);
     std::ranges::stable_sort(at.found, [](const auto& a, const auto& b) { return a.serious && !b.serious; });
     return {std::move(at.found)};
 }
