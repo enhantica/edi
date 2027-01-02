@@ -6825,9 +6825,23 @@ ScanDatasets listed_datasets(const Project& project, const ScanDemand* demand, s
 }  // namespace
 
 namespace {
+// Refuses a file of a series whose excluded regions leave no measured point, so its point is skipped with the reason.
+void require_points_outside_regions(const std::filesystem::path& path, const ItemVec<ExcludedRegion>& regions) {
+    if (regions.empty()) return;
+    crysta::ResidualPattern pattern;
+    try {
+        const crysta::PdDataBase read = crysta::read_sequential_scan_data(path.string());
+        pattern = {read.grid, read.intensity, read.sigma};
+    } catch (const std::invalid_argument&) {
+        return;  // the fit gives its own reason for a file it cannot read
+    }
+    if (crysta::apply_exclusions(pattern, excluded_region_ranges(regions)).grid.empty())
+        throw std::invalid_argument("'" + path.filename().string() + "' has no measured point outside the excluded regions");
+}
+
 // The listed files as the source a fit reads, in place of crysta's own listing; `ready_file` is called before a file is
 // read.
-std::shared_ptr<const crysta::ScanPoints> given_scan_points(const ScanDatasets& datasets,
+std::shared_ptr<const crysta::ScanPoints> given_scan_points(const Project& project, const ScanDatasets& datasets,
                                                             const std::function<void(const std::string&)>& ready_file) {
     auto points = std::make_shared<crysta::ScanPoints>();
     if (datasets.joint()) {
@@ -6842,13 +6856,25 @@ std::shared_ptr<const crysta::ScanPoints> given_scan_points(const ScanDatasets& 
         for (const ScanDatasets::IncompletePoint& point : datasets.incomplete)
             series->incomplete.push_back({point.key, point.files, point.reason});
         points->series = std::move(series);
-        points->ready = [ready_file, files_of](const std::string& key) {
-            for (const std::string& file : files_of->at(key)) ready_file(file);
+        std::vector<ItemVec<ExcludedRegion>> regions;
+        for (const auto& experiment : project.experiments) regions.push_back(experiment->excluded_regions);
+        points->ready = [ready_file, files_of, regions, folder = std::filesystem::path(datasets.directory)](const std::string& key) {
+            const std::vector<std::string>& files = files_of->at(key);
+            for (const std::string& file : files) ready_file(file);
+            for (std::size_t e = 0; e < files.size() && e < regions.size(); ++e)
+                require_points_outside_regions(folder / files[e], regions[e]);
         };
     } else {
         points->files = std::make_shared<crysta::SequentialScanFiles>(
             crysta::SequentialScanFiles{datasets.directory, datasets.files});
         points->ready = ready_file;
+        // The other fits of one experiment's files leave such a file out themselves.
+        if (fit_kind(project) == "parametric")
+            points->ready = [ready_file, regions = project.experiment().excluded_regions,
+                             folder = std::filesystem::path(datasets.directory)](const std::string& file) {
+                ready_file(file);
+                require_points_outside_regions(folder / file, regions);
+            };
     }
     return points;
 }
@@ -6867,7 +6893,7 @@ std::shared_ptr<const crysta::ScanPoints> folder_scan_points(const Project& proj
         return nullptr;  // crysta refuses the same folder with its own reason
     }
     if (fit_kind(project) != "parametric")
-        return given_scan_points(datasets, [folder = std::filesystem::path(datasets.directory)](const std::string& file) {
+        return given_scan_points(project, datasets, [folder = std::filesystem::path(datasets.directory)](const std::string& file) {
             if (const std::string refusal = scan_file_refusal((folder / file).string()); !refusal.empty())
                 throw std::invalid_argument(refusal);
         });
@@ -6888,12 +6914,14 @@ std::shared_ptr<const crysta::ScanPoints> folder_scan_points(const Project& proj
         for (const std::string& name : datasets.files)
             if (file.empty() && other(config.file_pattern, name)) file = name;
     }
-    if (file.empty()) return nullptr;
-    if (datasets.joint())
+    // Given no list, crysta tries a series' settings on its first point, which a file of zeros would refuse, and
+    // fits every file, also one that the excluded regions leave without a point.
+    if (file.empty() && !datasets.joint() && project.experiment().excluded_regions.empty()) return nullptr;
+    if (!file.empty() && datasets.joint())
         throw std::invalid_argument("edi fit_parametric: the extension of " + file +
                                     " is written with other capitals than the series' pattern, which a Joint fit of a "
                                     "linked series cannot read: rename the file, or load the series with Copy data into the project");
-    return given_scan_points(datasets, [](const std::string&) {});
+    return given_scan_points(project, datasets, [](const std::string&) {});
 }
 }  // namespace
 
@@ -6927,7 +6955,7 @@ std::shared_ptr<const crysta::ScanPoints> demand_scan_points(const Project& proj
         const std::string member = (std::filesystem::path(demand->folder()) / file).string();
         if (const std::string refusal = scan_file_refusal(member); !refusal.empty()) throw std::invalid_argument(refusal);
     };
-    return given_scan_points(datasets, ready_file);
+    return given_scan_points(project, datasets, ready_file);
 }
 
 bool only_zero_counts(const std::vector<double>& intensity) {

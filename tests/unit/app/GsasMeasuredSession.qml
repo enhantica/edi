@@ -286,7 +286,7 @@ ExperimentWorkflowSession {
         compare(reopened.fit.scanFitted, 1, "The file of zero counts is not among the fitted ones");
         shows(reopened);
 
-        // Alone, or as one bank of a joint fit, it is refused at Fit, and nothing is changed.
+        // Alone it is refused at Fit, and nothing is changed; a joint scan leaves its position out and fits the other.
         reopened.currentExperimentIndex = fixture.badPoint;
         tryVerify(() => !reopened.calculating && reopened.readyForEdit() && Probe.datasetReady(reopened), 8000,
             "The file of zero counts is shown before the mode is changed");
@@ -295,6 +295,20 @@ ExperimentWorkflowSession {
         compare(reopened.analysis.fittingMode, mode, "The project takes the mode of one fit");
         tryVerify(() => !reopened.calculating && reopened.readyForEdit() && Probe.datasetReady(reopened) && reopened.fit.available, 8000,
             "The file of zero counts is ready for a fit of its own");
+        if (fixture.banked) {
+            let ended = 0;
+            const count = () => ended += reopened.fit.running ? 0 : 1;
+            reopened.fit.runningChanged.connect(count);
+            try {
+                reopened.fit.start();
+                tryVerify(() => ended > 0 && !reopened.fit.running, 15000, "The joint fit of the scan ends");
+            } finally {
+                reopened.fit.runningChanged.disconnect(count);
+            }
+            compare(reopened.fit.outcome, "success", "The joint fit leaves the position of zero counts out: " + reopened.lastError);
+            compare(reopened.fit.scanFitted, 1, "The joint fit uses the other position");
+            return;
+        }
         const values = JSON.stringify(parameters(reopened.currentExperiment));
         let refusal = "";
         const hear = message => refusal = message;
@@ -305,8 +319,7 @@ ExperimentWorkflowSession {
         } finally {
             reopened.fit.refused.disconnect(hear);
         }
-        if (!fixture.banked)
-            verify(/every count of '.+' is zero, so there is nothing to fit/.test(refusal), "The refusal says why: " + refusal);
+        verify(/every count of '.+' is zero, so there is nothing to fit/.test(refusal), "The refusal says why: " + refusal);
         compare(JSON.stringify(parameters(reopened.currentExperiment)), values, "The refused fit changes no value");
     }
 
