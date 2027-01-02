@@ -485,7 +485,8 @@ def native_environment(case: Path, folder: Path) -> dict[str, str]:
         source = (ROOT / 'tests/fixtures/online_sources/easydiffraction').as_uri()
         environment.setdefault('EDI_ONLINE_SOURCES', f'cod={source};easydiffraction={source}')
     if case.name == 'tst_e04_t1_projects.qml' and not environment.get('EDI_ONLINE_SOURCES'):
-        # Without this the app fetches the examples of the last release, not those of this tree.
+        # Without this the app fetches the examples of the last release. The case expects the
+        # values of the fixed copies.
         from tests.fixtures.e04_t1.project_actor import (  # noqa: PLC0415 - only this case opens the examples
             PROJECT_CASES,
             project_collection,
@@ -493,7 +494,7 @@ def native_environment(case: Path, folder: Path) -> dict[str, str]:
 
         collection = folder / 'collection'
         collection.mkdir()
-        source = project_collection(collection, PROJECT_CASES, published=True).as_uri()
+        source = project_collection(collection, PROJECT_CASES).as_uri()
         environment['EDI_ONLINE_SOURCES'] = f'cod={source};easydiffraction={source}'
     return environment
 
