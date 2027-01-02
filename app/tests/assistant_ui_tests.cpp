@@ -77,6 +77,7 @@
 #include "edi/symmetry.hpp"
 #include "fit_view_model.hpp"
 #include "fit_results_test_controls.hpp"
+#include "press_at_rest.hpp"
 #include <QtQml/qqmlextensionplugin.h>
 #include "assistant_history.hpp"
 #include "assistant_markdown.hpp"
@@ -479,7 +480,7 @@ bool closeAssistantPanel(QQuickWindow& window) {
             closed = std::make_unique<QSignalSpy>(panel, SIGNAL(closed()));
             if (!closed->isValid()) return false;
         }
-        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, sceneBox(*toggle).center().toPoint());
+        edi_app::test::click_at_rest(window, *toggle);
     }
     return QTest::qWaitFor([&] {
         return !window.property("assistantPanelShown").toBool() &&
@@ -506,7 +507,7 @@ bool openWorkflowTab(QQuickWindow& window, const QString& name, bool basicSideba
             return tab && tab->isVisible() && tab->isEnabled();
         }, openingLimit)) return false;
     if (!tab->property("checked").toBool())
-        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, sceneBox(*tab).center().toPoint());
+        edi_app::test::click_at_rest(window, *tab);
     QPointer<QQuickItem> page;
     if (!QTest::qWaitFor([&] {
             const auto* loader = tab ? tab->property("page").value<QObject*>() : nullptr;
@@ -524,7 +525,7 @@ bool openWorkflowTab(QQuickWindow& window, const QString& name, bool basicSideba
     namedItems(page, "sideBar.tab.basic", candidates);
     for (auto* sidebar : candidates) {
         if (!sidebar->isVisible() || !sidebar->isEnabled()) continue;
-        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, sceneBox(*sidebar).center().toPoint());
+        edi_app::test::click_at_rest(window, *sidebar);
         return QTest::qWaitFor(basicAtRest, openingLimit);
     }
     return false;
@@ -549,15 +550,8 @@ void closeFitResults(QQuickWindow& window) {
     QQuickItem* ok = nullptr;
     QTRY_VERIFY2_WITH_TIMEOUT(take(ok, namedItem(window.contentItem(), "fit.results.ok")) && ok->isVisible() && ok->isEnabled(),
                               "The results offer their OK button", 5000);
-    QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, sceneBox(*ok).center().toPoint());
+    edi_app::test::click_at_rest(window, *ok);
     QTRY_VERIFY2_WITH_TIMEOUT(!results || !results->property("visible").toBool(), "OK closes the results", 5000);
-}
-
-// While the sidebar or the chat slides, no press is taken (ADR-0103 W7): a user waits until it stands.
-bool takesPresses(QQuickWindow& window) {
-    auto* engine = qmlEngine(&window);
-    auto* state = engine ? engine->singletonInstance<QObject*>("edi.app", "AppState") : nullptr;
-    return state && !state->property("moving").toBool() && !state->property("sideMoving").toBool() && !state->property("sheetMoving").toBool();
 }
 
 // Answer the open question `name` as a user does, with a click on its OK or Cancel button, once `after` ms have passed.
@@ -573,7 +567,7 @@ void answerWithAClick(QQuickWindow& window, const QString& name, bool yes, QObje
             QQmlExpression ask(qmlContext(dialog), dialog, yes ? "standardButton(Dialog.Ok)" : "standardButton(Dialog.Cancel)");
             auto* button = qobject_cast<QQuickItem*>(ask.evaluate().value<QObject*>());
             if (!button || !button->isVisible() || !button->isEnabled()) continue;
-            if (!takesPresses(*window)) return;  // a click while something slides is not taken, so look again
+            if (!edi_app::test::takes_presses(*window)) return;  // a click while something slides is not taken, so look again
             look->stop();
             look->deleteLater();
             if (answered) answered();
@@ -2628,7 +2622,7 @@ private slots:
         const auto named = [&](const char* name) { return namedItem(window->contentItem(), QString::fromLatin1(name)); };
         QQuickItem *toggle = nullptr, *message = nullptr;
         QTRY_VERIFY(take(toggle, named("assistant.toggle")) && toggle->isVisible() && toggle->isEnabled());
-        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneBox(*toggle).center().toPoint());
+        edi_app::test::click_at_rest(*window, *toggle);
         const auto* popup = window->findChild<QObject*>("assistant.popup");
         QTRY_VERIFY(popup && popup->property("opened").toBool() && take(message, named("assistant.composer")) && message->isEnabled());
         message->forceActiveFocus();
@@ -3560,7 +3554,7 @@ private slots:
         auto* assistant = session->assistant();
         assistant->signIn();
         QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
-        const auto click = [&](const QQuickItem* item) { QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneBox(*item).center().toPoint()); };
+        const auto click = [&](const QQuickItem* item) { edi_app::test::click_at_rest(*window, *item); };
         const auto type = [&](const char* text) { for (; *text; ++text) QTest::keyClick(window, *text); };
         const auto named = [&](const char* name) { return namedItem(window->contentItem(), QString::fromLatin1(name)); };
         QQuickItem *toggle = nullptr, *message = nullptr;
@@ -3645,7 +3639,7 @@ AppDialog {
         QVERIFY(project->loadStructure(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/assistant_save_replay/lbco.cif"))));
         QTRY_VERIFY_WITH_TIMEOUT(!project->calculating() && project->viewSettled(), 10000);
         QVERIFY(openWorkflowTab(*window, "structure", true));
-        const auto click = [&](const QQuickItem* item) { QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneBox(*item).center().toPoint()); };
+        const auto click = [&](const QQuickItem* item) { edi_app::test::click_at_rest(*window, *item); };
         const auto type = [&](const char* text) { for (; *text; ++text) QTest::keyClick(window, *text); };
         const auto named = [&](const char* name) { return namedItem(window->contentItem(), QString::fromLatin1(name)); };
         const auto* popup = window->findChild<QObject*>("assistant.popup");
@@ -3816,7 +3810,7 @@ AppDialog {
         QVERIFY2(hasLabel(option, "1. Neutrons") && hasLabel(second, "2. X-rays"),
                  "The rendered choices retain the original local peer's options");
         QCOMPARE(assistant->pendingQuestion().text, question);
-        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneBox(*option).center().toPoint());
+        edi_app::test::click_at_rest(*window, *option);
         QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
         const auto answer = QJsonDocument::fromJson(fileText(path + ".answer").toUtf8()).object()
             .value("answers").toObject().value("probe").toObject().value("answers").toArray();
@@ -4723,7 +4717,7 @@ AppDialog {
         const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
             QQuickItem *tab = nullptr, *table = nullptr, *header = nullptr;
             QTRY_VERIFY(take(tab, namedItem(window.contentItem(), "appBar.tab.analysis")) && tab->isEnabled());
-            QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, sceneBox(*tab).center().toPoint());
+            edi_app::test::click_at_rest(window, *tab);
             QTRY_VERIFY(take(table, namedItem(window.contentItem(), "parameters.list")) && table->isVisible() &&
                         take(header, namedItem(window.contentItem(), "parameters.freeHeader")));
             auto* filter = qobject_cast<edi_app::ParameterFilterModel*>(table->property("sourceModel").value<QObject*>());
@@ -6778,11 +6772,11 @@ AppDialog {
             QQuickItem *toggle = nullptr, *button = nullptr;
             QVERIFY(openWorkflowTab(*window, "project", true));
             QTRY_VERIFY(take(toggle, named("assistant.toggle")) && toggle->isVisible() && toggle->isEnabled());
-            if (!toggle->property("assistantSelected").toBool()) QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneBox(*toggle).center().toPoint());
+            if (!toggle->property("assistantSelected").toBool()) edi_app::test::click_at_rest(*window, *toggle);
             const auto* popup = window->findChild<QObject*>("assistant.popup");
             QTRY_VERIFY(popup && popup->property("opened").toBool());
             QTRY_VERIFY(take(button, named("assistant.sessions")) && button->isVisible() && button->isEnabled());
-            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneBox(*button).center().toPoint());
+            edi_app::test::click_at_rest(*window, *button);
             const auto* dialog = window->findChild<QObject*>("assistant.sessionsDialog");
             QTRY_VERIFY(dialog && dialog->property("opened").toBool());
         };
@@ -7069,7 +7063,7 @@ AppDialog {
                 QVERIFY(!shown("Mine."));
                 QQuickItem* change = nullptr;
                 QTRY_VERIFY(take(change, namedItem(window->contentItem(), "assistant.sessionAccountSwitch.switch")) && change->isVisible());
-                QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneBox(*change).center().toPoint());
+                edi_app::test::click_at_rest(*window, *change);
                 QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && (shown("Mine.") || !assistant->sessionsError().isEmpty()),
                                           "neither opened nor a word why", 15000);
                 QVERIFY2(shown("Mine."), qPrintable(assistant->sessionsError()));
@@ -8035,9 +8029,9 @@ AppDialog {
             QCOMPARE(readout->property("text").toString(), status);
             QVERIFY(!dialog->property("visible").toBool() && !other->property("visible").toBool());
             // The chat slides in after an assistant's fit, and takes no press until it stands (ADR-0103 W7).
-            QTRY_VERIFY2_WITH_TIMEOUT(takesPresses(window), "The chat has slid in before the user presses", 2000);
+            QTRY_VERIFY2_WITH_TIMEOUT(edi_app::test::takes_presses(window), "The chat has slid in before the user presses", 2000);
             QVERIFY2(edi_app::test::click_drawn_control(window, outcome, QDeadlineTimer{10000, Qt::PreciseTimer},
-                                                        [&] { return outcome->property("clickable").toBool() && takesPresses(window); }),
+                                                        [&] { return outcome->property("clickable").toBool() && edi_app::test::takes_presses(window); }),
                      "The Outdated outcome settles and can be clicked");
             QTRY_VERIFY_WITH_TIMEOUT(dialog->property("opened").toBool(), 10000);
             QVERIFY(!other->property("visible").toBool());
@@ -8961,7 +8955,7 @@ AppDialog {
                 };
                 QVERIFY(!reportPage());
                 std::optional<QPointF> at;
-                QTRY_VERIFY2_WITH_TIMEOUT(takesPresses(window), "The chat has slid back before the user presses", 2000);
+                QTRY_VERIFY2_WITH_TIMEOUT(edi_app::test::takes_presses(window), "The chat has slid back before the user presses", 2000);
                 QTRY_VERIFY([&] { at = linkPoint(); return at.has_value(); }());
                 QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, at->toPoint());
                 QTRY_VERIFY(reportPage());
@@ -10888,7 +10882,7 @@ AppDialog {
                         return;
                     }
                     auto* button = namedItem(contentItem, "statusBar.fit.button");
-                    if (!button || !button->isVisible() || !button->isEnabled() || button->property("valueText").toString() != "Stop") return;
+                    if (!button || !button->isVisible() || !button->isEnabled() || button->property("valueText").toString() != "Stop" || !edi_app::test::takes_presses(*win)) return;
                     stopped = true;
                     QTest::mouseClick(win, Qt::LeftButton, {}, sceneBox(*button).center().toPoint());
                 });
@@ -11903,7 +11897,7 @@ AppDialog {
                     }
                     return still.hasExpired(150);
                 }, 10000), "The visible position cell must settle after the Background group unfolds");
-                QTest::mouseClick(&window, Qt::LeftButton, {}, previousBox.center().toPoint());
+                edi_app::test::click_at_rest(window, *field);
                 QTRY_VERIFY2(field && field->hasActiveFocus(), "The real click focuses the rendered position cell");
                 QTest::keySequence(&window, QKeySequence::SelectAll);
                 QTest::keyClick(&window, Qt::Key_6);
@@ -12084,7 +12078,7 @@ AppDialog {
                 QTRY_VERIFY2_WITH_TIMEOUT(take(title, find("project.title")) && title->isVisible() &&
                                               window->contentItem()->boundingRect().contains(sceneBox(*title)),
                                           "The title field must finish sliding into the viewport", 20000);
-                QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneBox(*title).center().toPoint());
+                edi_app::test::click_at_rest(*window, *title);
                 QVERIFY2(title->hasActiveFocus(), "The real title field took the mouse click");
                 QTest::keySequence(window, QKeySequence::SelectAll);
                 QTest::keyClick(window, 'T');
@@ -12448,7 +12442,7 @@ AppDialog {
                 return visible != candidates.end() && take(extras, *visible);
             }, 10000), "The visible Analysis Extras tab opens the relation groups");
             if (!extras->property("checked").toBool())
-                QTest::mouseClick(&window, Qt::LeftButton, {}, sceneBox(*extras).center().toPoint());
+                edi_app::test::click_at_rest(window, *extras);
             QQuickItem* extraContent = nullptr;
             QTRY_VERIFY2(take(extraContent, page->property("displayedSidebarItem").value<QQuickItem*>()) &&
                              extraContent->objectName() == "sideBar.content.extras",
@@ -14547,15 +14541,13 @@ AppDialog {
             QTRY_VERIFY_WITH_TIMEOUT(!fit->running() && !session.project()->calculating(), 30000);
             QQuickItem *tab = nullptr, *button = nullptr;
             QTRY_VERIFY(take(tab, namedItem(window.contentItem(), "appBar.tab.analysis")) && tab->isEnabled());
-            QTRY_VERIFY2_WITH_TIMEOUT(takesPresses(window), "The chat has slid back before the user presses", 2000);
-            QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, sceneBox(*tab).center().toPoint());
+            edi_app::test::click_at_rest(window, *tab);
             QTRY_VERIFY(take(button, namedItem(window.contentItem(), "statusBar.fit.button")) && button->isVisible() && button->isEnabled());
-            QTRY_VERIFY2_WITH_TIMEOUT(takesPresses(window), "The page stands before the user presses", 2000);
             // A short fit may end before the next look, so its start is heard.
             bool started = false;
             const auto hears = connect(fit, &edi_app::FitViewModel::runningChanged, this, [&] { started = started || fit->running(); });
             const auto deaf = qScopeGuard([&] { QObject::disconnect(hears); });
-            QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, sceneBox(*button).center().toPoint());
+            edi_app::test::click_at_rest(window, *button);
             QTRY_VERIFY2(started, "The user's own fit starts");
             // A connection made after this ends each turn without a tool call.
             qputenv("EDI_UI_TURN_END", R"({"status":"completed","error":null})");
@@ -14599,7 +14591,7 @@ AppDialog {
         const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
             auto* tab = namedItem(window.contentItem(), "appBar.tab.project");
             QVERIFY(tab);
-            QTest::mouseClick(&window, Qt::LeftButton, {}, sceneBox(*tab).center().toPoint());
+            edi_app::test::click_at_rest(window, *tab);
             QQuickItem* field = nullptr;
             const auto described = [&] {
                 field = namedItem(window.contentItem(), "project.description");
@@ -14985,7 +14977,7 @@ AppDialog {
             };
             QTRY_VERIFY_WITH_TIMEOUT(ready(), 10000);
             const QQuickItem* item = namedItem(window->contentItem(), name);
-            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneBox(*item).center().toPoint());
+            edi_app::test::click_at_rest(*window, *item);
         };
         auto* dialog = root->findChild<QObject*>("statusBar.fit.autoDialog");
         QVERIFY(dialog);
