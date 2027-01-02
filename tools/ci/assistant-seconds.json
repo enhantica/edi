@@ -598,6 +598,7 @@
     "aRemovedAtomTakesItsNamesAlong": 0.1,
     "headerLabelsComeToRest": 12.0,
     "aTemporaryProjectIsNeverRecent": 0.2,
+    "aSearchedListForgetsTheRowUnderWay": 1.5,
     "aFoldedTableComesToRest": 16.0,
     "retiredFitCannotTakeTheNextCalculation": 1.5,
     "stagedFitStartsWithNothingFree": 0.4,

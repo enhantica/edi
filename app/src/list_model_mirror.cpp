@@ -1,9 +1,27 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "list_model_mirror.hpp"
 
+#include <private/qqmlobjectmodel_p.h>
+#include <private/qquickitemview_p_p.h>
+
 #include <algorithm>
 
 namespace edi_app {
+
+void ListModelMirror::setView(QQuickItem* view) {
+    if (view == view_) return;
+    view_ = view;
+    emit viewChanged();
+}
+
+void ListModelMirror::takeBackRowUnderWay() const {
+    auto* const view = qobject_cast<QQuickItemView*>(view_.data());
+    if (view == nullptr) return;
+    auto* const made = QQuickItemViewPrivate::get(view);
+    if (made->requestedIndex < 0) return;
+    if (made->model) made->model->cancel(made->requestedIndex);
+    made->requestedIndex = -1;
+}
 
 void ListModelMirror::setSource(QAbstractItemModel* source) {
     if (source == source_) return;
@@ -15,6 +33,7 @@ void ListModelMirror::setSource(QAbstractItemModel* source) {
     // The first source names the roles: a view that read none before reads them again from a reset. So does a source
     // of other roles: its rows read with the last source's role numbers would be another role's values.
     const auto names = source != nullptr ? source->roleNames() : QHash<int, QByteArray>{};
+    takeBackRowUnderWay();
     if (source != nullptr && (roles_.isEmpty() || (!names.isEmpty() && names != roles_))) {
         beginResetModel();
         roles_ = names;
@@ -59,6 +78,7 @@ void ListModelMirror::catchUp() {
     stale_ = false;
     if (!source_) return;
     const auto names = source_->roleNames();
+    takeBackRowUnderWay();
     if (!names.isEmpty() && names != roles_) {
         beginResetModel();
         roles_ = names;
@@ -142,6 +162,7 @@ void ListModelMirror::follow() {
         // The source is gone; its rows, as the views were told of them, are removed.
         source_.clear();
         if (rows_ > 0) {
+            takeBackRowUnderWay();
             beginRemoveRows(QModelIndex(), 0, rows_ - 1);
             rows_ = 0;
             endRemoveRows();

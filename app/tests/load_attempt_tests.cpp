@@ -83,6 +83,7 @@
 #include "experiment_view_model.hpp"
 #include "experiment_models.hpp"
 #include "fit_view_model.hpp"
+#include "list_model_mirror.hpp"
 #include "parameter_item.hpp"
 #include "parameter_table_model.hpp"
 #include "pattern_chart_controller.hpp"
@@ -3574,6 +3575,85 @@ Item {
         changes = 0;
         QTest::qWait(500);
         QCOMPARE(changes, 0);
+    }
+    // A list that makes its rows ahead, as Examples does, is searched while it still makes them: it does not wait for a
+    // row that is gone, and has every row again when the search is cleared.
+    void aSearchedListForgetsTheRowUnderWay_data() {
+        QTest::addColumn<bool>("cleared");
+        QTest::newRow("its rows taken away") << true;
+        QTest::newRow("every row again") << false;
+    }
+    void aSearchedListForgetsTheRowUnderWay() {
+        QFETCH(bool, cleared);
+        struct Numbers : QAbstractListModel {
+            int rows = 40;
+            int rowCount(const QModelIndex& parent = {}) const override { return parent.isValid() ? 0 : rows; }
+            QVariant data(const QModelIndex& index, int) const override { return index.row(); }
+            QHash<int, QByteArray> roleNames() const override { return {{Qt::UserRole, "number"}}; }
+            void keep(int count) {
+                beginRemoveRows({}, count, rows - 1);
+                rows = count;
+                endRemoveRows();
+            }
+            void bring(int count) {
+                beginInsertRows({}, rows, count - 1);
+                rows = count;
+                endInsertRows();
+            }
+        } numbers;
+        qmlRegisterType<edi_app::ListModelMirror>("edi.test.rows", 1, 0, "ListModelMirror");
+        QQuickWindow window;
+        window.resize(300, 250);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QQmlEngine engine;
+        engine.setIncubationController(window.incubationController());
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import edi.test.rows
+            Item {
+                property var rows
+                property alias list: list
+                property int there: 0
+                width: 300; height: 250
+                ListModelMirror { id: mirror; source: rows; view: list }
+                ListView {
+                    id: list
+                    anchors.fill: parent
+                    cacheBuffer: 2000
+                    model: mirror
+                    delegate: Item {
+                        required property int number
+                        width: 300; height: 30
+                        Component.onCompleted: {
+                            const end = Date.now() + 12;  // as long as an example's row takes
+                            while (Date.now() < end);
+                            there++;
+                        }
+                        Component.onDestruction: there--
+                    }
+                }
+            }
+        )", QUrl());
+        const QVariantMap given{{"rows", QVariant::fromValue<QObject*>(&numbers)}};
+        QScopedPointer<QObject> object(component.createWithInitialProperties(given));
+        QVERIFY2(object, qPrintable(component.errorString()));
+        auto* root = qobject_cast<QQuickItem*>(object.data());
+        root->setParentItem(window.contentItem());
+        auto* list = root->property("list").value<QQuickItem*>();
+        QVERIFY(list);
+        QTRY_VERIFY(root->property("there").toInt() > 12);
+        QVERIFY(root->property("there").toInt() < 40);
+        QTest::failOnWarning(QRegularExpression(QStringLiteral("index out range")));
+        numbers.keep(2);
+        QCoreApplication::processEvents();
+        if (cleared) {
+            list->setProperty("model", QVariant());
+            return;
+        }
+        numbers.bring(40);
+        QTRY_COMPARE(root->property("there").toInt(), 40);
     }
     // In the app during a tutorial, which makes the folded groups' tables too: with Measured data folded away on the Info
     // tab, and unfolded, no header moves by itself.
