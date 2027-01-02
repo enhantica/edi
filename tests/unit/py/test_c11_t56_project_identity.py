@@ -666,18 +666,35 @@ def test_c11_t56_committed_corpus_metadata_dates_remain_loadable(
         'the committed corpus fit timestamp must remain an opaque string'
     )
     #  and  add declared type diagnostics; metadata stays silent.
+    analysis = (source / 'analysis/analysis.edi').read_text(encoding='utf-8').splitlines()
     declared_types = [
-        shlex.split(line)[1]
-        for line in (source / 'analysis/analysis.edi').read_text().splitlines()
-        if line.startswith('_minimizer.type ')
+        shlex.split(line)[1] for line in analysis if line.startswith('_minimizer.type ')
     ]
     expected_warning = ''.join(
         f'Warning: unsupported _minimizer.type "{declared_type}" - using crysta\n'
         for declared_type in declared_types
         if declared_type != 'crysta'
     )
-    assert not captured.out and captured.err == _load_warnings(source, expected_warning), (
-        'complete metadata allows exactly the declared calculator and minimizer warnings'
+    # Two settings of diffraction-lib's own scan fit, which edi has no use for and a save drops.
+    unread = [
+        f'{line.split()[0]} in line {number}'
+        for number, line in enumerate(analysis, start=1)
+        if line.startswith(('_sequential_fit.max_workers ', '_sequential_fit.copy_data '))
+    ]
+    assert len(unread) == (2 if 'diffraction-lib' in relative_project.parts else 0), (
+        'only the file of diffraction-lib sets the two items edi does not read'
+    )
+    not_kept = (
+        f'Warning: analysis/analysis.edi holds items edi does not read ({", ".join(unread)}), '
+        'which a save does not keep\n'
+        if unread
+        else ''
+    )
+    assert (
+        not captured.out and captured.err == _load_warnings(source, expected_warning) + not_kept
+    ), (
+        'complete metadata allows exactly the declared calculator and minimizer warnings and the '
+        'two items edi does not read'
     )
 
 
