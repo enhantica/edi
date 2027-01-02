@@ -68,6 +68,9 @@ def test_cli_fit_refuses_no_results_notes_before_writing(tmp_path, report, dry, 
         'Beside the refusal only the note on the gadolinium of this project is said: '
         + result.stderr
     )
+    assert dry or len(others) <= 1, (
+        'One command says the note on the gadolinium at most once: ' + result.stderr
+    )
     assert (notes.read_bytes(), notes.stat().st_ino) == before, (
         'Both real and dry CLI refusal must preserve retained no-results notes exactly'
     )
