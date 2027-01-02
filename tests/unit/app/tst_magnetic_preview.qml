@@ -1750,13 +1750,9 @@ TestCase {
         const original = SettingsProof.text(project, file);
         const data = original.indexOf("loop_\n_data.two_theta");
         verify(data > 0, "The published example supplies the measured loop boundary");
-        // A calculation-only bank keeps the file's carried reflection rows in the table.
+        // Without data and without a range there is nothing to calculate over: the table shows the file's own rows.
         // The independent sentinel differs from F² + |F_M⊥|² so a GUI sum fails this check.
         const input = original.slice(0, data) + [
-            "_data_range.two_theta_min 10",
-            "_data_range.two_theta_max 30",
-            "_data_range.two_theta_step 0.5",
-            "",
             "loop_",
             "_refln.id",
             "_refln.structure_id",

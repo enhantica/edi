@@ -9756,17 +9756,40 @@ def test_session_notification_retirement_stops_original_metadata_continuation(
     ]['armed'], (
         'The original public metadata notification has a one-shot ordinary retirement observer'
     )
-    receipt = actor.command(
-        'session_operation',
-        operation=operation,
-        thread_id=fixture['thread_list']['expected_owned_ids'][0],
-    )
+    # Closing the project ends the list that was asked for, and the app then asks for a new one.
+    # The account's limits, asked for in the same call, go out after all that call still sends
+    # and before the new list.
+    asks_again = operation == 'refresh' and retirement == 'close_project'
+    if asks_again:
+        qml(actor, '(Session.assistant.refreshSessions(), Session.assistant.refreshUsage(), true)')
+        actor.observe_whole()
+        receipt = actor.last
+    else:
+        receipt = actor.command(
+            'session_operation',
+            operation=operation,
+            thread_id=fixture['thread_list']['expected_owned_ids'][0],
+        )
     facts = actor.command('session_fault_facts')['reply']
     assert facts['notification_hits'] >= 1 and facts['original_vm_before'], (
         'The genuine synchronous original sessionsChanged notification actually reaches the '
         'retirement callback'
     )
-    after = _session_wire(actor)[len(before) :]
+    if asks_again:
+        shown = {row['id'] for row in _session_wait(actor)}
+        asked = [row.get('method') for row in _session_wire(actor)[len(before) :]]
+        assert 'account/rateLimits/read' in asked, (
+            f'The request that marks the end of the call is on the wire: {asked}'
+        )
+        end = asked.index('account/rateLimits/read')
+        assert 'thread/list' in asked[end:], (
+            f'The list is asked for again once its project is closed: {asked}'
+        )
+        listed = set(fixture['thread_list']['expected_owned_ids'])
+        assert shown and shown <= listed, f'The new list shows its sessions: {shown}'
+        after = _session_wire(actor)[len(before) :][:end]
+    else:
+        after = _session_wire(actor)[len(before) :]
     assert not any(
         row.get('method') in {'thread/list', 'thread/read', 'thread/archive'} for row in after
     ), (
