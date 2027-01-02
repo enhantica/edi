@@ -19185,7 +19185,11 @@ private slots:
         };
         QVERIFY(press("appBar.tab.analysis", rests));
         QQuickItem* table = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT((table = item_named(window, QStringLiteral("parameters.list"))) != nullptr && table->isVisible(), 30000);
+        const auto table_shown = [&table, window] {
+            table = item_named(window, QStringLiteral("parameters.list"));
+            return table != nullptr && table->isVisible();
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(table_shown(), 30000);
         const auto shown = [&](double Row::* expected) -> QString {
             const auto* list = qobject_cast<QAbstractItemModel*>(table->property("sourceModel").value<QObject*>());
             if (list == nullptr) return QStringLiteral("The table has no rows");
