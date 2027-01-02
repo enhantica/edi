@@ -17,7 +17,7 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        part: [new-metal, new-software, new-limits, v26.18, v26.19, v26.21]
+        part: [new-metal-b, new-stack, v26.18, new-cores, new-memory, new-software-a, new-software-b, v26.19, v26.21-a, v26.21-b]
     env:
       GH_TOKEN: ${{ github.token }}
       PART: ${{ matrix.part }}
@@ -41,7 +41,8 @@ jobs:
         if: ${{ startsWith(matrix.part, 'v') }}
         run: |
           mkdir "$RUNNER_TEMP/app" && cd "$RUNNER_TEMP/app"
-          gh release download "$PART" -R "$GITHUB_REPOSITORY" -p "component-macos-arm64-org.easydiffraction.app-${PART#v}EasyDiffraction.app.7z"
+          v="${PART%-[ab]}"
+          gh release download "$v" -R "$GITHUB_REPOSITORY" -p "component-macos-arm64-org.easydiffraction.app-${v#v}EasyDiffraction.app.7z"
           bsdtar -xf ./*.7z
           app="$(find "$PWD" -maxdepth 3 -name EasyDiffraction.app | head -1)"
           codesign --verify --deep "$app" && echo "signature holds"
@@ -53,12 +54,19 @@ jobs:
           file "$APP"; df -h / | tail -1
       - name: Joint fits
         run: |
-          big="pd-neut-tof_ncaf-wish pd-neut-tof_ho2bacuo5-wish"
-          all="$big pd-neut-tof_ferrite-austenite-beer pd-neut-xray-cwl_pbso4-d1a-lab sc-neut-tof_taurine-senju"
+          ncaf=pd-neut-tof_ncaf-wish ho2=pd-neut-tof_ho2bacuo5-wish beer=pd-neut-tof_ferrite-austenite-beer
+          pbso4=pd-neut-xray-cwl_pbso4-d1a-lab taurine=sc-neut-tof_taurine-senju
+          big="$ncaf $ho2"
           go() { python3 tools/scratch/joint_fit.py --app "$APP" --cli docs/user/cli --out "$RUNNER_TEMP/out" --until "$UNTIL" "$@" || touch "$RUNNER_TEMP/red"; }
           case "$PART" in
-            new-metal|v26.21) go --label "$PART" --examples $all ;;
-            v26.19) go --label "$PART" --examples $all --kinds edit stop close ;;
+            # The first half with Metal ran on its own before: what it left open comes here.
+            new-metal-b)
+              go --label "$PART" --examples $pbso4 --kinds stop close auto
+              go --label "$PART" --examples $taurine
+              go --label "$PART" --examples $ho2 --kinds stop auto --limit 420 ;;
+            v26.21-a) go --label "$PART" --examples $ncaf $beer $taurine ;;
+            v26.21-b) go --label "$PART" --examples $pbso4 $ho2 --limit 420 ;;
+            v26.19) go --label "$PART" --examples $taurine $beer $ncaf $pbso4 $ho2 --kinds edit stop close ;;
             v26.18)
               # This version takes no script from a file; its own steps fit two of the joint examples.
               for n in $(seq 1 10); do
@@ -72,17 +80,25 @@ jobs:
                   [ "$code" = 0 ] || touch "$RUNNER_TEMP/red"
                 done
               done ;;
-            new-software) go --label "$PART" --examples $all --env QT_QUICK_BACKEND=software ;;
-            new-limits)
+            new-software-a) go --label "$PART" --examples $ncaf $beer $taurine --env QT_QUICK_BACKEND=software ;;
+            new-software-b) go --label "$PART" --examples $pbso4 $ho2 --limit 420 --env QT_QUICK_BACKEND=software ;;
+            new-stack)
               clang -O1 -dynamiclib -o "$RUNNER_TEMP/stack.dylib" tools/scratch/stack.c
               for kb in 512 400 320 272 224; do
                 go --label "stack-$kb" --examples $big --kinds edit auto --repeat 1 --limit 120 \
                   --env "DYLD_INSERT_LIBRARIES=$RUNNER_TEMP/stack.dylib" "EDI_STACK_KB=$kb"
-              done
-              go --label cores-1 --cores 1 --examples $big --kinds stop close auto
+              done ;;
+            new-cores)
+              # Auto leaves two of the three cores free, so all of them are asked for by number.
+              for n in 3 1; do
+                go --label "cores-$n" --cores "$n" --examples $big --kinds stop close
+                go --label "cores-$n" --cores "$n" --examples $ncaf --kinds edit auto --limit 420
+              done ;;
+            new-memory)
               python3 tools/scratch/fill_memory.py 1200 & hog=$!
               sleep 15; memory_pressure | tail -1
-              go --label little-memory --examples $big --kinds edit stop close
+              go --label little-memory --examples $big $beer --kinds edit stop close
+              memory_pressure | tail -1
               kill "$hog" || true ;;
           esac
       - name: Crash reports
@@ -99,6 +115,6 @@ jobs:
         with:
           name: joint-fits-${{ matrix.part }}
           path: |
-            ${{ runner.temp }}/out/**/log.txt
+            ${{ runner.temp }}/out/**/log*.txt
             ${{ runner.temp }}/out/reports
           retention-days: 7

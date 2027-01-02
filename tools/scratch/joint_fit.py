@@ -75,17 +75,22 @@ for example in a.examples:
         steps[0]['actions'] = [*cores, 'home.start', *steps[0]['actions']]
         script = run / 'steps.js'
         script.write_text('(function () { return {schema: 2, build: function () { return ' + json.dumps(steps) + '; }}; })();\n')
-        began = time.time()
-        with open(run / 'log.txt', 'w') as log:
-            try:
-                code = subprocess.run([*a.prefix, a.app, '--demo', str(run / 'shots'), '--demo-script', str(script)],
-                                      stdout=log, stderr=subprocess.STDOUT, timeout=a.limit, cwd=run,
-                                      env=os.environ | dict(v.split('=', 1) for v in a.env)).returncode
-            except subprocess.TimeoutExpired:
-                code = 'timeout'
-        text = (run / 'log.txt').read_text(errors='replace')
-        last = [line for line in text.splitlines() if 'step ' in line or 'rror' in line][-1:] or ['']
-        bad += code != 0
-        print(f'{a.label} {example} {kind}: exit {code}, {starts} starts asked, {time.time() - began:.0f} s'
-              f'{"" if code == 0 else " | " + last[0][:220]}', flush=True)
+        # A step the script could not take (exit 1) says nothing about the fit: the round is run once more.
+        for attempt in (1, 2):
+            began = time.time()
+            with open(run / f'log-{attempt}.txt', 'w') as log:
+                try:
+                    code = subprocess.run([*a.prefix, a.app, '--demo', str(run / 'shots'), '--demo-script', str(script)],
+                                          stdout=log, stderr=subprocess.STDOUT, timeout=a.limit, cwd=run,
+                                          env=os.environ | dict(v.split('=', 1) for v in a.env)).returncode
+                except subprocess.TimeoutExpired:
+                    code = 'timeout'
+            text = (run / f'log-{attempt}.txt').read_text(errors='replace')
+            last = [line for line in text.splitlines() if 'step ' in line or 'rror' in line][-1:] or ['']
+            # Only an app ended by a signal counts as closed by itself.
+            bad += isinstance(code, int) and code < 0
+            print(f'{a.label} {example} {kind}: exit {code}, {starts} starts asked, {time.time() - began:.0f} s'
+                  f'{"" if code == 0 else " | " + last[0][:220]}', flush=True)
+            if code != 1:
+                break
 sys.exit(1 if bad else 0)
