@@ -9756,8 +9756,9 @@ def test_session_notification_retirement_stops_original_metadata_continuation(
     ]['armed'], (
         'The original public metadata notification has a one-shot ordinary retirement observer'
     )
-    # Closing the project ends the list that was asked for, and the app then asks for a new one. Asked for in the same
-    # call, the account's limits go out after all that call still sends and before the new list.
+    # Closing the project ends the list that was asked for, and the app then asks for a new one.
+    # The account's limits, asked for in the same call, go out after all that call still sends
+    # and before the new list.
     asks_again = operation == 'refresh' and retirement == 'close_project'
     if asks_again:
         qml(actor, '(Session.assistant.refreshSessions(), Session.assistant.refreshUsage(), true)')
