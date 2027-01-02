@@ -514,23 +514,51 @@ TestCase {
         moved();
     }
 
-    // A single crystal's saved number of reflections says nothing after opening: its fit keeps those it began with.
-    function test_single_crystal_is_not_judged_after_opening() {
+    // The file names the reflections a single crystal's fit had, so an opened fit is judged as in the open project. A
+    // file of an older version does not name them, and its fit is not judged.
+    function test_single_crystal_is_judged_after_opening_data() {
+        return [{tag: "names its reflections", older: false}, {tag: "older version", older: true}];
+    }
+    function test_single_crystal_is_judged_after_opening(data) {
         const copy = example("sc-neut-cwl_tb2ti2o7-heidi");
         fitted();
         tryVerify(() => values() !== "" || project.fit.results.rowCount() > 0);
-        const outcome = () => find(window.contentItem, "statusBar.fit.outcome")?.valueText;
-        tryVerify(() => outcome() === "Success");
-        const regions = project.currentExperiment.excludedRegions;
-        regions.append();
-        const row = regions.rowCount() - 1;
-        regions.setEnd(row, 0.5);
+        const outcome = (status, why) => {
+            settled();
+            tryVerify(() => find(window.contentItem, "statusBar.fit.outcome")?.valueText === status, 5000, status + " " + why);
+            compare(project.fit.outdated, status === "Outdated", why);
+        };
+        const excluded = () => {
+            const regions = project.currentExperiment.excludedRegions;
+            regions.append();
+            regions.setEnd(regions.rowCount() - 1, 0.5);
+        };
+        outcome("Success", "after the fit");
+        excluded();
+        outcome("Outdated", "with reflections excluded");
+        project.undo();
+        project.undo();
+        outcome("Success", "with every reflection back");
+
+        tryVerify(() => Session.save(), 30000);
         settled();
-        tryVerify(() => outcome() === "Outdated");
+        Session.closeProject();
+        const file = `${copy}/analysis/analysis.edi`, text = TestFiles.readText(file);
+        const digests = text.match(/\b[0-9a-f]{16}\b/g) ?? [];
+        compare(digests.length, 1, "The file names the reflections of its one experiment");
+        if (data.older)
+            verify(TestFiles.writeText(file, text.replace(digests[0], ".")));
+        open(TestFiles.url(copy));
+        outcome("Success", "after opening");
+        excluded();
+        outcome("Outdated", "changed after opening");
+        project.undo();
+        project.undo();
+        outcome("Success", "taken back after opening");
+        excluded();
+        outcome("Outdated", "changed again after opening");
         reopened(copy);
-        settled();
-        tryVerify(() => outcome() === "Success");
-        verify(!project.fit.outdated);
+        outcome(data.older ? "Success" : "Outdated", "opened with reflections excluded");
     }
 
     // Other measured data end the fit: no numbers, and nothing to call outdated.

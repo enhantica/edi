@@ -27,7 +27,13 @@ def output(tmp_path_factory):
         zero_counts.scan(root / f'scan-{place}', zero)
     zero_counts.alone(root / 'alone')
     result = subprocess.run(
-        [str(runner()), '-input', str(ROOT / 'tests/unit/app/tst_zero_counts.qml'), '-o', '-,txt'],
+        [
+            str(runner()),
+            '-input',
+            str(ROOT / 'tests/fixtures/zero_counts_app/tst_zero_counts.qml'),
+            '-o',
+            '-,txt',
+        ],
         capture_output=True,
         text=True,
         timeout=120,
