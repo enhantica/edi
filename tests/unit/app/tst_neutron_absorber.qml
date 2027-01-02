@@ -37,12 +37,19 @@ TestCase {
         tryVerify(() => settled(), 10000, "The project is calculated");
         compare(said().length, data.notes, "The opening names an absorber once, and no other atom: " + JSON.stringify(said()));
         if (data.notes) {
-            // The default table has b = 9.5 - 13.82i fm for gadolinium (Neutron Data Booklet, 2003).
+            // The default table has b' = 9.5 fm for gadolinium (Neutron Data Booklet, 2003). b'' = 13.82 fm follows
+            // from its absorption cross-section, 49700 barn at 1.798 Å, as σ / 2λ.
             const share = Number(/(\d+) % for Gd/.exec(said()[0])[1]);
             fuzzyCompare(share, 100 * 13.82 ** 2 / (9.5 ** 2 + 13.82 ** 2), 1, "The share is of the published length");
         }
         Session.project.currentStructure.cell.lengthA.value += 0.01;
         tryVerify(() => settled(), 10000, "The changed project is calculated");
         compare(said().length, data.notes, "The next calculation does not repeat it");
+        const fit = Session.project.fit;
+        Session.project.currentStructure.cell.lengthA.free = true;
+        tryVerify(() => settled() && fit.available, 10000, "The project can be fitted: " + fit.unavailableReason);
+        fit.start();
+        tryVerify(() => !fit.running && fit.outcome !== "", 30000, "The fit ends");
+        compare(said().length, data.notes, "The fit, which lists everything said since, does not repeat it");
     }
 }
