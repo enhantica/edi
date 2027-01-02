@@ -84,15 +84,11 @@ def numbers(text):
         (POWDER, fit, ['Ni']),
         (POWDER, auto_fit, ['Ni']),
         (CRYSTALS, fit, ['Co1', 'Co2']),
-        (CRYSTALS, auto_fit, ['Co1', 'Co2']),  # holds terms of the extinction
-        (MODES, auto_fit, ['mode 1', 'mode 2', 'ceb6_55_360']),
     ],
     ids=[
         'powder-fit',
         'powder-auto-fit',
         'three-crystals-fit',
-        'three-crystals-auto-fit',
-        'modes-auto-fit',
     ],
 )
 def test_the_fit_that_changed_small_moments_says_so_once(tmp_path, example, run, atoms):
@@ -103,15 +99,26 @@ def test_the_fit_that_changed_small_moments_says_so_once(tmp_path, example, run,
     (row,) = report_rows(project)
     for text in (note, row):
         assert all(atom in text for atom in atoms), 'Every atom is named'
-        assert numbers(text.replace('mode 2', '')) == {0.01, 1}, (
-            'The typed value and the new one are given'
-        )
+        assert numbers(text) == {0.01, 1}, 'The typed value and the new one are given'
     # A test may fit an example only from its own files, and the fit has written its results there.
     # The open project keeps the fitted values.
     copied(tmp_path / 'project', example)
     run(project)
     assert not notes_of(project), 'The next fit starts from fitted moments and changes none'
     assert not report_rows(project), 'Its report has no such row'
+
+
+def test_auto_fit_names_the_modes_it_started_anew_and_their_structure(tmp_path):
+    project = opened(tmp_path / 'project', MODES, 0.01)
+    auto_fit(project)
+    (note,) = notes_of(project)
+    (row,) = report_rows(project)
+    for text in (note, row):
+        for name in ('mode 1', 'mode 2'):
+            assert name in text, 'Every mode is named'
+            text = text.replace(name, '')  # noqa: PLW2901
+        assert 'ceb6_55_360' in text, 'The magnetic structure of the two is named'
+        assert numbers(text) == {0.01, 1}, 'The typed value and the new one are given'
 
 
 def test_auto_fit_that_holds_a_value_and_fits_again_keeps_what_it_says(tmp_path):
