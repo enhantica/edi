@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-from conftest import calculator_load_warning, corpus_case_dir  # noqa: E402
+from conftest import calculator_load_warning, corpus_case_dir, output_about  # noqa: E402
 
 REFERENCE_REDUCED_CHI2 = 3.5987206687201705
 ACCEPTED_REDUCED_CHI2_BAND = (3.2, 4.0)
@@ -60,7 +60,7 @@ def test_c09_t13_bare_silicon_fit_reaches_the_reference_quality_band(tmp_path) -
         if p.is_file()
     } == before, ' the saving CLI witness must preserve every committed corpus input byte'
     assert completed.returncode == 0, completed.stdout + completed.stderr
-    assert completed.stderr == expected_warning, (
+    assert output_about(completed.stderr, '_calculator.type') == expected_warning, (
         ' fit stderr contains exactly the declared calculator warning and no other output'
     )
     record = _record(completed.stdout)

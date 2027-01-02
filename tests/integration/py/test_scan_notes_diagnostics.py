@@ -12,6 +12,7 @@ import edi
 import pytest
 from edi.__main__ import _skipped_line  # noqa: PLC2701 - exercise the actual CLI reader
 
+from tests.conftest import output_about
 from tests.fixtures import phase_scan
 from tests.integration.py.test_scan_notes_resume import complete_results_history as history_fixture
 
@@ -55,7 +56,8 @@ def test_cli_fit_refuses_no_results_notes_before_writing(tmp_path, report, dry, 
         + result.stdout
         + result.stderr
     )
-    lines = [line for line in result.stderr.splitlines() if line.strip()]
+    told = output_about(result.stderr, 'scan-notes.csv')
+    lines = [line for line in told.splitlines() if line.strip()]
     assert len(lines) == 1 and 'scan-notes.csv' in lines[0], (
         'The actual CLI must name damaged retained notes in one explicit diagnostic'
     )

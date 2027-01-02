@@ -358555,6 +358555,14 @@ UNMEASURED:awaiting-ci	tests/unit/py/test_operation_entry_census.py::test_a_remo
 0.000	tests/unit/py/test_operation_entry_census.py::test_writable_properties_cannot_bypass_the_ownership_inventory[ParameterItem]
 0.000	tests/unit/py/test_operation_entry_census.py::test_writable_properties_cannot_bypass_the_ownership_inventory[ProjectViewModel]
 0.000	tests/unit/py/test_operation_entry_census.py::test_writable_properties_cannot_bypass_the_ownership_inventory[Session]
+UNMEASURED:awaiting-ci	tests/unit/py/test_output_about.py::test_a_second_warning_on_the_subject_is_kept
+UNMEASURED:awaiting-ci	tests/unit/py/test_output_about.py::test_a_warning_on_another_subject_is_left_out
+UNMEASURED:awaiting-ci	tests/unit/py/test_output_about.py::test_any_other_line_is_kept[bare-word]
+UNMEASURED:awaiting-ci	tests/unit/py/test_output_about.py::test_any_other_line_is_kept[crash]
+UNMEASURED:awaiting-ci	tests/unit/py/test_output_about.py::test_any_other_line_is_kept[empty-line]
+UNMEASURED:awaiting-ci	tests/unit/py/test_output_about.py::test_any_other_line_is_kept[error]
+UNMEASURED:awaiting-ci	tests/unit/py/test_output_about.py::test_any_other_line_is_kept[fit-warning]
+UNMEASURED:awaiting-ci	tests/unit/py/test_output_about.py::test_any_other_line_is_kept[traceback]
 0.000	tests/unit/py/test_project_copy_reflection_status.py::test_copy_status_retains_both_thresholds[amplitude-cut-above]
 0.000	tests/unit/py/test_project_copy_reflection_status.py::test_copy_status_retains_both_thresholds[amplitude-observed-above]
 0.000	tests/unit/py/test_project_copy_reflection_status.py::test_copy_status_retains_both_thresholds[cut-above-observed]

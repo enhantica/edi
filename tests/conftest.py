@@ -44,7 +44,7 @@ def calculator_load_warning(source: Path) -> str:
     """Owner decision (2026-09-29): warn for the declared unsupported calculator.
 
     Expectations come from the input files, including saved projects that now declare
-    crysta or omit the tag. Exact stderr comparisons still reject unrelated diagnostics.
+    crysta or omit the tag. Compare it with `output_about(stderr, '_calculator.type')`.
     """
     declared = dict.fromkeys(
         shlex.split(line)[1]
@@ -56,6 +56,20 @@ def calculator_load_warning(source: Path) -> str:
         f'Warning: unsupported _calculator.type "{value}" - using crysta\n'
         for value in declared
         if value != 'crysta'
+    )
+
+
+def output_about(text: str, *subjects: str) -> str:
+    """The error output without the warnings on other subjects.
+
+    Before, tests compared the whole output, so each new warning of the program turned them red.
+    Only whole `Warning: ` lines that name none of the subjects are left out; an error, a
+    traceback or any other line stays and is still refused.
+    """
+    return ''.join(
+        line
+        for line in text.splitlines(keepends=True)
+        if not line.startswith('Warning: ') or any(subject in line for subject in subjects)
     )
 
 

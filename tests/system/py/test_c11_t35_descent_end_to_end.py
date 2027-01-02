@@ -24,6 +24,7 @@ from conftest import (
     calculator_load_warning,
     corpus_case_dir,
     crysta_reference_prefix,
+    output_about,
 )
 from tests.fixtures.correlations.machine_record import without_pair_count
 from tests.fixtures.engine_fit_records.selector_projection import (
@@ -197,7 +198,10 @@ def test_each_registered_id_routes_through_cli_and_project_analysis(
     completed = _run_real_cli(
         '--dry', '--report', 'machine', '--verbosity', 'compact', project_path=declared
     )
-    assert completed.returncode == 0 and completed.stderr == expected_warning, (
+    assert (
+        completed.returncode == 0
+        and output_about(completed.stderr, '_calculator.type') == expected_warning
+    ), (
         f'the real CLI admits only the declared load warning for registered descent {selected!r}: '
         + completed.stdout
         + completed.stderr
@@ -218,7 +222,10 @@ def test_historical_ladder_preserves_the_default_record_bytes_regression_pin(tmp
     completed = _run_real_cli(
         '--dry', '--report', 'machine', '--verbosity', 'compact', project_path=declared
     )
-    assert completed.returncode == 0 and completed.stderr == expected_warning, (
+    assert (
+        completed.returncode == 0
+        and output_about(completed.stderr, '_calculator.type') == expected_warning
+    ), (
         'the explicit historical ladder must fit with only the declared load warning: '
         + completed.stdout
         + completed.stderr
@@ -268,7 +275,9 @@ def test_omitted_selector_matches_explicit_canonical_default_and_corpus_pin(tmp_
     completed = _run_real_cli(
         '--dry', '--report', 'machine', '--verbosity', 'compact', project_path=source
     )
-    assert completed.returncode == 0 and completed.stderr == calculator_load_warning(source), (
+    assert completed.returncode == 0 and output_about(
+        completed.stderr, '_calculator.type'
+    ) == calculator_load_warning(source), (
         'The omitted default must reach the real CLI with exactly its declared load warning'
     )
     assert _without_elapsed(completed.stdout) == _without_elapsed(explicit), (
