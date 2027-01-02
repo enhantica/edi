@@ -385,6 +385,17 @@ Flickable {
         color: EaStyle.Colors.themeForeground
     }
 
+    // A text the user gave. A long run without spaces breaks anywhere, as the search for a place between words takes
+    // seconds; each change of `text` or `wrapMode` lays out again, so neither a new nor an old run meets that search.
+    component UserText: EaElements.Label {
+        property string shown: ""
+        onShownChanged: {
+            wrapMode = Text.WrapAnywhere;
+            text = shown;
+            wrapMode = ApplicationInfo.wrapModeFor(shown);
+        }
+    }
+
     // One category: its heading, its labelled values, then its table.
     component CategoryBlock: Column {
         id: block
@@ -698,13 +709,12 @@ Flickable {
             color: EaStyle.Colors.themeForeground
             text: qsTr("%1 Report").arg(Qt.application.name)
         }
-        EaElements.Label {
+        UserText {
             objectName: "report.preview.title"
             width: parent.width
-            wrapMode: Text.Wrap
             font.pixelSize: Math.round(17.22 * preview.pt)
             color: EaStyle.Colors.themeForeground
-            text: preview.unbroken(preview.head.title || preview.head.name || "")
+            shown: preview.unbroken(preview.head.title || preview.head.name || "")
             textFormat: Text.PlainText
         }
         EaElements.Label {
@@ -727,18 +737,18 @@ Flickable {
             Heading {
                 text: `${preview.number("summary")}.  ` + qsTr("Project summary")
             }
-            EaElements.Label {
+            UserText {
+                objectName: "report.preview.description"
                 visible: text !== ""
                 width: parent.width
                 topPadding: (11.9 - 7) * preview.pt
                 bottomPadding: 20.4 * preview.pt
-                wrapMode: Text.Wrap
                 // About one and a half lines for the font: 20.4 report points over this smaller font read as double
                 // spacing, and the reference's own ratio still as near double (the owner's sweeps, 2026-11-22).
                 lineHeightMode: Text.FixedHeight
                 lineHeight: Math.round(font.pixelSize * 1.45)
                 color: EaStyle.Colors.themeForeground
-                text: preview.unbroken(preview.head.description ?? "")
+                shown: preview.unbroken(preview.head.description ?? "")
                 textFormat: Text.PlainText
             }
             ReportTable {

@@ -13837,6 +13837,8 @@ bool ApplicationInfo::wrapLongRuns(QQuickItem* editor) const {
     edi_app::wrap_long_runs(editor);
     return true;
 }
+// NOLINTNEXTLINE(readability-convert-member-functions-to-static): called from QML
+int ApplicationInfo::wrapModeFor(const QString& text) const { return edi_app::wrap_mode_for(text); }
 
 void ApplicationInfo::composerDraftEdited(QObject* composer, QObject* editor, bool publishText) const {
     const auto frame = composerDraftFrame(composer, editor);

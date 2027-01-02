@@ -396,6 +396,8 @@ class ApplicationInfo : public QObject {
     Q_INVOKABLE void composerConversationRetired(QObject* composer) const;
     /// A field of several lines lays out a run without spaces at once; true, for a property that is set as it is made.
     Q_INVOKABLE bool wrapLongRuns(QQuickItem* editor) const;
+    /// The same rule for a label, which shows `text` and has no document: its wrapMode.
+    Q_INVOKABLE int wrapModeFor(const QString& text) const;
     /// Preserve original text/preedit/IME revision increments; text events also publish sessionDraft.
     /// Borrows actual QML-thread controls; preserves native int conversion; errors remain pending.
     Q_INVOKABLE void composerDraftEdited(QObject* composer, QObject* editor, bool publishText) const;
