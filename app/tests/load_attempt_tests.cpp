@@ -348,6 +348,31 @@ ProjectViewModel* savedExample(Session& session, const QString& folder) {
         return nullptr;
     return session.project();
 }
+// The Loader of a page's tab, by its name.
+QQuickItem* tab_of(QQuickItem* page, const QString& tab) {
+    QList<QQuickItem*> items{page};
+    while (!items.isEmpty()) {
+        QQuickItem* const item = items.takeLast();
+        if (item->objectName() == tab) return item;
+        items << item->childItems();
+    }
+    return nullptr;
+}
+// A tab's groups while they are being built: shown in its Loader, but not yet its item. The Info tab's Loader also holds
+// a Loader for its note, at all times.
+QQuickItem* unfinished_tab(const QQuickItem* loader) {
+    constexpr int kLoading = 2;
+    if (loader == nullptr || loader->property("status").toInt() != kLoading) return nullptr;
+    for (QQuickItem* const child : loader->childItems())
+        if (!child->inherits("QQuickLoader")) return child;
+    return nullptr;
+}
+// The same example copied to `folder` and opened there: a load that copies data writes into the project's folder at once.
+ProjectViewModel* copiedExample(Session& session, const QString& folder) {
+    std::filesystem::copy(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project", folder.toStdString(),
+                          std::filesystem::copy_options::recursive);
+    return session.openProject(QUrl::fromLocalFile(folder)) ? session.project() : nullptr;
+}
 // What a fit leaves on the project's first experiment, set by hand.
 void leave_fit(edi::Project& project) {
     project.fit_result.result_kind = "deterministic";
@@ -7622,9 +7647,26 @@ private slots:
         }
         if (tab == "measCalc" || tab == "correlations") {
             window->resize(QSize(360, 640).expandedTo(window->minimumSize()));
-            QTest::qWait(1500);
-            // Another tab opened by hand: the frame does not stay around a view the step is not about.
-            press("mainArea.tab.pattern");
+            // The frame and the card come to rest a while after the window has shrunk.
+            const auto card_at = [&] { return QRectF(step->property("x").toReal(), step->property("y").toReal(), step->property("width").toReal(), step->property("height").toReal()); };
+            const auto framed = [&] { return outline() != nullptr && outline()->isVisible() && outline()->opacity() == 1 && rect_of(outline()).right() <= window->width(); };
+            QRectF card_held;
+            QElapsedTimer rest;
+            rest.start();
+            QTRY_VERIFY_WITH_TIMEOUT([&] {
+                const QRectF now = card_at();
+                if (!framed() || now != card_held) rest.restart();
+                card_held = now;
+                return rest.elapsed() >= 1500;
+            }(), 20000);
+            // Another tab opened by hand: the frame does not stay around a view the step is not about. By the keyboard: in
+            // this window the card lies over the tabs, where a press would reach it and not the tab.
+            QQuickItem* pattern_tab = on_screen("mainArea.tab.pattern");
+            QVERIFY(pattern_tab && pattern_tab->isEnabled());
+            pattern_tab->forceActiveFocus(Qt::TabFocusReason);
+            QTRY_VERIFY(pattern_tab->hasActiveFocus());
+            QTest::keyClick(window, Qt::Key_Space);
+            QTRY_VERIFY(pattern_tab->property("checked").toBool());
             QTRY_VERIFY_WITH_TIMEOUT(!outline() || !outline()->isVisible() || outline()->opacity() == 0, 10000);
             QTest::qWait(1000);
             QVERIFY(!outline() || !outline()->isVisible() || outline()->opacity() == 0);
@@ -12483,11 +12525,11 @@ private slots:
             QVERIFY(write(path, "20 10 1\n30 12 1\n40 11 1\n50 10 1\n"));
             files.append(QUrl::fromLocalFile(path));
         }
+        QTemporaryDir place;
+        QVERIFY(place.isValid());
         Session session(nullptr);
-        QVERIFY2(session.openProject(QUrl::fromLocalFile(
-                     QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project"))),
-                 qPrintable(session.lastError()));
-        ProjectViewModel* project = session.project();
+        ProjectViewModel* project = copiedExample(session, place.filePath(QStringLiteral("project")));
+        QVERIFY2(project, qPrintable(session.lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         ExperimentViewModel* experiment = project->experimentModels().constFirst();
         QCOMPARE(project->includeDataOnSave(), QStringLiteral("all"));
@@ -13174,11 +13216,11 @@ private slots:
         for (int i = 1; i <= 21; ++i)
             QVERIFY(write(root.filePath(QStringLiteral("t%1.xye").arg(i, 2, 10, QLatin1Char('0'))),
                           "20 10 1\n30 12 1\n40 11 1\n50 10 1\n"));
+        QTemporaryDir place;
+        QVERIFY(place.isValid());
         Session session(nullptr);
-        QVERIFY2(session.openProject(QUrl::fromLocalFile(
-                     QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project"))),
-                 qPrintable(session.lastError()));
-        ProjectViewModel* project = session.project();
+        ProjectViewModel* project = copiedExample(session, place.filePath(QStringLiteral("project")));
+        QVERIFY2(project, qPrintable(session.lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         loadFolderAsScan(project, root.path(), true);
         QTRY_VERIFY_WITH_TIMEOUT(project->dataLoadQuestion().active || project->project().sequential_fit.declared(), 15000);
@@ -18562,13 +18604,36 @@ private slots:
             session->closeProject();
         }
     }
+    // The widest row of the examples' tags, taken from each set of chips once, is the widest of all rows measured one by
+    // one. Both are measured out of sight, where a chip's icon takes no room.
+    void theWidestTagRowIsTheWidestOfAll() {
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\nimport edi.app\nItem {\n"
+                          "TagRowsWidth { id: taken; model: Session.examples }\n"
+                          "Column { id: all\n visible: false\n Repeater { model: Session.examples\n delegate: Row { id: line\n"
+                          "required property var tagLabels\n required property var tagIcons\n spacing: AppSizes.fieldSpacing / 2\n"
+                          "Repeater { model: line.tagLabels\n delegate: TagChip { required property int index\n"
+                          "label: line.tagLabels[index]\n icon: line.tagIcons[index] } } } } }\n"
+                          "readonly property real widest: taken.widest\n readonly property real each: all.implicitWidth }", QUrl());
+        const QScopedPointer<QObject> owner(component.create());
+        QVERIFY2(owner, qPrintable(component.errorString()));
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY(!session->examples()->chipRows().isEmpty());
+        QVERIFY(session->examples()->chipRows().size() < session->examples()->rowCount());
+        QTRY_VERIFY(owner->property("each").toReal() > 100);
+        QTRY_COMPARE(owner->property("widest").toReal(), owner->property("each").toReal());
+    }
     // The window is closed while Home still builds the Project or the Structure page, after ever more slices of the app's
     // own controller; then the engine goes, as at the end of the program.
     void quitWhileHomeBuilds_data() {
         QTest::addColumn<int>("page");
         QTest::addColumn<int>("slices");
-        for (const int page : {0, 1})
-            for (const int slices : {1, 2, 5, 12}) QTest::addRow("%s: %d", page == 0 ? "project page" : "structure page", slices) << page << slices;
+        // The Project page is finished in fewer than twelve slices, without its closed tabs (quitWhileAClosedTabBuilds).
+        for (const int slices : {1, 2, 5}) QTest::addRow("project page: %d", slices) << 0 << slices;
+        for (const int slices : {1, 2, 5, 12}) QTest::addRow("structure page: %d", slices) << 1 << slices;
     }
     void quitWhileHomeBuilds() {
         QFETCH(const int, page);
@@ -18599,6 +18664,50 @@ private slots:
             }
             QVERIFY(part());
             unfinished = loader->childItems().constFirst();
+            QVERIFY(window->close());
+            QVERIFY(!window->isVisible());
+        }
+        QVERIFY(unfinished.isNull());
+    }
+    // The same while a closed tab of the finished Project page is half built, with a project open.
+    void quitWhileAClosedTabBuilds_data() {
+        QTest::addColumn<QString>("tab");
+        // Tools holds only a note on this page: it is built in less than a step.
+        for (const char* const tab : {"extras", "info", "settings"}) QTest::newRow(tab) << QStringLiteral("sideBar.content.") + tab;
+    }
+    void quitWhileAClosedTabBuilds() {
+        QFETCH(const QString, tab);
+        QQmlIncubationController building;  // before the engine: it outlives the pages
+        QPointer<QQuickItem> unfinished;
+        {
+            QQmlApplicationEngine engine;
+            edi_app::configure_engine(engine);
+            engine.setIncubationController(&building);
+            engine.loadFromModule("edi.app", "Main");
+            QVERIFY(!engine.rootObjects().isEmpty());
+            auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+            QVERIFY(window);
+            window->show();
+            QVERIFY(QTest::qWaitForWindowExposed(window));
+            auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+            auto* state = engine.singletonInstance<QObject*>("edi.app", "AppState");
+            QVERIFY(session && state);
+            QVERIFY2(session->openProject(QUrl::fromLocalFile(
+                         QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project"))),
+                     qPrintable(session->lastError()));
+            QVERIFY(state->setProperty("reached", 1));  // Project
+            auto* page = qobject_cast<QQuickItem*>(
+                window->property("pageLoaders").value<QJSValue>().toVariant().toList().constFirst().value<QObject*>());
+            QVERIFY(page);
+            QElapsedTimer waited;
+            waited.start();
+            for (int step = 1; unfinished_tab(tab_of(page, tab)) == nullptr && waited.elapsed() < 30000; ++step) {
+                building.incubateFor(2);
+                if (step % 20 == 0) QCoreApplication::processEvents();
+            }
+            unfinished = unfinished_tab(tab_of(page, tab));
+            QVERIFY2(!unfinished.isNull(), "The tab is half built when the window is closed");
+            QVERIFY(page->property("item").value<QObject*>() != nullptr);
             QVERIFY(window->close());
             QVERIFY(!window->isVisible());
         }
@@ -18640,24 +18749,9 @@ private slots:
         auto* page = qobject_cast<QQuickItem*>(
             window->property("pageLoaders").value<QJSValue>().toVariant().toList().constFirst().value<QObject*>());
         QVERIFY(page);
-        const auto loader = [page, &tab]() -> QQuickItem* {
-            QList<QQuickItem*> items{page};
-            while (!items.isEmpty()) {
-                QQuickItem* const item = items.takeLast();
-                if (item->objectName() == tab) return item;
-                items << item->childItems();
-            }
-            return nullptr;
-        };
-        constexpr int kReady = 1, kLoading = 2;
-        // The tab's groups while they are being built: shown in its Loader, but not yet its item.
-        const auto unfinished = [&loader]() -> QQuickItem* {
-            QQuickItem* const at = loader();
-            if (at == nullptr || at->property("status").toInt() != kLoading) return nullptr;
-            for (QQuickItem* const child : at->childItems())
-                if (!child->inherits("QQuickLoader")) return child;
-            return nullptr;
-        };
+        const auto loader = [page, &tab] { return tab_of(page, tab); };
+        constexpr int kReady = 1;
+        const auto unfinished = [&loader] { return unfinished_tab(loader()); };
         const auto build = [&](const auto& until) {
             QElapsedTimer waited;
             waited.start();

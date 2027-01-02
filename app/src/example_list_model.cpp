@@ -119,7 +119,7 @@ void ExampleListModel::keep(Entry entry) {
         const auto same = std::ranges::find_if(chips_, [&](const TagChip& chip) {
             return chip.label == entry.tags[i] && chip.glyph == entry.tag_icons[i];
         });
-        entry.chips.append(QVariant::fromValue(std::distance(chips_.begin(), same)));
+        entry.chips.places.append(static_cast<int>(std::distance(chips_.begin(), same)));
         if (same == chips_.end()) chips_.append({entry.tags[i], entry.tag_icons[i], entry.tag_colors[i], entry.tag_dark_colors[i], false});
     }
     entries_.append(std::move(entry));
@@ -256,7 +256,7 @@ void ExampleListModel::refresh() {
         ++total;
         for (const auto& value : values) ++counts[value];
         if (!filter_value_.isEmpty() && !values.contains(filter_value_)) continue;
-        if (const QVariant chips(entry.chips); !chip_rows_.contains(chips)) chip_rows_.append(chips);
+        if (!chip_rows_.contains(entry.chips)) chip_rows_.append(entry.chips);
         rows.append(
             {reinterpret_cast<const void*>(i + 1),
              {entry.id, entryTitle(entry.sample, entry.origin),
