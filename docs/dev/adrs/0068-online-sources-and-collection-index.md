@@ -70,7 +70,9 @@ no database server.
   the built-in source's only location, since an online copy would replace every file that differs
   (`EDI_LOCAL_COLLECTION_ONLY`). `EDI_LOCAL_COLLECTION_REF` takes a published edi-data branch instead, cloned into
   `build/edi-data`, and `EDI_LOCAL_COLLECTION` a folder; both are read as the installed app reads its copy.
-  `EDI_LOCAL_COLLECTION=off` builds without. CI, installers and the web app do not use the checkout's examples. The web app, Python and the CLI have no collection copy.
+  `EDI_LOCAL_COLLECTION=off` builds without. CI builds, installers and the web app do not use the checkout's examples;
+  the replay of the lessons (`tools/docs/replay_plans.py`) does, so that a card and the example it describes change
+  together. The web app, Python and the CLI have no collection copy.
   Small lesson projects can be built into the app from their CLI project files when a lesson needs the current
   app's version. Examples opens those archives directly. This serves simulated NiO before publication and supplies
   the shared extinction coefficients for SENJU and shared phase scales for BEER.
