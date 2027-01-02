@@ -49,11 +49,12 @@ CONTROLLED_COLUMNS = {
 
 
 def reported_weight_fractions(expected):
-    """A weight fraction is rounded as every other uncertain value is (the IUCr rule)."""
+    """A fraction is rounded as its uncertainty asks (the IUCr rule), to six digits without one."""
     name = '_linked_structure_weight_fraction'
     if name in expected:
         expected[name] = [
-            reported_token(token) if '(' in token else token for token in expected[name]
+            reported_token(token) if '(' in token else f'{float(token):.6g}'
+            for token in expected[name]
         ]
 
 

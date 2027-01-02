@@ -31,7 +31,7 @@ from tests.fixtures.metadata_transition.source_bytes import previous_example_des
 from tests.fixtures.metadata_transition.task_inputs import saved_analysis, saved_experiment
 from tests.fixtures.project_categories.historical_bytes import native_edi_bytes, prior_digest
 from tests.fixtures.project_categories.profile_spelling import historical_fit_profile
-from tests.fixtures.project_save import fit_scope
+from tests.fixtures.project_save import fit_scope, settled_decimals
 from tests.fixtures.project_save.authored_values import restore_frozen_spelling
 from tests.fixtures.project_save.reference import expected_pair
 from tests.fixtures.saved_spelling.reference import decode
@@ -383,6 +383,7 @@ def snapshot(api, source, scratch, rule, *, order_reference=None):
             message = 'The input marks a descriptor or unsupported derivative free'
             raise ValueError(message)
     project.save_as(scratch / 'saved')
+    settled_decimals.restore(scratch / 'saved')
     saved = scratch / 'saved'
     result = fingerprints(saved, order_reference=order_reference, source=source)
     if linked_scan:
@@ -415,6 +416,7 @@ def fit_snapshot(api, source, scratch, rule, *, order_reference=None, observed=N
         message = 'The fitted dependent crystal radius must carry a propagated uncertainty'
         raise ValueError(message)
     project.save_as(scratch / 'saved')
+    settled_decimals.restore(scratch / 'saved')
     return fingerprints(
         scratch / 'saved',
         order_reference=order_reference,
