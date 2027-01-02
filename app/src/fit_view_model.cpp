@@ -132,7 +132,8 @@ QString recorded_outcome(const edi::FitReading& fit) { return fit.ended ? outcom
 
 bool dataset_fitted(const QString& outcome) {
     static const QStringList unfitted{QString(), QStringLiteral("stopped"), QStringLiteral("skipped"), QStringLiteral("superseded"),
-                                      QStringLiteral("failed"), QStringLiteral("refused"), QStringLiteral("notApplied")};
+                                      QStringLiteral("failed"), QStringLiteral("refused"), QStringLiteral("notApplied"),
+                                      QStringLiteral("outdated")};
     return !unfitted.contains(outcome);
 }
 
@@ -491,6 +492,7 @@ QString outcome_word(const QString& key) {
     if (key == QLatin1String("skipped")) return FitViewModel::tr("Skipped");
     if (key == QLatin1String("refused")) return FitViewModel::tr("Refused");
     if (key == QLatin1String("notApplied")) return FitViewModel::tr("Fit not applied");
+    if (key == QLatin1String("outdated")) return FitViewModel::tr("Outdated");
     return FitViewModel::tr("Failed");
 }
 
@@ -1787,7 +1789,7 @@ bool FitViewModel::prepareScanRun() {
         return false;
     }
     if (native_completion_) native_took_files_ = true;
-    const QString error = owner_.prepareScan(scan_.processed() == 0 || out_of_date_,
+    const QString error = owner_.prepareScan(scan_.held() == 0 || out_of_date_,
                                              scan_.files > 0 && scan_.processed() >= scan_.files);
     if (!error.isEmpty()) {
         refuse(error);
@@ -2211,7 +2213,7 @@ void FitViewModel::showRestoredRecord() {
 }
 
 void FitViewModel::showBeforeRun() {
-    if (before_run_ && before_run_->scan && scan_.processed() > 0) {
+    if (before_run_ && before_run_->scan && scan_.held() > 0) {
         showScan(ScanSummary(scan_), true);
         return;
     }
@@ -2505,6 +2507,8 @@ void FitViewModel::scanStarted(const edi::ScanPreamble& preamble) {
     if (const ScanSession* session = owner_.scanSession(); session != nullptr && session->index().error.empty()) {
         counts.skipped = static_cast<int>(session->index().skipped);
     }
+    // The rows the run does not keep are of files that changed, also since the app looked.
+    if (!preamble.new_pass) owner_.scanKeepsRows(preamble);
     clearTimeLeft();
     time_left_.start(sinceScanBegan(preamble.started_at));
     startFitStep(FitStep::Fitting);
@@ -2593,7 +2597,8 @@ bool FitViewModel::takeFile(const edi::ScanFileRecord& record, ScanSummary& coun
     if (session != nullptr && (dataset < 0 || !session->index().error.empty())) return false;
     ++(record.converged ? counts.ok : counts.failed);
     if (session != nullptr) {
-        counts.fitted = static_cast<int>(session->index().fitted);
+        counts.fitted = static_cast<int>(session->index().fitted - session->index().changed);
+        counts.changed = static_cast<int>(session->index().changed);
         counts.skipped = static_cast<int>(session->index().skipped);
     } else {
         ++counts.fitted;
@@ -2817,6 +2822,7 @@ void FitViewModel::setScanCounts(const ScanSummary& counts, const QString& file)
     scan_.files = counts.files;
     scan_.fitted = counts.fitted;
     scan_.skipped = counts.skipped;
+    scan_.changed = counts.changed;
     scan_.ok = counts.ok;
     scan_.failed = counts.failed;
     sync();
@@ -2923,7 +2929,7 @@ bool FitViewModel::replacesResults() const {
     // Whatever files are there: a run stopped before its first dataset leaves some too.
     if (!edi::fits_a_scan(project_) || owner_.scanSession() == nullptr || !owner_.scanSession()->holdsResults(project_))
         return false;
-    return scan_.processed() == 0 || out_of_date_ || scan_.processed() >= scan_.files || owner_.scanRefitsDatasets();
+    return scan_.held() == 0 || out_of_date_ || scan_.processed() >= scan_.files || owner_.scanRefitsDatasets();
 }
 
 bool FitViewModel::mayReplaceResults(std::function<void()> proceed, std::function<void()> declined) {
@@ -2964,7 +2970,7 @@ void FitViewModel::syncScanState() {
     setContinuable(scan && scan_.processed() > 0 && scan_.processed() < scan_.files);
     const ScanSession* session = owner_.scanSession();
     const bool unreadable = session != nullptr && (!session->index().error.empty() || session->run().invalid);
-    const bool can_reset = scan && !running_ && (scan_.processed() > 0 || unreadable ||
+    const bool can_reset = scan && !running_ && (scan_.held() > 0 || unreadable ||
                                                  !edi::lost_scan_results(edi::link_folder(project_)).empty());
     if (can_reset != can_reset_) {
         can_reset_ = can_reset;
@@ -2996,12 +3002,13 @@ void FitViewModel::settleScanCounts() {
     // Every count from the full read, converged and failed included: events the live index refused are counted
     // here, once the files read whole.
     ScanSummary counts = scan_;
-    counts.fitted = static_cast<int>(session->index().fitted);
+    counts.fitted = static_cast<int>(session->index().fitted - session->index().changed);
+    counts.changed = static_cast<int>(session->index().changed);
     counts.skipped = static_cast<int>(session->index().skipped);
     counts.ok = 0;
     counts.failed = 0;
     for (const edi::ScanResultIndex::Row& row : session->index().rows) {
-        if (row.offset >= 0) {
+        if (row.offset >= 0 && !row.changed) {
             ++(row.converged ? counts.ok : counts.failed);
         }
     }

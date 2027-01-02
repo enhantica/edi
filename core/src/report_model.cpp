@@ -350,6 +350,7 @@ struct ScanTemplate {
     bool values = false;                      ///< that attempt produced values (scan_row_fitted)
     // Files attempted, fitted (with values, as scan_row_fitted decides), converged.
     std::size_t files = 0, attempted = 0, fitted = 0, converged = 0;
+    std::size_t changed = 0;  ///< files whose data changed since their fit, in none of the counts
     std::optional<std::size_t> place{};  ///< the template dataset's place among the scan's datasets
 };
 
@@ -361,14 +362,19 @@ ScanTemplate scan_template_of(const Project& scan) {
         return out;
     }
     const ScanPlaces places = scan_places(datasets);
-    const ScanResultIndex index = index_scan_results(scan, datasets, places);
+    ScanResultIndex index = index_scan_results(scan, datasets, places);
+    std::vector<std::string> digests(index.rows.size());
+    for (std::size_t place = 0; place < digests.size(); ++place)
+        if (!index.rows[place].file_digest.empty()) digests[place] = scan_dataset_digest(datasets, place);
+    (void)mark_changed_rows(scan, index, digests);
+    out.changed = index.changed;
     out.files = datasets.files.size();
     if (const auto found = places.find(file); found != places.end()) {
         out.place = found->second;
     }
     if (!index.error.empty()) throw std::invalid_argument(index.error);
     for (std::size_t place = 0; place < index.rows.size(); ++place) {
-        if (index.rows[place].offset < 0) continue;
+        if (index.rows[place].offset < 0 || index.rows[place].changed) continue;
         ++out.attempted;
         if (scan_row_fitted(index, place)) ++out.fitted;
         if (index.rows[place].converged) ++out.converged;
@@ -1274,7 +1280,7 @@ void add_minimizer(ReportCategory& minimizer, const Project& project) {
 // dataset's. The scan as a whole is judged by its record, which names the dataset that decided it.
 void add_scan_result(ReportCategory& result, const ScanTemplate& scan, const ScanResultIndex::Row& row) {
     result.rows = {{"Dataset", scan.file, ""},
-                   {"Dataset status", status_word(row), ""},
+                   {"Dataset status", row.changed ? "Outdated" : status_word(row), ""},
                    {label("fit_result.iterations"), std::to_string(row.iterations), ""},
                    {label("fit_result.reduced_chi_square"),
                     formatted("fit_result.reduced_chi_square", row.reduced_chi_square), ""},
@@ -1282,6 +1288,9 @@ void add_scan_result(ReportCategory& result, const ScanTemplate& scan, const Sca
                    {"Converged", std::to_string(scan.converged), ""},
                    // A refusal is a failed attempt, though it produced no values.
                    {"Failed", std::to_string(scan.attempted - scan.converged), ""}};
+    if (scan.changed > 0)
+        result.rows.push_back({"Outdated", scan.changed == 1 ? "1 dataset changed since its fit"
+                                                             : std::to_string(scan.changed) + " datasets changed since their fit", ""});
 }
 
 // The status of a project without a fit result to show.

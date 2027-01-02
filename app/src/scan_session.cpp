@@ -101,7 +101,10 @@ std::vector<std::string> split(const std::string& line) {
 
 ScanSession::ScanSession(QObject* parent) : QObject(parent) {}
 
-ScanSession::~ScanSession() { stopMetadata(); }
+ScanSession::~ScanSession() {
+    stopMetadata();
+    stopDataCheck();
+}
 
 // Whether the extract rules read the same values from the same files in both.
 static bool same_extraction(const edi::ScanDatasets& a, const edi::Project* source_a, const edi::ScanDatasets& b,
@@ -120,6 +123,7 @@ static bool same_extraction(const edi::ScanDatasets& a, const edi::Project* sour
 
 QString ScanSession::load(const edi::Project& project, const ScanSession* same_results) {
     stopMetadata();
+    stopDataCheck();
     bank_rule_ = {};
     // Every listing, a refused one included, ends the previous one's demand: its queues, the rows in flight and the
     // generation a read still under way delivers to, so nothing runs against the index this load replaces.
@@ -183,6 +187,7 @@ void ScanSession::relocate(std::shared_ptr<const edi::Project> snapshot,const QS
 
 void ScanSession::take(ScanSession& listing) {
     stopMetadata();
+    stopDataCheck();
     // A save changes no data file: the values read from them stay, and no file is opened again for them.
     const bool kept = same_extraction(datasets_, source_.get(), listing.datasets_, listing.source_.get());
     datasets_ = std::move(listing.datasets_);
@@ -312,6 +317,7 @@ QString ScanSession::decodeRun(const std::optional<std::string>& bytes, Run& run
 }
 
 QString ScanSession::reindex(const edi::Project& project, bool writing) {
+    stopDataCheck();
     // The old index goes first: a scan's two indexes at once would double what it holds at the end of a run.
     index_ = std::make_shared<edi::ScanResultIndex>();
     whole_index_ = false;
@@ -433,6 +439,8 @@ int ScanSession::indexRow(const edi::Project& project, const std::vector<std::st
         // A new pass has emptied the file: the other rows have gone, also where its first row equals the earlier one, as
         // in a fit of an unchanged scan, or has none before it.
         if (own_run_ && own_run_->new_pass.value_or(false) && own_run_->told.empty()) return reread();
+        // The run's first row took the place of those of all changed files.
+        if (index().changed > 0) return reread();
         if (index().rows[dataset].offset >= 0) {
             if (index().rows[dataset].digest == edi::scan_row_digest(cells)) {
                 // Indexed already (the run's first row caught up with the file, or the run published the same row
@@ -581,6 +589,63 @@ void ScanSession::followRun(const edi::Project& project, const OwnRun& run) {
     noteIndexedStamp(project);
 }
 
+constexpr std::size_t kDataCheckBatch = 16;  // files read per background task
+
+void ScanSession::stopDataCheck() {
+    if (data_stop_) data_stop_->store(true);
+    data_stop_.reset();
+}
+
+void ScanSession::checkData() {
+    stopDataCheck();
+    if (source_ == nullptr || index().digest < 0 || index().fitted == 0) return;
+    data_stop_ = std::make_shared<std::atomic<bool>>(false);
+    checkDataFrom(0, std::vector<std::string>(datasets_.files.size()), data_stop_);
+}
+
+void ScanSession::checkDataFrom(std::size_t place, std::vector<std::string> digests,
+                                const std::shared_ptr<std::atomic<bool>>& stop) {
+    // A few files at a time: in the browser a batch runs between two events of the window.
+    std::vector<std::size_t> batch;
+    for (; place < index().rows.size() && batch.size() < kDataCheckBatch; ++place)
+        if (!index().rows[place].file_digest.empty()) batch.push_back(place);
+    if (batch.empty()) {
+        data_stop_.reset();
+        const bool whole = whole_index_;  // no row is written here
+        const bool moved = edi::mark_changed_rows(*source_, writableIndex(), digests);
+        whole_index_ = whole;
+        if (moved) emit dataChecked();
+        return;
+    }
+    const QPointer<ScanSession> self(this);
+    // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
+    run_in_background([self, stop, place, batch = std::move(batch), digests = std::move(digests), datasets = sharedDatasets()]() mutable {
+        for (const std::size_t each : batch) {
+            if (stop->load()) return;
+            digests[each] = edi::scan_dataset_digest(*datasets, each);
+        }
+        QMetaObject::invokeMethod(
+            QCoreApplication::instance(),
+            [self, stop, place, digests = std::move(digests)]() mutable {
+                if (!self.isNull() && !stop->load()) self->checkDataFrom(place, std::move(digests), stop);
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+void ScanSession::keepRows(const std::vector<std::string>& kept) {
+    stopDataCheck();
+    std::vector<bool> keeps(index().rows.size(), false);
+    for (const std::string& file : kept)
+        if (const int at = place(file); at >= 0) keeps[static_cast<std::size_t>(at)] = true;
+    edi::ScanResultIndex& now = writableIndex();
+    now.changed = 0;
+    for (std::size_t at = 0; at < now.rows.size(); ++at) {
+        now.rows[at].changed = now.rows[at].offset >= 0 && !keeps[at];
+        if (now.rows[at].changed) ++now.changed;
+    }
+}
+
 QString ScanSession::outcome(int dataset) const {
     if (dataset >= 0 && dataset < static_cast<int>(index().rows.size()) && index().rows[static_cast<std::size_t>(dataset)].skipped) {
         return QStringLiteral("skipped");
@@ -588,6 +653,7 @@ QString ScanSession::outcome(int dataset) const {
     if (dataset < 0 || dataset >= static_cast<int>(index().rows.size()) || index().rows[static_cast<std::size_t>(dataset)].offset < 0) {
         return {};
     }
+    if (index().rows[static_cast<std::size_t>(dataset)].changed) return QStringLiteral("outdated");
     // From the row's own facts: converged, else the reason crysta's ledger recorded when the file was fitted; a row
     // fitted before the ledger recorded reasons did not converge for a reason no one knows now.
     const edi::ScanResultIndex::Row& row = index().rows[static_cast<std::size_t>(dataset)];

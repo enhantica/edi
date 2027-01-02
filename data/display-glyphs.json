@@ -5255,7 +5255,8 @@
    "sites": [
     "app/qml/Components/AssistantPanel.qml",
     "app/qml/Components/FitResultsDialog.qml",
-    "app/qml/Components/StatusBar.qml"
+    "app/qml/Components/StatusBar.qml",
+    "app/src/app_info.cpp"
    ]
   },
   {

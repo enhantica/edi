@@ -9842,6 +9842,7 @@ void ProjectViewModel::loadScan() {
     else takeSetAside();
     if (!results_missing_.isEmpty())  // said once a window can show it
         QMetaObject::invokeMethod(this, [this] { announceRefused(results_missing_); }, Qt::QueuedConnection);
+    edi::forget_scan_digests();
     scan_refusal_ = scan_session_->load(project);
     // Results no run of the app described (no provenance file at all) are taken as this template's: an edit from
     // here marks them out of date, and the provenance is written with the next save. A provenance file that is
@@ -9915,6 +9916,21 @@ void ProjectViewModel::makeScanSession() {
         evolution_->setTemplate(&scanTemplateOrModel());
         evolution_->syncParameters();
     });
+    connect(scan_session_, &ScanSession::dataChecked, this, [this] {
+        if (retired_ || fit_->running()) return;
+        const PublicationScope publication(*this);
+        dataset_rows_signature_.clear();
+        syncDatasets();
+        showScanSummary();
+        if (!retired_) report_->refresh();
+    });
+}
+
+void ProjectViewModel::scanKeepsRows(const edi::ScanPreamble& preamble) {
+    if (scan_session_ == nullptr || preamble.completed_rows.size() >= scan_session_->index().fitted) return;
+    std::vector<std::string> kept;
+    for (const edi::ScanFileRecord& row : preamble.completed_rows) kept.push_back(row.file_name);
+    scan_session_->keepRows(kept);
 }
 
 void ProjectViewModel::ensureScanFolder() {
@@ -9936,6 +9952,8 @@ void ProjectViewModel::followScanDeclaration(bool copied) {
         return;
     }
     const bool anew = scan_declaration_.empty();  // linked again (declareDataFolder): the files can hold other data
+    scan_linked_anew_ = anew;
+    if (anew) edi::forget_scan_digests();
     // What says which data are the scan's (scanDeclaration): the folder and the pattern, which come first, and what each
     // experiment reads, after them. A download changes only the places between.
     const auto data = [](const std::string& text) {
@@ -10424,6 +10442,10 @@ ExperimentListModel::Dataset ProjectViewModel::datasetRow(int index) const {
     dataset.name = QFileInfo(dataset.file).completeBaseName();
     dataset.is_template = files[static_cast<std::size_t>(index)] == edi::effective_scan_template_file(scanTemplateOrModel(), scan_session_->datasets());
     dataset.outcome = scan_session_->outcome(index);
+    // After a folder was linked: a fit that recorded no file cannot be compared with this one.
+    if (scan_linked_anew_ && !scan_session_->datasets().series && dataset.outcome == QLatin1String("success") &&
+        scan_session_->index().rows[static_cast<std::size_t>(index)].file_digest.empty())
+        dataset.outcome = QStringLiteral("unrecorded");
     // A fitted dataset's χ² from its results row, as a single fit's reliability shows it.
     const auto& results = scan_session_->index().rows;
     if (static_cast<std::size_t>(index) < results.size() && results[static_cast<std::size_t>(index)].offset >= 0) {
@@ -11852,6 +11874,8 @@ QString ProjectViewModel::prepareScan(bool fresh, bool refit) {
         return refusal;
     }
     scan_session_->beginRun();
+    scan_linked_anew_ = false;
+    edi::forget_scan_digests();
     // Whether a run over retained rows continues them or fits every file anew is the scan's own decision (crysta's
     // drivers report it before the first fit; scanPassDecided).
     if (!fresh) {
@@ -12200,6 +12224,12 @@ void ProjectViewModel::showScanResults() {
     // A reload clears the session's demand while the shown lists keep their rows: the watched rows are asked again.
     wantWatchedRows();
     scan_views_->setScan(scan_session_, project_.get(), extractedTitle());
+    showScanSummary();
+    if (!retired_) scan_session_->checkData();
+}
+
+void ProjectViewModel::showScanSummary() {
+    evolution_->setChanged(static_cast<int>(scan_session_->index().changed));
     ScanSession::Run provenance = scan_session_->run();
     if (!scan_session_->index().other_folder.empty()) {
         // The last run was of the other folder's files.
@@ -12250,6 +12280,10 @@ ScanSummary ProjectViewModel::scanSummary(const QString& run_outcome, double sec
         if (rows[index].offset < 0) {
             continue;
         }
+        if (rows[index].changed) {
+            ++summary.changed;
+            continue;
+        }
         ++summary.fitted;
         ++(rows[index].converged ? summary.ok : summary.failed);
         // The profile factors its row holds: each bank's for a series of several, else pooled.
@@ -12278,6 +12312,10 @@ ScanSummary ProjectViewModel::scanSummary(const QString& run_outcome, double sec
         if (rank >= 0 && (worst.isEmpty() || rank < severity.indexOf(worst))) {
             worst = outcome;
         }
+    }
+    if (summary.changed > 0 && !unwritten_outcome_) {
+        summary.outcome = QStringLiteral("outdated");
+        return summary;
     }
     if (summary.fitted == 0) {
         // A run that failed or was stopped before its first file still says so; one that skipped every file it

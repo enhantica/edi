@@ -694,6 +694,17 @@ void EvolutionViewModel::setOutOfDate(bool out_of_date) {
     }
 }
 
+void EvolutionViewModel::setChanged(int datasets) {
+    if (datasets == changed_) return;
+    changed_ = datasets;
+    emit changedNoteChanged();
+}
+
+QString EvolutionViewModel::changedNote() const {
+    if (changed_ == 0) return {};
+    return changed_ == 1 ? tr("1 dataset changed since its fit") : tr("%1 datasets changed since their fit").arg(changed_);
+}
+
 void EvolutionViewModel::setCurrentParameter(int index) {
     // An experiment's own parameter listed under Common: its experiment's view, on that parameter.
     const auto entry = !per_experiment_ && index >= 0 && index < names_.size() ? experiment_entries_.constFind(names_[index])

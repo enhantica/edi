@@ -2380,6 +2380,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void publishTemplate(bool recorded = false);
     // The run as a whole, from the indexed rows: `run_outcome` is the run's own end when it failed or was stopped.
     ScanSummary scanSummary(const QString& run_outcome, double seconds) const;
+    void showScanSummary();  // the counts, the outcome and the changed files of what the session holds now
+    void scanKeepsRows(const edi::ScanPreamble& preamble);
     // The template designation a single fit on a dataset changes, as the fit found it.
     struct TemplateState {
         std::string template_file;
@@ -3281,6 +3283,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool adjusted_ = false;  // a drag step left the full publish for the release
     edi::PreviewResult adjust_result_;  // the newest drag step's calculation, published in full on release
     bool template_change_held_ = false;
+    bool scan_linked_anew_ = false;  // the scan's folder was linked and no fit ran since
     bool out_of_date_held_ = false;  // a check deferred while a fit runs, done once it ends
     bool modified_held_ = false;  // a drag step changed the project: modified and `edited` are announced on release  // a drag step changed a scan's template: its identity is hashed on release
     bool template_promotion_held_ = false;  // a drag step changed a shown dataset: the template takes it on release

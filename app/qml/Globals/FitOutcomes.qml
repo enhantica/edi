@@ -15,7 +15,15 @@ import EasyApplication.Gui.Style as EaStyle
 QtObject {
     readonly property real markDiameter: Math.round(EaStyle.Sizes.mediumIconPixelSize * 0.8)
 
-    function datasetMark(fitted: bool): var {
+    function datasetMark(fitted: bool, outdated = false): var {
+        if (outdated)
+            return {
+                "icon": icon("outdated"),
+                "color": color("outdated"),
+                "ring": false,
+                "fitMark": "outdated",
+                "slot": true
+            };
         return {
             "icon": fitted ? icon("success") : "",
             "color": fitted ? color("success") : EaStyle.Colors.themeForegroundDisabled,
@@ -60,6 +68,11 @@ QtObject {
 
     function word(key) {
         return ApplicationInfo.fitOutcomePresentation(ApplicationInfo.FitWord, key, undefined);
+    }
+
+    // What a dataset's round mark says: a file changed since its fit, or one the fit did not record, in a sentence.
+    function datasetWord(key) {
+        return key === "outdated" || key === "unrecorded" ? meaning(key) : word(key);
     }
 
     // What the outcome means, for a tooltip.

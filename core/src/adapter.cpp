@@ -8454,6 +8454,9 @@ void check_scan_header(const Project& project, ScanResultIndex& index) {
     });
     const auto recorded = historical ? SeriesBankRule(project).recorded_point_columns(header) : header;
     std::set<std::string> migrated;
+    const auto digest = column.find(crysta::kScanFileDigestColumn);
+    index.digest = digest == column.end() ? -1 : static_cast<std::ptrdiff_t>(digest->second);
+    if (digest != column.end()) taken.insert(digest->second);
     // The fixed inputs a fit used and the values it started from, values without an s.u. column.
     index.inputs.clear();
     index.starts.clear();
@@ -8651,6 +8654,7 @@ std::pair<std::size_t, ScanResultIndex::Row> scan_row_facts(const Project& /*pro
             refuse("has an unknown fit termination");
         }
     }
+    if (index.digest >= 0) row.file_digest = cells[static_cast<std::size_t>(index.digest)];
     for (const std::ptrdiff_t column : index.extract) {
         row.extracted.push_back(column < 0 ? std::string() : cells[static_cast<std::size_t>(column)]);
     }
@@ -9236,6 +9240,62 @@ ScanResultIndex index_scan_rows(const Project& project, const ScanDatasets& data
 }
 
 }  // namespace
+
+namespace {
+// The digests of the scan files read so far, by path, size and modification time.
+std::mutex scan_digests_mutex;
+std::map<std::tuple<std::string, std::uintmax_t, std::filesystem::file_time_type>, std::string> scan_digests;
+
+std::string scan_file_digest(const std::filesystem::path& path) {
+    std::error_code error;
+    if (!std::filesystem::is_regular_file(path, error)) return {};
+    const std::uintmax_t size = std::filesystem::file_size(path, error);
+    if (error) return {};
+    const auto time = std::filesystem::last_write_time(path, error);
+    if (error) return {};
+    const auto key = std::make_tuple(path.string(), size, time);
+    {
+        const std::lock_guard<std::mutex> lock(scan_digests_mutex);
+        if (const auto known = scan_digests.find(key); known != scan_digests.end()) return known->second;
+    }
+    try {
+        std::string digest = crysta::sequential_file_digest(path.string());
+        const std::lock_guard<std::mutex> lock(scan_digests_mutex);
+        return scan_digests.insert_or_assign(key, std::move(digest)).first->second;
+    } catch (const std::exception&) {
+        return {};  // a file that cannot be read is refused where it is used
+    }
+}
+}  // namespace
+
+std::string scan_dataset_digest(const ScanDatasets& datasets, std::size_t place) {
+    if (datasets.series || datasets.joint() || place >= datasets.files.size()) return {};
+    return scan_file_digest(std::filesystem::path(datasets.directory) / datasets.files[place]);
+}
+
+void forget_scan_digests() {
+    const std::lock_guard<std::mutex> lock(scan_digests_mutex);
+    scan_digests.clear();
+}
+
+bool mark_changed_rows(const Project& project, ScanResultIndex& index, const std::vector<std::string>& digests) {
+    std::vector<bool> changed(index.rows.size(), false);
+    for (std::size_t place = 0; place < index.rows.size() && place < digests.size(); ++place) {
+        const ScanResultIndex::Row& row = index.rows[place];
+        changed[place] = row.offset >= 0 && !row.file_digest.empty() && !digests[place].empty() && row.file_digest != digests[place];
+    }
+    if (fit_kind(project) == "parametric" && std::ranges::find(changed, true) != changed.end()) {
+        for (std::size_t place = 0; place < changed.size(); ++place) changed[place] = index.rows[place].offset >= 0;
+    }
+    bool moved = false;
+    index.changed = 0;
+    for (std::size_t place = 0; place < changed.size(); ++place) {
+        moved |= index.rows[place].changed != changed[place];
+        index.rows[place].changed = changed[place];
+        if (changed[place]) ++index.changed;
+    }
+    return moved;
+}
 
 std::uint64_t scan_row_digest(const std::vector<std::string>& cells) noexcept {
     std::uint64_t hash = 14695981039346656037ULL;

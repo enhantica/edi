@@ -180,6 +180,9 @@ struct ScanResultIndex {
         bool skipped = false;
         std::string refusal;
         bool noted = false;  ///< the notes file has a row for it
+        /// The digest of the data its fit read (`start.file_sha256`); empty where the row records none.
+        std::string file_digest;
+        bool changed = false;  ///< its data are other data now (mark_changed_rows), so the next fit fits it again
         /// Its recorded Rp and Rwp, in the order of ScanFileRecord::factors: every experiment together, then each
         /// bank's in a series of several (from a whole read). Empty where the files record none.
         std::vector<ScanFileRecord::Factors> agreement;
@@ -206,9 +209,11 @@ struct ScanResultIndex {
     /// What each point's fit started from: `start.<column>` cells, a value without an s.u., by the results column name
     /// (a bank's own as `<bank>.<column>`); none in an older file, and empty where a row records none.
     std::vector<ScanFactorColumn> starts;
+    std::ptrdiff_t digest = -1;  ///< the column of each row's file digest; -1 in a file that records none
     std::vector<Row> rows;      ///< by dataset place
     std::int64_t end = 0;       ///< the offset after the last complete row (0: no file)
     std::size_t fitted = 0;     ///< datasets with a row
+    std::size_t changed = 0;    ///< of those, the ones whose data changed since (mark_changed_rows)
     std::size_t unlisted = 0;   ///< whole rows of a series' points that miss a file now, so are no dataset
     std::size_t skipped = 0;    ///< datasets skipped: no intensity above zero, or the fit could not start
     std::int64_t notes_end = 0; ///< the offset after the last complete notes line read (0: none read)
@@ -219,6 +224,16 @@ ScanResultIndex index_scan_results(const Project& project, const ScanDatasets& d
 /// As above, with the datasets' places a caller already holds (`scan_places`), so they are not built again.
 ScanResultIndex index_scan_results(const Project& project, const ScanDatasets& datasets,
                                    const std::unordered_map<std::string, std::size_t>& places, bool writing = false);
+
+/// The digest of dataset `place`'s file as it is now, as crysta records it with a fit; empty for an HDF5 series, for a
+/// series of joint fits, whose files are not read for this (ADR-0088), and where the file is not here or cannot be read,
+/// which is no change. Nothing is downloaded. A file read once is known by its path, size and time until
+/// forget_scan_digests, which an opened project, a folder linked anew and the start of a fit ask for.
+std::string scan_dataset_digest(const ScanDatasets& datasets, std::size_t place);
+void forget_scan_digests();
+/// Marks the rows whose data are other data now: `digests` by dataset place, empty where not known. In one fit of the
+/// whole scan the shared values come from every file, so one changed file marks every row. Returns whether any mark moved.
+bool mark_changed_rows(const Project& project, ScanResultIndex& index, const std::vector<std::string>& digests);
 
 /// A digest of a row's cells (FNV-1a, each cell followed by a separator no cell holds).
 std::uint64_t scan_row_digest(const std::vector<std::string>& cells) noexcept;

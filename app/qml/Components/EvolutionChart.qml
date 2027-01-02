@@ -637,6 +637,16 @@ Item {
         color: EaStyle.Colors.orange
         text: qsTr("Out of date: the template changed after this run")
     }
+    // So do those whose files changed; a changed template concerns every row, so it alone is told then.
+    EaElements.Label {
+        objectName: "evolution.changedNote"
+        anchors.right: plot.right
+        anchors.bottom: plot.top
+        anchors.bottomMargin: chart.em * 0.5
+        visible: chart.evolution !== null && !chart.evolution.outOfDate && text !== ""
+        color: EaStyle.Colors.orange
+        text: chart.evolution ? chart.evolution.changedNote : ""
+    }
     EmptyStateLabel {
         objectName: "evolution.waiting"
         anchors.centerIn: plot

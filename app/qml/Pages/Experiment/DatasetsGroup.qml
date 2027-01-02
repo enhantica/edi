@@ -415,12 +415,12 @@ SideBarGroup {
                 IconCell {
                     objectName: `datasets.fit.${row.index}`
                     horizontalAlignment: Text.AlignHCenter
-                    readonly property var mark: FitOutcomes.datasetMark(row.fitted)
+                    readonly property var mark: FitOutcomes.datasetMark(row.fitted, row.fitOutcome === "outdated")
                     icon: mark.icon
                     iconColor: mark.color
                     ring: mark.ring
                     segments: [mark]
-                    toolTip: fileCell.empty ? qsTr("Load data to include this experiment in the fit") : FitOutcomes.word(row.fitOutcome)
+                    toolTip: fileCell.empty ? qsTr("Load data to include this experiment in the fit") : FitOutcomes.datasetWord(row.fitOutcome)
                 }
                 // The datablock name, editable outside a scan: a refused rename returns the cell to the stored name and shows why.
                 // Editing a name also makes its row current, as a click on the row does.

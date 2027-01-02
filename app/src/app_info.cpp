@@ -10427,7 +10427,8 @@ QJSValue ApplicationInfo::fitOutcomePresentation(FitOutcomeOperation operation, 
     if (operation == FitTextColor) return panelUsageGlobalCall(f, "color", {key, chartStyle(f, "themeForeground")});
     const auto is = [&](const char* text) { return key.strictlyEquals(QJSValue(QString::fromLatin1(text))); };
     if (operation == FitIcon) {
-        if (is("success")) return QJSValue(QStringLiteral("ed:fit-converged"));
+        if (is("success") || is("unrecorded")) return QJSValue(QStringLiteral("ed:fit-converged"));
+        if (is("outdated")) return QJSValue(QStringLiteral("ed:outdated-fit-result"));
         if (is("maxIterations") || is("noStep") || is("bestState") || is("notConverged") || is("handedBack")) return QJSValue(QStringLiteral("ed:fit-reached-a-limit-or-did-not-converge"));
         if (is("stopped")) return QJSValue(QStringLiteral("ed:fit-stopped"));
         if (is("superseded") || is("skipped")) return QJSValue(QStringLiteral("ed:fit-skipped-or-superseded"));
@@ -10435,7 +10436,8 @@ QJSValue ApplicationInfo::fitOutcomePresentation(FitOutcomeOperation operation, 
         return empty;
     }
     if (operation == FitColor) {
-        if (is("success")) return chartStyle(f, "green");
+        if (is("success") || is("unrecorded")) return chartStyle(f, "green");
+        if (is("outdated")) return chartStyle(f, "orange");
         if (is("maxIterations") || is("noStep") || is("bestState") || is("notConverged") || is("handedBack")) return chartStyle(f, "orange");
         if (is("failed") || is("refused") || is("notApplied") || is("notPhysical")) return chartStyle(f, "red");
         return !neutral.isUndefined() ? neutral : chartStyle(f, "themeForegroundMinor");
@@ -10443,6 +10445,8 @@ QJSValue ApplicationInfo::fitOutcomePresentation(FitOutcomeOperation operation, 
     static const struct { const char* key; const char* word; const char* meaning; } rows[] = {
         {"", QT_TRANSLATE_NOOP("FitOutcomes", "Not fitted"), QT_TRANSLATE_NOOP("FitOutcomes", "Not fitted yet")},
         {"success", QT_TRANSLATE_NOOP("FitOutcomes", "Success"), QT_TRANSLATE_NOOP("FitOutcomes", "The fit converged")},
+        {"outdated", QT_TRANSLATE_NOOP("FitOutcomes", "Outdated"), QT_TRANSLATE_NOOP("FitOutcomes", "The file has changed since this fit")},
+        {"unrecorded", QT_TRANSLATE_NOOP("FitOutcomes", "Success"), QT_TRANSLATE_NOOP("FitOutcomes", "Fitted before edi recorded its file. Reset fits to fit it again.")},
         {"maxIterations", QT_TRANSLATE_NOOP("FitOutcomes", "Max iterations"), QT_TRANSLATE_NOOP("FitOutcomes", "The iteration limit was reached; the result is kept")},
         {"noStep", QT_TRANSLATE_NOOP("FitOutcomes", "No step"), QT_TRANSLATE_NOOP("FitOutcomes", "No further improving step was found; the result is kept")},
         {"notPhysical", QT_TRANSLATE_NOOP("FitOutcomes", "Not physical"), QT_TRANSLATE_NOOP("FitOutcomes", "A fitted value has no physical meaning: a negative displacement, or a surface roughness factor that is negative at a peak. The result is kept")},

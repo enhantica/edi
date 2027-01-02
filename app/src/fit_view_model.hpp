@@ -72,6 +72,8 @@ struct ScanSummary {
     long long negative_points = 0;  // rows skipped for an intensity at or below zero without an uncertainty, over every file
     // Every completed file: a fitted one has a results row, a skipped one none (crysta writes no row for it).
     int processed() const { return fitted + skipped; }
+    int changed = 0;  // files whose data changed since their fit, in none of the counts above: the next fit fits them
+    int held() const { return processed() + changed; }  // what there are results of
     double chi_min = 0.0;
     double chi_max = 0.0;
     // The profile factors' ranges over the fitted files (each bank's, for a series of several), from this session's
@@ -506,7 +508,7 @@ class FitViewModel : public QObject {
     FitResultListModel* results() const { return results_; }
     // The last run was the scan's (a single fit on a dataset since then shows its own summary). A scan whose
     // processed files were all skipped has a summary too: processed, not fitted, says a scan ran.
-    bool scanSummary() const { return scan_.processed() > 0 && scan_last_; }
+    bool scanSummary() const { return scan_.held() > 0 && scan_last_; }
     QString scanFiles() const { return QStringLiteral("%1/%2").arg(scan_.fitted).arg(scan_.files); }
     int scanOk() const { return scan_.ok; }
     int scanFailed() const { return scan_.failed; }

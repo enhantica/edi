@@ -58,6 +58,11 @@ class ScanSession : public QObject {
     /// Only a data-directory path under from follows to; external paths remain.
     /// Retains snapshot as the immutable source. No read, calculation or row change.
     void relocate(std::shared_ptr<const edi::Project> snapshot, const QString& from, const QString& to);
+    // Reads the files that have a row once, in the background, and tells which hold other data than their fit read
+    // (dataChecked). A check under way for an earlier index or listing delivers nothing.
+    void checkData();
+    // The run keeps only the rows of `kept`: of the others, the files changed since.
+    void keepRows(const std::vector<std::string>& kept);
     // Indexes the results again (after a run or an undo); the refusal, if any.
     QString reindex(const edi::Project& project, bool writing = false);
     // Whether analysis/results.csv is no longer the file the index was read from, or last extended to: its size or
@@ -95,7 +100,10 @@ class ScanSession : public QObject {
                QString& error);
     // This app's run writes the results from `beginRun` to `endRun`, so the files may be ahead of the index until its next
     // event. `passDecided`: the run told whether it fits every dataset anew, which it does before it changes a file.
-    void beginRun() { own_run_.emplace(); }
+    void beginRun() {
+        stopDataCheck();
+        own_run_.emplace();
+    }
     void passDecided(bool new_pass) {
         if (own_run_) own_run_->new_pass = new_pass;
     }
@@ -114,7 +122,7 @@ class ScanSession : public QObject {
     // fit that produced no values (edi::scan_row_fitted: a refusal's row holds the worker's, not a result).
     std::vector<std::string> row(const edi::Project& project, int dataset) const;
     // How the run ended on a dataset: success, maxIterations, noStep, notPhysical, notConverged (no reason recorded), or ""
-    // without a row.
+    // without a row; outdated where its file holds other data now.
     QString outcome(int dataset) const;
 
     // The run provenance file.
@@ -223,6 +231,7 @@ class ScanSession : public QObject {
 
    signals:
     void metadataLoaded(int first, int last);
+    void dataChecked();  // which rows have other data now moved (checkData)
 
    private:
     // Replaces the index with a refused one saying why: no row, no count.
@@ -278,6 +287,9 @@ class ScanSession : public QObject {
     std::shared_ptr<const edi::Project> source_;  // what the files' extract rules are read with
     bool whole_index_ = false;  // the index is as one read of the finished files gave it, no row written since
     std::shared_ptr<std::atomic<bool>> metadata_stop_;
+    std::shared_ptr<std::atomic<bool>> data_stop_;  // the check of the files under way (checkData)
+    void stopDataCheck();
+    void checkDataFrom(std::size_t place, std::vector<std::string> digests, const std::shared_ptr<std::atomic<bool>>& stop);
     void readWanted();
     QString readRun(const edi::Project& project);
     void migrateRunBytes(std::optional<std::string>& bytes) const;
