@@ -554,22 +554,22 @@ std::vector<std::string> ScanSession::rowNow(const edi::Project& project, int da
     } catch (const std::exception&) {
         if (!changedOnDisk(project)) throw;
     }
-    followRun(project);
+    followRun(project, *own_run_);
     return row(project, dataset);
 }
 
-void ScanSession::followRun(const edi::Project& project) {
-    if (!own_run_->new_pass) throw PassNotTold("the run has yet to tell whether it fits every dataset anew");
+void ScanSession::followRun(const edi::Project& project, const OwnRun& run) {
+    if (!run.new_pass) throw PassNotTold("the run has yet to tell whether it fits every dataset anew");
     edi::ScanResultIndex now = edi::index_scan_results(project, datasets_, places_, true);
     if (!now.error.empty()) throw std::invalid_argument(now.error);
     for (std::size_t at = 0; at < index().rows.size() && at < now.rows.size(); ++at) {
         const edi::ScanResultIndex::Row& was = index().rows[at];
         edi::ScanResultIndex::Row& is = now.rows[at];
         const bool same = is.offset >= 0 && is.digest == was.digest;
-        const auto told = own_run_->told.find(at);
+        const auto told = run.told.find(at);
         // A new pass replaces the rows of the earlier run, never one of its own; a Continue replaces none.
-        if (told != own_run_->told.end() ? is.offset < 0 || is.digest != told->second
-                                         : was.offset >= 0 && !same && !*own_run_->new_pass) {
+        if (told != run.told.end() ? is.offset < 0 || is.digest != told->second
+                                         : was.offset >= 0 && !same && !*run.new_pass) {
             throw std::invalid_argument("analysis/results.csv changed under the app: the row for '" + datasets_.files[at] +
                                         "' is not the one read before");
         }
