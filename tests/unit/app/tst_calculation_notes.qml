@@ -77,20 +77,24 @@ TestCase {
                 term.value = value;
                 tryVerify(() => !project.calculating, 10000, "The dragged value is calculated");
                 wait(100);  // the time a message would need to be listed
-                compare(said("/d ").length, 1, "Nothing is said of a value while it is dragged: " + JSON.stringify(said("/d ")));
+                compare(said("/d ").filter(text => !text.includes("2/d ")).length, 0, "Nothing is said of a value while it is dragged: " + JSON.stringify(said("/d ")));
             }
         } finally {
             project.adjusting = false;
         }
         tryVerify(() => said("5/d ").length === 1, 10000, "The value it is let go at is said");
         calculated("The value let go");
-        compare(said("/d ").length, 2, "No value on the way is: " + JSON.stringify(said("/d ")));
+        compare(said("/d ").length, 1, "No value on the way is, and the line of the earlier one leaves: " + JSON.stringify(said("/d ")));
         term.value = 200;
         tryVerify(() => said("200/d ").length === 1, 10000, "A changed value is said again");
+        compare(said("/d ").length, 1, "The line of the value before it leaves: " + JSON.stringify(said("/d ")));
+        const others = Probe.rows(Session.loadWarnings).length - 1;
         term.value = 0;
+        tryVerify(() => said("/d ").length === 0, 10000, "No line is left once there is no term");
         calculated("The project without the term");
         calculateAgain();
-        compare(said("/d ").length, 3, "No term is nothing to say");
+        compare(said("/d ").length, 0, "No term is nothing to say");
+        compare(Probe.rows(Session.loadWarnings).length, others, "Every other line stays");
     }
 
     function test_a_pattern_of_zero_counts_is_said_when_its_background_is_asked_for() {
