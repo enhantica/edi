@@ -173,6 +173,16 @@ def test_a_removed_experiment_takes_its_start_values_along(fitted, capfd):
     assert not [name for name in restored if name.startswith(('spodi.', 'other.'))]
 
 
+def test_a_removed_background_point_takes_its_start_value_along(fitted, capfd):
+    # A point that was fixed again: no fitted parameter's, so the fit's list does not name it.
+    _add_start_rows(fitted, ('spodi.background.22', 6500))
+    project = edi.Project.load(str(fitted))
+    assert capfd.readouterr().err.count(OUTDATED) == 1
+    restored, _ = project._undo_fit()
+    assert 'spodi.background.21' in restored
+    assert 'spodi.background.22' not in restored
+
+
 def test_an_alias_of_a_removed_experiment_says_what_to_delete(tmp_path):
     folder = tmp_path / 'project'
     shutil.copytree(ALIASED, folder)

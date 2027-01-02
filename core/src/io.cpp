@@ -8007,6 +8007,10 @@ static bool start_owner_is_gone(const std::string& id, const std::map<std::strin
     const auto is_item = [&](const char* kind) {
         return detail::is_numeric_dictionary_name(std::string("_") + kind + id.substr(id.rfind('.')));
     };
+    // A point of the background has no item: its row ends with the point's own id.
+    const std::string points = experiment + ".background.";
+    if (!of_structure && id.starts_with(points) && id.size() > points.size() && id.find('.', points.size()) == std::string::npos)
+        return true;
     return of_structure ? std::ranges::any_of(structure_kinds, is_item) : std::ranges::any_of(experiment_kinds, is_item);
 }
 
