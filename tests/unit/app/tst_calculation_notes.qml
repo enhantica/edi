@@ -97,6 +97,28 @@ TestCase {
         compare(Probe.rows(Session.loadWarnings).length, others, "Every other line stays");
     }
 
+    function test_a_term_set_back_to_an_earlier_value_has_one_line() {
+        copied("fitted_calibration");
+        open();
+        const project = Session.project;
+        const term = project.currentExperiment.instrument.parameterNamed("calib_d_to_tof_reciprocal");
+        for (const value of [2, 200, 2]) {
+            term.value = value;
+            tryVerify(() => settled() && said("/d ").length === 1 && said(" " + value + "/d ").length === 1, 10000,
+                      "Only the newest value, " + value + ", has a line: " + JSON.stringify(said("/d ")));
+            calculateAgain();
+            compare(said("/d ").length, 1, "The next calculation leaves that one line: " + JSON.stringify(said("/d ")));
+        }
+        const fit = project.fit;
+        project.currentStructure.cell.lengthA.free = true;
+        tryVerify(() => settled() && fit.available, 10000, "The project can be fitted: " + fit.unavailableReason);
+        fit.start();
+        tryVerify(() => !fit.running && fit.outcome !== "", 30000, "The fit ends");
+        calculated("The fitted project");
+        compare(said("/d ").length, 1, "The fit adds no line and brings none back: " + JSON.stringify(said("/d ")));
+        compare(said(" 2/d ").length, 1, "The line is that of the value in use: " + said("/d ")[0]);
+    }
+
     function test_a_pattern_of_zero_counts_is_said_when_its_background_is_asked_for() {
         copied("constraint_expressions");
         const original = SettingsProof.text(folder, pattern);
