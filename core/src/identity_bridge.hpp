@@ -128,6 +128,9 @@ std::string tof_domain_problem(const BraggPdExperiment& experiment, bool grid_kn
 // structure or experiment block) any name an item lists, `.edi` or CIF, in either notation; else `tag` itself.
 std::string current_edi_name(const std::string& tag, bool every_name);
 
+// Whether crysta's dictionary lists the item `tag` names, in any of its names, or `tag` is the `id` of a table it lists.
+bool is_dictionary_name(const std::string& tag);
+
 // Dictionary checks for the instrument reader. Instrument item tags must be canonical .edi names.
 bool is_numeric_dictionary_name(const std::string& tag);
 bool is_single_row_dictionary_name(const std::string& tag);
