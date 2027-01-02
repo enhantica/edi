@@ -3680,6 +3680,7 @@ bool ProjectViewModel::useAsTemplate(int dataset) {
             return refuse(QString::fromUtf8(problem.what()));
         }
     }
+    for (const auto& experiment : next.experiments) experiment->carried_reflections.reset();  // the old template's
     // The model is the template from here on; one Undo brings back the old one, whose data its scan file still gives.
     noteScanPlace(*before, edi::effective_scan_template_file(*before, scan_session_->datasets()));
     noteScanPlace(next, file);
@@ -3786,8 +3787,10 @@ bool ProjectViewModel::setScanFilePattern(const QString& pattern) {
         // Undo brings back the pattern and the template together.
         const std::string& held = next.sequential_fit.template_file;
         if (!held.empty() && next.experiments.size() == 1 && !datasets.files.empty() &&
-            std::find(datasets.files.begin(), datasets.files.end(), held) == datasets.files.end())
+            std::find(datasets.files.begin(), datasets.files.end(), held) == datasets.files.end()) {
             edi::set_scan_template_file(next, datasets.files.front());
+            next.experiment().carried_reflections.reset();  // the old template's
+        }
     } catch (const std::exception& refusal) {
         setLastError(QString::fromUtf8(refusal.what()));
         return false;
@@ -3938,6 +3941,7 @@ bool ProjectViewModel::locateDataFile(ExperimentViewModel* experiment, const QUr
             same = digest == QString::fromStdString(located->data_digest).toLower().toStdString();
             if (located->collection_id.empty()) located->data_digest = digest;
         }
+        if (!same) located->carried_reflections.reset();  // saved with the data of the file before
         std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> held;
         held.reserve(next.experiments.size());
         for (std::size_t i = 0; i < next.experiments.size(); ++i) held.push_back(i == at ? located : next.experiments[i]);
@@ -11518,6 +11522,17 @@ void ProjectViewModel::refuseDatasetView(std::uint64_t request, int index, const
     }
 }
 
+// The reflections the project's files hold are those of the template's dataset, and are shown with no other.
+void ProjectViewModel::showCarriedReflections(int index) {
+    if (!scan_template_) return;
+    const bool own = index == templateIndex();
+    for (std::size_t at = 0; at < std::min(project_->experiments.size(), scan_template_->experiments.size()); ++at) {
+        auto& shown = project_->experiments[at]->carried_reflections;
+        if (own) shown = scan_template_->experiments[at]->carried_reflections;
+        else shown.reset();
+    }
+}
+
 void ProjectViewModel::applyDatasetView(std::uint64_t request, int index, DatasetView view) {
 #if EDI_UI_INSTRUMENTATION
     bool capture_delivered = false;
@@ -11577,6 +11592,7 @@ void ProjectViewModel::applyDatasetView(std::uint64_t request, int index, Datase
     // Showing a dataset is not an edit: the project's modified state stays as it was.
     const bool modified = modified_;
     applying_view_ = true;
+    showCarriedReflections(index);
     const QString error =
         view.data && !view_fitted_.empty() && scan_template_
             ? apply(edi::Edit::fitted_view(project, project.experiment(), std::make_shared<edi::Project>(*scan_template_),
@@ -11591,6 +11607,7 @@ void ProjectViewModel::applyDatasetView(std::uint64_t request, int index, Datase
     applying_view_ = false;
     setModified(modified, true);
     if (!error.isEmpty()) {
+        showCarriedReflections(projected_dataset_);
         refuseDatasetView(request, index, error);
         return;
     }
@@ -14430,6 +14447,7 @@ QString ProjectViewModel::adoptFit(bool staged, bool accepted) {
             const auto& base = held->stash->experiment();
             scan_template_ = *project_;
             scan_template_->experiment().data = base.data;
+            scan_template_->experiment().carried_reflections = base.carried_reflections;
             scan_template_->experiment().calculation_only = base.calculation_only;
             scan_template_->fitted_dataset.clear();
         } else {
