@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "app_info.hpp"
 #include "desktop_updates.hpp"
-#include "assistant_markdown.hpp"
 #include "assistant_message_presentation.hpp"
 #include "assistant_panel_presentation.hpp"
 #if EDI_APP_ASSISTANT
@@ -25,6 +24,7 @@
 #include "engine_setup.hpp"
 #include "pattern_chart_controller.hpp"
 #include "item_locator.hpp"
+#include "long_runs.hpp"
 #include "measured_layer.hpp"
 #include "project_view_model.hpp"
 #include "edi/display.hpp"
@@ -13820,10 +13820,9 @@ void ApplicationInfo::composerConversationRetired(QObject* composer) const {
     composerDraftWrite(*frame, frame->view, "submittedDrafts", frame->engine->newArray());
     if (frame->live()) composerDraftWrite(*frame, frame->view, "workReportDraft", QJSValue(QJSValue::NullValue));
 }
-void ApplicationInfo::composerWrapsLongRuns([[maybe_unused]] QQuickItem* editor) const {
-#if EDI_APP_ASSISTANT  // the web app is built without the assistant
+bool ApplicationInfo::wrapLongRuns(QQuickItem* editor) const {
     edi_app::wrap_long_runs(editor);
-#endif
+    return true;
 }
 
 void ApplicationInfo::composerDraftEdited(QObject* composer, QObject* editor, bool publishText) const {

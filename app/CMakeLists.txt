@@ -158,6 +158,7 @@ qt_add_qml_module(edi_app_module
         src/series_view_observer.hpp src/series_view_observer.cpp
         src/tab_content_observer.hpp src/tab_content_observer.cpp
         src/item_locator.hpp src/item_locator.cpp
+        src/long_runs.hpp src/long_runs.cpp
         src/view_rows.hpp src/view_rows.cpp
         src/popup_retirement.hpp src/popup_retirement.cpp
         src/input_pause.hpp

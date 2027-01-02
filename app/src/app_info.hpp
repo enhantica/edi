@@ -394,8 +394,8 @@ class ApplicationInfo : public QObject {
     /// Apply original revision/pending/report retirement resets, in order, on the QML thread.
     /// Borrows the actual composer; no additional record or editor reset; errors remain pending.
     Q_INVOKABLE void composerConversationRetired(QObject* composer) const;
-    /// The message field lays out a pasted run without spaces at once.
-    Q_INVOKABLE void composerWrapsLongRuns(QQuickItem* editor) const;
+    /// A field of several lines lays out a run without spaces at once; true, for a property that is set as it is made.
+    Q_INVOKABLE bool wrapLongRuns(QQuickItem* editor) const;
     /// Preserve original text/preedit/IME revision increments; text events also publish sessionDraft.
     /// Borrows actual QML-thread controls; preserves native int conversion; errors remain pending.
     Q_INVOKABLE void composerDraftEdited(QObject* composer, QObject* editor, bool publishText) const;

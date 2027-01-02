@@ -6,6 +6,8 @@ import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Animations as EaAnimations
 import EasyApplication.Gui.Elements as EaElements
 
+import edi.app
+
 // A text field of several lines, in the one-line text fields' look (the owner, 2026-10-27): three lines at first,
 // growing with its text to ten, then scrolling. A line break is typed with Return.
 ScrollView {
@@ -65,6 +67,8 @@ ScrollView {
 
         padding: EaStyle.Sizes.fontPixelSize * 0.5 + 1
         wrapMode: TextEdit.Wrap
+        // As the field is made, before a text it is made with is laid out.
+        readonly property bool wrapsLongRuns: ApplicationInfo.wrapLongRuns(area)
         // Tab moves on through the form, as from a one-line field, rather than typing a tab.
         Keys.onTabPressed: event => {
             nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason);
