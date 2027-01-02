@@ -172,6 +172,10 @@ class ReflectionListModel : public RowTableModel {
    public:
     ReflectionListModel(const edi::ExperimentBase& experiment, QObject* parent);
     void sync();
+    /// After an edit: the calculation's rows stay until the next calculation is published, or refused.
+    void syncEdited();
+    /// Whether the rows are those of an earlier calculation, kept by syncEdited().
+    bool outlived() const;
     bool magnetic() const { return magnetic_; }
     bool extracted() const { return extracted_; }
     bool extractedSu() const { return extracted_su_; }
@@ -192,6 +196,7 @@ class ReflectionListModel : public RowTableModel {
     bool extracted_su_ = false;
     bool calculated_ = false;
     bool sized_ = false;
+    bool of_calculation_ = false;  // the rows, else they are the file's
 };
 
 // A single crystal's reflections: `h`, `k`, `l`, the measured F² and its su, the calculated F² and the
