@@ -1456,7 +1456,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
             steps_.push_back({QStringLiteral("value-mark-02-slider-shared-%1").arg(filter), {"if-enabled:parameters.shared.0", "wait-settled", "if-enabled:parameters.row.0", "key:Escape", "hover:parameters.slider"}});
         }
         steps_.push_back({"value-mark-02-slider-unfiltered", {"key:Escape", "parameters.clearFilters", "wait-settled", "hover:parameters.slider"}});
-        steps_.push_back({"value-mark-03-adp-iso-off", QStringList{"preference:toolTipLevel=Off"} + start + open_example("pd-neut-cwl_cosio-d20") + QStringList{structure, basic, "group.atom_site_aniso", "atomSiteAdp.type.3", "choose:Uani", "wait-settled", "hover:atomSiteAdp.iso.3"}});
+        steps_.push_back({"value-mark-03-adp-iso-off", QStringList{"preference:toolTipLevel=Off"} + start + open_example("pd-neut-cwl_cosio-d20") + QStringList{structure, basic, "group.atom_site_aniso", "atomSiteAdp.type.3", "choose:U<sub>ani</sub>", "wait-settled", "hover:atomSiteAdp.iso.3"}});
         steps_.push_back({"value-mark-04-adp-iso-all", {"preference:toolTipLevel=All", "hover:atomSiteAdp.type.3", "hover:atomSiteAdp.iso.3"}});
         steps_.push_back({"value-mark-05-moment-off", QStringList{"preference:toolTipLevel=Off"} + start + open_example("pd-neut-cwl_cosio-d20_2k") +
                                                           QStringList{structure, basic, "fold:group.structures", "fold:group.atom_site", "expand:group.atom_site_moment", "wait-settled", "hover:atomSiteMoment.modulus.0"}});
@@ -1500,7 +1500,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         both("2-accounts", {"assistant.connection", "wait-settled"});
         both("3-non-physical", QStringList{"assistant.closeAccounts", "wait-settled", "assistant.toggle", "wait-settled"} + start +
                                    open_example("pd-neut-cwl_cosio-d20") +
-                                   QStringList{structure, basic, "expand:group.atom_site_aniso", "atomSiteAdp.type.5", "choose:Uani", "wait-settled",
+                                   QStringList{structure, basic, "expand:group.atom_site_aniso", "atomSiteAdp.type.5", "choose:U<sub>ani</sub>", "wait-settled",
                                                "atomSiteAdp.ani12.5", "key:Ctrl+A", "type:0.5", "key:Return", "key:Escape", "wait-settled",
                                                "hover:atomSiteAdp.ani12.5"});
         // The unit cell's edges; then a marked cell in the narrowest window, whose one click opens its parameter.
@@ -2166,7 +2166,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                             "expand:group.atom_site_aniso", "wait-settled", "note-columns:atomSiteAdps.list"}});
         // The owner's case 80: the same table at a 1380 px window (the sidebar about 690 px), the whole layout check.
         steps_.push_back({"e58-columns-case80", {"resize:1380x900", "wait-settled", "check-layout", "resize:1496x900", "wait-settled", "note-columns:atomSiteAdps.list"}});
-        steps_.push_back({"e58-columns-type", {"atomSiteAdp.type.0", "choose:Uani", "wait-settled", "check-columns:atomSiteAdps.list"}});
+        steps_.push_back({"e58-columns-type", {"atomSiteAdp.type.0", "choose:U<sub>ani</sub>", "wait-settled", "check-columns:atomSiteAdps.list"}});
         steps_.push_back({"e58-columns-value", {"atomSiteAdp.iso.2", "wait-settled", "type:0.123456", "key:Return", "wait-settled", "check-columns:atomSiteAdps.list"}});
         // T6 also across a page switch and back, a fit, and a load of the same project.
         steps_.push_back({"e58-columns-page", {"appBar.tab.analysis", "wait-settled", "appBar.tab.structure", "wait-settled", "check-columns:atomSiteAdps.list"}});
@@ -2335,7 +2335,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                                          "structures.name.0", "key:Ctrl+A", "type:strujnkjnkjnjcture_with_a_long_name1",
                                                          "key:Return", "wait-settled", "expand-all", "wait-settled",
                                                          // An anisotropic site: its tensor values have more digits (the owner, 2026-11-22).
-                                                         "atomSiteAdp.type.0", "choose:Uani", "wait-settled"}});
+                                                         "atomSiteAdp.type.0", "choose:U<sub>ani</sub>", "wait-settled"}});
         steps_.back().capture = false;
         for (const QString& width : widths)
             steps_.push_back({QStringLiteral("e58-widths-%1-cosio-structure-%2").arg(++n, 4, 10, QLatin1Char('0')).arg(width),
