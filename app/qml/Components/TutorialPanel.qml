@@ -2117,9 +2117,12 @@ Popup {
     function takenAway(): string {
         if (panel.step >= panel.foundUpTo || !panel.valueGone(panel.current))
             return "";
-        // A choice on another page cannot be read from here.
-        if (panel.laterChoices().some(one => panel.locate(one.target, false) === null || panel.holds(one.check)))
+        const choices = panel.laterChoices();
+        if (choices.some(one => panel.holds(one.check)))
             return "a later choice took its control away";
+        // A choice on another page cannot be read from here.
+        if (choices.some(one => panel.locate(one.target, false) === null))
+            return "a later card chooses it";
         // A parameter no later choice took left the model by the user's own change, and a later fit would miss it.
         if (panel.current.target.startsWith("parameters.") && panel.current.target.includes("@"))
             return "";
