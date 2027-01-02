@@ -73,6 +73,8 @@ std::string value_su_text(double value, double su, const std::string& rule) {
     return text.value + "(" + text.bracket + ")";
 }
 
+double plain_value(double value) { return crysta::round_plain(value); }
+
 std::string correlation_text(double coefficient) {
 #ifdef EDI_CRYSTA_SU_FORMAT
     return crysta::iucr_correlation(coefficient);

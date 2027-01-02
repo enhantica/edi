@@ -189,15 +189,6 @@ EaElements.TextInput {
                     editValue()
                 onOpened: if (editorLoader.item && !(editorLoader.item as Item).activeFocus)
                     editValue()
-                // A field the user goes to while this closes keeps the focus.
-                Connections {
-                    target: AppState
-                    enabled: parameterMenu.visible && !parameterMenu.opened
-                    function onTypedInChanged(): void {
-                        if (AppState.typedIn !== null)
-                            PopupRetirement.leaveFocus(parameterMenu);
-                    }
-                }
                 Shortcut {
                     sequences: [StandardKey.Cancel]
                     enabled: parameterMenu.opened

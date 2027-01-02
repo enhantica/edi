@@ -203,8 +203,20 @@ Popup {
     // The step the callout and the status bar's strip show: the step until the callout fades in with it.
     property int shownStep: 0
     readonly property var shown: shownStep >= 0 && shownStep < steps.length ? steps[shownStep] : null
-    // How often the reveal has waited for the step's page to be shown.
+    // How often the reveal has waited for the step's page to be shown and to rest.
     property int revealTries: 0
+    // The pages are on their way to another one: a control of the page that comes can still be outside the window.
+    property bool pagesSlide: false
+    onPagesSlideChanged: if (!panel.pagesSlide && revealLater.running)
+        Qt.callLater(panel.reveal)
+    // The workflow page the step has opened; another one is the user's choice.
+    property int pageOpened: -1
+    // The step's own control is still to be opened (`open`), once it is in sight.
+    property bool toOpen: false
+    // The window's tab the step is about is still to be chosen: Preferences opens on the tab used last.
+    property bool tabToOpen: false
+    // The tab bars of the step's page with the tab each had when the step came, `{bar, index}`.
+    property var tabsFound: []
     readonly property var pages: ({
             "home": AppState.Page.Home,
             "project": AppState.Page.Project,
@@ -301,6 +313,7 @@ Popup {
         panel.fade = 0;
         panel.arrivedForward = false;
         panel.foundUpTo = -1;
+        panel.groupsFound = {};
         panel.step = panel.firstStep;
         panel.shownStep = panel.firstStep;
         panel.asked = [];
@@ -374,7 +387,7 @@ Popup {
             // A dialog opened within this call is Next's.
             panel.perform(panel.current.check);
             panel.ask(panel.step);
-            if (!panel.holds(panel.current.check)) {
+            if (!panel.holds(panel.current.check) && !panel.takenAway()) {
                 panel.waitStep = panel.step;
                 panel.updateWait();
                 panel.place();
@@ -1008,6 +1021,7 @@ Popup {
             {
                 // "structures.load.web": the Load ▾ menu holding that entry, opened by its button.
                 const button = panel.menuButton(argument);
+                panel.unfold(button);
                 if (button !== null && button.enabled)
                     panel.press(button);
                 return;
@@ -2009,6 +2023,9 @@ Popup {
         panel.settling = true;
         panel.revealing = true;
         settled.stop();
+        revealLater.stop();
+        panel.toOpen = false;
+        panel.tabToOpen = false;
         fadeOut.leave();
     }
     // A step left again before its card has gone (never by the user, whose buttons are off): it begins at once.
@@ -2072,6 +2089,25 @@ Popup {
     function usedFor(check): bool {
         return panel.followingUsed || !panel.ownValue(check);
     }
+    // Whether the step was done before and a choice made since took its control away (Size L, once the size model is a
+    // shape): Next goes on, as there is nothing left to set.
+    function takenAway(): bool {
+        const check = panel.current.check ?? "";
+        return panel.step < panel.foundUpTo && (panel.ownValue(check) || check.startsWith("text:")) && panel.isGone(Overlay.overlay.Window.window, panel.current.target);
+    }
+    // The later choice that took the step's control away: the selector in the same group, which can bring it back.
+    function takenAwayBy() {
+        const group = panel.isGone(Overlay.overlay.Window.window, panel.current.target) ? panel.groupsFound[panel.step] ?? "" : "";
+        for (let step = panel.step + 1; group !== "" && step <= panel.foundUpTo; ++step) {
+            const later = panel.steps[step];
+            if (/^(pick|token):/.test(later.check ?? "") && panel.groupsFound[step] === group)
+                return panel.locate(later.target, false);
+        }
+        return null;
+    }
+    function groupOf(item): string {
+        return panel.ancestors(item).reverse().find(ancestor => ancestor instanceof SideBarGroup)?.objectName ?? "";
+    }
     function ownValue(check): bool {
         return /^(pick|token|field|checked|share|unshare|tick|untick)\b/.test(check);
     }
@@ -2095,6 +2131,8 @@ Popup {
         if (panel.current && panel.current.page in panel.pages)
             AppState.open(panel.pages[panel.current.page]);
         AppState.stepOpensPage = false;
+        panel.pageOpened = AppState.pageNow;
+        panel.tabsFound = [];
         Qt.callLater(panel.reveal);
     }
     // A step that asks for an action goes on by itself once the action is done (the owner, 2026-11-02); one that only
@@ -2164,33 +2202,105 @@ Popup {
             panel.place();
             return;
         }
-        // A page is built in the background the first time it opens and shows only once it is ready; until then
-        // nothing of it can be revealed, and the page still shown must not be touched.
-        if (!["mainContent", "sidebarHost"].some(side => ItemLocator.find(window, `workflow.${panel.current.page}.${side}`))) {
-            if (++panel.revealTries < 40) {
-                revealLater.restart();
-            } else {
-                panel.present("");
-                panel.revealing = false;
-                settled.since = Date.now();
-                settled.last = "";
-                settled.start();
-            }
+        // A page is built in the background the first time it opens and shows only once it is ready, and then it slides
+        // in; until it rests nothing of it can be revealed, and the page still shown must not be touched.
+        const there = ["mainContent", "sidebarHost"].some(side => ItemLocator.find(window, `workflow.${panel.current.page}.${side}`));
+        const item = panel.locate(panel.current.target, false);
+        panel.noteTabs(window, item);
+        // The user has gone to another page meanwhile: nothing is opened on the step's.
+        const away = AppState.pageNow !== panel.pageOpened;
+        if (!away && (!there || panel.pagesSlide) && ++panel.revealTries < 40) {
+            revealLater.restart();
+            return;
+        }
+        revealLater.stop();
+        if (!there || away) {
+            panel.present("");
+            panel.revealing = false;
+            settled.since = Date.now();
+            settled.last = "";
+            settled.start();
             return;
         }
         panel.revealTries = 0;
         panel.present(panel.sideOfStep(window));
-        const item = panel.locate(panel.current.target, false);
         panel.openTabs(window, item);
+        // An entry of a closed menu is not there, nor a control a later choice took away: the button that opens the menu,
+        // or that choice, is brought into view instead.
+        const instead = item ? null : /^(structures|experiments)\.(load|instrument)\./.test(panel.current.target) ? panel.menuButton(panel.current.target) : panel.takenAwayBy();
+        if (instead) {
+            panel.unfold(instead);
+            panel.scrollToControl(instead);
+        }
         panel.askConstraint();
-        if (item && panel.current.open && ItemLocator.shown(item))
-            (item as T.AbstractButton)?.click();
+        panel.toOpen = panel.current.open === true;
+        panel.tabToOpen = true;
+        panel.openControl();
         panel.revealing = false;
         // Wait for the named page or tab to settle before looking for the target again.
         settled.since = Date.now();
         settled.last = "";
         settled.start();
         panel.place();
+    }
+
+    // The step's own control (`open`), opened once: in a small window the sidebar that holds it can still be sliding in.
+    function openControl() {
+        panel.openWindowTab();
+        if (!panel.toOpen || AppState.sideMoving)
+            return;
+        const item = panel.locate(panel.current.target, false);
+        if (!item || !ItemLocator.shown(item))
+            return;
+        panel.toOpen = false;
+        panel.openTab(item as T.AbstractButton);
+    }
+    // The tab of an open window whose page holds the step's control or the ones it reads, chosen once the window is there:
+    // after that the tabs are the user's. Only the page shown is among the window's items, so each page is searched.
+    function openWindowTab() {
+        if (!panel.tabToOpen || panel.toOpen)
+            return;
+        const names = [panel.current.target].concat(panel.current.reads ?? []);
+        for (const popup of Overlay.overlay.children) {
+            const holder = popup.children.find(part => part.children.some(item => item instanceof T.SwipeView));
+            const bar = holder?.children.find(item => item instanceof T.TabBar) as T.TabBar;
+            if (!bar || !ItemLocator.shown(bar))
+                continue;
+            const pages = holder.children.find(item => item instanceof T.SwipeView) as T.SwipeView;
+            for (let index = 0; index < pages.count; ++index) {
+                if (!names.some(name => name && ItemLocator.findUnder(pages.itemAt(index), name)))
+                    continue;
+                panel.tabToOpen = false;
+                if (bar.currentIndex !== index)
+                    (bar.itemAt(index) as T.AbstractButton).click();
+                return;
+            }
+        }
+    }
+    // A tab, or another button, opened for the step, unless the user has chosen a tab in its bar since the step came.
+    function openTab(button) {
+        const bar = button?.TabBar.tabBar ?? null;
+        const found = bar ? panel.tabsFound.find(one => one.bar === bar) : undefined;
+        if (!button || found && found.index !== bar.currentIndex)
+            return;
+        button.click();
+        if (found)
+            found.index = bar.currentIndex;
+    }
+    function noteTabs(window, item) {
+        const side = ItemLocator.findAnywhere(window, `workflow.${panel.current.page}.sidebarHost`)?.parent ?? null;
+        const tab = side ? ItemLocator.findUnder(side, panel.sidebarTabs[0]) : null;
+        const view = AppState.mainView as MainView;
+        const main = view && view.pageKey === panel.current.page ? view.bar : null;
+        for (const bar of [(tab as T.AbstractButton)?.TabBar.tabBar, (item as T.AbstractButton)?.TabBar.tabBar, main]) {
+            if (bar && !panel.tabsFound.some(one => one.bar === bar))
+                panel.tabsFound = panel.tabsFound.concat([
+                    {
+                        bar: bar,
+                        index: bar.currentIndex
+                    }
+                ]);
+        }
     }
 
     // A step about the question a new constraint asks: reached by Next, nobody has left the row yet, so it is left here,
@@ -2255,7 +2365,7 @@ Popup {
             const bar = button?.TabBar.tabBar ?? null;
             const side = ItemLocator.findAnywhere(window, `workflow.${page}.${tab === sidebarTab ? "sidebarHost" : "mainContent"}`);
             if (bar && button.enabled && there(button, side) && bar.currentIndex !== button.TabBar.index)
-                button.click();
+                panel.openTab(button);
         }
     }
 
@@ -2339,10 +2449,7 @@ Popup {
                 panel.revealedToolbar = toolbar;
             return;
         }
-        for (const group of ancestors) {
-            if (group instanceof SideBarGroup && group.collapsible && group.collapsed && group.visible && (group !== item || !action))
-                group.collapsed = false;
-        }
+        panel.unfold(item, action);
         let target = item;
         if (near) {
             const table = panel.tableOf(near);
@@ -2374,6 +2481,13 @@ Popup {
             panel.present(side);
     }
 
+    // The folded groups `item` is in opened, itself too unless the step asks the user to open it.
+    function unfold(item, besideItself = false) {
+        for (const group of panel.ancestors(item)) {
+            if (group instanceof SideBarGroup && group.collapsible && group.collapsed && group.visible && (group !== item || !besideItself))
+                group.collapsed = false;
+        }
+    }
     function scrollToControl(item) {
         for (let parent = item.parent; parent !== null; parent = parent.parent) {
             const viewport = parent as Flickable;
@@ -3133,7 +3247,7 @@ Popup {
         // An entry of the Free menu once the menu has closed (chosen by hand, or closed): the menu's header, which
         // opens it again, so the step keeps its callout. The same for a toolbar's More chart options.
         const via = panel.current.via || (panel.current.target.startsWith("parameters.freeHeader.") ? "parameters.freeHeader" : panel.moreOf(panel.current.target));
-        const opener = via ? ItemLocator.find(window, via) : null;
+        const opener = via ? ItemLocator.find(window, via) : panel.takenAwayBy();
         return shown(opener) ? opener : null;
     }
 
@@ -3153,9 +3267,12 @@ Popup {
     // stays for what the user can bring back (another page, tab or side, a closed menu, a filtered row, a folded group)
     // and while it says why Next waits.
     function isAbsent(window, target) {
+        return panel.isGone(window, target) && (panel.step > panel.foundUpTo || panel.locate(target, false) !== null || ItemLocator.findAnywhere(window, target) !== null);
+    }
+    function isGone(window, target) {
         const control = panel.locate(target, false) ?? ItemLocator.findAnywhere(window, target);
         if (control === null)
-            return panel.step > panel.foundUpTo && !(target.startsWith("parameters.") && panel.parameterNamed(target.split("@")[1] ?? "") !== null);
+            return !(target.startsWith("parameters.") && panel.parameterNamed(target.split("@")[1] ?? "") !== null);
         return !control.visible && panel.onCurrentTabs(control) && !panel.behindOtherSide(control) && !panel.ancestors(control).some(ancestor => ancestor instanceof SideBarGroup && ancestor.collapsed);
     }
 
@@ -3911,6 +4028,8 @@ Popup {
     property bool targetAbsent: false
     // The furthest step of this run whose control was on screen.
     property int foundUpTo: -1
+    // The sidebar group each of those steps had its control in, by step.
+    property var groupsFound: ({})
     // The card lies over controls this step does not use, so that it can point at its target.
     property bool yielded: false
     // It also lies over other rows of the target's table or over its dialog.
@@ -4071,8 +4190,11 @@ Popup {
         panel.placedTarget = item;
         panel.placedDialog = item ? panel.dialogOwner(panel.popupOf(item)) : null;
         panel.placedStep = panel.step;
-        if (item)
+        if (item) {
             panel.foundUpTo = Math.max(panel.foundUpTo, panel.step);
+            if (!(panel.step in panel.groupsFound))
+                panel.groupsFound[panel.step] = panel.groupOf(item);
+        }
         const page = panel.current.page;
         const label = target && !item ? panel.pageLabel(window, page) : "";
         // Worked out here and after the search, and given to the card once: its height follows them.
@@ -4834,6 +4956,7 @@ Popup {
                 // The page, then its Load ▾ menu once the page has built it and it can load.
                 AppState.open(panel.pages[job.kind === "structure" ? "structure" : "experiment"]);
                 const load = panel.menuButton(panel.webEntries[job.kind]);
+                panel.unfold(load);
                 if (load !== null && load.enabled && ItemLocator.shown(load)) {
                     panel.press(load);
                     RunLog.note(`tutorial download ${job.kind} ${job.entry}: Load menu opened`);
@@ -4981,8 +5104,10 @@ Popup {
                 stop();
                 return;
             }
-            if (panel.stepTarget())
+            if (panel.stepTarget()) {
+                panel.openControl();
                 panel.revealControl();
+            }
             const now = panel.placeOf(panel.revealed);
             const missing = now === "none" && panel.stepTarget(), elapsed = Date.now() - since;
             if (now !== last) {
@@ -4994,6 +5119,8 @@ Popup {
             if ((!rests || missing) && elapsed < (missing ? 3000 : 6000))
                 return;
             stop();
+            panel.toOpen = false;
+            panel.tabToOpen = false;
             if (panel.shownStep !== panel.step && panel.tutorial !== null)
                 RunLog.note(`tutorial ${panel.tutorial.id}: step ${panel.step + 1 - panel.firstStep} of ${panel.stepCount}`);
             panel.shownStep = panel.step;

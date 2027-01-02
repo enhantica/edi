@@ -153,11 +153,11 @@ Flickable {
     // The rows as a list model, each row's cells in one string, as the list's selection model needs a model it can
     // index.
     readonly property string cellSeparator: "\u001f"
-    ListModel {
+    ReportRowsModel {
         id: rowModel
     }
-    // Rebuilt in place: a row keeps its delegate while it exists, and only rows past the new end are removed.
-    onRowsChanged: ApplicationInfo.reportTableRowsChanged()
+    // Rebuilt in place, in one change: a row keeps its delegate while it exists, and only rows past the new end are removed.
+    onRowsChanged: rowModel.setRows(rows.map(line => line.join(cellSeparator)))
 
     // The cells size themselves from `layout`, so the list sets no column widths.
     EaComponents.ListView {

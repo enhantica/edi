@@ -21,7 +21,10 @@ def test_calibrated_angle_survives_the_python_save_and_reopen(tmp_path, authored
     original = experiment.read_text(encoding='utf-8')
     instrument_record = LISTED.search(original)
     assert instrument_record, 'The fixture records an independent calibrated value for the term'
-    expected = float(instrument_record[1]) if authored == 'omitted' else 0
+    # The angle is computed from the file's term, and a computed value has six digits (ADR-0152).
+    listed = float(instrument_record[1])
+    expected = float(f'{listed:.6g}') if authored == 'omitted' else 0
+    assert float(f'{listed:.6g}') == pytest.approx(listed, rel=1e-15), 'Only the last bit moves'
     replacement = '' if authored == 'omitted' else f'{TERM} 0'
     changed, writes = SCALAR.subn(replacement, original, count=1)
     assert writes == 1, 'The witness changes exactly the calibrated scalar, leaving its record'
@@ -31,6 +34,6 @@ def test_calibrated_angle_survives_the_python_save_and_reopen(tmp_path, authored
         edi.Project.load(source).save()
         observed = SCALAR.search(experiment.read_text(encoding='utf-8'))
         assert observed and float(observed[1].split('(')[0]) == expected, (
-            'Save and reopen preserve every digit of the instrument-listed value for a missing '
-            'scalar and preserve zero for an expressly zero scalar'
+            'Save and reopen give a missing scalar the instrument-listed value to six significant '
+            'digits and preserve zero for an expressly zero scalar'
         )

@@ -94,17 +94,24 @@ function structureProblem(actual, expected) {
                          ["_expanded_atom_site.", "_geom_bond."], "structure");
 }
 
-// A save keeps a given 90. as typed (ADR-0152 point 7); the reference writer wrote 90.
+// A save keeps a given 90. or 6.0 as typed (ADR-0152 point 7); the reference writer wrote 90 and 6.
 function withoutEndPoints(text) {
-    return text.replace(/(^|[ \t])(-?\d+)\.(?=[ \t(]|$)/gm, "$1$2");
+    return text.replace(/(^|[ \t])(-?\d+)(?:\.0*|(\.\d*[1-9])0+)(?=[ \t(]|$)/gm, (all, before, whole, part) =>
+        before + whole + (part ?? ""));
 }
 
-// Where the text and the given file differ in such a point: a single item that lost it though the reference has it, and
-// a single item or a table's number that got one the file does not give.
+// Where the text and the given file differ in such an end: a line that lost it though the reference has the line, and
+// a single item or a table's number that got a point the file does not give. Only a parameter keeps its typed digits:
+// these two are settings, and the app writes their numbers in the short form, as it does a table's number without the
+// bracket of a fitted value.
+const settings = ["_geom.min_bond_distance_cutoff", "_peak_profile.cutoff_widths"];
 function lostEndPoints(text, source, reference) {
-    const held = text.split("\n"), known = withoutEndPoints(reference).split("\n");
-    return source.split("\n").filter(line => /^_\S+[ \t]+-?\d+\.$/.test(line) &&
-        known.includes(withoutEndPoints(line)) && !held.includes(line)).concat(addedEndPoints(text, source));
+    const kept = line => line.startsWith("_") ? line :
+        line.split(" ").map(word => word.includes("(") ? word : withoutEndPoints(word)).join(" ");
+    const held = text.split("\n").map(kept), known = withoutEndPoints(reference).split("\n");
+    return source.split("\n").filter(line => withoutEndPoints(line) !== line &&
+        !settings.includes(line.split(/[ \t]/)[0]) && known.includes(withoutEndPoints(line)) &&
+        !held.includes(kept(line))).concat(addedEndPoints(text, source));
 }
 function pointed(text) {
     return text.split(/[\s(]+/).filter(word => /^-?\d+\.$/.test(word));

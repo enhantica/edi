@@ -67,17 +67,24 @@ Item {
         property bool showFree: false
 
         function init() {
+            selector = Turn.begin(test, Probe, message => test.warn(message));
             // The shared native host names the row it gives; in an ordinary run Qt Test names the same row itself.
-            selector = Turn.begin(test, Probe, message => test.warn(message)) || name + "::" + qtest_results.functionName + (qtest_results.dataTag ? ":" + qtest_results.dataTag : "");
+            if (selector === "")
+                selector = name + "::" + qtest_results.functionName + (qtest_results.dataTag ? ":" + qtest_results.dataTag : "");
         }
         function cleanup() {
             const dialogs = Probe.objectsWithProperty(host, "opened").concat(Probe.objectsWithProperty(host.contentItem, "opened"));
             for (const dialog of new Set(dialogs))
                 if (dialog.opened && typeof dialog.close === "function")
                     dialog.close();
+            // Before: the next row began at once. After: once the closed window has faded out, as it takes clicks till then.
+            tryVerify(() => !host.Overlay.overlay.visible, 2000, "Every closed window has left before the next row's input");
             showFree = false;
             Session.closeProject();
-            Turn.end(Turn.permitPath(Qt.application.arguments) === "" ? "" : selector, message => test.warn(message));
+            // In an ordinary run no row was given, so none is handed back.
+            if (Turn.permitPath(Qt.application.arguments) === "")
+                selector = "";
+            Turn.end(selector, message => test.warn(message));
         }
         function tap(control, point = null) {
             tryVerify(() => control && control.enabled && Ui.exposed(control), 1000, "The real control is enabled and exposed: " + control?.objectName);

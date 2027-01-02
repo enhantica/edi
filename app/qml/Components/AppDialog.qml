@@ -32,6 +32,13 @@ EaElements.Dialog {
     property bool closing: false
     onAboutToHide: closing = true
     onClosed: closing = false
+    Connections {
+        target: dialog.parent?.Window.window ?? null
+        enabled: dialog.closing
+        function onActiveFocusItemChanged(): void {
+            PopupRetirement.followFocus(dialog);
+        }
+    }
     // Modal without the base's veil: the window behind stays as it is (the owner, 2026-12-08).
     T.Overlay.modal: Item {}
 

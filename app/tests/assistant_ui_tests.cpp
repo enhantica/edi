@@ -2588,6 +2588,53 @@ private slots:
         QCOMPARE(table->cellAt(1, 0).format().background().color(), base);
         QCOMPARE(changes.size(), 1);
     }
+    // Qt reads a run without a possible break to its end for each of its lines: 256 KB took about ten seconds.
+    void aLongRunWithoutABreakIsLaidOutAtOnce_data() {
+        QTest::addColumn<bool>("markdown");
+        QTest::addColumn<QString>("source");
+        QTest::addColumn<bool>("anywhere");
+        const QString run(256 * 1024, u'x');
+        for (const bool markdown : {true, false}) {
+            const QString kind = markdown ? "reply, " : "user's message, ";
+            QTest::newRow(qPrintable(kind + "a long run")) << markdown << run << true;
+            QTest::newRow(qPrintable(kind + "a long run between words")) << markdown << "Some words " + run + " and more" << true;
+            QTest::newRow(qPrintable(kind + "a long address")) << markdown << "See https://example.org/" + QString(8000, u'a') << false;
+            QTest::newRow(qPrintable(kind + "the longest run kept with the words")) << markdown << QString(8192, u'x') << false;
+            QTest::newRow(qPrintable(kind + "one more letter")) << markdown << QString(8193, u'x') << true;
+            QTest::newRow(qPrintable(kind + "many words")) << markdown << QString("word ").repeated(50000).trimmed() << false;
+            QTest::newRow(qPrintable(kind + "Chinese")) << markdown << QString(20000, QChar(0x4e2d)) << false;
+        }
+    }
+    void aLongRunWithoutABreakIsLaidOutAtOnce() {
+        QFETCH(bool, markdown);
+        QFETCH(QString, source);
+        QFETCH(bool, anywhere);
+        QQmlApplicationEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\nTextEdit { width: 560; readOnly: true; wrapMode: TextEdit.Wrap }", QUrl());
+        QScopedPointer<QObject> object(component.create());
+        auto* editor = qobject_cast<QQuickItem*>(object.data());
+        QVERIFY2(editor, qPrintable(component.errorString()));
+        auto* target = editor->property("textDocument").value<QQuickTextDocument*>();
+        edi_app::AssistantMarkdown shown(editor);
+        shown.setEditor(editor);
+        shown.setDocument(target);
+        shown.setMarkdown(markdown);
+        QElapsedTimer clock;
+        clock.start();
+        shown.setSource(source);
+        QVERIFY(target->textDocument()->size().height() > 0);
+        QVERIFY2(clock.elapsed() < 3000, qPrintable(QString::number(clock.elapsed())));
+        QCOMPARE(target->textDocument()->toPlainText(), source);
+        QCOMPARE(shown.selectedSource(3, 40), source.mid(3, 37));
+        QCOMPARE(target->textDocument()->defaultTextOption().wrapMode() == QTextOption::WrapAnywhere, anywhere);
+        // The next message in the same row has its words whole again, and the one before is not laid out for it once more.
+        clock.restart();
+        shown.setSource("Short words");
+        QVERIFY(target->textDocument()->size().height() > 0);
+        QVERIFY2(clock.elapsed() < 3000, qPrintable(QString::number(clock.elapsed())));
+        QCOMPARE(target->textDocument()->defaultTextOption().wrapMode(), QTextOption::WrapAtWordBoundaryOrAnywhere);
+    }
     // Reports older conversations saved as plain text, each with every parameter's value.
     void savedFitReportIsShownAsTables_data() {
         QTest::addColumn<QString>("file");
@@ -3403,6 +3450,75 @@ private slots:
         if (route == QLatin1String("report")) QVERIFY2(session->lastError().endsWith(QStringLiteral("Choose a new name.")), qPrintable(session->lastError()));
     }
 
+    void aClickIntoTheChatOutlastsADialog_data() {
+        QTest::addColumn<QString>("way");
+        for (const char* way : {"Escape", "OK", "Cancel", "cross", "outside"}) QTest::newRow(way) << QString(way);
+    }
+    // A dialog gave the focus back at the end of its fade, and what was typed into the chat from then on was lost.
+    void aClickIntoTheChatOutlastsADialog() {
+        QFETCH(QString, way);
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        const auto restore = offlinePeer(QJsonArray{}, storage.filePath("instructions.txt"));
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        QQmlComponent component(&engine);
+        component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(window);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        const auto discardRecovery = discardUntitledRecoveryOnExit(*session);
+        QVERIFY(session->hasProject() || session->startUntitledProject());
+        QVERIFY(openWorkflowTab(*window, "project", true));
+        auto* assistant = session->assistant();
+        assistant->signIn();
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+        const auto click = [&](const QQuickItem* item) { QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneBox(*item).center().toPoint()); };
+        const auto type = [&](const char* text) { for (; *text; ++text) QTest::keyClick(window, *text); };
+        const auto named = [&](const char* name) { return namedItem(window->contentItem(), QString::fromLatin1(name)); };
+        QQuickItem *toggle = nullptr, *message = nullptr;
+        QTRY_VERIFY(take(toggle, named("assistant.toggle")) && toggle->isVisible() && toggle->isEnabled());
+        click(toggle);
+        const auto* popup = window->findChild<QObject*>("assistant.popup");
+        QTRY_VERIFY(popup && popup->property("opened").toBool() && take(message, named("assistant.composer")) && message->isEnabled());
+        toggle->forceActiveFocus();  // opened from elsewhere in the window
+        QQmlComponent maker(&engine);
+        // Its fade is longer than edi's own, so that the typing surely starts within it.
+        maker.setData(R"(import QtQuick
+import QtQuick.Controls
+import edi.app
+AppDialog {
+    readonly property Item cross: closes
+    readonly property Item ok: opened ? standardButton(Dialog.Ok) : null
+    readonly property Item cancel: opened ? standardButton(Dialog.Cancel) : null
+    x: 50; width: 400; height: 250; focus: true
+    standardButtons: Dialog.Ok | Dialog.Cancel
+    exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: 1000 } }
+    Button { id: closes; onClicked: close() }
+})", QUrl());
+        QScopedPointer<QObject> dialog(maker.createWithInitialProperties({{"parent", QVariant::fromValue(window->contentItem())}}));
+        QVERIFY2(dialog, qPrintable(maker.errorString()));
+        QVERIFY(QMetaObject::invokeMethod(dialog.data(), "open"));
+        QTRY_VERIFY(dialog->property("opened").toBool() && dialog->property("activeFocus").toBool());
+        if (way == "Escape") QTest::keyClick(window, Qt::Key_Escape);
+        else if (way == "outside") QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, QPoint(5, window->height() / 2));
+        else click(dialog->property(way.toLower().toLatin1().constData()).value<QQuickItem*>());
+        QTRY_VERIFY(!dialog->property("opened").toBool());
+        click(message);
+        QVERIFY(message->hasActiveFocus());
+        type("ab");
+        QVERIFY(dialog->property("visible").toBool());
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QTest::qWait(50);
+        type("cd");
+        QCOMPARE(message->property("text").toString(), QString("abcd"));
+    }
     // The chat opens by itself for an answer or a question. A cell value the user is typing then keeps the keyboard and is
     // not entered half typed; with no field in use, or opened by the user, the chat takes the keyboard.
     void chatLeavesTheKeyboard_data() {
@@ -7817,10 +7933,13 @@ private slots:
         const QString file = QString::fromStdString(dir) + "/experiments/d20.edi";
         QString text = fileText(file);
         QVERIFY(text.contains("_peak_profile.function cwl_tch_pseudo_voigt\n"));
-        QVERIFY(text.contains("_instrument_profile.broad_lorentz_y 0\n"));
+        // Found by its name: how the file writes the number is no part of this case.
+        const auto lorentz = QRegularExpression(R"(^_instrument_profile\.broad_lorentz_y[ \t]+(\S+)\n)", QRegularExpression::MultilineOption)
+                                 .match(text);
+        QVERIFY2(lorentz.hasMatch(), "The project names its Lorentzian width");
+        QCOMPARE(lorentz.captured(1).section('(', 0, 0).toDouble(), 0.0);
         text.replace("_peak_profile.function cwl_tch_pseudo_voigt\n", "_peak_profile.function cwl_tch_pseudo_voigt_fcj\n");
-        text.replace("_instrument_profile.broad_lorentz_y 0\n",
-                     "_instrument_profile.broad_lorentz_y 0\n_instrument_profile.asym_fcj_sl 0\n_instrument_profile.asym_fcj_dl 0\n");
+        text.replace(lorentz.captured(), lorentz.captured() + "_instrument_profile.asym_fcj_sl 0\n_instrument_profile.asym_fcj_dl 0\n");
         QFile out(file);
         QVERIFY(out.open(QIODevice::WriteOnly | QIODevice::Truncate));
         out.write(text.toUtf8());
@@ -13908,16 +14027,14 @@ private slots:
         if (QTest::currentTestFailed()) return;
         QCOMPARE(out.size(), 1);
         qInfo().noquote() << QJsonDocument(out.at(0)).toJson(QJsonDocument::Compact).left(600);
-        const auto report = out.at(0).value("report").toObject();
-        QCOMPARE(report.value("status").toString(), QString("refused"));
-        QCOMPARE(report.value("reason").toString(), QString("no_eligible_parameter"));
-        // The moments depend on a magnetic scale that is neither tied nor fitted, so the report names it.
+        // Before: the refusal was looked for in a report. After: in the answer itself, with its words, since a fit refused
+        // before its first step has no report. The moments depend on the magnetic scale, so the answer names its phase.
+        QCOMPARE(out.at(0).value("status").toString(), QString("refused"));
         QCOMPARE(subset.size(), 1);
-        const auto held = report.value("held").toArray();
-        QVERIFY(std::any_of(held.begin(), held.end(), [&](const auto& row) {
-            return row.toObject().value("path") == subset.at(0) &&
-                   row.toObject().value("rule").toString() == "structure.scale:magnetic_scale_relation_alone";
-        }));
+        QVERIFY(subset.at(0).toString().contains("ceb6_55_360"));
+        const QString message = out.at(0).value("message").toString();
+        QVERIFY2(message.startsWith("There is nothing to fit."), qPrintable(message));
+        QVERIFY2(message.contains("scale of the magnetic phase ceb6_55_360 is held"), qPrintable(message));
         QCOMPARE(after, before);
         QVERIFY(!follows);
         QVERIFY2(left == opened, qPrintable(stagedDifference(opened, left)));
@@ -14131,8 +14248,12 @@ private slots:
             QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, sceneBox(*tab).center().toPoint());
             QTRY_VERIFY(take(button, namedItem(window.contentItem(), "statusBar.fit.button")) && button->isVisible() && button->isEnabled());
             QTRY_VERIFY2_WITH_TIMEOUT(takesPresses(window), "The page stands before the user presses", 2000);
+            // A short fit may end before the next look, so its start is heard.
+            bool started = false;
+            const auto hears = connect(fit, &edi_app::FitViewModel::runningChanged, this, [&] { started = started || fit->running(); });
+            const auto deaf = qScopeGuard([&] { QObject::disconnect(hears); });
             QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, sceneBox(*button).center().toPoint());
-            QTRY_VERIFY(fit->running());
+            QTRY_VERIFY2(started, "The user's own fit starts");
             // A connection made after this ends each turn without a tool call.
             qputenv("EDI_UI_TURN_END", R"({"status":"completed","error":null})");
             if (disconnect) assistant->disconnectAccount();

@@ -56,6 +56,10 @@ one engine/app graph, and packs one content-named app folder. An explicit `multi
 build argument still omits packing; removed/unknown targets refuse before compilation.
 The owner-thread executor remains an internal test capability, not a browser product variant.
 
+The page's main thread never waits for a thread that may not run yet: a browser starts one beyond those loaded with the
+page only when the main thread is free, so such a wait never ends. What the main thread needs at once runs on it, or on
+a thread started with the page.
+
 Quick 3D browser meshes retain their existing synchronous construction; removing the serial
 target does not change scene rendering or introduce an unrelated geometry change.
 

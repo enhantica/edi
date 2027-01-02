@@ -287,6 +287,7 @@
   {"source": "app/src/project_view_model.cpp", "function": "ProjectViewModel::stageScan", "calls": {"open": 3}},
   {"source": "app/src/recovery_copy.cpp", "function": "", "calls": {"RecoveryEntry::write": 1}},
   {"source": "app/src/recovery_copy.hpp", "function": "", "calls": {"write": 1}},
+  {"source": "app/src/report_view_model.cpp", "function": "ReportViewModel::saveReport", "calls": {"QString::fromUtf8().remove": 1}},
   {"source": "app/src/row_table_model.cpp", "function": "RowTableModel::setTableRows", "calls": {"rows_.remove": 1}},
   {"source": "app/src/run_log.cpp", "function": "", "calls": {"RunLog::write": 1}},
   {"source": "app/src/run_log.cpp", "function": "handle_message", "calls": {"g_log->write": 1}},

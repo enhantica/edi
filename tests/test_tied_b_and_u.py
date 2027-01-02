@@ -161,6 +161,7 @@ def test_no_report_is_written_through_a_linked_folder(reported, tmp_path):
         project = edi.Project.load(reported)
     assert_held(project.report.save_html)
     assert_held(lambda: project.report.save_html(reported / REPORT))
+    assert_held(lambda: project.report.save_html(outside / Path(REPORT).name))
     assert files(outside) == before
 
 

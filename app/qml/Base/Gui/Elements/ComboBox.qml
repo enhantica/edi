@@ -187,6 +187,17 @@ T.ComboBox {
     }
 
     popup: T.Popup {
+        id: optionsPopup
+
+        // In the popup, which is made only once it opens.
+        Connections {
+            target: control.Window.window
+            enabled: optionsPopup.visible && !optionsPopup.opened
+            function onActiveFocusItemChanged(): void {
+                PopupRetirement.followFocus(optionsPopup);
+            }
+        }
+
         y: control.editable ? control.height - 5 : 0
         width: control.width
         height: Math.min(contentItem.implicitHeight, control._windowHeight() - topMargin - bottomMargin)

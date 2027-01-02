@@ -5,6 +5,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import tempfile
 from collections import defaultdict
@@ -111,8 +112,53 @@ def asset(site, source, prefix):
     return path
 
 
+def portraits(rows):
+    """The photo and the contributors' pictures on the About page (ADR-0092)."""
+    return [
+        row
+        for row in rows
+        if row['document'] == 'about/index.html' and '/assets/about/' in row['source']
+    ]
+
+
+def figures(rows):
+    """Every content image but the portraits: what has a light and a dark variant and a border."""
+    people = [id(row) for row in portraits(rows)]
+    return [row for row in rows if id(row) not in people]
+
+
+def test_about_page_shows_each_person_with_one_picture_in_both_schemes(images):
+    site, prefix, rows = images
+    listed = re.findall(
+        r'^  github: (\S+)$',
+        (ROOT / 'website/contributors.yml').read_text(encoding='utf-8'),
+        re.MULTILINE,
+    )
+    people = {'andrew-sazonov.jpg', *(f'contributors/{login}.png' for login in listed)}
+    expected = {site / 'assets/about' / name for name in people}
+    shown = {'light': {}, 'dark': {}}
+    for row in portraits(rows):
+        assert row['visible'] and row['loaded'], 'ADR-0092: every portrait is shown and loads'
+        shown[row['theme']][asset(site, row['source'], prefix)] = row
+    assert set(shown['light']) == set(shown['dark']) == expected, (
+        'ADR-0092: the About page shows the photo and each listed contributor, '
+        'the same pictures in both schemes'
+    )
+    for path in expected:
+        light, dark = shown['light'][path], shown['dark'][path]
+        if path.parent.name == 'contributors':
+            assert light['borderWidth'] > 0 and light['border'] != dark['border'], (
+                'ADR-0092: a contributor has a thin border that takes the colours of the scheme'
+            )
+        else:
+            assert light['borderWidth'] == dark['borderWidth'] == 0, (
+                'ADR-0092: the photo is a plain circle without a border'
+            )
+
+
 def test_every_content_image_resolves_distinct_scheme_variants(images):
     site, prefix, rows = images
+    rows = figures(rows)
     groups = defaultdict(lambda: defaultdict(set))
     for row in rows:
         identity = row['document'], row['key']
@@ -141,7 +187,7 @@ def test_every_content_image_resolves_distinct_scheme_variants(images):
 
 
 def test_every_image_border_has_a_small_step_in_the_required_direction(images):
-    _, _, rows = images
+    rows = figures(images[2])
     colours = defaultdict(lambda: defaultdict(set))
     for row in rows:
         if not row['visible']:
@@ -166,6 +212,7 @@ def test_every_image_border_has_a_small_step_in_the_required_direction(images):
 
 def capture_plan(images):
     site, prefix, rows = images
+    rows = figures(rows)
     path = Path(
         os.environ.get('EDI_DOCS_CAPTURE_MANIFEST', str(site / 'assets/capture-manifest.json'))
     )
@@ -246,4 +293,9 @@ def test_required_image_slots_and_decoding_reach_the_browser_witness(tmp_path, f
         test_every_image_border_has_a_small_step_in_the_required_direction(witness)
         assert all('hero' not in row['source'] for row in witness[2]), (
             'The valid landing hero control must use ordinary asset names'
+        )
+        shown = [Path(row['source']).name for row in witness[2] if row['visible']]
+        assert sorted(shown) == ['diagram.png', 'diagram.png', 'ordinary.png', 'ordinary.png'], (
+            'A picture drawn inside a content SVG counts in both schemes, like an ordinary one; '
+            "the seasonal picture of the site's logo in the menu does not"
         )

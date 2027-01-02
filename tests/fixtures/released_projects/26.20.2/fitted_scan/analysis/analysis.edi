@@ -1,0 +1,61 @@
+_minimizer.type "crysta (lm)"
+_minimizer.descent fast_descent
+_minimizer.chi_square_tolerance 0.0001
+
+_fitting_mode.type sequential
+
+loop_
+_alias.id
+_alias.parameter_unique_name
+biso_Co1 cosio.atom_site.Co1.adp_iso
+biso_Co2 cosio.atom_site.Co2.adp_iso
+
+loop_
+_constraint.id
+_constraint.expression
+biso_Co2 "biso_Co2 = biso_Co1"
+
+_sequential_fit.data_dir experiments/d20_scan
+_sequential_fit.file_pattern *.dat
+_sequential_fit.reverse false
+
+loop_
+_sequential_fit_extract.id
+_sequential_fit_extract.target
+_sequential_fit_extract.pattern
+_sequential_fit_extract.required
+temperature diffrn.ambient_temperature "^TEMP\s+([0-9.]+)" true
+
+_edi.schema_version 3
+
+_fit_result.result_kind deterministic
+_fit_result.success true
+_fit_result.message "done (experiments/d20_scan/all594842.dat)"
+_fit_result.exit_reason done
+_fit_result.stopping_rule chi_square_change
+_fit_result.stopping_value 0.00000795247
+_fit_result.last_shift_su 0.0166763
+_fit_result.scope scan
+
+loop_
+_fit_parameter_correlation.id
+_fit_parameter_correlation.source_kind
+_fit_parameter_correlation.parameter_unique_name_i
+_fit_parameter_correlation.parameter_unique_name_j
+_fit_parameter_correlation.correlation
+_fit_parameter_correlation.file_path
+1 deterministic cosio.cell.length_a cosio.cell.length_b 0.62 all594687.dat
+2 deterministic cosio.cell.length_a cosio.cell.length_c 0.61 all594687.dat
+3 deterministic cosio.cell.length_a d20.linked_structure.cosio.scale -0.018 all594687.dat
+4 deterministic cosio.cell.length_a d20.instrument.calib_twotheta_offset 0.83 all594687.dat
+5 deterministic cosio.cell.length_a d20.instrument_profile.broad_gauss_w 0.049 all594687.dat
+6 deterministic cosio.cell.length_b cosio.cell.length_c 0.60 all594687.dat
+7 deterministic cosio.cell.length_b d20.linked_structure.cosio.scale 0.015 all594687.dat
+8 deterministic cosio.cell.length_b d20.instrument.calib_twotheta_offset 0.83 all594687.dat
+9 deterministic cosio.cell.length_b d20.instrument_profile.broad_gauss_w -0.060 all594687.dat
+10 deterministic cosio.cell.length_c d20.linked_structure.cosio.scale -0.012 all594687.dat
+11 deterministic cosio.cell.length_c d20.instrument.calib_twotheta_offset 0.82 all594687.dat
+12 deterministic cosio.cell.length_c d20.instrument_profile.broad_gauss_w -0.021 all594687.dat
+13 deterministic d20.linked_structure.cosio.scale d20.instrument.calib_twotheta_offset 0.0017 all594687.dat
+14 deterministic d20.linked_structure.cosio.scale d20.instrument_profile.broad_gauss_w 0.23 all594687.dat
+15 deterministic d20.instrument.calib_twotheta_offset d20.instrument_profile.broad_gauss_w -0.0020 all594687.dat

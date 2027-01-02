@@ -1034,20 +1034,24 @@ if not _DATA_DIR.is_dir():
     _DATA_DIR = _here.parent.parent / 'data'
 
 
+def _same_folder(one: _Path, other: _Path) -> bool:
+    """Whether both name one folder: the file system decides, links and letter case included."""
+    try:
+        return one.samefile(other)
+    except OSError:  # a folder that is not there yet
+        return False
+
+
 def _lies_in(path: _Path, folder: str) -> bool:
     """Whether ``path`` is in ``folder`` as it is written, or where its links lead.
 
-    The file system compares the folders, so another letter case is the same folder where it is.
+    A file beside the saved reports counts too, where ``reports`` is a link that leads outside.
     """
     as_written = _Path(_os.path.abspath(path))  # noqa: PTH100 - takes out '..', follows no link
-    for place in (as_written, path.resolve()):
-        for parent in place.parents:
-            try:
-                if parent.samefile(folder):
-                    return True
-            except OSError:  # a folder that is not there yet
-                continue
-    return False
+    parents = [*as_written.parents, *path.resolve().parents]
+    return any(_same_folder(parent, _Path(folder)) for parent in parents) or _same_folder(
+        path.parent, _Path(folder) / 'reports'
+    )
 
 
 class Report:

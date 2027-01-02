@@ -422,7 +422,8 @@ TestCase {
         verify(SettingsProof.type(editor, "6.25"), "Actual key input goes to the coefficient popup in its app window");
         verify(SettingsProof.key(editor, Qt.Key_Return), "Return commits the popup's typed value");
         popup.close();
-        tryCompare(popup, "opened", false, 2000, "Closing the value popup releases input for coefficient removal");
+        // Before: the wait ended when the popup began to fade, and a click in the fade was lost. After: it is gone.
+        tryVerify(() => !popup.visible && !popup.opened, 2000, "Closing the value popup releases input for coefficient removal");
         compare(Probe.rows(terms)[0].coef.value, 6.25, "Actual keyboard input plus Return commits the independently entered background coefficient; actual first term=" + JSON.stringify(Probe.rows(terms)[0]));
         const list = control("background.terms");
         Ui.scrollIntoView(list);
@@ -449,7 +450,7 @@ TestCase {
         verify(SettingsProof.type(editor, "6.25"), "Type-cancel begins with a real keyboard edit in the popup");
         verify(SettingsProof.key(editor, Qt.Key_Return), "Return commits the changed value before type confirmation");
         valuePopup.close();
-        tryCompare(valuePopup, "opened", false, 2000, "Closing the value popup releases input for choosing the background type");
+        tryVerify(() => !valuePopup.visible && !valuePopup.opened, 2000, "Closing the value popup releases input for choosing the background type");
         compare(Probe.rows(terms)[0].coef.value, 6.25, "Type-cancel must witness a real prior numeric edit");
         const selector = control("background.type");
         verify(selector !== null, "Coefficient backgrounds must retain the type selector");

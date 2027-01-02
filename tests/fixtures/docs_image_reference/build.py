@@ -44,6 +44,9 @@ def build(root, fault=None):
                         payload = png(colour, incomplete_pixels=True)
                 target.write_bytes(payload)
             images.append({'theme': theme, 'path': relative})
+    season = site / 'assets/wordmark/season.png'
+    season.parent.mkdir(parents=True)
+    season.write_bytes(png((200, 40, 40)))
     hidden = 'figure.ed-landing__preview {display:none}' if fault == 'hidden-slot' else ''
     html = (
         """<html><head><link rel="canonical" href="https://example.invalid/"></head>
@@ -62,7 +65,9 @@ body[data-md-color-scheme=slate] [data-theme=light] {display:none}
  onclick="document.body.dataset.mdColorScheme='default'">
 <input type="radio" data-md-color-scheme="slate"
  onclick="document.body.dataset.mdColorScheme='slate'">
-<main><article><figure class="ed-landing__preview">
+<main><nav><svg class="ed-wordmark" width="20" height="20">
+<image href="assets/wordmark/season.png" width="20" height="20"/>
+</svg></nav><article><figure class="ed-landing__preview">
 <img data-theme="light" src="assets/gui/ordinary.png" alt="Application preview">
 <img data-theme="dark" src="assets/gui/dark/ordinary.png" alt="Application preview">
 </figure><figure><svg width="102" height="52">

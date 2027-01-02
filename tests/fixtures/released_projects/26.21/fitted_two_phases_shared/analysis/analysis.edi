@@ -1,0 +1,123 @@
+_minimizer.type crysta
+
+_fitting_mode.type joint
+
+loop_
+_alias.id
+_alias.parameter_unique_name
+biso_ferrite ferrite.atom_site.Fe.adp_iso
+biso_austenite austenite.atom_site.Fe.adp_iso
+
+loop_
+_constraint.id
+_constraint.expression
+1 "biso_austenite = biso_ferrite"
+
+loop_
+_joint_fit.experiment_id
+_joint_fit.weight
+expt_n2 0.5
+expt_s2 0.5
+
+loop_
+_parametric_fit_shared.parameter_unique_name
+expt_s2.linked_structure.ferrite.scale
+expt_s2.linked_structure.austenite.scale
+
+_edi.schema_version 3
+
+loop_
+_fit_parameter.id
+_fit_parameter.start_value
+_fit_parameter.start_uncertainty
+_fit_parameter.start_tied
+structure.ferrite.Fe.adp_iso 0.5 . .
+expt_n2.broad_gauss_sigma_1 1000 . .
+expt_s2.broad_gauss_sigma_1 1000 . .
+expt_s2.ferrite.scale 400 . .
+expt_s2.austenite.scale 100 . .
+
+_fit_result.result_kind deterministic
+_fit_result.success true
+_fit_result.message done
+_fit_result.iterations 4
+_fit_result.fitting_time 0.0682232
+_fit_result.reduced_chi_square 95.8529
+_fit_result.objective_name chi_square
+_fit_result.objective_value 89622.5
+_fit_result.n_data_points 940
+_fit_result.n_parameters 116
+_fit_result.n_free_parameters 5
+_fit_result.degrees_of_freedom 935
+_fit_result.covariance_available true
+_fit_result.exit_reason done
+_fit_result.prof_r_factor 0.109403
+_fit_result.prof_wr_factor 0.265966
+_fit_result.prof_wr_expected 0.0271658
+_fit_result.prof_cr_factor 0.118706
+_fit_result.prof_cwr_factor 0.277635
+_fit_result.profile_function tof_pseudo_voigt
+_fit_result.background_function line-segment
+_fit_result.descent fast_descent
+_fit_result.stopping_rule chi_square_change
+_fit_result.stopping_value 0.00000377888
+_fit_result.last_shift_su 0.0477276
+_fit_result.scope joint
+
+loop_
+_fit_result_bank.experiment_id
+_fit_result_bank.n_data_points
+_fit_result_bank.prof_wr_factor
+_fit_result_bank.chi_square
+_fit_result_bank.prof_r_factor
+_fit_result_bank.prof_wr_expected
+_fit_result_bank.prof_cr_factor
+_fit_result_bank.prof_cwr_factor
+expt_n2 470 0.340653 70642 0.101807 0.0276381 0.110676 0.347475
+expt_s2 470 0.169812 18980.5 0.116916 0.0265791 0.126618 0.181273
+
+loop_
+_fit_result_phase.experiment_id
+_fit_result_phase.structure_id
+_fit_result_phase.bragg_r_factor
+_fit_result_phase.f_r_factor
+expt_n2 ferrite 0.0960755 0.0731938
+expt_n2 austenite 0.0586506 0.063673
+expt_s2 ferrite 0.0373251 0.0295686
+expt_s2 austenite 0.0539496 0.051011
+
+loop_
+_fit_result_parameter.id
+_fit_result_parameter.value
+_fit_result_parameter.uncertainty
+ferrite.atom_site.Fe.adp_iso 1.453 0.073
+expt_n2.instrument_profile.broad_gauss_sigma_1 1317 50
+expt_s2.linked_structure.ferrite.scale 348.7 9.5
+expt_s2.instrument_profile.broad_gauss_sigma_1 1408 45
+expt_s2.linked_structure.austenite.scale 88.0 2.5
+
+loop_
+_fit_start_state.id
+_fit_start_state.uncertainty
+structure.ferrite.Fe.adp_iso none
+expt_n2.broad_gauss_sigma_1 none
+expt_s2.broad_gauss_sigma_1 none
+expt_s2.ferrite.scale none
+expt_s2.austenite.scale none
+
+loop_
+_fit_parameter_correlation.id
+_fit_parameter_correlation.source_kind
+_fit_parameter_correlation.parameter_unique_name_i
+_fit_parameter_correlation.parameter_unique_name_j
+_fit_parameter_correlation.correlation
+1 deterministic ferrite.atom_site.Fe.adp_iso expt_n2.instrument_profile.broad_gauss_sigma_1 -0.12
+2 deterministic ferrite.atom_site.Fe.adp_iso expt_s2.linked_structure.ferrite.scale 0.87
+3 deterministic ferrite.atom_site.Fe.adp_iso expt_s2.instrument_profile.broad_gauss_sigma_1 -0.11
+4 deterministic ferrite.atom_site.Fe.adp_iso expt_s2.linked_structure.austenite.scale 0.88
+5 deterministic expt_n2.instrument_profile.broad_gauss_sigma_1 expt_s2.linked_structure.ferrite.scale -0.12
+6 deterministic expt_n2.instrument_profile.broad_gauss_sigma_1 expt_s2.instrument_profile.broad_gauss_sigma_1 0.019
+7 deterministic expt_n2.instrument_profile.broad_gauss_sigma_1 expt_s2.linked_structure.austenite.scale -0.17
+8 deterministic expt_s2.linked_structure.ferrite.scale expt_s2.instrument_profile.broad_gauss_sigma_1 -0.096
+9 deterministic expt_s2.linked_structure.ferrite.scale expt_s2.linked_structure.austenite.scale 0.76
+10 deterministic expt_s2.instrument_profile.broad_gauss_sigma_1 expt_s2.linked_structure.austenite.scale -0.12

@@ -56,6 +56,8 @@ NO_FIELD = re.compile(
 )
 # Text and choice fields of those windows, whose pointer must be measured at the input itself.
 FIELD = re.compile(r'(^onlineLoad\.field\..*|\.(name|source|address|radiationProbe))$')
+# The choices of a new structure's or experiment's type: the pointer is measured at the group.
+CHOICES = re.compile(r'\.createDialog\.type$')
 # Buttons, which have no input field to point at.
 BUTTONS = re.compile(r'\.(create|append|estimate|clearFilters|apply)$')
 
@@ -69,10 +71,15 @@ def needs_the_walk(steps):
     }
 
 
-def field_measured_alone(lesson, index):
-    """Whether the step's field is measured without the steps before it."""
+def field_measured_alone(lesson, index, *, walked=True):
+    """Whether the step's field is measured without the steps before it.
+
+    A lesson that no test walks to its end has nothing but these rows.
+    """
     steps = lesson['steps']
-    return not BUTTONS.search(steps[index]['target']) and index not in needs_the_walk(steps)
+    return not BUTTONS.search(steps[index]['target']) and not (
+        walked and index in needs_the_walk(steps)
+    )
 
 
 def parts_of_steps(lessons, name, length):
@@ -81,22 +88,20 @@ def parts_of_steps(lessons, name, length):
     return range(1, (len(steps) + length - 1) // length + 1)
 
 
-def tens_of_steps(lessons, name):
-    """The parts of ten steps of a lesson."""
-    return parts_of_steps(lessons, name, 10)
+def parts_of_a_long_walk(lessons, name):
+    """The parts of ten steps of the tour or five of a lesson, whose cards settle more slowly."""
+    return parts_of_steps(lessons, name, 10 if name == 'interface' else 5)
 
 
+# The rows the app tests play one at a time. A check with an empty list has all its rows in the
+# system tests.
+APP_ROWS = json.loads(Path(__file__).with_name('short_walks.json').read_text(encoding='utf-8'))
 # The parts in which a test goes back over two lessons, as the test cuts them.
-WAYS_BACK = json.loads(Path(__file__).with_name('short_walks.json').read_text(encoding='utf-8'))[
-    'test_back_never_replays_an_already_satisfied_action'
-]
+WAYS_BACK = APP_ROWS['test_back_never_replays_an_already_satisfied_action']
 
 
 def tour_walks(lessons):
     """Native row selectors for tour context, scrolling, and editing checks."""
-    short_walks = json.loads(
-        Path(__file__).with_name('short_walks.json').read_text(encoding='utf-8')
-    )
     return (
         [
             f'every_tour_step_restores_context:{tour}-{part}'
@@ -109,7 +114,7 @@ def tour_walks(lessons):
                 'test_each_step_scrolls_only_to_the_nearest_visible_edge',
                 'test_tour_context_survives_page_and_tab_changes',
             )
-            for tag in short_walks[function]
+            for tag in APP_ROWS[function]
         ]
         + ['next_opens_the_steps_tabs_after_the_user_left_them:lesson-3.9']
         + ['a_settled_card_stands_still:lesson-3.2-32']
@@ -119,7 +124,7 @@ def tour_walks(lessons):
         ]
         + [
             f'next_asks_before_it_leaves_a_text_edit:{answer}'
-            for answer in short_walks['test_next_asks_before_it_leaves_a_text_edit']
+            for answer in APP_ROWS['test_next_asks_before_it_leaves_a_text_edit']
         ]
     )
 

@@ -1,0 +1,17 @@
+_metadata.name             pd-neut-cwl_cosio-d20_parametric
+_metadata.title            "Co₂SiO₄ [Pnma.1] · D20 @ ILL"
+_metadata.description
+;
+Cooling scan · 213 patterns from 497.4 to 2.3 K fitted as one, the peak widths
+U, V and W shared by all
+;
+_metadata.authors          .
+_metadata.created          "01 Jan 2027 14:55:14"
+_metadata.last_modified    "01 Jan 2027 14:55:15"
+_metadata.timestamp        ?
+
+_su_format.rule iucr_99
+
+_structure_view.show_moments true
+
+_edi.schema_version 3

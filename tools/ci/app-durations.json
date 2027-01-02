@@ -6472,7 +6472,7 @@
   },
   "qt_quick": {
     "run": 50517602281,
-    "about": "The scan-axis timing is the rounded sum of its separately scheduled cases using the archived 27 December Linux app test runner. Every other file has the longer of the night runs 53195509592 and 53236199245 of 2 January 2027, from its outcomes or from the log's time of its whole program, and the earlier time if it failed or was cut and that is longer. The table is keyed by the name alone: two files stand for tst_small_windows.qml and two for tst_sequential_data_directory.qml, and the time is that of the longer one. The 120 s of tst_scan_choose_while_fitting.qml are a guess, until a run has measured its new cases. The functions of the tutorial and filter files, which qt_functions lists, are from the same two runs.",
+    "about": "The scan-axis timing is the rounded sum of its separately scheduled cases using the archived 27 December Linux app test runner. Every other file has the longer of the night runs 53195509592 and 53236199245 of 2 January 2027, from its outcomes or from the log's time of its whole program, and the earlier time if it failed or was cut and that is longer. The table is keyed by the name alone: two files stand for tst_small_windows.qml and two for tst_sequential_data_directory.qml, and the time is that of the longer one. The 120 s of tst_scan_choose_while_fitting.qml are a guess, until a run has measured its new cases. The functions of the tutorial and filter files, which qt_functions lists, are from the same two runs, but for TutorialNavigation::test_rows_split_between_two_tiers_exist, timed on a developer's machine.",
     "Linux": {
       "tst_about_components.qml": 3.3,
       "tst_about_licence_links.qml": 2.0,
@@ -6872,7 +6872,6 @@
         "TutorialNavigation::test_each_step_scrolls_only_to_the_nearest_visible_edge:structure-8": 6.0,
         "TutorialNavigation::test_each_step_scrolls_only_to_the_nearest_visible_edge:structure-9": 5.5,
         "TutorialNavigation::test_every_page_tab_and_group_has_an_anchored_tour_step": 479.5,
-        "TutorialNavigation::test_field_pointer_aims_at_the_input_center": 335.7,
         "TutorialNavigation::test_invisible_target_has_an_explained_panel_fallback": 13.0,
         "TutorialNavigation::test_last_step_choices_name_the_actual_project": 195.8,
         "TutorialNavigation::test_last_step_keeps_next_visible_and_disabled": 25.8,
@@ -6960,7 +6959,6 @@
         "TutorialNavigation::test_elapsed_time_never_advances_the_tour": 98.5,
         "TutorialNavigation::test_every_live_sidebar_group_has_a_tour_step": 17.4,
         "TutorialNavigation::test_explanation_waits_for_next": 24.5,
-        "TutorialNavigation::test_field_has_an_explicit_group_and_tab_predecessor": 428.5,
         "TutorialNavigation::test_navigation_uses_icon_buttons_with_tooltips": 10.3,
         "TutorialNavigation::test_next_asks_before_it_leaves_a_text_edit:cancel": 9.0,
         "TutorialNavigation::test_next_keeps_a_text_edit_beside_a_main_view_step": 18.4,
@@ -6972,7 +6970,6 @@
         "TutorialNavigation::test_required_dialog_lists_every_case_and_the_interface_tour": 1.4,
         "TutorialNavigation::test_required_replay_keeps_receipts_after_many_messages": 1.4,
         "TutorialNavigation::test_required_symbolic_parameter_target_is_a_real_named_cell": 4.5,
-        "TutorialNavigation::test_status_strip_stays_fixed_and_drives_the_same_tutorial": 727.9,
         "TutorialNavigation::test_tour_context_survives_page_and_tab_changes:interface-jump-27": 10.1,
         "TutorialNavigation::test_tour_context_survives_page_and_tab_changes:interface-jump-38": 11.1,
         "TutorialNavigation::test_tour_context_survives_page_and_tab_changes:interface-jump-41": 9.5,
@@ -7020,7 +7017,8 @@
         "TutorialNavigation::test_tour_context_survives_page_and_tab_changes:interface-jump-31": 9.7,
         "TutorialNavigation::test_tour_context_survives_page_and_tab_changes:interface-page-10": 10.7,
         "TutorialNavigation::test_tour_context_survives_page_and_tab_changes:tour-sidebar-jump-11": 11.7,
-        "TutorialNavigation::test_tour_context_survives_page_and_tab_changes:tour-sidebar-jump-32": 10.8
+        "TutorialNavigation::test_tour_context_survives_page_and_tab_changes:tour-sidebar-jump-32": 10.8,
+        "TutorialNavigation::test_rows_split_between_two_tiers_exist": 2.6
       },
       "tst_analysis_filters.qml": {
         "AnalysisFilters::test_file_oracle": 10,

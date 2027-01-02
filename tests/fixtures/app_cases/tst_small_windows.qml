@@ -22,8 +22,10 @@ TestCase {
     property Item side: null
     property Item button: null
     property int wide: 0
+    property int usualTime: 0
 
     function initTestCase() {
+        usualTime = EaStyle.Times.translationChange;
         const component = Qt.createComponent("qrc:/qt/qml/edi/app/qml/Main.qml");
         verify(component.status === Component.Ready, component.errorString());
         window = component.createObject(null);
@@ -46,7 +48,8 @@ TestCase {
     // Another project makes the pages anew.
     function openStructure() {
         AppState.open(AppState.Page.Structure);
-        tryVerify(() => findChild(window.contentItem, "workflow.structure.sidebarHost") !== null, 20000);
+        // A page is found while it is still being built, and the robot answers only on a finished one.
+        tryVerify(() => window.pagesWanted > 0 && window.pagesBuilt === window.pagesWanted && !window.pagesSlide, 20000);
         main = findChild(window.contentItem, "workflow.structure.mainContent");
         side = findChild(window.contentItem, "workflow.structure.sidebarHost");
     }
@@ -62,6 +65,7 @@ TestCase {
         AppState.heldInSide = null;
         AppState.heldInMain = null;
         resize(1400);
+        settled();
     }
     // Asks as a tutorial's step does: for a side, for neither (""), or with no tutorial at all.
     function ask(side) {
@@ -119,10 +123,21 @@ TestCase {
         return values.every((value, index) => index === 0 || sign * (value - values[index - 1]) >= -0.5);
     }
     function cleanup() {
+        // Also where a case has failed: what it changed would fail those after it.
         InputPause.clock = undefined;
+        EaStyle.Times.translationChange = usualTime;
+        AppState.movingLimit = 400;
+        // A parameter's menu left open takes the next case's first press. Its first Escape is for the text.
+        tryVerify(() => {
+            const open = ItemLocator.findAnywhere(window, "cell.length_a.menu.popup.value") !== null || (window.activeFocusItem?.objectName ?? "").endsWith(".popup.value");
+            if (open)
+                keyClick(Qt.Key_Escape);
+            return !open;
+        });
     }
+    // In a new width the page slides to its place as well.
     function settled() {
-        tryVerify(() => !AppState.sideMoving);
+        tryVerify(() => !AppState.sideMoving && !window.pagesSlide);
         wait(50);
     }
     function record(act) {
@@ -168,6 +183,7 @@ TestCase {
         Preferences.sideBarSide = data.left ? "Left" : "Right";
         resize(data.width);
         AppState.showSideBar(true);
+        settled();
         for (const shown of [false, true]) {
             const seen = record(() => mouseClick(button));
             const parts = seen.map(frame => frame.in);
@@ -1952,6 +1968,75 @@ TestCase {
         isBack(editor, data.typed);
         compare(length.value, 3.88);
         keyClick(Qt.Key_Escape);
+        Session.project.currentStructure.atomSites.setText(1, "label", "Ba");
+    }
+    // The second menu closes under the press and gave the focus back to where the first one had been opened.
+    function test_a_press_outlasts_the_menu_it_closes() {
+        const copy = TestFiles.copyFolder(ApplicationInfo.localPath(Qt.resolvedUrl("../../../tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project/structures"))) + "-saved";
+        Session.saveAs(TestFiles.url(copy));
+        tryVerify(() => Session.project.path === copy && !Session.project.saving && !Session.project.modified, 20000);
+        const save = findChild(window, "appBar.button.save");
+        openEditor();
+        type("3.9");
+        const cell = sideField("group.atom_site", "atomSite.occupancy.3");
+        rests(cell);
+        mouseClick(cell);
+        tryVerify(() => window.activeFocusItem?.objectName === "atomSite.occupancy.3.popup.value");
+        type("0.4");
+        tryVerify(() => save.enabled);
+        mousePress(save);
+        tryVerify(() => !ItemLocator.findAnywhere(window, "atomSite.occupancy.3.popup.value"));
+        verify(save.pressed);
+        mouseRelease(save);
+        tryVerify(() => !Session.project.saving && !Session.project.modified, 20000);
+        const saved = TestFiles.readText(copy + "/structures/lbco.edi");
+        verify(/^_cell\.length_a 3\.9\b/m.test(saved));
+        verify(/^O .* 0\.4 /m.test(saved), saved);
+        Session.project.currentStructure.cell.lengthA.value = 3.88;
+    }
+    // Tab starts at the window's first control while the menu fades: the focus still goes back to the field.
+    function test_tab_after_a_menu_stays_at_its_field_data() {
+        return [
+            {
+                tag: "Tab",
+                key: Qt.Key_Tab
+            },
+            {
+                tag: "Shift+Tab",
+                key: Qt.Key_Backtab
+            }
+        ];
+    }
+    function test_tab_after_a_menu_stays_at_its_field(data) {
+        const cell = sideField("group.atom_site", "atomSite.occupancy.3");
+        rests(cell);
+        cell.forceActiveFocus(Qt.TabFocusReason);
+        const before = window.activeFocusItem;
+        keyClick(Qt.Key_Return);
+        tryVerify(() => window.activeFocusItem?.objectName === "atomSite.occupancy.3.popup.value");
+        keyClick(Qt.Key_Escape);  // ends the entry
+        wait(300);
+        keyClick(Qt.Key_Escape);
+        keyClick(data.key);
+        tryVerify(() => !ItemLocator.findAnywhere(window, "atomSite.occupancy.3.popup.value"));
+        wait(300);
+        compare(`${window.activeFocusItem}`, `${before}`);
+    }
+    function test_a_press_outlasts_the_list_it_closes() {
+        sideField("group.atom_site", "atomSite.occupancy.3");
+        const box = findChild(side, "atomSite.wyckoffLetter.0");
+        rests(box);
+        mouseClick(box);
+        tryVerify(() => box.popup.opened);
+        const save = findChild(window, "appBar.button.save");
+        Session.project.currentStructure.atomSites.setText(1, "label", "Ba9");
+        tryVerify(() => save.enabled);
+        mousePress(save);
+        tryVerify(() => !box.popup.visible);
+        verify(save.pressed);
+        // Beside the button, so that nothing is saved into the fixture.
+        mouseMove(window.contentItem, 300, 700);
+        mouseRelease(window.contentItem, 300, 700);
         Session.project.currentStructure.atomSites.setText(1, "label", "Ba");
     }
     function test_a_slow_press_on_another_cell_data() {

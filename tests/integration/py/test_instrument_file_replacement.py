@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """What saving an instrument under a name already in use may replace (ADR-0129)."""
 
+import re
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 import edi
 import gemmi
@@ -11,7 +13,9 @@ import pytest
 
 from tests.fixtures import calibration_transitions as proof
 from tests.fixtures import instrument_cif_source as native
+from tools.testing.project_fixtures import fixture_project
 
+ROOT = Path(__file__).resolve().parents[3]
 SURFACES = ['python', 'module', 'compiled']
 KEPT = 'is not an instrument file, so it is not replaced'
 OLDER = {native.WAVELENGTH: 1.888, native.WIDTH: 0.222}
@@ -172,4 +176,38 @@ def test_an_old_cif_instrument_file_is_read_and_not_overwritten(work, surface):
     )
     assert receiver.instrument_profile.broad_gauss_w.value == pytest.approx(OLDER[native.WIDTH]), (
         'The old file still gives its width'
+    )
+
+
+@pytest.mark.parametrize(
+    ('program', 'angle'),
+    [
+        # lemans.irf gives CTHM = 0.7999308969208705, whose angle by hand, arccos of its root, is
+        # 26.56999999999999: a worked out number, which has six significant digits (ADR-0152).
+        ('fullprof', '26.57'),
+        # A MAUD file gives the angle itself, and a given number keeps its digits (ADR-0152).
+        ('maud', '26.5650511771'),
+    ],
+)
+def test_monochromator_angle_comes_back_from_the_record_as_it_is_due(program, angle, tmp_path):
+    project = tmp_path / 'project'
+    shutil.copytree(fixture_project('pd-xray-cwl_ceo2-round-robin_sample'), project)
+    experiment = project / 'experiments/sample.edi'
+    if program == 'maud':
+        given = (ROOT / 'tests/fixtures/legacy_powder_projects/maud/lab.par').read_text()
+        assert given.count('_pd_instr_2theta_monochr_post 26.57\n') == 1, (
+            'The MAUD file gives the angle of its monochromator'
+        )
+        source = tmp_path / 'lab.par'
+        source.write_text(given.replace('monochr_post 26.57\n', f'monochr_post {angle}\n'))
+        loaded = edi.Project.load(str(project))
+        loaded.experiments['sample'].load_instrument_file(str(source), None)
+        loaded.save()
+    line = re.compile(r'(?m)^_instrument\.setup_monochromator_twotheta (\S+)\n')
+    without, removed = line.subn('', experiment.read_text())
+    assert removed == 1, 'The experiment states the angle once, beside the record of its file'
+    experiment.write_text(without)
+    edi.Project.load(str(project)).save()
+    assert line.findall(experiment.read_text()) == [angle], (
+        'The next save writes the angle of the record: six digits if worked out, all if given'
     )

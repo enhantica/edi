@@ -740,6 +740,16 @@ Item {
                     verify(entry !== null && Ui.exposed(entry), "The open popup exposes the displaced control: " + original.objectName);
                     compare(entry.enabled, original.enabled, "An overflow copy has its control's enabled state");
                 }
+                const legend = overflow.find(item => item.objectName === targetName + ".toolbar.legend");
+                if (data.mode === "pattern" && data.width === 420)
+                    verify(legend !== undefined, "The narrowest pattern has its legend button in More");
+                // Pressed twice, so that the legend is left as it was.
+                for (let press = 0; legend && press < 2; ++press) {
+                    const before = legend.checked, copy = findChild(popup.contentItem, legend.objectName + ".overflow");
+                    mouseClick(copy);
+                    tryCompare(legend, "checked", !before, 1000, "A click on the legend's copy in More switches the legend");
+                    tryCompare(copy, "checked", !before, 1000, "The copy in More shows the legend's new state");
+                }
                 popup.close();
                 tryCompare(popup, "visible", false, 2000, "The toolbar popup releases the chart before the next case");
             }

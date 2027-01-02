@@ -34,6 +34,14 @@ T.Menu {
     onAboutToHide: enabled = false
     onClosed: enabled = true
 
+    Connections {
+        target: control.parent?.Window.window ?? null
+        enabled: control.visible && !control.opened
+        function onActiveFocusItemChanged(): void {
+            PopupRetirement.followFocus(control);
+        }
+    }
+
     // Entries that come after the menu is made are laid out while it is closed. Those first laid out as it opens are left
     // out of what a screen reader in the browser is told.
     onCountChanged: Qt.callLater(layOutEntries)

@@ -35,7 +35,7 @@
 #include "edi/scan.hpp"
 #include "edi/online_link.hpp"
 #include "edi/selectors.hpp"
-#include "crysta/background_estimate.hpp"
+#include "edi/su_text.hpp"
 #include "edi/symmetry.hpp"
 #include "edi/worker.hpp"
 #include "assistant_project_io.hpp"
@@ -1424,12 +1424,6 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
         }
         return representable(*value, tag);
     };
-    // The parent's number and symbol. A quoted mark says nothing of the parent, so it is read as not given: a CIF may hold
-    // one, and a project saved after its import does.
-    const auto parent_value = [&text](const char* tag) {
-        std::string value = text(tag);
-        return mark_in(value) == Mark::None ? value : std::string();
-    };
     // A magnetic loop cell: empty when its column is absent or the cell is a bare marker, else its text, which its
     // type then checks (a quoted '?' ion or coefficient reaches that check as the literal).
     const auto given = [&where](const Loop& loop, const std::vector<std::string>& row, const char* tag) {
@@ -1455,8 +1449,8 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
                       text("_space_group_magn.name_OG"),
                       text("_space_group_magn.point_group_name_UNI"),
                       text("_space_group_magn.point_group_number_Litvin")};
-    magnetic.parent = {parent_value("_parent_space_group.name_H-M_alt"),
-                       parent_value("_parent_space_group.IT_number"),
+    magnetic.parent = {text("_parent_space_group.name_H-M_alt"),
+                       text("_parent_space_group.IT_number"),
                        text("_parent_space_group.transform_Pp_abc"),
                        text("_parent_space_group.child_transform_Pp_abc"),
                        text("_parent_space_group.reference_setting"),
@@ -3735,6 +3729,16 @@ static std::optional<std::string> listed_instrument_value(const Block& block, co
     return std::nullopt;
 }
 
+// Whether reading the instrument file worked out the number its record lists for `term`, rather than copying the
+// file's own (Bank::computed). The record does not say so itself. An edi file or a CIF gives its own numbers. A MAUD
+// file gives the monochromator angle itself, and its line ratio is worked out only from some files: both stay as listed.
+static bool record_works_out(const Block& block, const ParameterSpec& term) {
+    const std::string* format = block.find("_instrument_file.format");
+    if (format == nullptr || *format == "edi" || *format == "cif") return false;
+    if (&term == &spec::instrument_monochromator_twotheta) return *format == "fullprof-irf";
+    return &term == &spec::instrument_polarization_coefficient || &term == &spec::instrument_sample_transparency;
+}
+
 // The zero-default terms the block's record lists and the block leaves out.
 static std::set<std::string> unstated_listed_terms(const Block& block) {
     std::set<std::string> unstated;
@@ -3816,6 +3820,11 @@ void read_cwl_items(const Block& block, BraggPdExperiment& experiment, const std
         if (!listed) return std::nullopt;
         Parameter parameter = parse_parameter(*listed, where);
         parameter.spec = &term;
+        if (record_works_out(block, term)) {
+            // Six significant digits, as a save gives a computed value (ADR-0152): 26.57, not 26.569999999999997.
+            parameter.value = plain_value(parameter.value);
+            parameter.given.clear();
+        }
         if (listed_term_messages != nullptr) {
             const std::string shown = display_text(uid_of(term), static_cast<double>(parameter.value));
             const std::string* file = block.find("_instrument_file.name");
@@ -7746,7 +7755,7 @@ static void read_fit_result(const Block& block, const std::string& where, Projec
                     const std::string& points_of = row[static_cast<std::size_t>(digest)];
                     if (points_of != "." && points_of != "?") {
                         try {
-                            bank->fit_points = crysta::parse_background_digest(points_of);
+                            bank->fit_points = parse_background_digest(points_of);
                         } catch (const std::invalid_argument&) {
                             std::string refusal = "malformed _fit_result_bank.points_digest '";
                             refusal.append(points_of).append("' (need 16 lowercase hex digits): ").append(where);
@@ -8321,16 +8330,24 @@ static void warn_letters_not_taken(const Project& project, const std::map<std::s
 
 namespace {
 
-// Whether edi reads the category of `tag`. An older file's peak items and a magnetic file's mode tables are read under
-// names the dictionary does not list.
-bool reads_category_of(const std::string& tag) {
-    const std::string name = detail::current_edi_name(tag, true);
-    const std::string category = name.substr(1, name.find('.') - 1);
-    return has_category(category) || category == "peak" || category.starts_with("iso_") || category.starts_with("edi_");
+// Whether edi reads the item `tag`, or wrote it in an earlier version as a result that a save works out again.
+bool reads_item(const std::string& tag) {
+    // Read or written by edi under names the dictionary does not list, as are an older file's peak items and a magnetic
+    // file's mode tables.
+    static const std::set<std::string> own{
+        "_edi.dataset_id", "_joint_fit.experiment_id", "_minimizer.stop_rule", "_fit_result_bank.experiment_id",
+        "_fit_result_phase.experiment_id", "_fit_result_phase.structure_id",
+        // The agreement of a single-crystal fit, as 26.21 wrote it.
+        "_refln.include_status", "_reflns.number_total", "_reflns.number_gt", "_refine_ls.number_reflns",
+        "_refine_ls.r_factor_gt", "_refine_ls.wr_factor_gt", "_refine_ls.wr_factor_all", "_refine_ls.wr_factor_ref"};
+    const std::string name = ascii_lower(detail::current_edi_name(tag, true));
+    const std::string category = name.substr(0, name.find('.'));
+    return own.contains(name) || known_covered_tags().contains(tag) || detail::is_dictionary_name(tag) ||
+           category == "_peak" || category.starts_with("_iso_") || (category.starts_with("_edi") && category != "_edi");
 }
 
-// What the next save leaves out of a file it writes new from the project: comments, and items of a category edi does
-// not read, unless their value is missing. Empty when there is nothing.
+// What the next save leaves out of a file it writes new from the project: comments, and items edi does not read, each
+// with its line, unless their value is missing. Empty when there is nothing.
 std::string left_out_by_a_save(const std::string& text, const std::string& where) {
     // The next `#` from `at` on. The CIF 2.0 heading is edi's own line, no comment, and 26.20 wrote one before each
     // dataset of a file.
@@ -8342,19 +8359,25 @@ std::string left_out_by_a_save(const std::string& text, const std::string& where
         }
         return at;
     };
-    // Measured data can be long, so the whole text is taken apart only where a line gives a reason to.
+    // Measured data can be long, so the whole text is taken apart only where a word gives a reason to.
     std::size_t mark = next_mark(0);
     bool look = mark != std::string::npos;
-    for (std::size_t at = text.starts_with('_') ? 0 : text.find("\n_"); !look && at != std::string::npos;
-         at = text.find("\n_", at + 1)) {
-        const std::size_t start = text[at] == '_' ? at : at + 1;
-        look = !reads_category_of(text.substr(start, text.find_first_of(" \t\r\n", start) - start));
+    for (std::size_t at = text.find('_'); !look && at != std::string::npos; at = text.find('_', at + 1)) {
+        if (at > 0 && std::string_view(" \t\r\n").find(text[at - 1]) == std::string_view::npos) continue;
+        look = !reads_item(text.substr(at, text.find_first_of(" \t\r\n", at) - at));
     }
     if (!look) return {};
     std::size_t comments = 0;
     std::size_t from = 0;
     std::vector<std::string> tags;
+    std::set<std::string> named;
     std::vector<std::string> unread;
+    const auto line_at = [&text](std::size_t offset) {
+        std::size_t line = 1;
+        for (std::size_t at = 0; at < offset; ++at)
+            if (text[at] == '\n' || (text[at] == '\r' && text[at + 1] != '\n')) ++line;
+        return line;
+    };
     // Between two tokens there is only white space and comments. `mark` is kept from token to token: searching from
     // each of them would read a long file once for every number in it.
     const auto count_comments = [&](std::size_t to) {
@@ -8371,8 +8394,8 @@ std::string left_out_by_a_save(const std::string& text, const std::string& where
         const Token* value = at + 1 < tokens.size() ? &tokens[at + 1] : nullptr;
         const bool missing = value != nullptr && !value->quoted && (value->text == "?" || value->text == ".");
         // An experiment file can give the same item once for each of its datasets.
-        if (!missing && !reads_category_of(token.text) && std::ranges::find(unread, token.text) == unread.end()) {
-            unread.push_back(token.text);
+        if (!missing && !reads_item(token.text) && named.insert(token.text).second) {
+            unread.push_back(token.text + " in line " + std::to_string(line_at(token.offset)));
         }
     }
     count_comments(text.size());
@@ -8380,6 +8403,8 @@ std::string left_out_by_a_save(const std::string& text, const std::string& where
     std::string found;
     if (comments > 0) found = comments == 1 ? "a comment" : std::to_string(comments) + " comments";
     if (!unread.empty()) {
+        // A setting before the results of another program's fit, as only the first few are named.
+        std::ranges::stable_partition(unread, [](const std::string& item) { return !item.starts_with("_fit_result"); });
         found += (found.empty() ? "" : " and ") + std::string("items edi does not read (") + named_files(unread) + ")";
     }
     return found;
@@ -8542,12 +8567,9 @@ static Project load_project_folder(const std::string& given, const WarningSink& 
             }
             relations_hold = false;
             if (saved_mixed) {
-                // Led by its code, which makes it a warning in Python.
-                std::string told = std::string(kMixedDisplacementCode) + ":";
-                for (const Diagnostic& diagnostic : validation->diagnostics()) told += " " + diagnostic.message;
-                told += " The project opens with its values as saved. Calculating, fitting and saving wait until ";
-                told += validation->diagnostics().size() == 1 ? "this constraint is" : "these constraints are";
-                warn(told + " changed, switched off or removed.");
+                for (const std::string& problem : relation_problems(project))
+                    if (problem.starts_with(kMixedDisplacementCode)) project.told_mixed_displacements.push_back(problem);
+                warn(mixed_displacement_text(validation->diagnostics(), true));
             } else {
                 warn(std::string("The aliases and constraints do not hold, so the calculation waits until they are "
                                  "fixed: ") +
@@ -9110,6 +9132,30 @@ UndoFitOutcome undo_fit(Project& project) {
     return outcome;
 }
 
+namespace {
+// A shared group has one value, and the fit's start is kept only by the member it varied: the others take that one.
+void restore_shared_copies(Project& project, const std::set<const Parameter*>& restored) {
+    const auto marks = shared_marks(project);
+    if (marks.empty()) return;
+    for (const NamedSlot& slot : named_slots(project)) {
+        Parameter* const copy = slot.parameter;
+        const auto mark = marks.find(copy);
+        if (mark == marks.end()) continue;
+        // The leader's own start, or the first member's where the fit varied another in the leader's place.
+        const Parameter* source = mark->second.leader;
+        if (!restored.contains(source)) {
+            const auto group = shared_group(project, *copy);
+            const auto varied = std::ranges::find_if(group, [&](const Parameter* one) { return restored.contains(one); });
+            if (varied == group.end()) continue;
+            source = *varied;
+        }
+        if (copy->value.get() == source->value.get()) continue;
+        copy->value = source->value.get();
+        copy->given = source->given;
+    }
+}
+}  // namespace
+
 UndoFitOutcome restore_fit_start(Project& project) {
     // Restore each parameter carrying persisted start state and clear the snapshot; report the
     // structured outcome (upstream UndoFitOutcome). No persisted state = a reported no-op that
@@ -9156,6 +9202,7 @@ UndoFitOutcome restore_fit_start(Project& project) {
     }
     outcome.was_no_op = outcome.restored_parameters.empty();
     if (!outcome.was_no_op) {
+        restore_shared_copies(project, restored);
         // Review-7 F1 (edi half): a restored representative pulls its symmetry-tied dependents
         // back too. Review-9 F1: the snapshot may ride a non-representative free axis, so the
         // positional pass derives the basic back from the restored axis sign-correctly and

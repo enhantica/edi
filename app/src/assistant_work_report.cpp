@@ -44,6 +44,7 @@ namespace edi_app {
 namespace {
 using L=edi::assistant::Limits;
 using Object=QJsonObject;
+constexpr const char* reportSchema="edi.assistant.work-report/1";
 QString decimal(quint64 n) { return QString::number(n); }
 Object observed(const QJsonValue& v) { return work_report_observed(v); }
 Object missing(const char* reason="not_observed") { return work_report_missing(reason); }
@@ -255,6 +256,16 @@ FileResult publishFile(const QString& appRoot,const QByteArray& bytes,const QByt
     }
     Q_UNUSED(verified);return result;
 }
+// Whether the copy may take the place of what stands at `path`: nothing, or an earlier work report. The copy is made
+// without asking, so a file of the user's own with that name, or a link, stays (ADR-0057).
+bool replaceableReport(const QString& path) {
+    const QFileInfo standing(path);
+    if(standing.isSymLink())return false;
+    if(!standing.exists())return true;
+    QFile file(path);
+    return standing.isFile() && file.open(QIODevice::ReadOnly) &&
+        QJsonDocument::fromJson(file.readAll()).object().value("schema")==QLatin1StringView(reportSchema);
+}
 // Copies the report into the project at `mirror.root` as project output (ADR-0039), if it still is the folder the
 // report began with.
 FileResult writeProjectCopy(const ReportMirror& mirror,const QByteArray& bytes,const QByteArray& digest) {
@@ -265,10 +276,12 @@ FileResult writeProjectCopy(const ReportMirror& mirror,const QByteArray& bytes,c
     const QString path=mirror.root+QStringLiteral("/reports/work-report.json");
     bool written=false;
     try {
-        if(!current())return result;
+        if(!current() || !replaceableReport(path))return result;
         crysta::output::replace_file(mirror.root.toStdString(),path.toStdString(),bytes.toStdString());
         written=true;
         QFile file(path);
+        // Private, as the app's own report is (ADR-0057). A disk without permissions keeps the copy all the same.
+        file.setPermissions(QFile::ReadOwner|QFile::WriteOwner);
         if(!file.open(QIODevice::ReadOnly) || QCryptographicHash::hash(file.readAll(),QCryptographicHash::Sha256).toHex()!=digest || !current())
             throw std::runtime_error("Work report copy changed");
         result.disposition="saved";
@@ -325,7 +338,7 @@ Object work_report_empty_document() {
     Object coverage{{"complete_evidence",false},{"retained_rows","0"},{"included_rows","0"},
         {"first_retained_row",m},{"last_retained_row",m},{"excluded_unbound_rows","0"},{"known_omitted_rows","0"},
         {"missing_extent_unknown",true},{"gaps",QJsonArray{}}};
-    return {{"schema","edi.assistant.work-report/1"},{"scope_coverage",scope},
+    return {{"schema",QLatin1StringView(reportSchema)},{"scope_coverage",scope},
         {"identity_inputs",Object{{"build",build},{"runtime",runtime},{"skills",QJsonArray{}},
             {"tool_schema",Object{{"sha256",m},{"count",m},{"body",m}}},{"objectives",QJsonArray{}},{"inputs",QJsonArray{}}}},
         {"history_evidence",QJsonArray{}},{"observations",Object{{"ui",QJsonArray{}},{"science",QJsonArray{}}}},

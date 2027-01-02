@@ -1,6 +1,7 @@
 """Observe actual saved HTML plot data and layout in an installed browser."""
 
 import argparse
+import contextlib
 import json
 import os
 import queue
@@ -205,6 +206,10 @@ def _stop_browser(process):
     except subprocess.TimeoutExpired:
         process.send_signal(signal.SIGKILL)
         process.wait(timeout=3)
+    if os.name == 'posix':
+        # The browser's helpers can outlive it and still write into its profile.
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(process.pid, signal.SIGKILL)
 
 
 def chromium():
@@ -322,7 +327,11 @@ def observe(
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        with tempfile.TemporaryDirectory(prefix='edi-evolution-browser-') as directory:
+        # A helper that is still ending can write one more file while the folder is removed. The
+        # pages are read by then, so that is no failure of theirs.
+        with tempfile.TemporaryDirectory(
+            prefix='edi-evolution-browser-', ignore_cleanup_errors=True
+        ) as directory:
             profile = Path(directory) / 'profile'
             profile.mkdir()
             url = f'http://127.0.0.1:{server.server_port}/'
@@ -334,6 +343,7 @@ def observe(
                         stdout=log,
                         stderr=log,
                         env=environment,
+                        start_new_session=os.name == 'posix',
                     )
                     try:
                         # Allow browser startup and both frames to load on slower CI runners.

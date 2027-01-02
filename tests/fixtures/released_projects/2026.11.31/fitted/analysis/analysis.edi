@@ -1,0 +1,65 @@
+_minimizer.max_iterations 40
+
+_fitting_mode.type single
+
+_edi.schema_version 3
+
+loop_
+_fit_parameter.id
+_fit_parameter.start_value
+_fit_parameter.start_uncertainty
+_fit_parameter.start_tied
+bank.phase.scale 1 . .
+bank.background.1 20 . .
+
+_fit_result.result_kind deterministic
+_fit_result.success true
+_fit_result.message done
+_fit_result.iterations 1
+_fit_result.fitting_time 0.000898116
+_fit_result.reduced_chi_square 4.08432
+_fit_result.objective_name chi_square
+_fit_result.objective_value 289.987
+_fit_result.n_data_points 73
+_fit_result.n_parameters 23
+_fit_result.n_free_parameters 2
+_fit_result.degrees_of_freedom 71
+_fit_result.covariance_available true
+_fit_result.exit_reason done
+_fit_result.prof_r_factor 0.193559
+_fit_result.prof_wr_factor 0.279725
+_fit_result.prof_wr_expected 0.138411
+_fit_result.prof_cr_factor 0.31467
+_fit_result.prof_cwr_factor 0.375477
+_fit_result.profile_function cwl-tch-pseudo-voigt
+_fit_result.background_function line-segment
+_fit_result.descent auto
+_fit_result.stopping_rule chi_square_change
+_fit_result.stopping_value 0.000000000000329124
+_fit_result.last_shift_su 0.00000482815
+
+loop_
+_fit_result_bank.experiment_id
+_fit_result_bank.n_data_points
+_fit_result_bank.prof_wr_factor
+_fit_result_bank.chi_square
+_fit_result_bank.prof_r_factor
+_fit_result_bank.prof_wr_expected
+_fit_result_bank.prof_cr_factor
+_fit_result_bank.prof_cwr_factor
+bank 73 0.279725 289.987 0.193559 0.138411 0.31467 0.375477
+
+loop_
+_fit_result_phase.experiment_id
+_fit_result_phase.structure_id
+_fit_result_phase.bragg_r_factor
+_fit_result_phase.f_r_factor
+bank phase 0.171666 0.0980687
+
+loop_
+_fit_parameter_correlation.id
+_fit_parameter_correlation.source_kind
+_fit_parameter_correlation.parameter_unique_name_i
+_fit_parameter_correlation.parameter_unique_name_j
+_fit_parameter_correlation.correlation
+1 deterministic bank.linked_structure.phase.scale bank.background.1.intensity -0.065

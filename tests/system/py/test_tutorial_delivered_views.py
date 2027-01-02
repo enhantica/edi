@@ -253,7 +253,7 @@ def test_report_and_native_notebook_page_share_the_chart_spec_apart_from_documen
 
 
 @pytest.mark.live_examples('The documentation is built with the examples that ship.')
-def test_report_and_native_notebook_parameter_tables_share_stripes_and_padding(tmp_path):
+def test_report_atom_table_and_notebook_parameter_table_share_stripes_and_padding(tmp_path):
     fixture = ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project'
     copied = shutil.copytree(fixture, tmp_path / 'project')
     project = api().Project.load(copied)
@@ -283,14 +283,19 @@ def test_report_and_native_notebook_parameter_tables_share_stripes_and_padding(t
         'change',
     ]
     notebook = [table for table in notebook_tables if table['headers'] == headers]
-    fitted = [table for table in report_tables if table['headers'] == headers]
-    assert len(notebook) == len(fitted) == 1, (
-        'Gate 9: the report and delivered notebook both render the same fitted-parameter columns'
+    assert len(notebook) == 1, 'Gate 9: the delivered notebook renders the fitted parameters once'
+    assert not any(table['headers'] == headers for table in report_tables), (
+        'ADR-0036: the report has no table of all fitted parameters; each stands in its own group'
     )
+    atoms = [
+        table for table in report_tables if table['headers'][:5] == ['id', 'type', 'x', 'y', 'z']
+    ]
+    assert len(atoms) == 1, 'ADR-0036: the report lists the atoms of its one structure'
     assert (
-        notebook[0]['cells'] == fitted[0]['cells']
-        and notebook[0]['stripes'] == fitted[0]['stripes']
-    ), 'Gate 9: fitted-parameter tables have identical computed padding and row stripes'
+        notebook[0]['cells'][: len(atoms[0]['cells'])]
+        == atoms[0]['cells'][: len(notebook[0]['cells'])]
+        and notebook[0]['stripes'] == atoms[0]['stripes']
+    ), 'Gate 9: tables of both surfaces have identical computed padding and row stripes'
 
 
 @pytest.mark.live_examples('The documentation is built with the examples that ship.')

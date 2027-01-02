@@ -65,6 +65,12 @@ TestCase {
         from: 0
         to: 1
     }
+    // Leaves an item out of a picture. Written by hand, its opacity would no longer follow the card in the rows after.
+    Binding { id: hidden; property: "opacity"; value: 0; when: false; restoreMode: Binding.RestoreBindingOrValue }
+    function hideForPicture(item) {
+        hidden.target = item;
+        hidden.when = true;
+    }
     SignalSpy { id: recipeBackgroundReset; signalName: "modelReset" }
     SignalSpy { id: recipeBackgroundInserted; signalName: "rowsInserted" }
     SignalSpy {
@@ -161,6 +167,8 @@ TestCase {
                     SettingsProof.key(dialog.contentItem, Qt.Key_Escape);
             OnboardingProbe.incubate(app);
         }
+        // The assistant a lesson opened stays open, as a user's would, and covers the sidebar of the next row.
+        Preferences.assistantShown = false;
         Session.closeProject();
         geometryIndex = -1;
         placementTutorial = "";
@@ -497,15 +505,15 @@ TestCase {
         const ink = surface.mapToItem(scene, pathBounds.x - 2, pathBounds.y - 2, pathBounds.width + 4, pathBounds.height + 4);
         app.update();
         verify(waitForRendering(scene), "The single callout outline is rendered before silhouette measurement");
-        const painted = sceneCapture.grab(test, scene), opacity = surface.opacity;
+        const painted = sceneCapture.grab(test, scene);
         let baseline;
         try {
-            surface.opacity = 0;
+            hideForPicture(surface);
             app.update();
             verify(waitForRendering(scene), "The pointer observer captures the actual underlying scene");
             baseline = sceneCapture.grab(test, scene);
         } finally {
-            surface.opacity = opacity;
+            hidden.when = false;
         }
         const sx = painted.width / scene.width, sy = painted.height / scene.height;
         const margin = expectAbsent ? 2 : 0;
@@ -894,11 +902,14 @@ TestCase {
         const rows = [];
         for (const page of ["project", "structure", "experiment", "analysis", "report"])
             for (const kind of ["appbar", "main", "sidebar", "groups"])
-                rows.push({
-                    tag: page + "-" + kind,
-                    page: page,
-                    kind: kind
-                });
+                // The two tours share the sidebar's tabs and groups, and each walks its own in a row.
+                for (const tour of ["sidebar", "groups"].includes(kind) ? ["interface", "tour-sidebar"] : ["interface"])
+                    rows.push({
+                        tag: page + "-" + kind + (tour === "interface" ? "" : "-in-depth"),
+                        page: page,
+                        kind: kind,
+                        tour: tour
+                    });
         return rows;
     }
     function test_every_page_tab_and_group_has_an_anchored_tour_step(data) {
@@ -949,10 +960,10 @@ TestCase {
         const defaultViews = {structure: ["mainArea.tab.structure", "structure.view.plot"],
             experiment: ["mainArea.tab.pattern", "chart.view.main"]};
         const defaultView = data.kind === "main" ? defaultViews[data.page] : null;
-        const tourIds = ["sidebar", "groups"].includes(data.kind) ? ["interface", "tour-sidebar"] : ["interface"];
-        for (const id of tourIds) {
+        const shared = ["sidebar", "groups"].includes(data.kind);
+        for (const id of [data.tour]) {
             const steps = tourSteps(id);
-            const expected = tourIds.length > 1 ? names.filter(name => tourOfTab(groupTabs[name]?.tab ?? name) === id) : names;
+            const expected = shared ? names.filter(name => tourOfTab(groupTabs[name]?.tab ?? name) === id) : names;
             const indices = expected.map(name => {
                 const found = steps.findIndex(step => {
                     // Getting around introduces Project by taking the learner there from Home.
@@ -975,7 +986,20 @@ TestCase {
             AppState.open(AppState.Page.Home);
             start(id);
             let current = 0;
+            const fit = data.page === "analysis" ? steps.findIndex(step => step.target === "statusBar.fit.button") : -1;
             for (const {index, name} of indices) {
+                // Each step is reached by Next from the step before it. Of the steps further back only the fit counts:
+                // it makes the results that the Analysis tabs after it show. Other tests walk the whole tour.
+                if (current < fit && fit + 1 < index) {
+                    enterTourStep(fit);
+                    next(fit + 2, steps.length);
+                    next(fit + 3, steps.length);
+                    current = fit + 2;
+                }
+                if (index - current > 1) {
+                    enterTourStep(index - 1);
+                    current = index - 1;
+                }
                 while (current < index) {
                     next(current + 2, steps.length);
                     ++current;
@@ -1380,6 +1404,9 @@ TestCase {
         tryVerify(() => {
             OnboardingProbe.advanceClock(100);
             OnboardingProbe.incubate(app);
+            // The card the row before left can still go on by itself, and opens its own page as it does.
+            if (!selectStep && !AppState.cardMoving && !panel.settling && app.appBarCentralTabs.currentIndex !== pageIndex)
+                AppState.open(pageIndex);
             return app.appBarCentralTabs.currentIndex === pageIndex;
         }, 2000, "The isolated census starts with the authored workflow page selected");
         if (scanned) {
@@ -1392,8 +1419,10 @@ TestCase {
                 press(tab, "The isolated card starts after the learner opens Evolution");
             tryCompare(tab, "checked", true, 2000, "The isolated card shows the actual Evolution view");
         }
+        if (/^constraint\./.test(step.target))
+            placementTutorial = ""; // The next isolated card starts without the unfinished row, which the app would ask about.
         if (selectStep) {
-            settleCard();
+            settleStepCard(step);
             settleTour();
             verify(waitForPolish(app), "The isolated script step and its actual workflow page finish layout");
         }
@@ -1696,6 +1725,24 @@ TestCase {
     function test_field_has_an_explicit_group_and_tab_predecessor_data() {
         return lessonRows();
     }
+    // Checks that grow with the lessons are played row by row in the system tests; short_walks.json names the
+    // rows that the app tests play. test_every_row_of_a_split_check_is_played_once (test_tutorial_navigation.py) reads the rows told here.
+    function test_rows_split_between_two_tiers_exist_data() {
+        return ["test_field_has_an_explicit_group_and_tab_predecessor", "test_field_pointer_aims_at_the_input_center",
+            "test_status_strip_stays_fixed_and_drives_the_same_tutorial"].map(name => ({
+                    tag: name.replace("test_", ""),
+                    name: name
+                }));
+    }
+    function test_rows_split_between_two_tiers_exist(data) {
+        const tags = test[data.name + "_data"]().map(row => row.tag);
+        verify(tags.length > 0, "A check that is split between the tiers has rows: " + data.name);
+        compare(new Set(tags).size, tags.length, "Each row has a name of its own: " + data.name);
+        const fixture = SettingsProof.text(Qt.resolvedUrl("../../fixtures/tutorial_cases"), "short_walks.json");
+        const absent = JSON.parse(fixture)[data.name].filter(tag => !tags.includes(tag));
+        compare(absent.join(), "", "The app tests name only rows that the check has: " + data.name);
+        console.info("TUTORIAL_ROWS " + JSON.stringify({name: data.name, tags: tags}));
+    }
     function registeredSidebarFields(lesson) {
         const fixture = SettingsProof.text(Qt.resolvedUrl("../../fixtures/tutorial_cases"),
             "authored_group_fields.json");
@@ -1853,6 +1900,19 @@ TestCase {
         sidebarArrivalTab(step, owner, route);
         return owner;
     }
+    function chooseFolder(step) {
+        // The system's folder window is not in reach here: the folder it would give is opened as the window opens it.
+        if (!(step.check || "").startsWith("opened-local:"))
+            return;
+        const name = step.check.slice("opened-local:".length);
+        let folder = OnboardingProbe.preparedProject(name);
+        if (String(folder) === "") {
+            // A run without the published folders opens the lesson's example, saved under the same name.
+            folder = SettingsProof.childUrl(SettingsProof.emptyDirectory(), name);
+            verify(Session.saveProjectAs(folder, false, true), "The lesson's example is saved under the folder's name: " + Session.lastError);
+        }
+        verify(Session.openProject(folder), "The saved project the lesson starts from opens");
+    }
     function checkSidebarArrival(step, index, group, direction, navigate) {
         group.collapsed = true;
         verify(group.collapsed, "The owning group starts closed before " + direction + ": " + group.objectName);
@@ -1874,8 +1934,15 @@ TestCase {
     function loadWindowGone(target) {
         return /^(dataLoad|onlineLoad)\./.test(target) && panel.locate(target, false) === null;
     }
-    function jumpToStep(index) {
-        const lesson = panel.tutorial.id, step = scripts().find(entry => entry.id === lesson).steps[index];
+    // The question about a new constraint is asked once its row is filled in, and its card waits for it.
+    function settleStepCard(step) {
+        if (step.target === "entry.question.ok")
+            settleCardOrAbsent();
+        else
+            settleCard();
+    }
+    function jumpToStep(index, reopens = true) {
+        const lesson = panel.tutorial.id, steps = scripts().find(entry => entry.id === lesson).steps, step = steps[index];
         if (step.target === "createProject.name" && Session.project !== null) {
             // The learner has no project open here. With one, Next takes the step before for done.
             endLesson();
@@ -1891,7 +1958,13 @@ TestCase {
         if (panel.targetAbsent && panel.current.target.startsWith("fit.results.")) {
             // The dialog of the saved fit, opened as the placement of its steps opens it.
             discoverStepControl(panel.current);
-        } else if ((panel.targetAbsent || loadWindowGone(panel.current.target)) && index > 0) {
+        } else if (panel.targetAbsent && step.target === "entry.question.ok") {
+            // The app asks once the new row's id is typed, which an earlier card does.
+            discoverStepControl(panel.current);
+        } else if (panel.targetAbsent && step.target.startsWith("dataLoad.") && steps.slice(0, index).some(card => card.target === "webAddress.ok")) {
+            // The lesson downloads its data here. The options of a local file are the same window.
+            discoverStepControl(panel.current);
+        } else if ((panel.targetAbsent || reopens && loadWindowGone(panel.current.target)) && index > 0) {
             // Only the step before opens this control, a menu's entry or a dialog: reached as the user reaches it.
             jumpToStep(index - 1);
             press(one(panel, "tutorial.next"), "Next opens the control of the following card", false, false);
@@ -1901,7 +1974,7 @@ TestCase {
                 return authoredStep === index;
             }, 60000, "Next goes on to the card of the opened control");
         }
-        settleCard();
+        settleStepCard(step);
     }
     function checkSidebarReturnRoutes(step, index, group, observe = () => {}) {
         if (index + panel.firstStep + 1 < panel.steps.length) {
@@ -1920,8 +1993,9 @@ TestCase {
             });
             observe("Back", reached);
         }
-        // Go elsewhere first, so even a jump from the last card is a step change.
-        jumpToStep(index > 0 ? index - 1 : index + 1);
+        // Go elsewhere first, so even a jump from the last card is a step change. A load made before this step is not
+        // made again: its window has closed, and over data in the row the app would ask to replace them.
+        jumpToStep(index > 0 ? index - 1 : index + 1, false);
         const reached = checkSidebarArrival(step, index, group, "jump", () => jumpToStep(index));
         observe("jump", reached);
     }
@@ -1979,8 +2053,10 @@ TestCase {
         checkSidebarReturnRoutes(step, data.index, group);
         if (data.index > 0) {
             jumpToStep(data.index - 1);
-            checkSidebarArrival(step, data.index, group, "Next", () =>
-                press(one(panel, "tutorial.next"), "Next to the sidebar field", false, false));
+            checkSidebarArrival(step, data.index, group, "Next", () => {
+                press(one(panel, "tutorial.next"), "Next to the sidebar field", false, false);
+                chooseFolder(previous);
+            });
         }
     }
     function inputFields(control, choices = false) {
@@ -2003,6 +2079,8 @@ TestCase {
     // A field in a window that an earlier step opened, measured where the whole walk of the lesson brings the learner to it.
     function measureWalkedField(tutorial, step, control, index) {
         const table = tutorial === "lesson-5.5" && step.target === "generated.space_group_symop_magn_centering.list";
+        // The choices that make up a new structure's or experiment's type: the card points at the group, not at one box.
+        const choices = /\.createDialog\.type$/.test(step.target);
         const anchoredCell = tutorial === "lesson-3.5" && /^(parameters\.[^@]+@|correlations\.)/.test(step.target);
         if (!table && /^(appBar|workflow|mainArea|statusBar|group|sideBar)\.|(\.list|freeHeader)$/.test(step.target))
             return;
@@ -2020,10 +2098,10 @@ TestCase {
                 inputs = inputFields(liveTarget(step.target), true);
                 return inputs.length === 1;
             }, 5000, "A walked text or choice field shows its input: " + step.target);
-        const measureInput = !table && inputs.length > 0;
-        const surface = measureInput ? inputs[0].background : table || anchoredCell ? Ui.target(control) : null;
-        if (table || anchoredCell)
-            verify(Ui.rendered(surface), "The authored card reaches its rendered table, cell or tool: " + step.target);
+        const measureInput = !table && !choices && inputs.length > 0;
+        const surface = measureInput ? inputs[0].background : table || choices || anchoredCell ? Ui.target(control) : null;
+        if (table || choices || anchoredCell)
+            verify(Ui.rendered(surface), "The authored card reaches its rendered table, choices, cell or tool: " + step.target);
         if (surface !== null) {
             let before = "";
             tryVerify(() => {
@@ -2154,16 +2232,15 @@ TestCase {
         return themes.concat(themes.map(row => ({tag: row.tag + "-footer", theme: row.theme, footer: true})));
     }
     function calloutInk(label) {
-        const opacity = label.opacity;
         const point = label.mapToItem(app.contentItem, label.width / 2, label.height / 2);
         let background;
         try {
-            label.opacity = 0;
+            hideForPicture(label);
             verify(waitForRendering(app.contentItem), "The contrast observer captures the composited background");
             const image = grabImage(app.contentItem), scale = image.width / app.contentItem.width;
             background = image.pixel(Math.floor(point.x * scale), Math.floor(point.y * scale));
         } finally {
-            label.opacity = opacity;
+            hidden.when = false;
         }
         let effective = label.color.a;
         for (let parent = label; parent; parent = parent.parent)
@@ -3132,15 +3209,22 @@ TestCase {
         return actions;
     }
     function test_status_strip_stays_fixed_and_drives_the_same_tutorial_data() {
-        // Ten steps a row: Stop ends each, on the last card in the last row.
+        // Stop ends each row, on the last card in the last row.
+        return partRows();
+    }
+    // Ten steps of the tour a row, and five of a lesson, whose cards take longer to settle (step_windows.py).
+    function partRows() {
         const rows = [];
-        for (const lesson of ["interface", "lesson-2.1", "lesson-3.2"])
-            for (let from = 0; from < tourSteps(lesson).length; from += 10)
+        for (const lesson of ["interface", "lesson-2.1", "lesson-3.2"]) {
+            const length = lesson === "interface" ? 10 : 5, count = tourSteps(lesson).length;
+            for (let from = 0; from < count; from += length)
                 rows.push({
-                    tag: lesson + "-" + (from / 10 + 1),
+                    tag: lesson + "-" + (from / length + 1),
                     lesson: lesson,
-                    from: from
+                    from: from,
+                    end: Math.min(from + length, count)
                 });
+        }
         return rows;
     }
 
@@ -3172,7 +3256,7 @@ TestCase {
         progress(explain + 2, steps.length);
         press(tutorialStrip().back, "Status-bar Back");
         progress(explain + 1, steps.length);
-        for (let index = data.from; index < Math.min(data.from + 10, steps.length); ++index) {
+        for (let index = data.from; index < data.end; ++index) {
             selectAuthoredStep(index);
             panel.show();
             settleCardOrAbsent();
@@ -3184,7 +3268,7 @@ TestCase {
             });
         }
         const progressText = one(panel, "tutorial.progress").text;
-        if (data.from + 10 >= steps.length)
+        if (data.end === steps.length)
             compare(tutorialStrip().next.clickable, false, "The status Next stays disabled on the final card");
         press(tutorialStrip().stop, "End from the fixed strip");
         tryCompare(panel, "visible", false, 2000, "The strip's Stop ends the same tutorial as the callout");
@@ -4133,14 +4217,11 @@ TestCase {
         console.log("Tutorial headings measured in the normal-width card: " + checked);
     }
     function test_each_step_shows_its_short_heading_and_tutorial_identity_data() {
-        return ["interface", "lesson-2.1", "lesson-3.2"].map(lesson => ({
-                    tag: lesson,
-                    lesson: lesson
-                }));
+        return partRows();
     }
     function test_each_step_shows_its_short_heading_and_tutorial_identity(data) {
         const entries = scripts(), entry = entries.find(item => item.id === data.lesson), steps = entry.steps;
-        if (data.lesson === "interface") {
+        if (data.lesson === "interface" && data.from === 0) {
             const handBuilt = JSON.parse(OnboardingProbe.sourceText("app/tutorials/lbco-simulation-by-hand.json"));
             checkCatalogueHeadingLayout(entries.concat({
                 id: "lbco-simulation-by-hand",
@@ -4157,7 +4238,7 @@ TestCase {
         const status = one(app, "statusBar.tutorial.progress");
         const tips = SettingsProof.tooltipObjects(status).filter(tip => SettingsProof.tooltipOwnedBy(tip, status));
         verify(tips.some(tip => tip.text === entry.title), "The actual tooltip owned by the progress label names the current tutorial");
-        for (let index = 0; index < steps.length; ++index) {
+        for (let index = data.from; index < data.end; ++index) {
             const heading = String(steps[index].title ?? "").trim();
             selectAuthoredStep(index);
             panel.show();
@@ -4865,9 +4946,7 @@ TestCase {
                 }, 2000, "The learner's click selects the sidebar tab named by the card: " + step.target);
             } else if (panel.step === liveIndex)
                 press(one(panel, "tutorial.next"), "Replay the written step " + (index + 1), requiredFitStep(step), !asyncPrefix);
-            // The system's folder window is not in reach here: the folder it would give is opened as the window opens it.
-            if ((step.check || "").startsWith("opened-local:"))
-                verify(Session.openProject(OnboardingProbe.preparedProject(step.check.slice("opened-local:".length))), "The saved project the lesson starts from opens");
+            chooseFolder(step);
             if (requiredFitStep(step)) {
                 verify(Number.isInteger(fitDatasets) && fitDatasets > 0, "A fit-completion guard has a positive actual dataset count");
                 const fitWaitMs = requiredFitWaitMs(fitDatasets);
@@ -6228,15 +6307,15 @@ TestCase {
         const pane = Geometry.rect(target("mainArea.viewPane"), app.contentItem);
         app.update();
         verify(waitForRendering(scene), "The chart outline is painted before capture: " + name);
-        const painted = sceneCapture.grab(test, scene), opacity = surface.opacity;
+        const painted = sceneCapture.grab(test, scene);
         let baseline;
         try {
-            surface.opacity = 0;
+            hideForPicture(surface);
             app.update();
             verify(waitForRendering(scene), "The same chart is painted without the outline for comparison: " + name);
             baseline = sceneCapture.grab(test, scene);
         } finally {
-            surface.opacity = opacity;
+            hidden.when = false;
         }
         compare(baseline.size, painted.size, "Both outline captures cover the same scene grid");
 

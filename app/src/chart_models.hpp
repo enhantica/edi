@@ -6,6 +6,7 @@
 #include <QColor>
 #include <QList>
 #include <QPointer>
+#include <QQmlParserStatus>
 #include <QQuickItem>
 #include <QString>
 #include <QStringList>
@@ -15,9 +16,11 @@ namespace edi_app {
 
 // Graphs keeps raw series pointers in its hover renderer beyond a series' removal.
 // ChartView routes pointer readouts through edi's MouseAreas instead (ADR-0044). It also drops what Graphs has queued
-// for a chart that leaves its window.
-class ChartHoverGuard : public QObject {
+// for a chart that leaves its window. The chart it is written in is its view from the start: a chart made in the
+// background may be drawn, and given up again, before any binding is evaluated.
+class ChartHoverGuard : public QObject, public QQmlParserStatus {
     Q_OBJECT
+    Q_INTERFACES(QQmlParserStatus)
     QML_ELEMENT
     Q_PROPERTY(QQuickItem* view READ view WRITE setView NOTIFY viewChanged)
 
@@ -25,6 +28,8 @@ class ChartHoverGuard : public QObject {
     explicit ChartHoverGuard(QObject* parent = nullptr) : QObject(parent) {}
     QQuickItem* view() const { return view_; }
     void setView(QQuickItem* view);
+    void classBegin() override { setView(qobject_cast<QQuickItem*>(parent())); }
+    void componentComplete() override {}
 
    signals:
     void viewChanged();

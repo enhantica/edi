@@ -2661,6 +2661,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     };
     // Applies a projection read for request `request`, unless a newer one was asked for since.
     void applyDatasetView(std::uint64_t request, int index, DatasetView view);
+    // Names the files of the scan's dataset `index`, just shown, that hold only zero counts: a scan skips them.
+    void tellZeroCounts(int index);
     // The values dataset `index` is shown with: its results row's, and a series point's per-experiment row's over them.
     edi::Edit::ScanValues pointValues(int index) const;
     // The extracted intensities dataset `index` is shown with, read from `from` (the template) and its results row
@@ -3407,6 +3409,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     std::optional<std::unordered_map<const edi::Parameter*, std::string>> share_refusals_;
     std::optional<std::unordered_map<const edi::Parameter*, edi::SharedMark>> shared_marks_;
     int view_waits_download_ = -1;
+    bool view_waits_pass_ = false;  // the wanted dataset is read once the run has told its pass (ScanSession::rowNow)
+    void readWaitingView();
+    // Whether dataset `index` has another results row now than `asked`, the one its read took.
+    bool scanRowMoved(int index, const std::vector<std::string>& asked);
     // The scan demand whose template file was here but could not be read: reported once, not at every arrival.
     std::shared_ptr<edi::ScanDemand> template_refused_;
     void watchScanDemand(const std::shared_ptr<edi::ScanDemand>& demand);

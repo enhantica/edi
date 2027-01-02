@@ -91,6 +91,7 @@ void ReportViewModel::setActive(bool active) {
         // shown again would make it all anew.
         if (!active_) {
             if (!shown_whole_) withdrawBuilds();
+            report_time_.clear();
             // A save keeps the page active: one still taking figures has gone with its page, as when a tutorial sets
             // the project aside.
             const QPointer<ReportViewModel> self(this);
@@ -172,9 +173,13 @@ void ReportViewModel::ensureBuilt() const {
 }
 
 ReportHeader ReportViewModel::header() const {
-    const edi::ReportModel model = edi::report_header(project_.project(), {});
+    edi::ReportOptions options;
+    options.generated = report_time_;
+    const edi::ReportModel model = edi::report_header(project_.project(), options);
+    report_time_ = model.generated;
     ReportHeader header{QString::fromStdString(model.title), QString::fromStdString(model.name),
-                        QString::fromStdString(model.authors), QString::fromStdString(model.description), {}, {}, {}};
+                        QString::fromStdString(model.authors), QString::fromStdString(model.description), {}, {}, {},
+                        QString::fromStdString(model.generated)};
     for (const std::string& id : model.structure_ids) header.structure_ids << QString::fromStdString(id);
     for (const std::string& id : model.experiment_ids) header.experiment_ids << QString::fromStdString(id);
     for (const edi::ReportSection section : model.sections) header.sections << QString::fromUtf8(edi::report_section_name(section));
@@ -340,6 +345,11 @@ ReportViewModel::Built ReportViewModel::make(const Inputs& inputs, const Deliver
         options.structure_marks = inputs.structure_marks;
         return options;
     };
+    // The page's report states the time its title block shows already; the options kept for a save state none.
+    const auto timed = [&inputs](edi::ReportOptions options) {
+        options.generated = inputs.generated;
+        return options;
+    };
     // The report so far, for a page that shows none yet: its layout before anything is calculated, then each section as
     // it is made, a few a second at most, whatever banks are still to come.
     std::optional<std::chrono::steady_clock::time_point> last;
@@ -377,7 +387,7 @@ ReportViewModel::Built ReportViewModel::make(const Inputs& inputs, const Deliver
     if (deliver && !inputs.renews) {
         try {
             const edi::ReportOptions options = options_for(*inputs.input);
-            if (!part(edi::report_layout(*inputs.input, options), options)) return built;
+            if (!part(edi::report_layout(*inputs.input, timed(options)), options)) return built;
             last.reset();  // the first tables follow at once
         } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — the build below says what it can
         }
@@ -405,8 +415,8 @@ ReportViewModel::Built ReportViewModel::make(const Inputs& inputs, const Deliver
                 stopped = !(inputs.renews ? renew(so_far, built.options) : part(so_far, built.options));
                 return !stopped;
             };
-        const edi::ReportModel layout = deliver ? edi::report_layout(source, built.options) : edi::ReportModel{};
-        built.report = edi::build_report(source, built.options, progress,
+        const edi::ReportModel layout = deliver ? edi::report_layout(source, timed(built.options)) : edi::ReportModel{};
+        built.report = edi::build_report(source, timed(built.options), progress,
                                          [&inputs, &layout] { return placeOf(layout, inputs.in_view->get().part).value_or(0); });
         if (stopped) return built;  // a newer request replaced this one, which is then not shown
         built.figure_gaps = figure_gaps(source, built.report);
@@ -490,6 +500,9 @@ void ReportViewModel::showPart(Built&& built) {
     for (const edi::ReportExperiment& experiment : built.report.experiments) sections += experiment.categories.empty() ? std::size_t{0} : std::size_t{1};
     if (sections < shown_sections_) return;
     shown_sections_ = sections;
+#if EDI_UI_INSTRUMENTATION
+    trace_parts_generation_ = build_generation_;
+#endif
     shown_whole_ = built.whole;
     holds_whole_ = built.whole;
     options_ = built.options;
@@ -624,6 +637,8 @@ void ReportViewModel::startBuild(std::uint64_t generation) {
     if (!self) return;
     Inputs asked = prepare();
     asked.renews = renews;
+    if (report_time_.empty()) (void)header();
+    asked.generated = report_time_;
     asked.wanted = [wanted = wanted_, generation] { return wanted->load() == generation; };
     const auto* session = project_.scanSession();
     const qint64 index_end = session ? session->index().end : 0;
@@ -666,6 +681,7 @@ void ReportViewModel::startBuild(std::uint64_t generation) {
             ]() {
                 if (!self) return;  // the page is gone
                 self->running_generation_ = 0;
+                self->report_time_.clear();
                 if (built) EDI_UI_TRACE("result-arrival", report_request(generation));
                 // Only the newest wanted build, on a shown page, becomes the model.
                 if (built && generation == self->build_generation_ && (self->active_ || self->shown_whole_)) {
@@ -674,7 +690,8 @@ void ReportViewModel::startBuild(std::uint64_t generation) {
                     self->adopted_index_end_ = index_end;
 #if EDI_UI_INSTRUMENTATION
                     self->trace_project_revision_ = revision;
-                    self->trace_work_generation_ = changed ? generation : 0;
+                    // A report shown part by part leaves nothing to change at its end: the page has drawn it all the same.
+                    self->trace_work_generation_ = changed || self->trace_parts_generation_ == generation ? generation : 0;
                     ++self->trace_completed_refreshes_;
 #endif
                     EDI_UI_TRACE("deliver", report_request(generation));
@@ -701,10 +718,22 @@ void ReportViewModel::startBuild(std::uint64_t generation) {
 }
 
 void ReportRowsModel::setRows(const QStringList& rows) {
-    if (rows == rows_) return;
-    beginResetModel();  // the table's row set is replaced by a new build
-    rows_ = rows;
-    endResetModel();
+    const qsizetype kept = std::min(rows.size(), rows_.size());
+    const auto differs = [&](qsizetype row) { return rows.at(row) != rows_.at(row); };
+    qsizetype first = 0, last = kept;
+    while (first < kept && !differs(first)) ++first;
+    while (last > first && !differs(last - 1)) --last;
+    for (qsizetype row = first; row < last; ++row) rows_[row] = rows.at(row);
+    if (first < last) emit dataChanged(index(static_cast<int>(first)), index(static_cast<int>(last - 1)));
+    if (rows_.size() > rows.size()) {
+        beginRemoveRows({}, static_cast<int>(kept), static_cast<int>(rows_.size() - 1));
+        rows_ = rows;
+        endRemoveRows();
+    } else if (rows_.size() < rows.size()) {
+        beginInsertRows({}, static_cast<int>(kept), static_cast<int>(rows.size() - 1));
+        rows_ = rows;
+        endInsertRows();
+    }
 }
 
 QVariant ReportRowsModel::data(const QModelIndex& index, int role) const {

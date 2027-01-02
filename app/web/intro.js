@@ -12,8 +12,10 @@
 // their first frame, an empty page.
 //
 // Every motion is a Web Animations transform or opacity, so the browser's compositor keeps drawing it
-// while the page's main thread is busy starting the app (see make_logo.py). A page driven by a test
-// tool, opened with ?intro=0, or asking for reduced motion shows the splash only.
+// while the page's main thread is busy starting the app (see make_logo.py). Each element has one animation per property,
+// its whole course in the keyframes, so no browser has to choose between two: words with two did not fade in in Safari.
+// A page driven by a test tool, opened with ?intro=0, or asking for reduced motion shows the splash only; ?intro=1
+// plays the intro under a test tool too.
 (() => {
   "use strict";
   const KEY = "edi.introAnimation";
@@ -30,6 +32,9 @@
   const data = window.ediIntroWords;
   const season = typeof homeSeasons === "undefined" ? null : homeSeasons.forDay(homeSeasons.browserDay());
   const haveHat = typeof decemberIntro !== "undefined" && typeof decemberHatSvg !== "undefined";
+  const snow = typeof januarySnow === "undefined" || typeof januarySnowFrames === "undefined" ||
+    typeof decemberIntro === "undefined" ? null : januarySnow(januarySnowFrames);
+  const dark = document.documentElement.dataset.scheme === "dark";
 
   if (season?.idle === "cuff-flex" && haveHat && data) {
     const hat = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -38,6 +43,48 @@
     hat.classList.add("splash-hat");
     hat.innerHTML = decemberHatSvg.resting(decemberIntro, "splash-hat", 0, 0, data.frame);
     splash.appendChild(hat);
+  }
+
+  // January's snow in front of the mark or behind it, at the given moments, each drawn once into its own tile.
+  // `unit` is a hundredth of the mark's diameter in pixels.
+  function snowTiles(moments, front, unit) {
+    const columns = Math.min(8, moments.length);
+    const ratio = window.devicePixelRatio || 1;
+    const width = Math.ceil(snow.bounds.width * unit);
+    const height = Math.ceil(snow.bounds.height * unit);
+    const tileWidth = Math.ceil(width * ratio);
+    const tileHeight = Math.ceil(height * ratio);
+    const canvas = document.createElement("canvas");
+    canvas.width = tileWidth * columns;
+    canvas.height = tileHeight * Math.ceil(moments.length / columns);
+    canvas.style.cssText = `position: absolute; left: 0; top: 0; will-change: transform;
+      width: ${canvas.width / ratio}px; height: ${canvas.height / ratio}px`;
+    const context = canvas.getContext("2d");
+    moments.forEach(({ time, markShift }, index) => {
+      context.save();
+      context.translate(index % columns * tileWidth, Math.floor(index / columns) * tileHeight);
+      context.beginPath();
+      context.rect(0, 0, tileWidth, tileHeight);
+      context.clip();
+      context.scale(unit * ratio, unit * ratio);
+      context.translate(-snow.bounds.left, -snow.bounds.top);
+      snow.paint(context, time, front, dark, markShift);
+      context.restore();
+    });
+    return { canvas, width, height, columns, stepX: tileWidth / ratio, stepY: tileHeight / ratio };
+  }
+
+  if (season?.idle === "snow-bank" && snow && data) {
+    const unit = splash.getBoundingClientRect().width * data.frame / data.width / 100;
+    for (const front of [false, true]) {
+      const { canvas } = snowTiles([{ time: snow.atRest, markShift: 0 }], front, unit);
+      canvas.style.left = `${snow.bounds.left * unit}px`;
+      canvas.style.top = `${snow.bounds.top * unit}px`;
+      canvas.style.pointerEvents = "none";
+      canvas.setAttribute("aria-hidden", "true");
+      if (front) splash.append(canvas);
+      else splash.prepend(canvas);
+    }
   }
 
   function stored() {
@@ -154,8 +201,9 @@
   const page = loading.getBoundingClientRect();
   const scale = data ? box.width / data.width : 1;  // px per logo unit
   const markSize = data ? data.frame * scale : 0;
+  const asked = new URLSearchParams(location.search).get("intro");
   const wanted =
-    stored() && !navigator.webdriver && new URLSearchParams(location.search).get("intro") !== "0" &&
+    stored() && (!navigator.webdriver || asked === "1") && asked !== "0" &&
     !matchMedia("(prefers-reduced-motion: reduce)").matches && window.ediIntroWords !== undefined;
 
   window.ediIntro = {
@@ -235,16 +283,16 @@
     svg.setAttribute("height", height * scale);
     position(svg, x, y - data.ascent * scale);
     svg.style.opacity = "0";
+    svg.dataset.word = key;
     const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
     path.setAttribute("d", shape.d);
     svg.appendChild(path);
     layer.appendChild(svg);
     return svg;
   }
-  // A later animation of a property an earlier one also sets holds only after it starts ("forwards"), so it does not
-  // override the earlier one before then.
-  function play(element, keyframes, start, duration, easing = "linear", fill = "both") {
-    const animation = element.animate(keyframes, { delay: start, duration, easing, fill });
+  // One call for each property of an element: see the top of the file.
+  function play(element, keyframes, start, duration, easing = "linear") {
+    const animation = element.animate(keyframes, { delay: start, duration, easing, fill: "both" });
     animations.push(animation);
     return animation;
   }
@@ -288,6 +336,39 @@
     })), start, seasonal.duration);
   }
 
+  // The snow lies where the logo lands, behind the words and the mark and in front of them. Every moment is drawn
+  // before the intro starts, so the compositor only moves from tile to tile.
+  function snowBank(seasonal, frames, markSize, start) {
+    const unit = markSize / 100;
+    const distance = seasonal.rollDistance(end.left, markSize) / markSize;
+    const moments = [];
+    const tileAt = frames.map(({ elapsed, pose }) => {
+      const time = snow.recordedTime(elapsed, distance);
+      const last = moments.at(-1);
+      // Once the flakes are down the snow only settles by a hair, so a few moments show it.
+      const pause = time > snow.lastMove && time < snow.atRest ? 0.1 : 0;
+      if (!last || time > Math.max(snow.firstMove, last.time + pause)) moments.push({ time, markShift: pose.x / unit });
+      return moments.length - 1;
+    });
+    for (const front of [false, true]) {
+      const tiles = snowTiles(moments, front, unit);
+      const viewport = document.createElement("div");
+      viewport.style.cssText = `position: absolute; overflow: hidden; pointer-events: none;
+        width: ${tiles.width}px; height: ${tiles.height}px`;
+      viewport.setAttribute("aria-hidden", "true");
+      position(viewport, end.left + snow.bounds.left * unit, end.top + snow.bounds.top * unit);
+      viewport.append(tiles.canvas);
+      if (front) layer.append(viewport);
+      else layer.prepend(viewport);
+      play(viewport, [{ opacity: 0 }, { opacity: 1 }], start + 250, 250);
+      play(tiles.canvas, frames.map(({ offset }, index) => ({
+        offset, easing: "steps(1, end)",
+        transform: `translate(${-(tileAt[index] % tiles.columns) * tiles.stepX}px,
+          ${-Math.floor(tileAt[index] / tiles.columns) * tiles.stepY}px)`,
+      })), start, seasonal.duration);
+    }
+  }
+
   // The tagline, centred on the page, "easy" laid out in SemiBold.
   const w = data.words;
   const lineWidth = (w.making.advance + w.diffraction.advance + w.middle.advance + w.easyBold.advance) * scale;
@@ -306,9 +387,15 @@
 
   // The timing of HomeIntro.qml: a 1 s pause, a 1.5 s fade-in, a 2.5 s hold, a 2 s fade of the other
   // words, then the 1 s move with the mark's 1.2 s roll starting with it.
-  const shown = [{ opacity: 0 }, { opacity: 1 }];
-  for (const element of [making, diffraction, middle, easyBold]) play(element, shown, 1000, 1500);
-  for (const element of [making, middle]) play(element, [{ opacity: 1 }, { opacity: 0 }], 5000, 2000, "linear", "forwards");
+  // An opacity through [time, value] points, in ms after the page's start.
+  const fadeThrough = (element, points) => {
+    const start = points[0][0];
+    const duration = points[points.length - 1][0] - start;
+    play(element, points.map(([time, opacity]) => ({ offset: (time - start) / duration, opacity })), start, duration);
+  };
+  const fadeIn = [[1000, 0], [2500, 1]];
+  fadeThrough(diffraction, fadeIn);
+  for (const element of [making, middle]) fadeThrough(element, [...fadeIn, [5000, 1], [7000, 0]]);
   const moveTo = (fromX, toX, toY) => [
     { transform: "translate(0, 0)" },
     { transform: `translate(${toX - fromX}px, ${toY - baseline}px)` },
@@ -322,9 +409,9 @@
   // progress, which it reaches 32 ms and 232 ms after the move starts.
   const lightAt = (t) => Math.min(1, Math.max(0, (1 - Math.pow(2, -10 * t) - 0.2) / 0.6));
   const light = [];
-  for (let i = 0; i <= 20; ++i) light.push(lightAt(0.0322 + (0.2322 - 0.0322) * i / 20));
-  play(easyBold, light.map((value, i) => ({ offset: i / 20, opacity: 1 - value })), 7032, 200, "linear", "forwards");
-  play(easy, light.map((value, i) => ({ offset: i / 20, opacity: value })), 7032, 200);
+  for (let i = 0; i <= 20; ++i) light.push([7032 + 10 * i, i % 20 === 0 ? i / 20 : lightAt(0.0322 + (0.2322 - 0.0322) * i / 20)]);
+  fadeThrough(easyBold, [...fadeIn, ...light.map(([time, value]) => [time, 1 - value])]);
+  fadeThrough(easy, light);
 
   // The mark rolls without slipping, quartic ease-out: its turn is the distance over its radius. Before the roll it
   // waits beyond the left edge, where the roll's first frame holds it.
@@ -340,6 +427,7 @@
   layer.appendChild(mark);
   const seasonalEffects = {
     "snowy-cuff-long": haveHat ? { motion: decemberIntro, overlay: seasonalHat } : null,
+    "snow-bank": snow ? { motion: { ...decemberIntro, duration: snow.duration }, overlay: snowBank } : null,
   };
   const effect = season && seasonalEffects[season.intro];
   const seasonal = effect && effect.motion;

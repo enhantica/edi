@@ -97,6 +97,71 @@ def test_mixed_displacement_projects_open_but_are_not_calculated(tmp_path, capfd
     assert after == before, 'Neither entrance changes the old project on disk'
 
 
+def mixed_warnings(change):
+    """The warnings about a B tied to a U that ``change`` gives."""
+    with warnings.catch_warnings(record=True) as told:
+        warnings.simplefilter('always')
+        change()
+    return [str(item.message) for item in told if 'mixes' in str(item.message)]
+
+
+def refuse_calculation(project):
+    with pytest.raises(engine.ValidationError) as failure:
+        project.analysis.calculate()
+    assert_code(failure.value, 'crysta.domain.constraint_displacement')
+
+
+def check_single_warning(project, told):
+    assert len(told) == 1, 'The change that ties a B to a U is warned of once'
+    for part in ('A (Biso)', 'B (Uiso)', 'changed, switched off or removed'):
+        assert part in told[0], 'The warning names both values and what to do'
+    assert 'as saved' not in told[0], 'The warning of a change does not speak of the saved file'
+    assert mixed_warnings(lambda: pair(project)) == [], 'A later read says nothing more'
+    assert mixed_warnings(lambda: refuse_calculation(project)) == [], (
+        'The refused calculation says nothing more'
+    )
+
+
+def test_edited_expression_that_ties_two_kinds_is_warned_of_once(tmp_path):
+    project = model(tmp_path, ['b = 0.01'])
+    project.structure.atom_sites['B'].adp_type = 'Uiso'
+    constraint = project.analysis.constraints['b']
+
+    def edit():
+        constraint.expression = 'b = a'
+
+    check_single_warning(project, mixed_warnings(edit))
+    assert constraint.expression == 'b = a', 'The edited expression stays'
+
+
+def test_changed_atom_type_that_ties_two_kinds_is_warned_of_once(tmp_path):
+    project = model(tmp_path, ['b = a'])
+    site = project.structure.atom_sites['B']
+
+    def change(kind):
+        site.adp_type = kind
+
+    check_single_warning(project, mixed_warnings(lambda: change('Uiso')))
+    assert mixed_warnings(lambda: change('Biso')) == [], 'A repair gives no warning'
+    project.analysis.calculate()
+    assert site.adp_iso.value == pytest.approx(0.3), 'The repaired constraint holds again'
+    check_single_warning(project, mixed_warnings(lambda: change('Uiso')))
+
+
+def test_refused_new_constraint_between_two_kinds_gives_no_warning(tmp_path):
+    project = model(tmp_path)
+    project.structure.atom_sites['B'].adp_type = 'Uiso'
+
+    def refused():
+        with pytest.raises(engine.ValidationError) as failure:
+            add(project, 'b = a')
+        assert_code(failure.value, 'crysta.domain.constraint_displacement')
+
+    assert mixed_warnings(refused) == [], 'The refusal is the only word on it'
+    assert len(project.analysis.constraints) == 0, 'The refused constraint is not kept'
+    assert mixed_warnings(project.analysis.calculate) == [], 'The project calculates as before'
+
+
 @pytest.mark.parametrize(
     ('expression', 'expected'),
     [

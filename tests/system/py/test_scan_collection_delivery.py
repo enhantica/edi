@@ -206,7 +206,8 @@ def assert_copy_routes(session):
     require(
         moving,
         r'readyToWrite\(operation,\s*staged\)\s*\|\|\s*!publishStaged\('
-        r'staged\.folder,\s*folder,\s*true,\s*\{\},\s*nullptr,\s*operation\.inputs\)',
+        r'staged\.folder,\s*folder,\s*true,\s*\{\},\s*nullptr,\s*operation\.inputs,'
+        r'\s*staged\.frames\)',
         'Save As wiring: validation precedes publication of that same checked stage',
     )
     require(
@@ -290,15 +291,20 @@ function(add_custom_command)
                  COMMAND_ERROR_IS_FATAL ANY)
 endfunction()
 foreach(command include configure_file qt_add_library
- target_include_directories set_target_properties
- qt_add_executable target_compile_definitions add_custom_target add_dependencies
- target_link_options install)
+ target_include_directories target_compile_definitions add_custom_target add_dependencies
+ target_link_options install qt_import_plugins qt_import_qml_plugins)
  function(${{command}})
+ endfunction()
+endforeach()
+# A program's sources are read by name only: they need not exist, and none may be a resource.
+foreach(command add_executable qt_add_executable)
+ function(${{command}} target)
+  target_sources(${{target}} ${{ARGN}})
  endfunction()
 endforeach()
 function(target_sources target)
  foreach(source IN LISTS ARGN)
-  if(source MATCHES "^(PRIVATE|PUBLIC|INTERFACE)$")
+  if(source MATCHES "^(PRIVATE|PUBLIC|INTERFACE|EXCLUDE_FROM_ALL)$")
    continue()
   endif()
   if(NOT source MATCHES "[.](cpp|c|h|hpp|mm)$")
@@ -320,6 +326,20 @@ function(target_link_libraries target)
    endif()
   endif()
  endforeach()
+endfunction()
+# The web app takes unused control styles out of its own link list, which decides what it holds.
+function(get_target_property result target property)
+ if(NOT property STREQUAL "LINK_LIBRARIES")
+  message(FATAL_ERROR "Examples: unexpected target property ${{target}} ${{property}}")
+ endif()
+ get_property(edges GLOBAL PROPERTY "probe_own_${{target}}")
+ set(${{result}} "${{edges}}" PARENT_SCOPE)
+endfunction()
+function(set_target_properties target)
+ cmake_parse_arguments(PARSE_ARGV 1 NEW "" "LINK_LIBRARIES" "")
+ if(DEFINED NEW_LINK_LIBRARIES)
+  set_property(GLOBAL PROPERTY "probe_own_${{target}}" "${{NEW_LINK_LIBRARIES}}")
+ endif()
 endfunction()
 function(qt_add_shaders target resource)
  # ShaderTools compiles graphics assets, outside this example-resource inventory.
@@ -945,7 +965,7 @@ def test_working_copy_observer_rejects_copy_to_an_unrelated_destination(monkeypa
         ),
         (
             current.replace(
-                '!readyToWrite(operation, staged) || !publishStaged',
+                '!readyToWrite(operation, staged) ||\n        !publishStaged',
                 'false || !publishStaged',
             ),
             'validation precedes publication',
@@ -959,9 +979,10 @@ def test_working_copy_observer_rejects_copy_to_an_unrelated_destination(monkeypa
         ),
         (
             current.replace(
-                'publishStaged(staged.folder, folder, true, {}, nullptr, operation.inputs)',
+                'publishStaged(staged.folder, folder, true, {}, nullptr, operation.inputs, '
+                'staged.frames)',
                 'publishStaged(staged.folder, project_->path(), true, {}, '
-                'nullptr, operation.inputs)',
+                'nullptr, operation.inputs, staged.frames)',
             ),
             'validation precedes publication',
         ),

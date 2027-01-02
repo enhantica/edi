@@ -46,6 +46,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <limits>
 #include <map>
 #include <numeric>
 #include <semaphore>
@@ -92,6 +93,7 @@
 #include "project_view_model.hpp"
 #include "report_view_model.hpp"
 #include "load_wait.hpp"
+#include "drawn_test_control.hpp"
 #include "measured_data.hpp"
 #include "neutral_formats.hpp"
 #include "scan_downloader.hpp"
@@ -984,8 +986,7 @@ private slots:
         return folder;
     }
     // Only an unquoted ? or . says that there is no value. A quoted one is a text: refused, naming the item, where a
-    // number, a named value or an operation belongs, and kept where a CIF being read keeps it too. A parent's number and
-    // symbol are the exception: versions up to 26.21 saved them so, and they are read as not given.
+    // number, a named value or an operation belongs, and kept where a CIF being read keeps it too.
     void aQuotedMarkIsNoUnknownValue_data() {
         QTest::addColumn<QString>("file");
         QTest::addColumn<QString>("line");
@@ -1050,35 +1051,72 @@ private slots:
         if (refused.isEmpty()) QCOMPARE(said, QString());
         else QVERIFY2(said.contains(refused), qPrintable(said));
     }
-    void aQuotedMarkOfTheParentIsNotGiven_data() {
-        QTest::addColumn<QString>("item");
-        QTest::addColumn<QString>("value");
-        QTest::addColumn<QString>("mark");
+    // A parent's number and symbol given as a quoted mark, as versions up to 26.21 saved them, are texts that name no
+    // parent. Before: they were read as not given and left out by a save. After: the project opens, the app shows no
+    // parent, or the one that the other item names where just one is a mark (P 1 is No. 1), and every save keeps the
+    // marks in their quotes (ADR-0016).
+    void aQuotedMarkOfTheParentIsKept_data() {
+        QTest::addColumn<QString>("number");
+        QTest::addColumn<QString>("symbol");
+        QTest::addColumn<bool>("named");
         for (const char* mark : {"'?'", "\"?\"", "'.'", "\".\""}) {
-            QTest::addRow("number %s", mark) << QStringLiteral("_parent_space_group.IT_number") << QStringLiteral("62") << QString::fromLatin1(mark);
-            QTest::addRow("symbol %s", mark) << QStringLiteral("_parent_space_group.name_H-M_alt") << QStringLiteral("Pnma") << QString::fromLatin1(mark);
+            const QString text = QString::fromLatin1(mark);
+            QTest::addRow("number %s", mark) << text << QStringLiteral("\"P 1\"") << true;
+            QTest::addRow("symbol %s", mark) << QStringLiteral("1") << text << true;
+            QTest::addRow("both %s", mark) << text << text << false;
         }
     }
-    void aQuotedMarkOfTheParentIsNotGiven() {
-        QFETCH(QString, item);
-        QFETCH(QString, value);
-        QFETCH(QString, mark);
-        QFile source(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/magnetic_pnma/magnetic.edi"));
-        QVERIFY(source.open(QIODevice::ReadOnly));
-        QString text = QString::fromUtf8(source.readAll());
-        const QString line = item + QLatin1Char(' ') + value + QLatin1Char('\n');
-        QCOMPARE(text.count(line), 1);
-        text.replace(line, item + QLatin1Char(' ') + mark + QLatin1Char('\n'));
-        edi::Project project;
-        project.structures.push_back(std::make_shared<edi::Structure>(edi::structure_from_edi_text(text.toStdString())));
-        const auto& parent = project.structures.back()->magnetic->parent;
-        const bool number = item.endsWith(QStringLiteral("IT_number"));
-        QCOMPARE(number ? parent.it_number : parent.name_h_m_alt, std::string());
-        QCOMPARE(number ? parent.name_h_m_alt : parent.it_number, std::string(number ? "Pnma" : "62"));
-        const QString saved = QString::fromStdString(
-            edi::block_edi_text(project, edi::BlockKind::STRUCTURE, project.structures.back()->name.value()));
-        QVERIFY2(!saved.contains(item), qPrintable(saved));
-        QVERIFY(saved.contains(number ? QStringLiteral("_parent_space_group.name_H-M_alt") : QStringLiteral("_parent_space_group.IT_number")));
+    void aQuotedMarkOfTheParentIsKept() {
+        QFETCH(QString, number);
+        QFETCH(QString, symbol);
+        QFETCH(bool, named);
+        const QString number_item = QStringLiteral("_parent_space_group.IT_number "),
+                      symbol_item = QStringLiteral("_parent_space_group.name_H-M_alt ");
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString given = root.filePath(QStringLiteral("given")), file = QStringLiteral("/structures/cosio.edi");
+        std::filesystem::copy(EDI_SOURCE_DIR "/tests/fixtures/magnetic_pnma/propagation-project", given.toStdString(),
+                              std::filesystem::copy_options::recursive);
+        const auto read = [](const QString& path) {
+            QFile source(path);
+            return source.open(QIODevice::ReadOnly) ? QString::fromUtf8(source.readAll()) : QString();
+        };
+        // What the file holds for an item, without its quotes; a mark without quotes stands for no text.
+        const auto held = [](const QString& text, const QString& item) {
+            for (const QString& line : text.split(u'\n')) {
+                if (!line.startsWith(item)) continue;
+                const QString token = line.mid(item.size()).trimmed();
+                const bool quoted = token.size() > 1 && (token.front() == u'\'' || token.front() == u'"') && token.back() == token.front();
+                if (quoted) return token.sliced(1, token.size() - 2);
+                return token == QLatin1String("?") || token == QLatin1String(".") ? QStringLiteral("no text") : token;
+            }
+            return QStringLiteral("no item");
+        };
+        {
+            Session session(nullptr);
+            QVERIFY2(session.openProject(QUrl::fromLocalFile(given)), qPrintable(session.lastError()));
+            QCOMPARE(session.project()->currentStructure()->parentGroup().name_h_m_alt, QStringLiteral("P 1"));
+        }
+        QString text = read(given + file);
+        const QString old_number = number_item + QStringLiteral("1\n"), old_symbol = symbol_item + QStringLiteral("\"P 1\"\n");
+        QCOMPARE(text.count(old_number), 1);
+        QCOMPARE(text.count(old_symbol), 1);
+        text.replace(old_number, number_item + number + u'\n').replace(old_symbol, symbol_item + symbol + u'\n');
+        QVERIFY(write(given + file, text.toUtf8()));
+        QString from = given;
+        for (const QString& name : {QStringLiteral("first"), QStringLiteral("second")}) {
+            Session session(nullptr);
+            QVERIFY2(session.openProject(QUrl::fromLocalFile(from)), qPrintable(session.lastError()));
+            const ParentGroupView parent = session.project()->currentStructure()->parentGroup();
+            QCOMPARE(parent.name_h_m_alt, named ? QStringLiteral("P 1") : QString());
+            QCOMPARE(parent.it_number, named ? QStringLiteral("1") : QString());
+            const QString saved = root.filePath(name);
+            QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(saved), false, false), qPrintable(session.lastError()));
+            const QString written = read(saved + file);
+            QCOMPARE(held(written, number_item), held(text, number_item));
+            QCOMPARE(held(written, symbol_item), held(text, symbol_item));
+            from = saved;
+        }
     }
 
     // A number with its unit (a scan's temperature) at rest and in a column made narrower and narrower: the unit stays, and
@@ -10600,12 +10638,14 @@ private slots:
         const auto angle = [&project]() -> const edi::Parameter& {
             return *project.experiments[0]->instrument.setup_monochromator_twotheta;
         };
-        QCOMPARE(static_cast<double>(angle().value), 26.569999999999997);
+        QCOMPARE(static_cast<double>(angle().value), 26.57);
         QCOMPARE(named(), 1);
         edi::save_project(project, root.string());
-        QVERIFY(stated(text()));
+        // lemans.irf gives CTHM = cos²2θ = 0.7999308969208705. By hand, arccos √CTHM = 26.56999999999999°, a worked out
+        // number, which has six significant digits (ADR-0152).
+        QVERIFY2(text().find("\n" + tag + " 26.57\n") != std::string::npos, text().c_str());
         project = open();
-        QCOMPARE(static_cast<double>(angle().value), 26.569999999999997);
+        QCOMPARE(static_cast<double>(angle().value), 26.57);
         QCOMPARE(named(), 0);
 
         // A zero the user sets is kept.
@@ -18569,7 +18609,8 @@ private slots:
     void unfinishedTabGoesBeforeTheNextProject_data() {
         QTest::addColumn<QString>("tab");
         QTest::addColumn<QString>("way");
-        for (const char* const tab : {"extras", "info"})
+        // Tools holds only a note on this page: it is built in less than a step and reads nothing of the project.
+        for (const char* const tab : {"extras", "info", "settings"})
             for (const char* const way : {"close, open", "open, open", "close"})
                 QTest::addRow("%s: %s", tab, way) << QStringLiteral("sideBar.content.") + tab << QString::fromLatin1(way);
     }
@@ -18617,12 +18658,13 @@ private slots:
                 if (!child->inherits("QQuickLoader")) return child;
             return nullptr;
         };
-        const auto build = [&building](const auto& until) {
+        const auto build = [&](const auto& until) {
             QElapsedTimer waited;
             waited.start();
             for (int step = 1; !until() && waited.elapsed() < 30000; ++step) {
-                std::atomic<bool> on = false;
-                building.incubateWhile(&on);  // the smallest piece
+                // The tab comes after its page, and after a replaced project also after the other pages (ADR-0052).
+                // The steps are short, so that it is met half built, but not the smallest: those would take a minute.
+                building.incubateFor(2);
                 if (step % 20 == 0) QCoreApplication::processEvents();
             }
             return until();
@@ -18673,15 +18715,37 @@ private slots:
         QCOMPARE(page->childItems().value(0), kept.data());
         QVERIFY(build([&] { return page->property("status").toInt() == kReady; }));
         QCOMPARE(page->property("item").value<QObject*>(), static_cast<QObject*>(kept.data()));
-        QCOMPARE(loader()->property("status").toInt(), kReady);
-        int rows = 0;
+        // The page is there before its closed tabs, which are built once it is drawn (ADR-0052). After a replaced project
+        // the other pages can come first, so this goes on in the app's own slices and not in the smallest pieces.
+        const auto there = [&] {
+            QQuickItem* const at = loader();
+            return at != nullptr && at->property("status").toInt() == kReady;
+        };
+        QElapsedTimer waited;
+        waited.start();
+        while (!there() && waited.elapsed() < 30000) {
+            building.incubateFor(50);
+            QCoreApplication::processEvents();
+        }
+        QVERIFY2(there(), "The tab is built again after its page");
+        QVERIFY2(loader()->property("item").value<QObject*>() != nullptr, "The tab that is ready holds its content");
+        int rows = 0, saved = 0;
         QList<QQuickItem*> items{loader()};
         while (!items.isEmpty()) {
             QQuickItem* const item = items.takeLast();
-            if (item->objectName().startsWith(QStringLiteral("group."))) ++rows;
             items << item->childItems();
+            if (!item->objectName().startsWith(QStringLiteral("group."))) continue;
+            ++rows;
+            if (item->objectName() == QStringLiteral("group.save_data")) {
+                ++saved;
+                QCOMPARE(item->property("project").value<QObject*>(), static_cast<QObject*>(session->project()));
+            }
         }
-        QCOMPARE(rows > 0, session->project() != nullptr);
+        // Extra and Info have a group for each category of the project. Settings has its one group also without a project.
+        if (tab.endsWith(QStringLiteral("settings")))
+            QCOMPARE(saved, 1);
+        else
+            QCOMPARE(rows > 0, session->project() != nullptr);
     }
     // What adds, removes or replaces something is refused at once during a shown fit, before a file is read, and says so.
     void shownFitRefusesBeforeAnyWork() {
@@ -19035,6 +19099,129 @@ private slots:
         QCOMPARE(saved.count(), 0);
         QVERIFY2(refused.at(0).at(0).toString().contains(QRegularExpression(QStringLiteral("\\btie\\b"))), qPrintable(refused.at(0).at(0).toString()));
         QCOMPARE(files(), before);
+    }
+
+    // A joint fit of a release, opened again: Undo gives both datasets their start, the shared scales included, and
+    // Redo the fit. The start values are the ones the release wrote beside its fit.
+    void undoOfAnOpenedJointFitReachesBothDatasets() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString place = root.filePath(QStringLiteral("fitted"));
+        std::filesystem::copy(EDI_SOURCE_DIR "/tests/fixtures/released_projects/26.21/fitted_two_phases_shared", place.toStdString(),
+                              std::filesystem::copy_options::recursive);
+        struct Row {
+            const char* name;
+            double start, fitted;
+            bool listed;  // the other dataset's copy of a shared scale has no row of its own in the table
+        };
+        const std::array rows{Row{"expt_n2.linked_structure.ferrite.scale", 400, 348.7, false},
+                              Row{"expt_n2.linked_structure.austenite.scale", 100, 88.0, false},
+                              Row{"expt_s2.linked_structure.ferrite.scale", 400, 348.7, true},
+                              Row{"expt_s2.linked_structure.austenite.scale", 100, 88.0, true},
+                              Row{"expt_n2.instrument_profile.broad_gauss_sigma_1", 1000, 1317, true},
+                              Row{"expt_s2.instrument_profile.broad_gauss_sigma_1", 1000, 1408, true}};
+        using Patterns = std::vector<std::vector<double>>;
+        const auto patterns = [](const edi::Project& project) {
+            Patterns found;
+            for (const auto& bank : project.experiments) found.push_back(bank->data ? bank->data->intensity_calc.values() : std::vector<double>{});
+            return found;
+        };
+        // The patterns to expect, calculated apart from the app: from the values in the files, then from the start.
+        edi::Project apart = edi::load_project(place.toStdString());
+        apart.calculate(edi::DueEstimates::Defer);
+        const Patterns of_fit = patterns(apart);
+        const auto give = [&apart](const std::string& name, double value) {
+            for (const edi::NamedSlot& slot : edi::named_slots(apart)) {
+                if (slot.unique_name != name) continue;
+                slot.parameter->value = value;
+                return true;
+            }
+            return false;
+        };
+        for (const Row& row : rows) QVERIFY2(give(row.name, row.start), row.name);
+        for (const char* const name : {"ferrite.atom_site.Fe.adp_iso", "austenite.atom_site.Fe.adp_iso"}) QVERIFY2(give(name, 0.5), name);
+        apart.calculate(edi::DueEstimates::Defer);
+        const Patterns of_start = patterns(apart);
+        // The largest difference of each dataset's patterns, as a part of its highest point.
+        const auto apart_by = [](const Patterns& one, const Patterns& other) {
+            std::vector<double> worst;
+            for (std::size_t bank = 0; bank < one.size() && bank < other.size(); ++bank) {
+                double top = 0, most = 0;
+                std::size_t compared = 0;
+                for (std::size_t at = 0; at < one[bank].size() && at < other[bank].size(); ++at) {
+                    if (!std::isfinite(one[bank][at]) || !std::isfinite(other[bank][at])) continue;
+                    ++compared;
+                    top = std::max(top, std::abs(other[bank][at]));
+                    most = std::max(most, std::abs(one[bank][at] - other[bank][at]));
+                }
+                worst.push_back(compared > 400 && top > 0 ? most / top : std::numeric_limits<double>::infinity());
+            }
+            return worst;
+        };
+        const auto moved = apart_by(of_start, of_fit);
+        QCOMPARE(moved.size(), std::size_t{2});
+        QVERIFY2(std::ranges::all_of(moved, [](double part) { return std::isfinite(part) && part > 0.02; }),
+                 "The fit changes the pattern of both datasets");
+
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        window->resize(1480, 900);  // wide enough for Redo
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(place)), qPrintable(session->lastError()));
+        ProjectViewModel* project = session->project();
+        QVERIFY(project);
+        const auto rests = [project] { return project->readyForEdit() && !project->calculating(); };
+        QTRY_VERIFY_WITH_TIMEOUT(rests(), 60000);
+        const auto press = [window](const char* name, const auto& ready) {
+            QQuickItem* const control = item_named(window, QLatin1String(name));
+            return control != nullptr && edi_app::test::click_drawn_control(*window, control, QDeadlineTimer{30000, Qt::PreciseTimer}, ready);
+        };
+        QVERIFY(press("appBar.tab.analysis", rests));
+        QQuickItem* table = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT((table = item_named(window, QStringLiteral("parameters.list"))) != nullptr && table->isVisible(), 30000);
+        const auto shown = [&](double Row::* expected) -> QString {
+            const auto* list = qobject_cast<QAbstractItemModel*>(table->property("sourceModel").value<QObject*>());
+            if (list == nullptr) return QStringLiteral("The table has no rows");
+            const int role = list->roleNames().key("parameter", -1);
+            for (const Row& row : rows) {
+                const ParameterItem* const item = project->parameterNamed(QLatin1String(row.name));
+                if (item == nullptr) return QStringLiteral("%1 is not there").arg(QLatin1String(row.name));
+                // The release writes a value to its uncertainty, and the app reads that value.
+                if (std::abs(item->value() - row.*expected) > 1e-9 * row.*expected)
+                    return QStringLiteral("%1 is %2, not %3").arg(QLatin1String(row.name)).arg(item->value()).arg(row.*expected);
+                bool listed = false;
+                for (int at = 0; at < list->rowCount(); ++at)
+                    listed = listed || list->data(list->index(at, 0), role).value<ParameterItem*>() == item;
+                if (listed != row.listed)
+                    return QStringLiteral("%1 %2 a row in the table").arg(QLatin1String(row.name), listed ? QStringLiteral("has") : QStringLiteral("has not"));
+            }
+            return {};
+        };
+        const auto drawn = [&](const Patterns& expected, double bound) {
+            const auto off = apart_by(patterns(project->project()), expected);
+            return off.size() == 2 && std::ranges::all_of(off, [bound](double part) { return part < bound; });
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(shown(&Row::fitted), QString(), 30000);
+        // A saved pattern has six digits and comes from the values before they were rounded.
+        constexpr double saved_digits = 2e-3, same = 1e-6;
+        QVERIFY2(drawn(of_fit, saved_digits), "The opened project has the fitted pattern of both datasets");
+
+        QVERIFY(press("appBar.button.undo", [&] { return rests() && project->canUndo(); }));
+        QTRY_VERIFY_WITH_TIMEOUT(project->canRedo() && rests(), 60000);
+        QCOMPARE(shown(&Row::start), QString());
+        QTRY_VERIFY2_WITH_TIMEOUT(drawn(of_start, same), "Undo leaves the pattern of both datasets calculated from the start", 30000);
+
+        QVERIFY(press("appBar.button.redo", [&] { return rests() && project->canRedo(); }));
+        QTRY_VERIFY_WITH_TIMEOUT(project->canUndo() && rests(), 60000);
+        QCOMPARE(shown(&Row::fitted), QString());
+        QTRY_VERIFY2_WITH_TIMEOUT(drawn(of_fit, saved_digits), "Redo brings the fitted pattern of both datasets back", 30000);
     }
 
     // Results of a series changed on disk refuse the save once and are read again: the report is made again with them,

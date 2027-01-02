@@ -98,7 +98,7 @@ QJsonObject scientific(const edi::FitResultBase& fit, const edi::Project& p) {
 void thread_selector_environment() {
 #if defined(Q_OS_WASM)
     // Explicit caller environment, planted before the browser's first actual engine fill.
-    setenv("OMP_NUM_THREADS", "2", 1);
+    setenv("OMP_NUM_THREADS", "3", 1);
     const auto escape = wanted("THREAD_SELECTOR_ESCAPE", "").toUtf8();
     setenv("THREAD_SELECTOR_ESCAPE", escape.constData(), 1);
     const auto collection = wanted("THREAD_SELECTOR_COLLECTION", "").toUtf8();
@@ -127,7 +127,12 @@ void thread_selector_install(QQmlApplicationEngine& engine) {
         publish({{"error", "Actual selector work exceeded its bounded observation deadline"}});
     });
     deadline->start(120000);
-    QTimer::singleShot(500, window, [=] {
+    // A slow start applies the saved preferences late, and until then no count is set. An app that
+    // never sets one is read after 5 s as it is.
+    auto* ready = new QTimer(window);
+    QObject::connect(ready, &QTimer::timeout, window, [=, looks = 0]() mutable {
+        if (edi::engine_threads_setting() == 0 && ++looks < 10) return;
+        ready->stop();
         QJsonObject result{{"initialSetting", edi::engine_threads_setting()}};
         auto* dialog = window->findChild<QObject*>("preferences");
         if (dialog) QMetaObject::invokeMethod(dialog, "open");
@@ -161,7 +166,10 @@ void thread_selector_install(QQmlApplicationEngine& engine) {
             return;
         }
         const auto measure = [=]() mutable {
-            const auto directory = session->projectLocation().toStdString();
+            // In the browser an example opens as an unsaved project: it has no location yet, and its files are in the
+            // folder its archive was unpacked to.
+            const auto location = session->projectLocation().toStdString();
+            const auto directory = location.empty() ? session->project()->project().scan_data_root : location;
             std::thread([=]() mutable {
                 try {
                     auto project = edi::load_project(directory);
@@ -202,4 +210,5 @@ void thread_selector_install(QQmlApplicationEngine& engine) {
             publish(result);
         }
     });
+    ready->start(500);
 }

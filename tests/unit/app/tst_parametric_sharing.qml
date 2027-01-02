@@ -21,6 +21,7 @@ TestCase {
     property var table
     property bool showConstraints
     property int oldTheme
+    property int oldFade
     property real oldAppWidth
     Component {
         id: host
@@ -45,6 +46,10 @@ TestCase {
         gateTurnSelector = Turn.begin(test, Probe);
         showConstraints = Preferences.analysisShowByConstraint;
         oldTheme = Style.Colors.theme;
+        // Before: a colour faded for the same second that its check waits, and a late last step failed it.
+        // After: a colour changes at once, and the checks ask for the colour a value has in the end.
+        oldFade = Style.Times.themeChange;
+        Style.Times.themeChange = 0;
         oldAppWidth = AppSizes.appWidth;
         window = host.createObject(null);
         verify(window !== null, "The sharing controls need their real Qt window");
@@ -61,6 +66,7 @@ TestCase {
         table = null;
         Preferences.analysisShowByConstraint = showConstraints;
         Style.Colors.theme = oldTheme;
+        Style.Times.themeChange = oldFade;
         AppSizes.appWidth = oldAppWidth;
         Session.closeProject();
         if (window)
@@ -85,6 +91,12 @@ TestCase {
         list.positionViewAtIndex(index, ListView.Contain);
         verify(waitForPolish(list), "The target Analysis row is laid out before interaction");
         return index;
+    }
+    function waitUntil(condition, timeout) {
+        const deadline = Date.now() + timeout;
+        while (!condition() && Date.now() < deadline)
+            wait(20);
+        return condition();
     }
     function shownGroup() {
         const visibleRows = findChild(table, "parameters.list").sourceModel;
@@ -313,10 +325,15 @@ TestCase {
         tryVerify(() => JSON.stringify(shownGroup()) === JSON.stringify(["alpha"]), 2000,
             "Only the clicked member remains on the Analysis page");
         const survivor = rowIndex("alpha", uid);
-        const sharedValue = findChild(table, "parameters.value." + survivor);
+        // Before: the cell was looked up once, and a table that has just dropped two rows may use it again or drop it.
+        // After: each try asks for the cell shown now, and a failure says what it found.
+        const shownValue = () => findChild(table, "parameters.value." + survivor);
+        const turned = waitUntil(() => String(shownValue()?.color) === String(AppColors.shared), 1000);
+        const sharedValue = shownValue();
         verify(sharedValue !== null, "The surviving member has a rendered value cell");
-        tryVerify(() => String(sharedValue.color) === String(AppColors.shared), 1000,
-            "The retained fixed value uses the Shared indigo");
+        verify(turned, "The retained fixed value uses the Shared indigo " + AppColors.shared + "; its colour is "
+            + sharedValue.color + ", its text '" + sharedValue.text + "', the row is shared: "
+            + Probe.rows(findChild(table, "parameters.list").sourceModel)[survivor]?.parameter.shared);
         parameters.forEach(parameter => {
             compare(parameter.shared, true, "Shared includes the unassigned third experiment");
             compare(parameter.free, false, "Checking Shared preserves a fixed group");

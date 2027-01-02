@@ -85,10 +85,11 @@ through crysta (ADR-0019 already reads crysta for the symmetry ties).
     at a time: the constraint is named, and nothing is calculated, fitted or saved until it is repaired or switched
     off. Versions before 27.1 could save such a project, so the app, Python and the command line all open it: its
     values stay as saved, and a warning names the constraint. The same wait holds there until the constraint is
-    changed, switched off or removed. In a project whose constraints do not hold, a change to one constraint or to an
-    alias's parameter is refused only for a problem it adds. Undo of a saved fit is refused, and nothing changes, when
-    the project opened with a constraint that does not hold. It is there again once the repaired project is saved and
-    opened.
+    changed, switched off or removed. In Python an edited expression stays too, and Python warns once when it or a
+    changed atom type makes such a constraint. In a project whose constraints do not hold, a change to one constraint
+    or to an alias's parameter is refused only for a problem it adds. Undo of a saved fit is refused, and nothing
+    changes, when the project opened with a constraint that does not hold. It is there again once the repaired project
+    is saved and opened.
 11. **What leaves takes its names along.** Removing an experiment or a structure also removes, in the same step, every
     alias whose parameter goes with it and every constraint that uses such an alias. So does every other change that
     takes a parameter out of the model: a row removed, a phase unlinked, and another type or model chosen (peak

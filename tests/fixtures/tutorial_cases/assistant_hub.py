@@ -2,7 +2,6 @@
 
 import json
 import re
-import subprocess
 from pathlib import Path
 from urllib.parse import unquote, urljoin, urlparse
 
@@ -177,7 +176,7 @@ def group_label(node):
 
 def observe_bold_group(page_path, group, tutorials, folder):
     """The weights of two menu labels as this page shows them; None for a hidden label."""
-    from tests.fixtures.report_evolution.observe_browser import chromium  # noqa: PLC0415
+    from tests.fixtures.tutorial_cases.browser import browser_receipt  # noqa: PLC0415
 
     folder.mkdir()
     selectors = [css_path(group_label(node)) for node in [group, tutorials]]
@@ -189,7 +188,7 @@ def observe_bold_group(page_path, group, tutorials, folder):
         const shown = label && label.getClientRects().length;
         return shown ? getComputedStyle(label).fontWeight : null;
       });
-      const witness = document.createElement('pre'); witness.id = 'assistant-nav-witness';
+      const witness = document.createElement('pre'); witness.id = 'view-witness';
       witness.textContent = JSON.stringify(weights); document.body.appendChild(witness);
     });</script>""".replace('SELECTORS', json.dumps(selectors))
     source = page_path.read_text().replace(
@@ -197,30 +196,5 @@ def observe_bold_group(page_path, group, tutorials, folder):
     )
     page = folder / 'index.html'
     page.write_text(source.replace('</body>', script + '</body>'))
-    result = subprocess.run(
-        [
-            chromium(),
-            '--headless',
-            '--no-sandbox',
-            '--disable-dev-shm-usage',
-            '--disable-background-networking',
-            '--host-resolver-rules=MAP * ~NOTFOUND',
-            '--allow-file-access-from-files',
-            '--user-data-dir=' + str(folder / 'profile'),
-            '--window-size=1400,900',
-            '--virtual-time-budget=1000',
-            '--dump-dom',
-            page.as_uri(),
-        ],
-        capture_output=True,
-        text=True,
-        timeout=20,
-        check=False,
-    )
-    (folder / 'browser.stderr').write_text(result.stderr)
-    assert result.returncode == 0, (
-        'Gate 3/4: the offline browser observes the actual group typography'
-    )
-    witness = BeautifulSoup(result.stdout, 'html.parser').find(id='assistant-nav-witness')
-    assert witness, 'Gate 3/4: the actual navigation emits its computed font weights'
-    return json.loads(witness.get_text())
+    # The page is read as soon as it has written its weights, not once the browser has closed it.
+    return json.loads(browser_receipt(page, folder, timeout=20, window=(1400, 900)))

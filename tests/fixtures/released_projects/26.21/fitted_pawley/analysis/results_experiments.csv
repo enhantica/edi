@@ -1,0 +1,2 @@
+point,experiment,file_path,file_size,file_modified,fit_result.chi_square,fit_result.n_data_points,instrument.twotheta_offset,instrument.twotheta_offset.uncertainty,linked_structure.pbso4.weight_fraction,linked_structure.pbso4.weight_fraction.uncertainty,fit_result.r_p,fit_result.r_wp,fit_result.r_exp,fit_result.r_bragg.pbso4
+fit,lab,experiments/lab.edi,27838,1798815317158468056,2500,600,-0.0453,0.0015,,,0.050749,0.0693411,0.0324213,

@@ -5,7 +5,9 @@ Each folder of `tests/fixtures/released_projects` is the output of one published
 """
 
 import argparse
+import csv
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -16,14 +18,42 @@ import gemmi
 import pytest
 from edi.__main__ import build_parser
 
-from tests.fixtures.released_projects.generate import NAME, NUMBER, PARENTS, facts, project_files
+from tests.fixtures.released_projects.generate import (
+    EXAMPLES,
+    NAME,
+    NUMBER,
+    PARENTS,
+    facts,
+    free_parameters,
+    project_files,
+    tied_parameters,
+)
 
 RELEASES = Path(__file__).resolve().parents[2] / 'fixtures/released_projects'
 EXPECTED = {
     path.parent.name: json.loads(path.read_text()) for path in RELEASES.glob('*/expected.json')
 }
+# The free strain coefficient, in FullProf's unit then and in 1/A^4 now, 4e-12 times it (ADR-0129).
+CONVERTED = {1656.18: 6.62472e-9}
+RENAMED = {'asym_fcj_1': 'asym_fcj_sl', 'asym_fcj_2': 'asym_fcj_dl'}
 # A B tied to a U opens, but nothing is calculated, fitted or saved before its repair (ADR-0024).
-UNREPAIRED = [('26.21', 'mixed_displacements')]
+UNREPAIRED = [
+    (version, 'mixed_displacements')
+    for version in sorted(EXPECTED)
+    if 'mixed_displacements' in EXPECTED[version]['projects']
+]
+FITTED = [
+    (version, name)
+    for version in sorted(EXPECTED)
+    for name, record in EXPECTED[version]['projects'].items()
+    if 'start' in record
+]
+SCANS = [
+    (version, name)
+    for version in sorted(EXPECTED)
+    for name in ('scan', 'fitted_scan', 'fitted_parametric')
+    if name in EXPECTED[version]['projects']
+]
 PROJECTS = [
     (version, name)
     for version in sorted(EXPECTED)
@@ -53,6 +83,20 @@ def same_facts(project, version, name):
         assert found['datasets'][dataset]['chi_square'] == pytest.approx(
             numbers['chi_square'], rel=1e-6
         ), f'{dataset} has the chi-square that {version} itself calculated'
+    if 'free' in expected:
+        for which, now in (
+            ('free', free_parameters(project)),
+            ('tied', tied_parameters(project)),
+        ):
+            then = [
+                [RENAMED.get(name, name), CONVERTED.get(value, value), su]
+                for name, value, su in expected[which]
+            ]
+            if which == 'tied':  # worked out again at the open, so its last bit may differ
+                then = [[name, pytest.approx(value, rel=1e-14), su] for name, value, su in then]
+            assert now == then, (
+                f'Every {which} parameter has the value and uncertainty {version} gave it'
+            )
 
 
 def parent_tokens(folder):
@@ -67,9 +111,9 @@ def parent_tokens(folder):
     }
 
 
-@pytest.mark.parametrize(('version', 'name'), UNREPAIRED)
-def test_project_left_out_of_the_calculated_ones_is_one_the_held_cases_run(version, name):
-    release = RELEASES / version / name
+def test_project_left_out_of_the_calculated_ones_is_one_the_held_cases_run():
+    name = 'mixed_displacements'
+    release = RELEASES / '26.21' / name
     saved = {path.relative_to(release).as_posix(): text for path, text in files(release).items()}
     assert saved and saved.items() <= project_files(name).items(), (
         'The cases of a project that waits for its repair run on the files this release saved'
@@ -77,12 +121,17 @@ def test_project_left_out_of_the_calculated_ones_is_one_the_held_cases_run(versi
 
 
 def test_every_listed_release_has_its_projects():
-    assert set(EXPECTED) == {'26.17', '26.18.2', '26.20', '26.21'}, (
-        'A release keeps its projects here once it has them'
-    )
+    assert set(EXPECTED) == {
+        '2026.11.14',
+        '2026.11.31',
+        *('26.17', '26.18.2', '26.19', '26.20', '26.20.2', '26.21'),
+    }, 'A release keeps its projects here once it has them'
     for version, record in EXPECTED.items():
         assert record['version'] == version and version in record['command'], (
             'Every set of projects names the version and the command that wrote it'
+        )
+        assert EXAMPLES.get(version, {}).keys() <= record['projects'].keys(), (
+            'The examples chosen for a version are in its set'
         )
 
 
@@ -99,8 +148,127 @@ def test_project_of_a_release_is_the_same_after_a_save(version, name, tmp_path):
     same_facts(edi.Project.load(str(saved)), version, name)
 
 
+@pytest.mark.parametrize(('version', 'name'), FITTED)
+def test_undo_of_a_released_fit_gives_its_start_back(version, name, tmp_path):
+    project = edi.Project.load(str(copied(version, name, tmp_path)))
+    project._undo_fit()
+    found = [row for row in free_parameters(project) if row[0] != 'f_squared']
+    expected = EXPECTED[version]['projects'][name]['start']
+    # A release writes six digits of a value, and no file keeps an uncertainty of the start.
+    assert [row[:2] for row in found] == [
+        [parameter, pytest.approx(value, rel=5e-6, abs=0)] for parameter, value, _ in expected
+    ], f'Undo gives every free parameter the value from before the fit of {version}'
+
+
+def fit_result(folder):
+    """Return the numbers of the saved fit: its own, each bank's and each parameter's."""
+    text = (folder / 'analysis/analysis.edi').read_text()
+    block = gemmi.cif.read_string('data_analysis\n' + text).sole_block()
+    single = {
+        item.pair[0]: item.pair[1]
+        for item in block
+        if item.pair and item.pair[0].startswith('_fit_result.')
+    }
+    loops = {
+        tag: list(block.find_values(tag))
+        for item in block
+        if item.loop
+        for tag in item.loop.tags
+        if tag.startswith('_fit_result')
+    }
+    return single | loops
+
+
+@pytest.mark.parametrize(('version', 'name'), FITTED)
+def test_result_of_a_released_fit_is_kept_by_a_save(version, name, tmp_path):
+    released = copied(version, name, tmp_path)
+    saved = tmp_path / 'saved'
+    edi.Project.load(str(released)).save_as(str(saved))
+    before, after = fit_result(released), fit_result(saved)
+    assert before or name == 'fitted_scan', f'{version} saved the result of its fit'
+    assert {tag: after.get(tag) for tag in before} == before, (
+        f'The result of the fit keeps every number {version} wrote'
+    )
+
+
+def column(folder, part, tag):
+    """Return the values of one item in the files of a part, read line by line."""
+    values = []
+    for path in sorted((folder / part).glob('*.edi')):
+        names = []
+        for line in path.read_text().splitlines():
+            if line.startswith('_'):
+                names.append(line.strip())
+            elif line.strip() and tag in names:
+                values.append(line.split()[names.index(tag)])
+            if not line.strip() or line == 'loop_':
+                names = []
+    return values
+
+
+# Numbers of a release that are right to change with no edit, and the rule that changes them.
+CHANGED = {
+    # ADR-0114: a phase with extracted intensities has no weight fraction.
+    'le_bail': ('experiments', '_linked_structure.weight_fraction'),
+    # ADR-0078: a mode of a moment is in Bohr magnetons, no longer divided by its axis.
+    'magnetic': ('structures', '_iso_deltamoment_value'),
+    # ADR-0129: a strain is a fraction, no longer parts per million.
+    'strain_coefficients': ('experiments', '_refln.strain'),
+}
+
+
+@pytest.mark.parametrize('name', CHANGED)
+def test_number_that_changes_without_an_edit_is_one_a_decision_names(name, tmp_path):
+    released = copied('26.19', name, tmp_path)
+    saved = tmp_path / 'saved'
+    project = edi.Project.load(str(released))
+    project.analysis.calculate()
+    project.save_as(str(saved))
+    before, after = (column(folder, *CHANGED[name]) for folder in (released, saved))
+    assert before and len(before) == len(after), 'The item is in both files, row for row'
+    if name == 'le_bail':
+        assert (before, after) == (['1.0'], ['.']), 'The fraction of the one phase is left open'
+        return
+    factors = [1e-6] * len(before)
+    if name == 'magnetic':
+        lengths = {
+            axis: float(value)
+            for axis in 'abc'
+            for value in re.findall(
+                rf'(?m)^_cell\.length_{axis} ([0-9.]+)',
+                next((released / 'structures').glob('*.edi')).read_text(),
+            )
+        }
+        axes = column(released, 'structures', '_iso_deltamoment_label')
+        factors = [lengths['abc'['xyz'.index(label[-1])]] for label in axes]
+    assert [float(value) for value in after] == [
+        pytest.approx(float(value) * factor, rel=2e-3, abs=1e-9)
+        for value, factor in zip(before, factors, strict=True)
+    ], 'Every row is the number of the release times the factor of the decision'
+
+
+@pytest.mark.parametrize(('version', 'name'), SCANS)
+def test_results_of_a_released_scan_are_kept_by_a_save(version, name, tmp_path):
+    released = copied(version, name, tmp_path)
+    saved = tmp_path / 'saved'
+    edi.Project.load(str(released)).save_as(str(saved))
+
+    def results(folder):
+        with (folder / 'analysis/results.csv').open(encoding='utf-8', newline='') as stream:
+            return list(csv.DictReader(stream))
+
+    before, after = results(released), results(saved)
+    assert len(before) == 3, 'The release fitted the three files of the scan'
+    for old, new in zip(before, after, strict=True):
+        assert {name: new.get(name) for name in old} == old, (
+            f'Each row of the scan keeps what {version} wrote'
+        )
+
+
 @pytest.mark.parametrize('version', sorted(EXPECTED))
-def test_save_leaves_out_a_quoted_mark_of_the_parent(version, tmp_path):
+def test_saves_keep_a_quoted_mark_of_the_parent(version, tmp_path):
+    # Before: the marks were read as not given and left out by the save. After: they are text that
+    # names no parent, kept by every save (ADR-0016).
     released = copied(version, 'parent_marks', tmp_path)
     before = parent_tokens(released)
     assert {name.split('_', 1)[1] for name in before} == set(PARENTS), (
@@ -109,17 +277,18 @@ def test_save_leaves_out_a_quoted_mark_of_the_parent(version, tmp_path):
     assert all(MARKS & set(tokens) for tokens in before.values()), (
         'Every structure of the release holds a mark in quotes'
     )
-    project = edi.Project.load(str(released))
-    for structure in project.structures:
+    first, second = tmp_path / 'first', tmp_path / 'second'
+    edi.Project.load(str(released)).save_as(str(first))
+    assert parent_tokens(first) == before, 'The first save keeps every mark in its quotes'
+    again = edi.Project.load(str(first))
+    for structure in again.structures:
         parent = structure.parent_space_group
-        assert not {'?', '.'} & {parent['name_h_m_alt'], parent['it_number']}, (
-            f'{structure.name} reads a quoted mark of its parent as not given'
+        given = [gemmi.cif.as_string(token) for token in before[structure.name]]
+        assert [parent['name_h_m_alt'], parent['it_number']] == given, (
+            f'{structure.name} gives the marks as the text they are'
         )
-    saved = tmp_path / 'saved'
-    project.save_as(str(saved))
-    assert parent_tokens(saved) == {
-        name: [token for token in tokens if token not in MARKS] for name, tokens in before.items()
-    }, 'The next save leaves the marks out and keeps what the file really gives'
+    again.save_as(str(second))
+    assert parent_tokens(second) == before, 'A save after the second opening keeps them too'
 
 
 def displacements(folder):
@@ -216,6 +385,24 @@ def test_project_with_a_b_tied_to_a_u_opens_and_waits_for_its_repair(name, tmp_p
     project.report.save_html(str(outside))
     assert '</html>' in outside.read_text(encoding='utf-8'), 'A page outside the project is saved'
     assert files(released) == before, 'The page outside leaves every byte of the project'
+
+
+@pytest.mark.parametrize(('version', 'name'), UNREPAIRED)
+def test_b_tied_to_a_u_by_any_release_opens_and_waits_for_its_repair(version, name, tmp_path):
+    released = copied(version, name, tmp_path)
+    before = files(released)
+    with pytest.warns(UserWarning, match="constraint 'tie' mixes"):
+        project = edi.Project.load(str(released))
+    assert [row[:3] for row in parameters(project)] == [
+        row[:3] for row in untied(released, tmp_path)
+    ], f'The project of {version} opens with every value and uncertainty its files hold'
+    saved = tmp_path / 'saved'
+    for act in (project.analysis.calculate, project.save, lambda: project.save_as(str(saved))):
+        with pytest.raises(ValueError, match="constraint 'tie' mixes"):
+            act()
+    assert files(released) == before and not saved.exists(), (
+        f'Nothing of the project of {version} is written before the repair'
+    )
 
 
 @pytest.mark.skipif(sys.platform == 'win32', reason='Windows links only for an administrator')
@@ -393,3 +580,36 @@ def test_scan_is_fitted_in_place_unless_a_b_is_tied_to_a_u(tied, tmp_path):
         assert run.returncode == 0 and files(scan)[results] != before[results], (
             f'The fit of the scan writes its results into the project: {run.stderr}'
         )
+
+
+def test_undo_gives_a_shared_width_its_start_back_in_each_dataset(tmp_path):
+    source = tmp_path / 'source'
+    shutil.copytree(RELEASES / '26.21/fitted_two_phases_shared', source)
+    settings = source / 'analysis/analysis.edi'
+    text = settings.read_text()
+    # As for the shared scales of this fit: the second dataset is named, with its start alone.
+    for before, after in (
+        (
+            'expt_s2.linked_structure.ferrite.scale\n',
+            'expt_s2.linked_structure.ferrite.scale\nexpt_s2.instrument_profile.broad_gauss_sigma_1\n',
+        ),
+        ('expt_n2.broad_gauss_sigma_1 1000 . .\n', ''),
+        ('expt_n2.broad_gauss_sigma_1 none\n', ''),
+    ):
+        assert text.count(before) == 1, 'The released fit names its shared scale and both widths'
+        text = text.replace(before, after)
+    settings.write_text(text)
+    [path] = (source / 'experiments').glob('*.edi')
+    width = r'(_instrument_profile\.broad_gauss_sigma_1) \S+'
+    text, count = re.subn(width, r'\1 1400(50)', path.read_text())
+    assert count == 2, 'Each dataset has the width'
+    path.write_text(text)
+    project = edi.Project.load(source)
+    widths = [item for item in project.parameters if item.name == 'broad_gauss_sigma_1']
+    assert [(item.value, item.shared) for item in widths] == [(1400, True)] * 2, (
+        'The datasets share one fitted width'
+    )
+    project._undo_fit()
+    assert [item.value for item in widths] == [1000, 1000], (
+        'Undo gives the shared width back in both datasets'
+    )

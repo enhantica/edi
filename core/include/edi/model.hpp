@@ -6884,6 +6884,9 @@ class Project : public detail::ProjectAnchor {
     // The .zip a project opened from an archive works for (edi ADR-0052): Python's `save()` writes `path` (the
     // unpacked folder) and then rewrites this archive from it; empty for a project in a folder. Never persisted.
     std::string archive;
+    // The constraints between displacement values of two kinds that Python has been told of, as crysta says each, so
+    // that one is told once (ADR-0024). Never persisted.
+    std::vector<std::string> told_mixed_displacements;
     // diffraction-lib `Project.metadata` / `Project.name`: plain data, mirrored on crysta.
     // `load_project` and the binding's `save_as` keep metadata.path in step.
     ProjectMetadata metadata;

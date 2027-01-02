@@ -2264,8 +2264,35 @@ def test_compound_default_estimate_refusal_preserves_and_discloses_actual_setup_
         ], 'A set-up done at once answers once: it was applied, not saved, and Estimate failed'
 
 
-def set_up_from_cif(actor, data, points, regions):
-    """The answer to a set-up from a CIF and a pattern, once it has ended."""
+LBCO = {
+    'name': 'lbco',
+    'space_group': {'name_h_m': 'P m -3 m', 'coord_system_code': '1'},
+    'cell': {
+        **dict.fromkeys(('length_a', 'length_b', 'length_c'), 3.8909),
+        **dict.fromkeys(('angle_alpha', 'angle_beta', 'angle_gamma'), 90),
+    },
+    'atom_sites': [
+        {
+            'id': name,
+            'type_symbol': name,
+            **dict(zip(('fract_x', 'fract_y', 'fract_z'), place, strict=True)),
+            'occupancy': occupancy,
+        }
+        for name, place, occupancy in (
+            ('La', (0, 0, 0), 0.5),
+            ('Ba', (0, 0, 0), 0.5),
+            ('Co', (0.5, 0.5, 0.5), 1),
+            ('O', (0, 0.5, 0.5), 1),
+        )
+    ],
+    'atom_site_adps': [
+        {'id': name, 'adp_type': 'Biso', 'adp_iso': 0.5} for name in ('La', 'Ba', 'Co', 'O')
+    ],
+}
+
+
+def start_set_up(actor, data, points, regions, *, structure=None, scale=1.1):
+    """Ask for a set-up from a pattern and the structure given, or that of a CIF."""
     assert actor.command('create', name='named-rows')['reply']['created'], (
         'The set-up starts from an ordinary empty project'
     )
@@ -2286,7 +2313,7 @@ def set_up_from_cif(actor, data, points, regions):
         'peak_profile': 'cwl_tch_pseudo_voigt',
         'wavelength': 1.494,
         'zero_offset': 0.6,
-        'phase_scale': 1.1,
+        'phase_scale': scale,
         'exclusions': [{'first': first, 'second': second} for first, second in regions],
         'initial_parameters': [],
     }
@@ -2299,7 +2326,11 @@ def set_up_from_cif(actor, data, points, regions):
             tool_call(
                 'create_cwl_project',
                 'named-rows',
-                cif_file_id=identity[cif.name],
+                **(
+                    {'mapped_structure': structure}
+                    if structure
+                    else {'cif_file_id': identity[cif.name]}
+                ),
                 data_file_id=identity[data.name],
                 recipe=recipe,
             )
@@ -2307,6 +2338,11 @@ def set_up_from_cif(actor, data, points, regions):
     ])
     actor.connect()
     actor.request('Set up a project from the selected CIF and pattern with these values.')
+
+
+def set_up_from_cif(actor, data, points, regions, **asked):
+    """The answer to a set-up from a CIF and a pattern, once it has ended."""
+    start_set_up(actor, data, points, regions, **asked)
     actor.until(
         lambda row: bool(actor.responses()) and row['ui']['state'] == 'idle',
         visible_progress=True,
@@ -2396,6 +2432,58 @@ def test_set_up_leaves_the_named_points_and_regions_with_shown_and_hidden_action
         else:
             assert len(held) > 2, f'{name}: without named points the background is estimated'
     assert left['shown'] == left['hidden'], 'Showing the actions changes nothing that is left'
+
+
+def test_shown_set_up_estimates_once_and_as_one_done_at_once(main_actor, tmp_path):
+    # The estimate takes off the calculated peaks, so the structure is the one that was measured.
+    data = ROOT / 'tests/fixtures/background_estimate/meas-lbco-hrpt.xye'
+    saved = {}
+    for show_actions in (False, True):
+        name = 'shown' if show_actions else 'hidden'
+        actor = main_actor([[]], show_actions=show_actions)
+        start_set_up(actor, data, [], [], structure=LBCO, scale=9.1)
+        held = []
+
+        def ended(row, actor=actor, held=held):
+            for bank in (row['ui']['project'] or {}).get('backgrounds', []):
+                points = [(point['position'], point['intensity']) for point in bank['points']]
+                if not bank['calculation_only'] and (not held or held[-1] != points):
+                    held.append(points)
+            return bool(actor.responses()) and row['ui']['state'] == 'idle'
+
+        actor.until(ended, visible_progress=show_actions)
+        actor.until(lambda row: not row['ui']['project']['calculating'])
+        native_result(actor.responses()[0])
+        assert len(held[-1]) > 2, f'{name}: the set-up ends with an estimated background'
+        if show_actions:
+            assert held[0] == [] and len(held) == 2, (
+                'The loaded data have no points until the one estimate of the set-up gives them'
+            )
+        destination = tmp_path / f'saved-{name}'
+        assert actor.command('save_as', path=str(destination))['reply']['saved'], (
+            f'{name}: the project of the set-up is saved'
+        )
+        bank = actor.last['ui']['project']['backgrounds'][0]
+        text = (destination / 'experiments/pattern.edi').read_text(encoding='utf-8')
+        saved[name] = {
+            'mode': bank['mode'],
+            'points': [(point['position'], point['intensity']) for point in bank['points']],
+            'experiment': text,
+        }
+    assert saved['shown']['mode'] == saved['hidden']['mode'], 'Both leave the same estimate mode'
+    assert saved['shown']['points'] == saved['hidden']['points'], (
+        'Both estimates give the same points'
+    )
+    for name, left in saved.items():
+        assert re.search(
+            r'(?m)^_linked_structure\.scale\n(?:_\S+\n)*lbco 9\.1\b', left['experiment']
+        ), f'{name}: the scale is the one that was asked for'
+        assert data.name in left['experiment'], (
+            f'{name}: the experiment names the file of the user'
+        )
+    assert saved['shown']['experiment'] == saved['hidden']['experiment'], (
+        'The two saved experiments are the same, the scale with them'
+    )
 
 
 @pytest.mark.parametrize('show_actions', [False, True], ids=['off', 'on'])
