@@ -10053,12 +10053,19 @@ Cu Cu 0 0 0 1 0.3 Biso
         QVERIFY(widths[9].toDouble() >= widths[4].toDouble());
         QVERIFY2(wrong.isEmpty(), qPrintable(wrong.join("; ")));
     }
-    // The same on Experiment, Info, Reflections of a project whose file holds a calculation: each value stands whole in a
+    // The same on Experiment, Info, Reflections of a project whose file holds a calculation and no data to repeat it: each value stands whole in a
     // cell with room for all its digits, the last columns once the table is scrolled to them.
     void calculatedReflectionValuesAreSeenWithThreeDigits() {
         AliasPage page;
         const QString project = page.folder.filePath("project");
-        std::filesystem::copy(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco_simulation/project", project.toStdString(), std::filesystem::copy_options::recursive);
+        std::filesystem::copy(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project", project.toStdString(), std::filesystem::copy_options::recursive);
+        QFile file(project + "/experiments/hrpt.edi");
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QByteArray rows = file.readAll();
+        file.close();
+        const qsizetype data = rows.indexOf("loop_\n_data.");
+        QVERIFY(data > 0 && file.open(QIODevice::WriteOnly | QIODevice::Truncate) && file.write(rows.left(data)) == data);
+        file.close();
         std::ofstream(project.toStdString() + "/experiments/hrpt.edi", std::ios::app)
             << "\n\nloop_\n_refln.id\n_refln.structure_id\n_refln.d_spacing\n_refln.index_h\n_refln.index_k\n_refln.index_l\n"
                "_refln.f_squared_calc\n_refln.f_m_perp_squared_calc\n_refln.f_squared_total_calc\n_refln.two_theta\n"
@@ -10123,6 +10130,64 @@ Cu Cu 0 0 0 1 0.3 Biso
             QCOMPARE(cell->property("full").toString(), QLatin1String(whole));
         }
         QVERIFY2(wrong.isEmpty(), qPrintable(wrong.join("; ")));
+    }
+    // A pattern calculated over a declared range shows its reflections as a measured one does, and the file stays as it was.
+    void aCalculatedRangeShowsItsReflections() {
+        const std::string example = EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco_simulation/project";
+        edi::Project own = edi::load_project(example);
+        own.calculate();
+        const edi::PowderReflnDataBase& wanted = own.experiment().refln;
+        QVERIFY(wanted.size() > 0);
+        AliasPage page;
+        page.open("pd-neut-cwl_lbco_simulation");
+        if (QTest::currentTestFailed()) return;
+        QTRY_VERIFY_WITH_TIMEOUT(!page.session->project()->calculating(), 30000);
+        const auto* experiment = page.session->project()->experimentModels().constFirst();
+        // The ticks under the pattern, which the tooltip reads too.
+        const auto& phases = experiment->patternSource().phases;
+        QCOMPARE(phases.size(), std::size_t(1));
+        QCOMPARE(phases[0].position->size(), wanted.size());
+        for (std::size_t i = 0; i < wanted.size(); ++i) {
+            QVERIFY(std::abs((*phases[0].position)[i] - wanted.position[i]) < 1e-9);
+            QCOMPARE((*phases[0].hkl)[i], (std::array<std::int32_t, 3>{wanted.index_h[i], wanted.index_k[i], wanted.index_l[i]}));
+        }
+        const auto listed = [&] {
+            const auto* model = experiment->reflections();
+            const auto names = model->roleNames();
+            const auto value = [&](std::size_t row, const char* name) { return model->data(model->index(int(row), 0), names.key(name)); };
+            if (model->rowCount() != int(wanted.size())) return QStringLiteral("%1 reflections, not %2").arg(model->rowCount()).arg(wanted.size());
+            for (std::size_t i = 0; i < wanted.size(); ++i) {
+                const QString hkl = QStringLiteral("%1 %2 %3").arg(wanted.index_h[i]).arg(wanted.index_k[i]).arg(wanted.index_l[i]);
+                if (value(i, "hkl").toString() != hkl || std::abs(value(i, "position").toDouble() - wanted.position[i]) > 1e-9 ||
+                    std::abs(value(i, "dSpacing").toDouble() - wanted.d_spacing[i]) > 1e-9 ||
+                    std::abs(value(i, "fSquaredCalc").toDouble() - wanted.f_squared_calc[i]) > 1e-9 * std::max(1.0, wanted.f_squared_calc[i]))
+                    return QStringLiteral("row %1 is another one").arg(i);
+            }
+            return QString();
+        };
+        QCOMPARE(listed(), QString());
+        for (const char* tab : {"appBar.tab.experiment", "sideBar.tab.info"}) {
+            QVERIFY2(click_workflow_tab(*page.window, QString::fromLatin1(tab), [&page](const QString& name) { return page.shown(name); }), tab);
+        }
+        QQuickItem *group = nullptr, *table = nullptr;
+        QTRY_VERIFY2_WITH_TIMEOUT(take(group, page.shown("group.refln")), "no Reflections on the Info tab", 10000);
+        QVERIFY(group->setProperty("collapsed", false));
+        QTRY_VERIFY_WITH_TIMEOUT(take(table, page.shown("reflections.list")) && table->property("drawn").toBool(), 20000);
+        QCOMPARE(table->property("count").toInt(), int(wanted.size()));
+        // A shorter range has fewer.
+        const int all = experiment->reflections()->rowCount();
+        page.session->project()->experimentModels().constFirst()->setRange(10, 80, 0.05);
+        QTRY_VERIFY_WITH_TIMEOUT(!page.session->project()->calculating() && experiment->reflections()->rowCount() < all, 30000);
+        QVERIFY(experiment->reflections()->rowCount() > 0);
+        QVERIFY(page.shown("group.refln"));
+        // A save writes the range and no reflections.
+        const QString place = page.folder.filePath("saved");
+        QVERIFY2(page.session->saveProjectAs(QUrl::fromLocalFile(place), false, false), qPrintable(page.session->lastError()));
+        QFile file(place + "/experiments/hrpt.edi");
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QByteArray text = file.readAll();
+        QVERIFY(text.contains("_data_range.two_theta_max 80"));
+        QVERIFY(!text.contains("_refln."));
     }
 private:
     // The datasets of one HDF5 file outside the project, loaded as a linked series or copied in.

@@ -1464,6 +1464,11 @@ void ExperimentViewModel::syncCategories() {
             category.rows = static_cast<std::size_t>(measured_range_->points());
         }
     }
+    // Over a declared range the file holds no reflections, but the page shows those of the calculation.
+    if (experiment_.calculation_only && !experiment_.reflections && edi::detail::holds_calculation(experiment_)) {
+        std::erase_if(categories, [](const edi::Category& category) { return category.id == "refln"; });
+        if (experiment_.refln.size() > 0) categories.push_back({"refln", true, experiment_.refln.size()});
+    }
     // The Extra group Magnetic reflections, while a structure with moments is linked to a powder pattern (the owner,
     // 2026-12-10); a single crystal lists its measured reflections.
     if (std::any_of(experiment_.linked_structures.begin(), experiment_.linked_structures.end(),
