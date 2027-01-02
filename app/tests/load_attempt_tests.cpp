@@ -348,6 +348,25 @@ ProjectViewModel* savedExample(Session& session, const QString& folder) {
         return nullptr;
     return session.project();
 }
+// The Loader of a page's tab, by its name.
+QQuickItem* tab_of(QQuickItem* page, const QString& tab) {
+    QList<QQuickItem*> items{page};
+    while (!items.isEmpty()) {
+        QQuickItem* const item = items.takeLast();
+        if (item->objectName() == tab) return item;
+        items << item->childItems();
+    }
+    return nullptr;
+}
+// A tab's groups while they are being built: shown in its Loader, but not yet its item. The Info tab's Loader also holds
+// a Loader for its note, at all times.
+QQuickItem* unfinished_tab(const QQuickItem* loader) {
+    constexpr int kLoading = 2;
+    if (loader == nullptr || loader->property("status").toInt() != kLoading) return nullptr;
+    for (QQuickItem* const child : loader->childItems())
+        if (!child->inherits("QQuickLoader")) return child;
+    return nullptr;
+}
 // The same example copied to `folder` and opened there: a load that copies data writes into the project's folder at once.
 ProjectViewModel* copiedExample(Session& session, const QString& folder) {
     std::filesystem::copy(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_y2o3-spodi/project", folder.toStdString(),
@@ -18608,21 +18627,16 @@ private slots:
         QTRY_COMPARE(owner->property("widest").toReal(), owner->property("each").toReal());
     }
     // The window is closed while Home still builds the Project or the Structure page, after ever more slices of the app's
-    // own controller, or a tab of the Project page that is built after it; then the engine goes, as at the end of the
-    // program.
+    // own controller; then the engine goes, as at the end of the program.
     void quitWhileHomeBuilds_data() {
         QTest::addColumn<int>("page");
-        QTest::addColumn<bool>("tabs");
         QTest::addColumn<int>("slices");
-        // The Project page is finished in fewer than twelve slices, without its closed tabs.
-        for (const int slices : {1, 2, 5}) QTest::addRow("project page: %d", slices) << 0 << false << slices;
-        // Without a project its closed tabs are small: mostly one is half built when the page is there, at times none.
-        QTest::addRow("project page: its closed tabs") << 0 << true << 1;
-        for (const int slices : {1, 2, 5, 12}) QTest::addRow("structure page: %d", slices) << 1 << false << slices;
+        // The Project page is finished in fewer than twelve slices, without its closed tabs (quitWhileAClosedTabBuilds).
+        for (const int slices : {1, 2, 5}) QTest::addRow("project page: %d", slices) << 0 << slices;
+        for (const int slices : {1, 2, 5, 12}) QTest::addRow("structure page: %d", slices) << 1 << slices;
     }
     void quitWhileHomeBuilds() {
         QFETCH(const int, page);
-        QFETCH(const bool, tabs);
         QFETCH(const int, slices);
         QPointer<QQuickItem> unfinished;
         {
@@ -18637,19 +18651,8 @@ private slots:
             auto* loader = qobject_cast<QQuickItem*>(
                 window->property("pageLoaders").value<QJSValue>().toVariant().toList().at(page).value<QObject*>());
             QVERIFY(loader);
-            // What is half built: the page, or any tab of the page once that is there.
-            const auto part = [loader, tabs]() -> QQuickItem* {
-                const auto unfinished_in = [](const QQuickItem* at) -> QQuickItem* {
-                    return at->property("item").value<QObject*>() == nullptr ? at->childItems().value(0) : nullptr;
-                };
-                if (!tabs) return unfinished_in(loader);
-                if (loader->property("item").value<QObject*>() == nullptr) return nullptr;
-                for (QList<QQuickItem*> all{loader}; !all.isEmpty(); all.removeFirst()) {
-                    if (all.first()->objectName().startsWith(QStringLiteral("sideBar.content.")))
-                        if (QQuickItem* const found = unfinished_in(all.first())) return found;
-                    all += all.first()->childItems();
-                }
-                return nullptr;
+            const auto part = [loader] {
+                return !loader->childItems().isEmpty() && loader->property("item").value<QObject*>() == nullptr;
             };
             QVERIFY(window->setProperty("pagesAhead", true));
             QElapsedTimer waited;
@@ -18657,11 +18660,54 @@ private slots:
             for (int from = -1; from < 0 || edi_app::page_slices(&engine) - from < slices - 1;) {
                 QVERIFY(waited.elapsed() < 30000);
                 QCoreApplication::processEvents(QEventLoop::AllEvents | QEventLoop::WaitForMoreEvents, 20);
-                if (from < 0 && (tabs ? loader->property("item").value<QObject*>() != nullptr : part() != nullptr)) from = edi_app::page_slices(&engine);
+                if (from < 0 && part()) from = edi_app::page_slices(&engine);
             }
-            unfinished = part();
-            QVERIFY(tabs || !unfinished.isNull());
-            if (tabs) qInfo("%s", unfinished ? "a tab is half built" : "no tab is half built");
+            QVERIFY(part());
+            unfinished = loader->childItems().constFirst();
+            QVERIFY(window->close());
+            QVERIFY(!window->isVisible());
+        }
+        QVERIFY(unfinished.isNull());
+    }
+    // The same while a closed tab of the finished Project page is half built, with a project open.
+    void quitWhileAClosedTabBuilds_data() {
+        QTest::addColumn<QString>("tab");
+        // Tools holds only a note on this page: it is built in less than a step.
+        for (const char* const tab : {"extras", "info", "settings"}) QTest::newRow(tab) << QStringLiteral("sideBar.content.") + tab;
+    }
+    void quitWhileAClosedTabBuilds() {
+        QFETCH(const QString, tab);
+        QQmlIncubationController building;  // before the engine: it outlives the pages
+        QPointer<QQuickItem> unfinished;
+        {
+            QQmlApplicationEngine engine;
+            edi_app::configure_engine(engine);
+            engine.setIncubationController(&building);
+            engine.loadFromModule("edi.app", "Main");
+            QVERIFY(!engine.rootObjects().isEmpty());
+            auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+            QVERIFY(window);
+            window->show();
+            QVERIFY(QTest::qWaitForWindowExposed(window));
+            auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+            auto* state = engine.singletonInstance<QObject*>("edi.app", "AppState");
+            QVERIFY(session && state);
+            QVERIFY2(session->openProject(QUrl::fromLocalFile(
+                         QStringLiteral(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project"))),
+                     qPrintable(session->lastError()));
+            QVERIFY(state->setProperty("reached", 1));  // Project
+            auto* page = qobject_cast<QQuickItem*>(
+                window->property("pageLoaders").value<QJSValue>().toVariant().toList().constFirst().value<QObject*>());
+            QVERIFY(page);
+            QElapsedTimer waited;
+            waited.start();
+            for (int step = 1; unfinished_tab(tab_of(page, tab)) == nullptr && waited.elapsed() < 30000; ++step) {
+                building.incubateFor(2);
+                if (step % 20 == 0) QCoreApplication::processEvents();
+            }
+            unfinished = unfinished_tab(tab_of(page, tab));
+            QVERIFY2(!unfinished.isNull(), "The tab is half built when the window is closed");
+            QVERIFY(page->property("item").value<QObject*>() != nullptr);
             QVERIFY(window->close());
             QVERIFY(!window->isVisible());
         }
@@ -18703,24 +18749,9 @@ private slots:
         auto* page = qobject_cast<QQuickItem*>(
             window->property("pageLoaders").value<QJSValue>().toVariant().toList().constFirst().value<QObject*>());
         QVERIFY(page);
-        const auto loader = [page, &tab]() -> QQuickItem* {
-            QList<QQuickItem*> items{page};
-            while (!items.isEmpty()) {
-                QQuickItem* const item = items.takeLast();
-                if (item->objectName() == tab) return item;
-                items << item->childItems();
-            }
-            return nullptr;
-        };
-        constexpr int kReady = 1, kLoading = 2;
-        // The tab's groups while they are being built: shown in its Loader, but not yet its item.
-        const auto unfinished = [&loader]() -> QQuickItem* {
-            QQuickItem* const at = loader();
-            if (at == nullptr || at->property("status").toInt() != kLoading) return nullptr;
-            for (QQuickItem* const child : at->childItems())
-                if (!child->inherits("QQuickLoader")) return child;
-            return nullptr;
-        };
+        const auto loader = [page, &tab] { return tab_of(page, tab); };
+        constexpr int kReady = 1;
+        const auto unfinished = [&loader] { return unfinished_tab(loader()); };
         const auto build = [&](const auto& until) {
             QElapsedTimer waited;
             waited.start();
