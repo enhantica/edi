@@ -2627,17 +2627,28 @@ private slots:
         QTest::keyClick(window, Qt::Key_V, Qt::ControlModifier);
         const auto paste = clock.restart();
         QCOMPARE(message->property("text").toString(), pasted);
+        QCOMPARE(message->property("cursorPosition").toInt(), pasted.size());
         clock.restart();
         QTest::keyClick(window, 'y');
         const auto key = clock.restart();
         QCOMPARE(message->property("text").toString(), pasted + "y");
         QVERIFY2(paste < 5000 && key < 5000, qPrintable(QString("paste %1 ms, key %2 ms").arg(paste).arg(key)));
+        // A key within the run goes in where the cursor stands.
+        const int middle = static_cast<int>(pasted.size()) / 2;
+        QVERIFY(message->setProperty("cursorPosition", middle));
+        QTest::keyClick(window, 'm');
+        const QString typed = pasted.left(middle) + "m" + pasted.mid(middle) + "y";
+        QCOMPARE(message->property("text").toString(), typed);
+        QCOMPARE(message->property("cursorPosition").toInt(), middle + 1);
         // With the run gone the words are whole again, and Undo brings the run back.
         QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
         QTest::keyClick(window, 'z');
         QCOMPARE(message->property("wrapMode").toInt(), words);
+        clock.restart();
         QVERIFY(QMetaObject::invokeMethod(message, "undo"));
-        QTRY_VERIFY(message->property("text").toString().startsWith(pasted));
+        const auto undone = clock.restart();
+        QCOMPARE(message->property("text").toString(), typed);
+        QVERIFY2(undone < 5000, qPrintable(QString("undo %1 ms").arg(undone)));
         QVERIFY(message->property("wrapMode").toInt() != words);
         QVERIFY(QMetaObject::invokeMethod(message, "clear"));
     }
