@@ -122,6 +122,10 @@ def _tsan_source_fixture(tmp_path):
         'if sys.argv[1] == "pins": print(os.environ["TSAN_PIN"])\n'
         'else: print("Pinned sanitizer archive", os.environ["TSAN_SELECTION_SDK"], sep="\\n")\n'
     )
+    (scripts / 'crysta_archives.py').write_text(
+        'import json,os,sys\nwith open(os.environ["TSAN_SELECTION_TRACE"],"a") as f: '
+        'print(json.dumps({"entry":"archives","argv":sys.argv[1:]}),file=f)\n'
+    )
     (mockbin / 'python').write_text(
         '#!/bin/sh\nexec ' + shlex.quote(sys.executable) + ' "$@"\n', newline='\n'
     )
@@ -177,6 +181,7 @@ def _tsan_source_fixture(tmp_path):
         'RUNNER_TEMP',
         'BASH_ENV',
         'ENV',
+        'CI',
     ):
         env.pop(key, None)
     env['CRYSTA_SRC'] = str(pinned)
@@ -224,18 +229,22 @@ def test_tsan_worker_selects_exact_original_source_before_instrumented_configure
         )
         return
     events = [json.loads(line) for line in fixture.trace.read_text().splitlines()]
-    assert [row['entry'] for row in events] == ['sdk', 'sdk', 'cmake'], (
-        'The worker reads the pin and fetches its instrumented archive before configuring edi'
+    assert [row['entry'] for row in events] == ['sdk', 'archives', 'sdk', 'cmake'], (
+        'The worker reads the pin, then brings and fetches its instrumented archive before '
+        'configuring edi'
     )
     assert events[0]['argv'] == ['pins', 'pixi.toml'], 'The worker reads the committed product pin'
-    assert events[1]['argv'] == [
+    assert events[1]['argv'] == ['desk', 'linux-64-tsan'], (
+        'At a desk the worker brings the instrumented archive of the pinned commit'
+    )
+    assert events[2]['argv'] == [
         'fetch',
         '--platform',
         'linux-64-tsan',
         '--key',
         'RelWithDebInfo -fsanitize=thread -fno-omit-frame-pointer -g1',
     ], 'The fetched archive uses the pinned sanitizer recipe'
-    arguments = events[2]['argv']
+    arguments = events[3]['argv']
     assert arguments[:2] == ['-S', 'tools/ci/tsan'], (
         'The worker configures only the edi witness against the archive'
     )

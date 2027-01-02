@@ -62,6 +62,9 @@ def copy_runner_scripts(root, *, export_source):
     scripts = (
         'edi_native.py',
         'crysta_sdk.py',
+        'crysta_archives.py',
+        'crysta_fetch.py',
+        'source_lists.py',
         'core-build.sh',
         'build-crysta.sh',
         'crysta-src.sh',
@@ -73,7 +76,6 @@ def copy_runner_scripts(root, *, export_source):
             'crysta_source_export.py',
             'crysta_source_receipt.py',
             'portable_paths.py',
-            'source_lists.py',
         )
     for name in scripts:
         target = root / 'tools/ci' / name

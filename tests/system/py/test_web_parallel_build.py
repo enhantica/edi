@@ -51,6 +51,12 @@ def build_namespace(tmp_path):
         'else:\n'
         '    sys.exit(72)\n'
     )
+    # At a desk the build first asks for the pinned archive; the request is recorded, not sent.
+    (scripts / 'crysta_archives.py').write_text(
+        'import json, os, sys\n'
+        'with open(os.environ["BUILD_CALLS"], "a") as log:\n'
+        '    print(json.dumps({"name": "archives", "args": sys.argv[1:]}), file=log)\n'
+    )
     tools = tmp_path / 'toolchain'
     emsdk = tools / 'emsdk-4.0.7'
     bin_dir = emsdk / 'bin'
@@ -127,6 +133,7 @@ for arg in args:
         'EDI_WASM_CRYSTA_SRC': '',
     }
     env.pop('EDI_TEST_WASM_DROP_GRAPH', None)
+    env.pop('CI', None)
     return root, scripts, env, calls
 
 
@@ -184,6 +191,11 @@ def test_each_kit_selects_its_own_engine_backend_and_simd(build_calls):
     ] == [['fetch', '--platform', 'wasm32', '--key', 'qualified-wasm-recipe']], (
         'The shipped kit fetches exactly one qualified WebAssembly archive'
     )
+    assert [call['args'] for call in build_calls if call['name'] in {'archives', 'sdk'}] == [
+        ['pins', str(Path(build_calls[0]['cwd']) / 'pixi.toml')],
+        ['desk', 'wasm32'],
+        ['fetch', '--platform', 'wasm32', '--key', 'qualified-wasm-recipe'],
+    ], 'A build at a desk brings the pinned WebAssembly archive once, before it is read'
     assert all(call['name'] != 'emcmake' for call in build_calls), (
         'Web assembly must not configure an engine on the app runner'
     )
