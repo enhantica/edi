@@ -960,6 +960,9 @@ class FitViewModel : public QObject {
     std::uint64_t last_token_ = 0;
     std::uint64_t handOver(const std::string& file);
     void dropHandedFile();
+    // The newest finished file is shown now, in place of one handed over before.
+    void showNewest();
+    bool chart_shown_ = false;  // a pattern chart was shown at the last patternShownChanged
     int scan_pattern_updates_ = 0;  // patterns drawn since the scan started
     // Every pattern, display catches up: the files fitted and their patterns, oldest first, not yet handed to the
     // view, and the patterns received since the scan started.

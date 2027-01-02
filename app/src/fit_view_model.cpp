@@ -2686,6 +2686,13 @@ void FitViewModel::dropHandedFile() {
     }
 }
 
+void FitViewModel::showNewest() {
+    dropHandedFile();
+    frame_shown_ = false;
+    follow_clock_.start();
+    owner_.followScanFile(latest_file_, handOver(latest_file_));
+}
+
 void FitViewModel::patternDrawn(const std::string& file) {
     followed_file_ = file;
     ++scan_pattern_updates_;
@@ -2757,6 +2764,14 @@ void FitViewModel::patternShownChanged() {
     if (job_) {
         job_->wait_for_patterns(waitsForView(pattern_updates_));
         job_->send_every_pattern(pattern_updates_ == kCatchUp);
+    }
+    // A chart shown again starts at the newest finished file: one still being read for it was asked for before.
+    const bool again = owner_.patternShown() && !chart_shown_;
+    chart_shown_ = owner_.patternShown();
+    if (again && following() && !parametric_ && !scan_ending_ && pattern_updates_ != kAtEnd && pattern_updates_ != kCatchUp &&
+        !latest_file_.empty() && latest_file_ != followed_file_ && latest_file_ != handed_file_) {
+        showNewest();
+        return;
     }
     followShown();
 }
@@ -3411,9 +3426,7 @@ void FitViewModel::setFollowing(bool following) {
         // ones as they come.
         if (this->following() && !latest_file_.empty() && latest_file_ != followed_file_ &&
             pattern_updates_ != kAtEnd && !catchingUp()) {
-            frame_shown_ = false;
-            follow_clock_.start();
-            owner_.followScanFile(latest_file_, handOver(latest_file_));
+            showNewest();
             if (owner_.retired_) return;
         }
         // Follow turned off: a file still waiting to be drawn is not counted, nor drawn.

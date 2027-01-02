@@ -228,6 +228,63 @@ private slots:
          QUrl::fromLocalFile(root + "/tests/fixtures/online_sources/easydiffraction/").toString();
      qputenv("EDI_ONLINE_SOURCES", ("cod=" + cod + ";easydiffraction=" + edb).toUtf8());
  }
+ // A file handed over while the pattern chart was hidden is still being read when the chart is shown again, and a newer
+ // one has finished: the chart takes the newest file, asked for once, never the older one (ADR-0029).
+ void aChartShownAgainTakesTheNewestFile() {
+     QTemporaryDir root;
+     QVERIFY(root.isValid());
+     const QDir source(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/correlations/scan-sequential"));
+     const auto copy = [&](const QString& from, const QString& to) {
+         const QString target = root.filePath(to);
+         return QDir().mkpath(QFileInfo(target).absolutePath()) && QFile::copy(source.filePath(from), target);
+     };
+     for (const QString name : {"project.edi", "structures/phase.edi", "experiments/bank.edi", "analysis/analysis.edi",
+                                "experiments/scan/01.xy", "experiments/scan/02.xy"})
+         QVERIFY2(copy(name, name), qPrintable(name));
+     QVERIFY(copy("experiments/scan/02.xy", "experiments/scan/03.xy"));
+     Session session(nullptr);
+     QVERIFY2(session.openProject(QUrl::fromLocalFile(root.path())), qPrintable(session.lastError()));
+     ProjectViewModel& project = *session.project();
+     FitViewModel* const fit = project.fit();
+     QTRY_VERIFY_WITH_TIMEOUT(!project.calculating() && fit->available(), 30000);
+     // The scan's events wait here, so the test says when each file is told of.
+     std::vector<edi::ScanFileRecord> files;
+     std::optional<edi::FitReport> report;
+     edi::FitJob::Hooks hooks;
+     hooks.started = [&](const edi::FitPreamble& preamble) { fit->started(preamble); };
+     hooks.scan_started = [&](const edi::ScanPreamble& preamble) { fit->scanStarted(preamble); };
+     hooks.files_completed = [&](const std::vector<edi::ScanFileRecord>& records) {
+         files.insert(files.end(), records.begin(), records.end());
+     };
+     hooks.finished = [&](const edi::FitReport& ended) { report = ended; };
+     fit->job_ = std::make_unique<edi::FitJob>(*project.assistantProject(), *project.worker_, std::move(hooks));
+     fit->setPatternUpdates(2);  // Adaptive
+     fit->start();
+     QTRY_VERIFY_WITH_TIMEOUT(report.has_value(), 60000);
+     QCOMPARE(files.size(), std::size_t(3));
+     QVERIFY(fit->following() && !project.patternShown());
+     QTRY_VERIFY(project.viewSettled());
+     fit->setFollowing(false);
+     fit->filesCompleted({files[0], files[1]});
+     fit->setFollowing(true);  // reads the newest file, as the browser reads every one, while the window goes on
+     QVERIFY2(!project.viewSettled(), "The second file is being read");
+     fit->filesCompleted({files[2]});
+     const auto asked = fit->last_token_;
+     const QObject chart;
+     project.currentExperiment()->setChartShown(&chart, true);
+     QList<int> shown;
+     const auto note = [&] {
+         if (shown.isEmpty() || shown.last() != project.projected_dataset_) shown << project.projected_dataset_;
+     };
+     note();
+     QTRY_VERIFY_WITH_TIMEOUT((note(), project.viewSettled()), 30000);
+     QVERIFY2(!shown.contains(1), "The older file is not shown");
+     QCOMPARE(shown.last(), 2);
+     QCOMPARE(fit->last_token_ - asked, std::uint64_t(1));
+     project.currentExperiment()->setChartShown(&chart, false);
+     fit->ended(*report);
+     QTRY_VERIFY_WITH_TIMEOUT(!fit->running() && !fit->scanning() && !project.calculating(), 30000);
+ }
  void replacementOnlyDeletesItsOwnRetiredProject() {
      Session session(nullptr);
      QVERIFY(session.createProject(QStringLiteral("first"), {}));
