@@ -8330,16 +8330,24 @@ static void warn_letters_not_taken(const Project& project, const std::map<std::s
 
 namespace {
 
-// Whether edi reads the category of `tag`. An older file's peak items and a magnetic file's mode tables are read under
-// names the dictionary does not list.
-bool reads_category_of(const std::string& tag) {
-    const std::string name = detail::current_edi_name(tag, true);
-    const std::string category = name.substr(1, name.find('.') - 1);
-    return has_category(category) || category == "peak" || category.starts_with("iso_") || category.starts_with("edi_");
+// Whether edi reads the item `tag`, or wrote it in an earlier version as a result that a save works out again.
+bool reads_item(const std::string& tag) {
+    // Read or written by edi under names the dictionary does not list, as are an older file's peak items and a magnetic
+    // file's mode tables.
+    static const std::set<std::string> own{
+        "_edi.dataset_id", "_joint_fit.experiment_id", "_minimizer.stop_rule", "_fit_result_bank.experiment_id",
+        "_fit_result_phase.experiment_id", "_fit_result_phase.structure_id",
+        // The agreement of a single-crystal fit, as 26.21 wrote it.
+        "_refln.include_status", "_reflns.number_total", "_reflns.number_gt", "_refine_ls.number_reflns",
+        "_refine_ls.r_factor_gt", "_refine_ls.wr_factor_gt", "_refine_ls.wr_factor_all", "_refine_ls.wr_factor_ref"};
+    const std::string name = ascii_lower(detail::current_edi_name(tag, true));
+    const std::string category = name.substr(0, name.find('.'));
+    return own.contains(name) || known_covered_tags().contains(tag) || detail::is_dictionary_name(tag) ||
+           category == "_peak" || category.starts_with("_iso_") || (category.starts_with("_edi") && category != "_edi");
 }
 
-// What the next save leaves out of a file it writes new from the project: comments, and items of a category edi does
-// not read, unless their value is missing. Empty when there is nothing.
+// What the next save leaves out of a file it writes new from the project: comments, and items edi does not read, each
+// with its line, unless their value is missing. Empty when there is nothing.
 std::string left_out_by_a_save(const std::string& text, const std::string& where) {
     // The next `#` from `at` on. The CIF 2.0 heading is edi's own line, no comment, and 26.20 wrote one before each
     // dataset of a file.
@@ -8351,19 +8359,25 @@ std::string left_out_by_a_save(const std::string& text, const std::string& where
         }
         return at;
     };
-    // Measured data can be long, so the whole text is taken apart only where a line gives a reason to.
+    // Measured data can be long, so the whole text is taken apart only where a word gives a reason to.
     std::size_t mark = next_mark(0);
     bool look = mark != std::string::npos;
-    for (std::size_t at = text.starts_with('_') ? 0 : text.find("\n_"); !look && at != std::string::npos;
-         at = text.find("\n_", at + 1)) {
-        const std::size_t start = text[at] == '_' ? at : at + 1;
-        look = !reads_category_of(text.substr(start, text.find_first_of(" \t\r\n", start) - start));
+    for (std::size_t at = text.find('_'); !look && at != std::string::npos; at = text.find('_', at + 1)) {
+        if (at > 0 && std::string_view(" \t\r\n").find(text[at - 1]) == std::string_view::npos) continue;
+        look = !reads_item(text.substr(at, text.find_first_of(" \t\r\n", at) - at));
     }
     if (!look) return {};
     std::size_t comments = 0;
     std::size_t from = 0;
     std::vector<std::string> tags;
+    std::set<std::string> named;
     std::vector<std::string> unread;
+    const auto line_at = [&text](std::size_t offset) {
+        std::size_t line = 1;
+        for (std::size_t at = 0; at < offset; ++at)
+            if (text[at] == '\n' || (text[at] == '\r' && text[at + 1] != '\n')) ++line;
+        return line;
+    };
     // Between two tokens there is only white space and comments. `mark` is kept from token to token: searching from
     // each of them would read a long file once for every number in it.
     const auto count_comments = [&](std::size_t to) {
@@ -8380,8 +8394,8 @@ std::string left_out_by_a_save(const std::string& text, const std::string& where
         const Token* value = at + 1 < tokens.size() ? &tokens[at + 1] : nullptr;
         const bool missing = value != nullptr && !value->quoted && (value->text == "?" || value->text == ".");
         // An experiment file can give the same item once for each of its datasets.
-        if (!missing && !reads_category_of(token.text) && std::ranges::find(unread, token.text) == unread.end()) {
-            unread.push_back(token.text);
+        if (!missing && !reads_item(token.text) && named.insert(token.text).second) {
+            unread.push_back(token.text + " in line " + std::to_string(line_at(token.offset)));
         }
     }
     count_comments(text.size());
@@ -8389,6 +8403,8 @@ std::string left_out_by_a_save(const std::string& text, const std::string& where
     std::string found;
     if (comments > 0) found = comments == 1 ? "a comment" : std::to_string(comments) + " comments";
     if (!unread.empty()) {
+        // A setting before the results of another program's fit, as only the first few are named.
+        std::ranges::stable_partition(unread, [](const std::string& item) { return !item.starts_with("_fit_result"); });
         found += (found.empty() ? "" : " and ") + std::string("items edi does not read (") + named_files(unread) + ")";
     }
     return found;

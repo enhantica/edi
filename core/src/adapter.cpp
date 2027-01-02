@@ -11704,6 +11704,15 @@ std::string current_edi_name(const std::string& tag, bool every_name) {
 #endif
 }
 
+bool is_dictionary_name(const std::string& tag) {
+    const std::string name = crysta::current_edi_name(tag, true);
+    if (crysta::find_dictionary_item_by_edi_name(name) != nullptr) return true;
+    const std::size_t dot = name.find('.');
+    if (dot == std::string::npos || ascii_lower(name.substr(dot + 1)) != "id") return false;
+    const auto* category = crysta::find_dictionary_category(ascii_lower(name.substr(0, dot)));
+    return category != nullptr && category->loop;
+}
+
 bool is_numeric_dictionary_name(const std::string& tag) {
     const auto* item = crysta::find_dictionary_item_by_edi_name(crysta::current_edi_name(tag, true));
     return item != nullptr && (item->dtype == "float" || item->dtype == "int");
