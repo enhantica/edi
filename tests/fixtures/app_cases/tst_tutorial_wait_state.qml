@@ -733,6 +733,9 @@ TestCase {
         verify(panel.covers(about), "the dialog the step asked for lies over its control");
         tryVerify(() => !panel.covered && panel.uncovered === 1 && panel.opacity === 1, 5000,
             "the card of the step that asked for the dialog stays whole");
+        // Longer than a fade lasts: none begins a moment later.
+        wait(400);
+        compare(panel.opacity, 1, "the card still stands when a fade would have ended");
         ++panel.step;
         panel.show();
         tryVerify(() => panel.shownStep === 1 && !panel.settling, 10000);
