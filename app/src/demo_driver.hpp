@@ -310,6 +310,7 @@ class DemoDriver : public QObject {
     QJsonArray synced_tab_candidates_, swapped_tab_candidates_;
     qint64 synced_frame_ = 0;
     int swapped_transition_ = 0;
+    bool grabbing_ = false;  // within grab(): read at synchronisation, where the GUI thread waits
     QMetaObject::Connection trace_sync_, trace_swap_;
     QList<FrameWatch> frame_watches_;   // GUI thread; the render thread reads them only while the GUI thread waits
     QString input_identity_;
