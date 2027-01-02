@@ -8010,16 +8010,29 @@ static bool start_owner_is_gone(const std::string& id, const std::map<std::strin
         }
         from = dot + 1;
     }
-    constexpr std::array structure_kinds{"cell", "atom_site", "atom_site_aniso", "atom_site_moment"};
-    constexpr std::array experiment_kinds{"peak_profile", "instrument_profile", "instrument", "absorption",
-                                          "linked_structure", "preferred_orientation"};
+    constexpr std::array structure_kinds{"cell", "atom_site", "atom_site_aniso", "atom_site_moment", "magnetic_form_factor"};
+    constexpr std::array experiment_kinds{"peak_profile", "instrument_profile", "instrument", "absorption", "extinction",
+                                          "surface_roughness", "linked_structure", "preferred_orientation", "microstructure",
+                                          "microstructure_shape"};
     const auto is_item = [&](const char* kind) {
         return detail::is_numeric_dictionary_name(std::string("_") + kind + id.substr(id.rfind('.')));
     };
-    // A point of the background has no item: its row ends with the point's own id.
+    // The id of a background point may hold a dot.
     const std::string points = experiment + ".background.";
-    if (!of_structure && id.starts_with(points) && id.size() > points.size() && id.find('.', points.size()) == std::string::npos)
-        return true;
+    if (!of_structure && id.starts_with(points) && id.size() > points.size()) return true;
+    // `<experiment>.<structure>.<coefficients>.<label>` and `structure.iso_<kind>mode.<n>.value`
+    // name a row before or after the item.
+    const std::size_t last = id.rfind('.');
+    const std::size_t before = last == 0 || last == std::string::npos ? std::string::npos : id.rfind('.', last - 1);
+    if (before != std::string::npos && last + 1 < id.size()) {
+        const std::string table = id.substr(before + 1, last - before - 1);
+        if (!of_structure && (table == detail::size_coefficient_category() || table == detail::strain_coefficient_category()))
+            return true;
+        const std::size_t start = before == 0 ? std::string::npos : id.rfind('.', before - 1);
+        if (of_structure && start != std::string::npos && id.compare(start + 1, 4, "iso_") == 0 &&
+            detail::is_numeric_dictionary_name("_" + id.substr(start + 1, before - start - 1) + id.substr(last)))
+            return true;
+    }
     return of_structure ? std::ranges::any_of(structure_kinds, is_item) : std::ranges::any_of(experiment_kinds, is_item);
 }
 
