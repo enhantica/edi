@@ -38,27 +38,34 @@ COMMENT_OR_TEXT = re.compile(
 )
 
 
-def condition(text: str) -> bool | None:
-    """Whether an #if holds in the web build; None when that is not known."""
-    if '(' in re.sub(r'defined\s*\(\s*\w+\s*\)', '', text):
-        return None
-    some = [_all(part) for part in text.split('||')]
+def condition(text: str, defined: dict, values: dict) -> bool | None:
+    """Whether an #if holds where these names are defined; None when that is not known."""
+    text = re.sub(r'\bdefined\s*\(\s*(\w+)\s*\)', r'defined \1', text)
+    # From the inner brackets out, each gives way to its answer; that of a macro is not known.
+    while inner := re.search(r'(\w*)\s*\(([^()]*)\)', text):
+        answer = None if inner[1] else condition(inner[2], defined, values)
+        text = f'{text[: inner.start()]} known_{answer} {text[inner.end() :]}'
+    values = {**values, 'known_True': True, 'known_False': False}
+    some = [_all(part, defined, values) for part in text.split('||')]
     return True if True in some else None if None in some else False
 
 
-def _all(text: str) -> bool | None:
+def _all(text: str, defined: dict, values: dict) -> bool | None:
     each = []
     for part in text.split('&&'):
         term = TERM.match(part)
         value = None
         if term:
-            value = DEFINED.get(term[2]) if term[2] else VALUES.get(term[3])
+            value = defined.get(term[2]) if term[2] else values.get(term[3])
         each.append(value if value is None or not (term and term[1]) else not value)
     return False if False in each else None if None in each else True
 
 
-def web_text(text: str) -> str:
-    """The source as the web build reads it: comments, texts and left-out lines are blank."""
+def web_text(text: str, defined: dict = DEFINED, values: dict = VALUES) -> str:
+    """The source as the web build reads it: comments, texts and left-out lines are blank.
+
+    Other names than the web's read it as another build does (one_platform.py).
+    """
     text = COMMENT_OR_TEXT.sub(
         lambda m: ('' if m[0][0] == '/' else '""') + '\n' * m[0].count('\n'), text
     )
@@ -68,7 +75,7 @@ def web_text(text: str) -> str:
         if found:
             kind, rest = found[1], found[2].strip()
             if kind in {'if', 'ifdef', 'ifndef'}:
-                now = condition(rest) if kind == 'if' else DEFINED.get(rest)
+                now = condition(rest, defined, values) if kind == 'if' else defined.get(rest)
                 if kind == 'ifndef' and now is not None:
                     now = not now
                 open_ifs.append([
@@ -79,7 +86,7 @@ def web_text(text: str) -> str:
                 open_ifs.pop()
             else:
                 taken = open_ifs[-1][1]
-                now = True if kind == 'else' else condition(rest)
+                now = True if kind == 'else' else condition(rest, defined, values)
                 open_ifs[-1][0] = False if taken else None if taken is None and now else now
                 open_ifs[-1][1] = True if taken or now else None if None in {taken, now} else False
         hidden = found or any(now is False for now, _ in open_ifs)

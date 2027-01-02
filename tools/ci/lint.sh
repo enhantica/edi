@@ -46,6 +46,11 @@ if [ "${1:-all}" != style ]; then
         status=1
         failed+=(web-calls)
     fi
+    # A name declared under an #if for one system is used only there; the other systems' builds stop on it (ADR-0153).
+    if ! python3 tools/checks/one_platform.py --self-test || ! python3 tools/checks/one_platform.py; then
+        status=1
+        failed+=(one-platform)
+    fi
     # Whose outcome and numbers a saved fit holds is answered in one place (ADR-0154).
     if ! python3 tools/checks/fit_readers.py --self-test || ! python3 tools/checks/fit_readers.py; then
         status=1
