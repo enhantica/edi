@@ -863,6 +863,14 @@ def sequence_sandbox(tmp_path, *, copy_fixtures=True):
     return env
 
 
+def finished_collection(tmp_path):
+    """The app tests find a finished collection of the fixed examples and write none."""
+    collection = tmp_path / 'build/app/fixed-collection'
+    collection.mkdir()
+    (collection / 'index.json').write_text('{"entries": []}\n', encoding='utf-8')
+    (collection / '.made').touch()
+
+
 def run_task(tmp_path, env, name):
     return subprocess.run(
         [*fixture_program(tmp_path / 'bin/pixi'), 'run', name],
@@ -1173,6 +1181,7 @@ def assert_app_shard_cadence(jobs, job, platform, event, route, full):
 )
 def test_desktop_ci_sequence_builds_once_before_checks(tmp_path, platform, route_name):
     env = sequence_sandbox(tmp_path, copy_fixtures=False)
+    finished_collection(tmp_path)
     jobs = load_workflow(ROOT / '.github/workflows/ci.yml')['jobs']
     producer = f'build-{platform.lower()}'
     producer_steps = jobs[producer]['steps']
