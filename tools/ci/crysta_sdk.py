@@ -366,7 +366,7 @@ def fetch(platform: str) -> Path:
         tarball = archives / archive_name(sha, platform)
         if not tarball.is_file():
             refuse(
-                f'{tarball} is missing: CI takes it from the last crysta-pin run; at a desk, '
+                f'{tarball} is missing: it comes from the release of that commit in the public crysta repository; without one, '
                 + (
                     f'compile it (pixi run -e app crysta-compile {platform})'
                     if platform in COMPILED
