@@ -23,6 +23,7 @@ from tests.integration.py.ui_responsiveness_oracle import (
     hidden_refreshes,
     one,
     timing,
+    views_that_hide,
     work_delivery,
 )
 from tests.integration.py.ui_tab_witnesses import tab_actions
@@ -125,7 +126,7 @@ def validate_input(trace, scenario, manifest):
 def test_hidden_views_catch_up_once_and_deliver_newest_snapshots(observations):
     traces, _ = observations
     trace = traces['e58-series']
-    hidden_refreshes(trace, CONTRACT['views'])
+    hidden_refreshes(trace, views_that_hide(trace, CONTRACT))
     work_delivery(trace)
     assert events(trace, 'fit-finished'), (
         'Hidden work is observed through a real running series and its end transition'

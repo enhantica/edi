@@ -10,15 +10,6 @@
 # reports several different native errors at the same line can also require the specific `message_contains` text.
 
 [[test]]
-nodeid = "tests/system/app/test_ui_responsiveness.py::test_hidden_views_catch_up_once_and_deliver_newest_snapshots"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Five views of a scan are drawn more than once, or never count as finished, when they are first shown after the fit. For 26.22."
-expires = 2027-01-15
-error = "AssertionError tests/system/app/test_ui_responsiveness.py:128"
-issue = "533"
-
-[[test]]
 nodeid = "tests/system/py/test_project_page_readiness.py::test_tab_availability_improves_the_committed_opening_baseline[cold-folder]"
 platforms = ["Linux"]
 owner = "slot B"

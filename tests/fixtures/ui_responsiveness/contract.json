@@ -110,18 +110,19 @@
     "V13": "ReportTable",
     "V16": "Assistant"
   },
+  "never_hidden": {
+    "V9": "There is one Parameters table, and it stands beside the pattern that is shown.",
+    "V16": "The assistant's panel is a popup outside the pages, so no page hides it."
+  },
   "builders": [
-    "pattern-capture",
-    "pattern-presentation",
-    "meas-calc",
-    "reflections",
-    "scan-reduce",
-    "scan-measure",
-    "scan-snapshot",
     "evolution-snapshot",
-    "report",
-    "results-index",
-    "parameter-filter",
-    "assistant-context"
-  ]
+    "report"
+  ],
+  "superseded_builders": [
+    "evolution-snapshot"
+  ],
+  "optional_builders": [
+    "pattern-capture"
+  ],
+  "tab_slide_ms": 250
 }
