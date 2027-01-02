@@ -194,10 +194,6 @@ RECORD_REFUSALS = {
         b'_edi.schema_version 3\n_metadata.title "a"b"\n',
         'project.edi _metadata.title has a malformed quoted value',
     ),
-    'single-quotes': (
-        b"_edi.schema_version 3\n_metadata.title 'two words'\n",
-        'project.edi _metadata.title has an unquoted value carrying whitespace',
-    ),
     # The version line is 22 bytes with its line end and `_metadata.title "` is 17, so the bad
     # byte is at offset 39.
     'not-utf-8': (
@@ -246,16 +242,22 @@ def test_finished_fit_opens_without_a_row_for_a_removed_name(folder, tmp_path, c
         fitted = FIT_RECORD_ROWS['fitted-parameter'][0]
         if case == 'start-uncertainty':
             broken = rows.replace('structure.gone.fract_x 0.25 .\n', '')
-            diagnostic = f"_fit_start_state row '{removed}' names no _fit_parameter row"
             write_analysis(folder, result + fitted + '\n' + broken)
+            error = refusal(folder)
+            assert type(error) is edi.IoError, 'A companion without its row is a loader error'
+            assert f"_fit_start_state row '{removed}' names no _fit_parameter row" in str(error), (
+                'A companion without its row is refused by its full name'
+            )
         else:
-            unowned = fitted.replace('lbco.atom_site.gone.fract_x', 'lbco.atom_site.other.fract_x')
-            diagnostic = f"_fit_parameter row '{removed}' names no parameter"
-            write_analysis(folder, result + unowned + '\n' + rows)
-        error = refusal(folder)
-        assert type(error) is edi.IoError and diagnostic in str(error), (
-            'An unowned start row or companion is refused by its full name'
-        )
+            # The list of the fit names only what was fitted, here not the atom that is gone.
+            unlisted = fitted.replace('lbco.atom_site.gone.fract_x 0.25 0.01', '')
+            write_analysis(folder, result + unlisted + '\n' + rows)
+            edi.Project.load(folder).save_as(tmp_path / 'unlisted')
+            saved = (tmp_path / 'unlisted' / ANALYSIS).read_text(encoding='utf-8')
+            assert 'structure.cell.length_a' in saved, 'The start value of the cell is still saved'
+            assert removed not in saved, (
+                'A start value of an atom that is gone is left out, also when no list names it'
+            )
         rows = fitted + '\n' + rows
     write_analysis(folder, result + rows)
     capfd.readouterr()
@@ -287,6 +289,22 @@ def test_finished_fit_opens_without_a_row_for_a_removed_name(folder, tmp_path, c
         assert any(line.split()[:3] == ['hrpt', 'lbco', '2'] for line in saved.splitlines()), (
             'Saving retains the Bragg R factor of the phase still linked to the fitted bank'
         )
+
+
+@pytest.mark.parametrize('name', ['structure.cell.length_q', 'structure.gone.fract_q'])
+def test_start_value_of_no_known_item_is_refused(folder, name):
+    write_analysis(
+        folder,
+        '_fit_result.result_kind deterministic\n_fit_result.success true\n'
+        'loop_\n_fit_result_parameter.id\n_fit_result_parameter.value\n'
+        '_fit_result_parameter.uncertainty\nlbco.cell.length_a 3.88 0.1\n'
+        + FIT_RECORD_ROWS['start-parameter'][0].replace('structure.gone.fract_x', name),
+    )
+    error = refusal(folder)
+    assert type(error) is edi.IoError, 'A mistyped start row raises the loader error type'
+    assert f"_fit_parameter row '{name}' names no parameter" in str(error), (
+        'A name with no item of edi is a typing error, not a removed part, and is refused'
+    )
 
 
 @pytest.mark.parametrize('mistake', ['alias', 'constraint'])
@@ -341,6 +359,29 @@ def test_project_record_fault_is_refused_by_name(folder, case):
     assert type(error) is edi.IoError, 'A malformed project record raises the loader error type'
     assert message in str(error), 'The refusal names the item and what is wrong with it'
     assert str(folder / RECORD) in str(error), 'The refusal names the project record'
+
+
+@pytest.mark.parametrize(
+    ('value', 'message'),
+    [
+        (b"'two words", 'CIF line 2: unterminated quoted string'),
+        (b'two words', "CIF line 2: unexpected token 'words'"),
+    ],
+    ids=['unclosed-single-quote', 'two-words-without-quotes'],
+)
+def test_project_record_value_that_does_not_end_is_refused(folder, value, message):
+    (folder / RECORD).write_bytes(b'_edi.schema_version 3\n_metadata.title ' + value + b'\n')
+    error = refusal(folder)
+    assert type(error) is edi.SyntaxValidationError, 'The record is read as the other files are'
+    assert message in str(error), 'The refusal names the line and what is wrong in it'
+    assert str(folder / RECORD) in str(error), 'The refusal names the project record'
+
+
+def test_project_record_value_in_single_quotes_is_read(folder):
+    (folder / RECORD).write_bytes(b"_edi.schema_version 3\n_metadata.title 'two words'\n")
+    assert edi.Project.load(str(folder)).metadata.title == 'two words', (
+        'Single quotes hold a value of the project record as they do in the other files'
+    )
 
 
 def test_project_record_that_is_a_folder_is_refused(folder):
