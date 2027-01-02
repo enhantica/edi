@@ -301,4 +301,71 @@ TestCase {
         tryVerify(() => !panel.visible && panel.tutorial === null);
         open("pd-neut-cwl_lbco-hrpt");
     }
+
+    // The cards of an online search whose dialog is closed since, by the entry's load or with nothing loaded: lesson 3.2's structure,
+    // from the examples of this tree, which the tier serves from a folder (tools/ci/app-test.sh).
+    function test_back_to_a_finished_online_search_data() {
+        return [
+            {
+                tag: "loaded"
+            },
+            {
+                tag: "closed"
+            }
+        ];
+    }
+    function test_back_to_a_finished_online_search(data) {
+        Session.closeProject();
+        verify(Session.startUntitledProject());
+        AppState.open(AppState.Page.Structure);
+        tryVerify(() => item("structures.load") !== null && !window.pagesSlide, 30000);
+        const lesson = ApplicationInfo.tutorials().find(entry => entry.id === "lesson-3.2").steps;
+        const first = lesson.findIndex(step => step.check === "menu:structures.load.web");
+        const cards = lesson.slice(first, first + 6);
+        compare(cards.map(step => step.check.split(":")[0]).join(" "), "menu web-dialog pick field web-search web-row");
+        begin({
+            id: "test-search",
+            title: "Test",
+            steps: cards.concat([
+                {
+                    title: "End",
+                    text: "A step of the test.",
+                    page: "structure",
+                    target: "",
+                    check: ""
+                }
+            ])
+        });
+        for (let step = 1; step < 6; ++step) {
+            panel.forward();
+            settled(step);
+        }
+        if (data.tag === "loaded") {
+            panel.forward();
+            settled(6);
+        } else {
+            click("onlineLoad.close");
+        }
+        tryVerify(() => item("onlineLoad.field.id") === null);
+        while (panel.step > panel.firstStep + 2) {
+            const step = panel.step - panel.firstStep - 1;
+            panel.back();
+            settled(step);
+        }
+        panel.forward();
+        if (data.tag === "loaded") {
+            for (let step = 3; step < 6; ++step) {
+                settled(step);
+                panel.forward();
+            }
+            settled(6);
+            compare(item("onlineLoad.field.id"), null, "nothing is searched again");
+        } else {
+            wait(1500);
+            compare(panel.step, panel.firstStep + 2, "nothing is loaded: Next waits");
+        }
+        panel.stop();
+        tryVerify(() => !panel.visible && panel.tutorial === null);
+        open("pd-neut-cwl_lbco-hrpt");
+    }
 }

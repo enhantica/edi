@@ -2104,10 +2104,10 @@ Popup {
         const next = panel.steps.slice(panel.step + 1).find(one => one.check && !panel.valueGone(one));
         return next !== undefined && panel.holds(next.check);
     }
-    // Whether a step sets a value whose control is gone.
+    // Whether a step sets a value, or searches the online database for one, and its control is gone.
     function valueGone(step): bool {
         const check = step.check ?? "";
-        return (panel.ownValue(check) || check.startsWith("text:")) && panel.isGone(Overlay.overlay.Window.window, step.target);
+        return (panel.ownValue(check) || /^(text|web-search):/.test(check)) && panel.isGone(Overlay.overlay.Window.window, step.target);
     }
     // The choices of later steps that can take this step's control away: the selectors in its group or, for a row of the
     // Parameters table, those of the parameter's category. The table's own filter only hides rows.
