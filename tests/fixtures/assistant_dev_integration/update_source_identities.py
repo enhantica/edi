@@ -27,7 +27,7 @@ def generate():
         ),
         'docs/dev/adrs/0041-scan-pattern-views.md': (
             'docs/dev/adrs/0041-scan-pattern-views.md',
-            '34d58575a',
+            'd43e317d0',
         ),
     }
     updates = {}
