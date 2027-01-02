@@ -234,7 +234,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         {"12-experiment-background", {"group.background"}},
         {"13-analysis-basic", {"appBar.tab.analysis"}},
         {"14-analysis-extra-minimizer", {extras, "group.minimizer"}},
-        {"15-summary", {"appBar.tab.report"}},
+        {"15-summary", {"appBar.tab.report", "wait-report"}},
         {"16-summary-preferences", {"appBar.button.preferences"}},
     };
     // ... then the capabilities edi has and the original had not (§1.7, §5b, §15.4) ...
@@ -252,7 +252,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"24-analysis-text", {"appBar.tab.analysis", text}});
     // The Report page's Text tab shows the project's `_metadata.created`, which a loaded example takes
     // from the clock, so it cannot be a pin: the Report page of the TOF project instead.
-    steps_.push_back({"25-report-tof", {"appBar.tab.report"}});
+    steps_.push_back({"25-report-tof", {"appBar.tab.report", "wait-report"}});
     steps_.push_back({"26-experiment-loaded",
                       open_example("pd-neut-cwl_cosio-d20")
                           + QStringList{experiment, basic,
@@ -284,7 +284,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"t2-06-dark-experiment", {"theme:dark", experiment, basic}});
     steps_.push_back({"t2-07-dark-analysis", {analysis, basic}});
     steps_.push_back({"t2-08-dark-structure-text", {"appBar.tab.structure", text}});
-    steps_.push_back({"t2-09-system-dark-report", {"platform:dark", "theme:system", QStringLiteral("appBar.tab.report")}});
+    steps_.push_back({"t2-09-system-dark-report", {"platform:dark", "theme:system", QStringLiteral("appBar.tab.report"), "wait-report"}});
     steps_.push_back({"t2-10-system-light-report", {"platform:light"}});
     // ... the Project Text tab, and every loop table the task made visible (note 6), expanded ...
     steps_.push_back({"t2-11-project-text", {"appBar.tab.project", text}});
@@ -438,7 +438,8 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                         "propagationVectors.append"}});
     // The magnetic space group alone: the BNS selector, the UNI symbol beside it, both inside the sidebar.
     steps_.push_back({"magnetic-07-space-group",
-                      start + open_example("pd-neut-cwl_cosio-d20_2k")
+                      // Close the notice first.
+                      QStringList{"choose:OK"} + start + open_example("pd-neut-cwl_cosio-d20_2k")
                           + QStringList{"wait-fit", structure, basic, "expand:group.space_group_magn"}});
     // Info's parent space group and atoms in the cell, each alone: dictionary labels, units only in the tooltips.
     steps_.push_back({"magnetic-08-parent-group",
@@ -593,7 +594,8 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                       start + QStringList{"appBar.tab.project", "sideBar.tab.basic", "examples.search", "type:magnetic"}});
     // A scan and its datasets, each in its own list: the 162-file example, before any scan has been fitted.
     const QString datasets = QStringLiteral("mainArea.datasets.box");
-    steps_.push_back({"t16-50-scan-experiment", start + open_cli_project("pd-neut-cwl_cosio-d20_scan-162f")
+    // The search typed above would hide the examples opened later.
+    steps_.push_back({"t16-50-scan-experiment", QStringList{"if-enabled:examples.clearFilters"} + start + open_cli_project("pd-neut-cwl_cosio-d20_scan-162f")
                                                     + QStringList{experiment, basic, "expand:group.experiments"}});
     steps_.push_back({"t16-51-scan-list", {datasets}});
     steps_.push_back({"t16-52-scan-dataset-5", {"choose:01_005_496p5900"}});
@@ -635,11 +637,11 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     // The Evolution tab while a fresh scan of the 324-file example runs: a point per fitted dataset as it completes,
     // the first parameter chosen, the marker on the dataset being fitted.
     steps_.push_back({"t16-76-home", {QStringLiteral("appBar.tab.home")}});
-    steps_.push_back({"t16-77-evolution-mid-scan", start
-                                                       + open_cli_project("pd-neut-cwl_cosio-d20_scan-324f")
-                                                       + QStringList{analysis, basic, "wait-enabled:mainArea.tab.evolution",
-                                                                     "mainArea.tab.evolution", "statusBar.fit.button",
-                                                                     "wait-files:200", "capture-now"}});
+    // The opening is a step of its own: a step captured while the fit runs does not wait for the page to be made.
+    steps_.push_back({"t16-76-long-scan", start
+                                              + open_cli_project("pd-neut-cwl_cosio-d20_scan-324f")
+                                              + QStringList{analysis, basic, "mainArea.tab.evolution"}});
+    steps_.push_back({"t16-77-evolution-mid-scan", {"statusBar.fit.button", "wait-files:200", "capture-now"}});
     steps_.push_back({"t16-78-evolution-stopped", {"statusBar.fit.button", "wait-fit", "choose:OK"}});
     // A single crystal (Tb2Ti2O7 on HEiDi): the reflections chart and table on Experiment and Analysis, in both themes,
     // before and after a fit of its scale.
@@ -674,21 +676,24 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                                 "chart.toolbar.zoom"}});
     // The report of the fit: its chart and reflections on the Report page, then saved as HTML and PDF where
     // EDI_DEMO_REPORT_DIR names, else in the run's own folder.
-    steps_.push_back({"sc-07r1-pr2nio4-report-chart", {QStringLiteral("appBar.tab.report"), "wait-report", "reveal:report.singleCrystal"}});
+    steps_.push_back({"sc-07r1-pr2nio4-report-chart", {QStringLiteral("appBar.tab.report"), "wait-report",
+                                                      "wait-settled", "reveal:report.experiments.0.0", "wait:report.singleCrystal",
+                                                      "reveal:report.singleCrystal"}});
     const QString sc_report = qEnvironmentVariable("EDI_DEMO_REPORT_DIR");
     steps_.push_back({"sc-07r2-pr2nio4-report-saved",
                       {"save-as:" + (sc_report.isEmpty() ? QStringLiteral("report-sc") : sc_report),
-                       "sideBar.tab.tools", "expand:group.reportExport", "report.writesPdf", "report.save"}});
+                       "expand:group.reportExport", "report.writesPdf", "report.save"}});
     steps_.push_back({"sc-07d-pr2nio4-created", {experiment, basic, "expand:group.experiments", "experiments.create"}});
     steps_.push_back({"sc-07e-pr2nio4-created-single-crystal", {"experiments.createDialog.type.sampleForm", "choose:single crystal", "choose:Create"}});
     steps_.push_back({"sc-07f-pr2nio4-created-loaded", {"load-reflections"}});
     steps_.push_back({"sc-08-pr2nio4-messages", {"statusBar.warnings"}});
-    steps_.push_back({"sc-09-pr2nio4-hover", {"choose:OK", "mainArea.tab.measCalc", "hover:singleCrystal.pointer:0.003,0.997"}});
+    steps_.push_back({"sc-09-pr2nio4-hover", {"choose:OK", "mainArea.blocks.up", "mainArea.tab.measCalc", "hover:singleCrystal.pointer:0.003,0.997"}});
     // Both single-crystal fitting examples' report charts after loading and after a fit; then the extinction's s.u.
     // after it is fixed and fitted again, and the reflection table filling the Extras sidebar. Run only when asked
     // (`--demo-only sccheck-`).
     const QStringList fit_sc{analysis, basic, "statusBar.fit.button", "wait-fit", "choose:OK"};
-    const QStringList sc_report_steps{QStringLiteral("appBar.tab.report"), "wait-report", "reveal:report.singleCrystal"};
+    const QStringList sc_report_steps{QStringLiteral("appBar.tab.report"), "wait-report", "wait-settled", "reveal:report.experiments.0.0",
+                                      "wait:report.singleCrystal", "reveal:report.singleCrystal"};
     steps_.push_back({"sccheck-01-tb2ti2o7-report-loaded",
                       QStringList{"resize:1280x768", "theme:light"} + start + open_example("sc-neut-cwl_tb2ti2o7-heidi")
                           + sc_report_steps});
@@ -787,9 +792,9 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     // Stacked with the selected dataset highlighted (the default), a point's experiment and h k l on hover, a click
     // there selecting that experiment, then every experiment drawn alike with the selection bold in the legend.
     steps_.push_back({"sccheck-12l-taurine-stacked-highlight", {"mainArea.tab.stacked"}});
-    steps_.push_back({"sccheck-12m-taurine-stacked-hover", {"hover:singleCrystal.pointer:0.12,0.86"}});
+    steps_.push_back({"sccheck-12m-taurine-stacked-hover", {"hover:singleCrystal.pointer:0.509,0.431"}});
     steps_.push_back({"sccheck-12n-taurine-stacked-click-selects",
-                      {"drag:singleCrystal.pointer:0.12,0.86,0.12,0.86", "hover:singleCrystal.pointer:0.12,0.86"}});
+                      {"drag:singleCrystal.pointer:0.509,0.431,0.509,0.431", "hover:singleCrystal.pointer:0.509,0.431"}});
     steps_.push_back({"sccheck-12o-taurine-stacked-all-alike", {"singleCrystal.toolbar.highlight"}});
     steps_.push_back({"sccheck-12p-taurine-stacked-highlight-again", {"singleCrystal.toolbar.highlight"}});
     // The Tb2Ti2O7 verification project's scale-only fit, its scale shown in the parameter table.
