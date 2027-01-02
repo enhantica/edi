@@ -442,30 +442,46 @@ Item {
             window.update();
             verify(waitForRendering(root), "The mouse leaves the actual table before its background is observed");
         }
-        // Without a graphics card the frame drawn last as a dialog fades in can stay, one step of 255 too bright in the
-        // dark style although every opacity is 1, until the window is drawn anew.
+        // The picture can stay one step of 255 too bright although every opacity is 1, until the window is drawn anew.
         function drawAnew() {
             const root = table.Window.window.contentItem;
-            for (const opacity of [0.5, 1]) {
-                root.opacity = opacity;
-                table.Window.window.update();
-                verify(waitForRendering(root), "The whole window is drawn anew before the rows' colours are read");
+            try {
+                for (const opacity of [0.5, 1]) {
+                    root.opacity = opacity;
+                    table.Window.window.update();
+                    verify(waitForRendering(root), "The whole window is drawn anew before the rows' colours are read");
+                }
+            } finally {
+                root.opacity = 1;
             }
+        }
+        function withinOneStep(pixel, expected) {
+            const channels = colour => [1, 3, 5].map(at => parseInt(colour.slice(at, at + 2), 16));
+            const wanted = channels(expected);
+            return channels(pixel).every((value, i) => Math.abs(value - wanted[i]) <= 1);
         }
         function noFill(data) {
             leaveRows();
-            drawAnew();
-            console.log("ROW_BACKGROUND " + JSON.stringify({
-                table: data.table,
-                mode: data.mode,
-                dark: data.dark,
-                rows: [0, Math.min(1, table.count - 1)].map(index => ({
-                            index: index,
-                            pixel: rowPixel(index),
-                            expected: ordinary(index, data),
-                            base: String(table.itemAtIndex(index).color)
-                        }))
-            }));
+            const rows = [0, Math.min(1, table.count - 1)];
+            const before = {};
+            try {
+                for (const index of rows)
+                    tryVerify(() => withinOneStep(before[index] = rowPixel(index), ordinary(index, data)), 1500, "The rows lose every other colour when the pointer leaves, before the window is drawn anew");
+                drawAnew();
+            } finally {
+                console.log("ROW_BACKGROUND " + JSON.stringify({
+                    table: data.table,
+                    mode: data.mode,
+                    dark: data.dark,
+                    rows: rows.map(index => ({
+                                index: index,
+                                before: before[index],
+                                pixel: rowPixel(index),
+                                expected: ordinary(index, data),
+                                base: String(table.itemAtIndex(index).color)
+                            }))
+                }));
+            }
             for (let index = 0; index < Math.min(2, table.count); ++index)
                 tryVerify(() => rowPixel(index) === ordinary(index, data), 1500, "Current, previous and editing rows draw only their independent alternating background when the pointer leaves");
         }

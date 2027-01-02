@@ -12598,6 +12598,11 @@ def _sessions_press(actor):
     found['lists asked for'] = len(_session_wire(actor, 'thread/list'))
     qml(actor, '(Session.assistant.refreshSessions(), true)')
     found['after asking once more'] = qml(actor, state)
+    with contextlib.suppress(AssertionError):
+        actor.until(
+            lambda _value: len(_session_wire(actor, 'thread/list')) > found['lists asked for']
+        )
+    found['lists asked for after it'] = len(_session_wire(actor, 'thread/list'))
     return 'Sessions: ' + json.dumps(found)
 
 
