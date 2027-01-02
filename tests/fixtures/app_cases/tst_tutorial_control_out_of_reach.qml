@@ -216,6 +216,30 @@ TestCase {
         panel.forward();
         settled(4);
     }
+    // A size model chosen by hand takes the parameter away too, and no later card brings a model back before the fit.
+    function test_back_to_a_parameter_the_user_took_away() {
+        open("pd-neut-cwl_lbco-hrpt");
+        const model = "microstructure.size_model.0", size = "experiment.microstructure.lbco.size_lorentz";
+        const scale = "experiment.linked_structures.lbco.scale";
+        steps([[model, `pick:${model}=Isotropic`], ["appBar.tab.analysis", "page:analysis"], [`parameters.free@${size}`, `untick:${size}`, "basic", "analysis"], [`parameters.free@${scale}`, `tick:${scale}`, "basic", "analysis"], ["", "", "basic", "analysis"]]);
+        for (let step = 1; step < 5; ++step) {
+            panel.forward();
+            settled(step);
+        }
+        for (let step = 3; step > 1; --step) {
+            panel.back();
+            settled(step);
+        }
+        click("appBar.tab.experiment");
+        tryVerify(() => item(model) !== null && !window.pagesSlide, 10000);
+        choose(model, "Crystallite shape");
+        click("appBar.tab.analysis");
+        tryVerify(() => item("parameters.list") !== null && !window.pagesSlide, 10000);
+        tryVerify(() => panel.parameterNamed(size) === null && Session.project.readyForEdit(), 10000);
+        panel.forward();
+        wait(1500);
+        compare(panel.step, panel.firstStep + 2, "Next waits for the parameter");
+    }
 
     // Lesson 3.14 from the choice of Ikeda-Carpenter on. Its fields go with another choice on the card after it, which no
     // later card asks for: the lesson must not run on to a fit of that function.

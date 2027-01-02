@@ -2101,6 +2101,9 @@ Popup {
         // A choice on another page cannot be read from here.
         if (panel.laterChoices().some(one => panel.locate(one.target, false) === null || panel.holds(one.check)))
             return true;
+        // A parameter no later choice took left the model by the user's own change, and a later fit would miss it.
+        if (panel.current.target.startsWith("parameters.") && panel.current.target.includes("@"))
+            return false;
         const next = panel.steps.slice(panel.step + 1).find(one => one.check && !panel.valueGone(one));
         return next !== undefined && panel.holds(next.check);
     }
