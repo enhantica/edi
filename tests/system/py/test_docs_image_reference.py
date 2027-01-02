@@ -402,6 +402,9 @@ def test_the_capture_command_freshly_produces_each_set_in_each_theme(
         reference('capture').execute(ROOT, COMMITTED_MANIFEST, expected, tmp_path, part=part)
         == expected
     ), f'The capture command takes every picture of {part[0]} in the {part[1]} theme anew'
+    assert not (tmp_path / 'source/.pixi').exists(), (
+        "The capture runs in the project's environment and installs none in its copy"
+    )
     shutil.rmtree(tmp_path / 'source')
 
 
