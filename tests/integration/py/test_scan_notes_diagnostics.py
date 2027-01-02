@@ -15,6 +15,8 @@ from edi.__main__ import _skipped_line  # noqa: PLC2701 - exercise the actual CL
 from tests.fixtures import phase_scan
 from tests.integration.py.test_scan_notes_resume import complete_results_history as history_fixture
 
+ABSORBER_NOTE = 'type Gd is calculated too weak: the imaginary part of the scattering length'
+
 
 @pytest.fixture(scope='module')
 def complete_results_history(tmp_path_factory):
@@ -56,8 +58,15 @@ def test_cli_fit_refuses_no_results_notes_before_writing(tmp_path, report, dry, 
         + result.stderr
     )
     lines = [line for line in result.stderr.splitlines() if line.strip()]
-    assert len(lines) == 1 and 'scan-notes.csv' in lines[0], (
-        'The actual CLI must name damaged retained notes in one explicit diagnostic'
+    refusals = [line for line in lines if 'scan-notes.csv' in line]
+    assert len(refusals) == 1, (
+        'The actual CLI must name damaged retained notes in one explicit diagnostic: '
+        + result.stderr
+    )
+    others = [line for line in lines if line not in refusals]
+    assert all(ABSORBER_NOTE in line for line in others), (
+        'Beside the refusal only the note on the gadolinium of this project is said: '
+        + result.stderr
     )
     assert (notes.read_bytes(), notes.stat().st_ino) == before, (
         'Both real and dry CLI refusal must preserve retained no-results notes exactly'
