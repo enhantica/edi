@@ -152,6 +152,7 @@ static int assistantToolPeer() {
     };
     bool confirming = false;  // the account changed as far as edi knows, and its next account/read waits for the test
     bool held = false;  // the last card's answers were read and are held unacknowledged
+    QList<Object> after;  // answers that come after the next one about the account
     const auto sequence = QJsonDocument::fromJson(qgetenv("EDI_UI_TOOL_SEQUENCE")).array();
     const auto wireReceipt = qEnvironmentVariable("EDI_UI_TOOL_WIRE_RECEIPT");
     // EDI_UI_REPLIES: whole replies by method, {"result": ...} or {"error": ...}, sent in place of this peer's own.
@@ -255,7 +256,9 @@ static int assistantToolPeer() {
             confirming = false;
         }
         if (method == "account/read")
-            result = {{"account", Object{{"type", "chatgpt"}, {"email", "ui@example.invalid"}, {"planType", "plus"}}}, {"requiresOpenaiAuth", false}};
+            // With this marker the account names nobody, so it cannot be confirmed.
+            result = {{"account", Object{{"type", "chatgpt"}, {"email", marked(".account-unnamed").isEmpty() ? QJsonValue("ui@example.invalid") : QJsonValue()},
+                {"planType", "plus"}}}, {"requiresOpenaiAuth", false}};
         else if (method == "model/list")
             result = {{"data", QJsonArray{Object{{"id", "gpt-6-luna"}, {"model", "gpt-6-luna"}, {"displayName", "Local UI peer"},
                 {"hidden", false}, {"defaultReasoningEffort", "medium"},
@@ -349,6 +352,8 @@ static int assistantToolPeer() {
             policy["turnId"] = turnId;
             result = {{"turn", Object{{"id", turnId}, {"status", "inProgress"}}}, {"ediPolicy", policy}};
         } else if (method == "thread/list") {
+            // While the test keeps this marker, the list is never answered.
+            if (!marked(".list-held").isEmpty()) continue;
             // While the test keeps this marker, the list of conversations is no valid one.
             if (QFileInfo::exists(qEnvironmentVariable("EDI_UI_POLICY_RECEIPT") + ".list-fails")) result = {{"data", QJsonValue::Null}};
             // The conversation this marker names is listed.
@@ -376,7 +381,15 @@ static int assistantToolPeer() {
                 if (!seen.open(QIODevice::WriteOnly)) qWarning("The held-seen marker could not be written");
             }
         }
+        // The request this marker names makes the account change, and is answered only after the account.
+        if (method == marked(".after-the-account")) {
+            after.append({{"id", request.value("id")}, {"result", result}});
+            event("account/updated", {{"authMode", "chatgpt"}});
+            continue;
+        }
         write({{"id", request.value("id")}, {"result", result}});
+        if (method == "account/read")
+            for (const auto& answer : std::exchange(after, {})) write(answer);
         if (method == "turn/start") {
             event("turn/started", {{"threadId", threadId}, {"turn", Object{{"id", turnId}, {"status", "inProgress"}}}});
             if (!turnEnd.isEmpty()) {
@@ -6504,6 +6517,16 @@ AppDialog {
         QTest::newRow("another-chosen-after-reconnect-while-archived") << "another-chosen-after-reconnect-while-archived";
         QTest::newRow("account-switched-while-archived") << "account-switched-while-archived";
         QTest::newRow("archived-held-back") << "archived-held-back";
+        QTest::newRow("listed-in-confirmation") << "listed-in-confirmation";
+        QTest::newRow("listed-without-confirmation") << "listed-without-confirmation";
+        QTest::newRow("listed-after-other-work") << "listed-after-other-work";
+        QTest::newRow("opened-with-its-account") << "opened-with-its-account";
+        QTest::newRow("unlisted-then-new") << "unlisted-then-new";
+        QTest::newRow("unlisted-then-another-project") << "unlisted-then-another-project";
+        QTest::newRow("unlisted-then-disconnected") << "unlisted-then-disconnected";
+        QTest::newRow("unlisted-then-switched") << "unlisted-then-switched";
+        QTest::newRow("unconfirmed-before-the-list") << "unconfirmed-before-the-list";
+        QTest::newRow("unconfirmed-before-the-conversation") << "unconfirmed-before-the-conversation";
         QTest::newRow("reset-with-files") << "reset-with-files";
         QTest::newRow("archived-with-files") << "archived-with-files";
         QTest::newRow("archived-after-remove") << "archived-after-remove";
@@ -6526,7 +6549,7 @@ AppDialog {
         QVERIFY2(!copied, copied.message().c_str());
         qputenv("EDI_UI_RECORD_RESULTS", "1");
         qputenv("EDI_UI_OWNED_THREADS", "1");
-        if (flow == "unsaved-then-new" || flow.endsWith("-while-read") || flow.endsWith("-while-archived")) qputenv("EDI_UI_RESUMABLE", "1");
+        if (flow == "unsaved-then-new" || flow == "opened-with-its-account" || flow == "unconfirmed-before-the-conversation" || flow.endsWith("-while-read") || flow.endsWith("-while-archived")) qputenv("EDI_UI_RESUMABLE", "1");
         const auto unset = qScopeGuard([] {
             for (const char* name : {"EDI_UI_RECORD_RESULTS", "EDI_UI_OWNED_THREADS", "EDI_UI_RESUMABLE"}) qunsetenv(name);
         });
@@ -6744,6 +6767,121 @@ AppDialog {
             QTRY_COMPARE_WITH_TIMEOUT(lines(".results").size(), before + 1, 30000);
             QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
         };
+        // The list of conversations, as the user opens it.
+        const auto openSessions = [&] {
+            const auto named = [&](const char* name) { return namedItem(window->contentItem(), QString::fromLatin1(name)); };
+            QQuickItem *toggle = nullptr, *button = nullptr;
+            QVERIFY(openWorkflowTab(*window, "project", true));
+            QTRY_VERIFY(take(toggle, named("assistant.toggle")) && toggle->isVisible() && toggle->isEnabled());
+            if (!toggle->property("assistantSelected").toBool()) QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneBox(*toggle).center().toPoint());
+            const auto* popup = window->findChild<QObject*>("assistant.popup");
+            QTRY_VERIFY(popup && popup->property("opened").toBool());
+            QTRY_VERIFY(take(button, named("assistant.sessions")) && button->isVisible() && button->isEnabled());
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneBox(*button).center().toPoint());
+            const auto* dialog = window->findChild<QObject*>("assistant.sessionsDialog");
+            QTRY_VERIFY(dialog && dialog->property("opened").toBool());
+        };
+        const auto emptyWords = [&] { return window->findChild<QObject*>("assistant.sessions.list")->property("defaultInfoText").toString(); };
+        if (flow.startsWith("listed-")) {
+            QVERIFY(mark(".listed", "load-thread-9"));
+            const bool other = flow == "listed-after-other-work";
+            if (!other) {
+                QVERIFY(mark(".confirm-account", "1"));
+                sendOnce("Look again.", "load-thread");
+                if (QTest::currentTestFailed()) return;
+                QTRY_VERIFY_WITH_TIMEOUT(!assistant->draftAdmissionReady(), 10000);
+                openSessions();
+                if (QTest::currentTestFailed()) return;
+                QVERIFY2(assistant->sessionsLoading(), "the list is neither loaded nor refused in words");
+                QCOMPARE(emptyWords(), QString("Loading sessions…"));
+            }
+            if (flow == "listed-without-confirmation") {
+                QVERIFY(mark(".account-unnamed", "1") && mark(".archived-in-confirmation", "nobody"));
+                QTRY_VERIFY2_WITH_TIMEOUT(!assistant->sessionsLoading(), "the list stays busy", 10000);
+                QVERIFY2(assistant->sessionsError().contains("could not be confirmed"), qPrintable(assistant->sessionsError()));
+                QCOMPARE(emptyWords(), QString("Sessions could not be listed"));
+                assistant->refreshSessions();
+                QVERIFY(!assistant->sessionsLoading());
+                QVERIFY2(assistant->sessionsError().contains("could not be confirmed"), qPrintable(assistant->sessionsError()));
+                return;
+            }
+            if (other) {
+                const auto token = assistant->beginFileSelection();
+                QVERIFY(!token.isEmpty());
+                assistant->refreshSessions();
+                QVERIFY2(assistant->sessionsLoading(), "the list is neither loaded nor refused in words");
+                assistant->cancelFileSelection(token);
+            } else QVERIFY(mark(".archived-in-confirmation", "nobody"));
+            QTRY_VERIFY2_WITH_TIMEOUT(!assistant->sessionsLoading() && assistant->sessions()->rowCount() == 1, qPrintable(assistant->sessionsError()), 10000);
+            QVERIFY2(assistant->sessionsError().isEmpty(), qPrintable(assistant->sessionsError()));
+            QCOMPARE(assistant->sessions()->text(0, "id"), QString("load-thread-9"));
+            if (other) {
+                // Opening or archiving one meanwhile is refused in words.
+                const auto token = assistant->beginFileSelection();
+                assistant->archiveSession("load-thread-9");
+                QVERIFY2(assistant->sessionsError().contains("still working"), qPrintable(assistant->sessionsError()));
+                assistant->refreshSessions();
+                assistant->cancelFileSelection(token);
+                QTRY_VERIFY_WITH_TIMEOUT(!assistant->sessionsLoading() && assistant->sessionsError().isEmpty(), 10000);
+                QCOMPARE(assistant->sessions()->rowCount(), 1);
+            }
+            assistant->clearHistory();
+            return;
+        }
+        const auto listEnds = [&](const char* when) {
+            QTRY_VERIFY2_WITH_TIMEOUT(!assistant->sessionsLoading() && (assistant->sessions()->rowCount() == 1 || !assistant->sessionsError().isEmpty()),
+                                      qPrintable(QString("no list and no reason: ") + when), 10000);
+        };
+        if (flow.startsWith("unconfirmed-before-")) {
+            // The account cannot be confirmed while the list, or the conversation chosen from it, is on its way.
+            const bool list = flow == "unconfirmed-before-the-list";
+            QVERIFY(mark(".listed", "load-thread-9"));
+            if (!list) {
+                openSessions();
+                if (QTest::currentTestFailed()) return;
+                QTRY_VERIFY_WITH_TIMEOUT(!assistant->sessionsLoading() && assistant->sessions()->rowCount() == 1, 10000);
+            }
+            QVERIFY(mark(".account-unnamed", "1") && mark(".after-the-account", list ? "thread/list" : "thread/read"));
+            if (list) openSessions(); else assistant->selectSession("load-thread-9");
+            if (QTest::currentTestFailed()) return;
+            QVERIFY2(assistant->sessionsLoading(), qPrintable(assistant->sessionsError()));
+            QTRY_VERIFY2_WITH_TIMEOUT(!assistant->sessionsLoading(), "busy for an account that is not confirmed", 10000);
+            QVERIFY2(assistant->sessionsError().contains("could not be confirmed"), qPrintable(assistant->sessionsError()));
+            QTest::qWait(300);  // the late answer changes nothing
+            QVERIFY2(assistant->sessionsError().contains("could not be confirmed"), qPrintable(assistant->sessionsError()));
+            QVERIFY(!assistant->sessionsLoading());
+            return;
+        }
+        if (flow.startsWith("unlisted-") && flow != "unlisted-then-switched") {
+            // The list is asked for and never answered, and then what it was asked for changes.
+            QVERIFY(mark(".listed", "load-thread-9") && mark(".list-held", "1"));
+            openSessions();
+            if (QTest::currentTestFailed()) return;
+            QVERIFY(assistant->sessionsLoading());
+            QTest::qWait(300);
+            QVERIFY2(assistant->sessionsLoading(), "a list on its way was given up");
+            QVERIFY(QFile::remove(receipt + ".list-held"));
+            if (flow == "unlisted-then-new") assistant->clearHistory();
+            else if (flow == "unlisted-then-another-project") {
+                const QString other = folder.filePath("other");
+                std::error_code failed;
+                std::filesystem::copy(saved.toStdString(), other.toStdString(), std::filesystem::copy_options::recursive, failed);
+                QVERIFY2(!failed, failed.message().c_str());
+                QVERIFY2(session->openProject(QUrl::fromLocalFile(other)), qPrintable(session->lastError()));
+            } else {
+                assistant->disconnectAccount();
+                listEnds("after Disconnect");
+                if (QTest::currentTestFailed()) return;
+                QVERIFY2(assistant->sessionsError().contains("not connected"), qPrintable(assistant->sessionsError()));
+                QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() || (!assistant->canCancel() && (assistant->signIn(), false)), qPrintable(assistant->lastError()), 15000);
+                assistant->refreshSessions();
+            }
+            listEnds("after the change");
+            if (QTest::currentTestFailed()) return;
+            QVERIFY2(assistant->sessionsError().isEmpty(), qPrintable(assistant->sessionsError()));
+            QCOMPARE(assistant->sessions()->text(0, "id"), QString("load-thread-9"));
+            return;
+        }
         if (flow == "another-chosen-in-confirmation-while-archived") {
             assistant->clearHistory();
             QTRY_COMPARE_WITH_TIMEOUT(lines(".threads").size(), 2, 10000);
@@ -6800,7 +6938,7 @@ AppDialog {
             assistant->clearHistory();
             return;
         }
-        if (flow == "account-switched-while-archived") {
+        if (flow == "account-switched-while-archived" || flow == "opened-with-its-account" || flow == "unlisted-then-switched") {
             // The open conversation is archived during its read, which is never answered. The next account's requests are
             // counted from the start again, and its answer to the read of the same number is its own.
             edi_app::AssistantAccounts store(edi_app::settings_file_path(), edi_app::AssistantAccounts::defaultAccountsRoot());
@@ -6842,6 +6980,58 @@ AppDialog {
             qputenv("EDI_UI_THREAD_ID", "first-thread");
             assistant->switchAccount("chatgpt", accounts[0].id);
             QTRY_VERIFY2_WITH_TIMEOUT(connected(), qPrintable(assistant->lastError()), 15000);
+            if (flow == "unlisted-then-switched") {
+                // The second account shows no title of the first one, and its list does not wait for the first one's.
+                QVERIFY(mark(".listed", "first-thread"));
+                QVERIFY(refresh());
+                QCOMPARE(assistant->sessions()->rowCount(), 1);
+                QVERIFY(mark(".list-held", "1"));
+                assistant->refreshSessions();
+                QVERIFY(assistant->sessionsLoading());
+                assistant->switchAccount("chatgpt", accounts[1].id);
+                QCOMPARE(assistant->sessions()->rowCount(), 0);
+                QVERIFY(QFile::remove(receipt + ".list-held") && QFile::remove(receipt + ".listed") && mark(".listed", "load-thread-9"));
+                listEnds("after the switch");
+                if (QTest::currentTestFailed()) return;
+                QTRY_VERIFY2_WITH_TIMEOUT(connected(), qPrintable(assistant->lastError()), 15000);
+                assistant->refreshSessions();
+                listEnds("with the second account");
+                if (QTest::currentTestFailed()) return;
+                QCOMPARE(assistant->sessions()->text(0, "id"), QString("load-thread-9"));
+                // The titles go with the account, also when no list is on its way.
+                assistant->switchAccount("chatgpt", accounts[0].id);
+                QCOMPARE(assistant->sessions()->rowCount(), 0);
+                QVERIFY2(assistant->sessionsError().contains("not connected"), qPrintable(assistant->sessionsError()));
+                QTRY_VERIFY2_WITH_TIMEOUT(connected(), qPrintable(assistant->lastError()), 15000);
+                return;
+            }
+            if (flow == "opened-with-its-account") {
+                // A conversation of the first account, chosen while the second is connected: after the change of the account
+                // it is opened, or the user is told why not.
+                sendOnce("Mine.", "first-thread");
+                if (QTest::currentTestFailed()) return;
+                qputenv("EDI_UI_THREAD_ID", "other-thread");
+                assistant->switchAccount("chatgpt", accounts[1].id);
+                QTRY_VERIFY2_WITH_TIMEOUT(connected(), qPrintable(assistant->lastError()), 15000);
+                QVERIFY(mark(".listed", "first-thread"));
+                openSessions();
+                if (QTest::currentTestFailed()) return;
+                QTRY_COMPARE_WITH_TIMEOUT(assistant->sessions()->rowCount(), 1, 10000);
+                QTRY_VERIFY(!assistant->sessionsLoading());
+                assistant->selectSession("first-thread");
+                const auto* question = window->findChild<QObject*>("assistant.sessionAccountSwitch");
+                QTRY_VERIFY2_WITH_TIMEOUT(question && question->property("opened").toBool(), qPrintable(assistant->sessionsError()), 10000);
+                QVERIFY(!shown("Mine."));
+                QQuickItem* change = nullptr;
+                QTRY_VERIFY(take(change, namedItem(window->contentItem(), "assistant.sessionAccountSwitch.switch")) && change->isVisible());
+                QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneBox(*change).center().toPoint());
+                QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && (shown("Mine.") || !assistant->sessionsError().isEmpty()),
+                                          "neither opened nor a word why", 15000);
+                QVERIFY2(shown("Mine."), qPrintable(assistant->sessionsError()));
+                QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+                assistant->clearHistory();
+                return;
+            }
             while (number() < 20) QVERIFY(refresh());
             QVERIFY(mark(".listed", "load-thread"));
             QVERIFY(refresh());
