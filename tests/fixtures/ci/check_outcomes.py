@@ -267,6 +267,65 @@ def test_a_started_test_without_an_end_is_unfinished(tmp_path, monkeypatch):
     }
 
 
+@pytest.mark.parametrize(
+    ('failures', 'status', 'good'),
+    [
+        (1, 1, True),
+        (1, 139, False),  # a known red, then a signal after the last case
+        (1, 3, False),
+        (0, 139, False),  # every case passed, then a signal
+        (0, 1, False),
+    ],
+)
+def test_a_program_that_ends_badly_by_itself_is_red(
+    tmp_path, monkeypatch, capsys, failures, status, good
+):
+    monkeypatch.setattr(qt_tier, 'ROOT', tmp_path)
+    monkeypatch.setattr(qt_tier, 'limits', dict)
+    monkeypatch.setenv('EDI_OUTCOME_PLATFORM', 'Linux')
+    end = 'failed' if failures else 'passed'
+    raw = tmp_path / 'raw'
+    raw.write_text(
+        ''.join(
+            f'start\ttests/unit/cpp/a.cpp\t{case}\n{how}\ttests/unit/cpp/a.cpp\t{case}\t0.1\n'
+            for case, how in (('good', 'passed'), ('listed', end))
+        ),
+        encoding='utf-8',
+    )
+
+    class Listed:
+        platforms = ('Linux',)
+
+        @staticmethod
+        def matches(*_identity):
+            return True
+
+    node = 'tests/unit/app/tst_tabs.qml::Tabs::test_b'
+    listed = {'tests/unit/cpp/a.cpp::listed': Listed(), node: Listed()}
+    monkeypatch.setattr(known_reds, 'read', lambda: listed)
+    assert cpp_outcomes.main(['known', str(raw), str(status)]) == (0 if good else 1)
+    said = capsys.readouterr().out
+    assert (f'exit {status} is not explained by its {failures} failed cases' in said) != good
+
+    case = tmp_path / 'tests/unit/app/tst_tabs.qml'
+    monkeypatch.setattr(qt_tier, 'functions', lambda *_: ['Tabs::test_a', 'Tabs::test_b'])
+
+    def answer(command, **_options):
+        Path(command[4].removesuffix(',txt')).write_text(
+            'PASS   : edi_app::Tabs::test_a()\n'
+            f'{"FAIL! " if failures else "PASS  "} : edi_app::Tabs::test_b()\n'
+            f'Totals: {2 - failures} passed, {failures} failed, 0 skipped, 0 blacklisted, 5ms\n',
+            encoding='utf-8',
+        )
+        return subprocess.CompletedProcess(command, status)
+
+    monkeypatch.setattr(qt_tier.subprocess, 'run', answer)
+    assert qt_tier.run('runner', (case, 0, 1), None, listed) == (2, good)
+    said = capsys.readouterr().out
+    assert f'tst_tabs.qml  exited {status}' in said
+    assert ('which its failed cases do not explain' in said) != good
+
+
 @pytest.mark.parametrize('mode', ['cut', 'late', 'setup', 'complete', 'cleanup', 'unstarted'])
 def test_report_counts_native_programs_cut_after_listing(tmp_path, monkeypatch, capsys, mode):
     runner = tmp_path / 'edi_online_search_tests'

@@ -86,6 +86,12 @@ def parse(report: str, selected: str = '') -> tuple[dict[str, tuple[str, str]], 
     return found, '\nTotals: ' in report
 
 
+def failure_status(report: str) -> int:
+    """The exit status Qt gives these failures: how many there are, at most 127."""
+    totals = re.findall(r'^Totals: \d+ passed, (\d+) failed', report, re.MULTILINE)
+    return min(sum(map(int, totals)), 127)
+
+
 def without_cut(
     report: str, done: dict[str, tuple[str, str]], selected: str
 ) -> dict[str, tuple[str, str]]:
@@ -530,9 +536,10 @@ def execute(
 ) -> tuple[dict, bool, bool]:
     """Run the file, or these functions of it, and read each function's outcome.
 
-    Also says whether the job's time ran out, and whether the runner exited badly with no failure
-    to show for it (a crash). In a file with a function limit, the batch's one function fails when
-    it reaches the limit. A run without Qt's closing totals has a failed row of its own, `totals`.
+    Also says whether the job's time ran out, and whether the runner exited with a status its
+    failures do not explain (a crash, perhaps after its last function). In a file with a function
+    limit, the batch's one function fails when it reaches the limit. A run without Qt's closing
+    totals has a failed row of its own, `totals`.
     """
     left = outcomes.seconds_left()
     stop = min((x for x in (left, limit) if x is not None), default=None)
@@ -574,12 +581,11 @@ def execute(
         why = 'without a completed data row' if aggregate else 'for this file'
         done = still_running(done, batch[0], f'still running after the {limit:g} s limit {why}\n')
     each = time.monotonic() - began
+    crashed = status not in {0, None} and (not ended or status != failure_status(text))
     if status != 0:
         why = 'reached the time limit' if status is None else f'exited {status}'
+        why += ', which its failed cases do not explain' if crashed else ''
         print(f'qt-tier: {case.name} {" ".join(batch)} {why}'.rstrip(), flush=True)
-    crashed = status not in {0, None} and (
-        not ended or all(outcome != 'failed' for outcome, _ in done.values())
-    )
     if not ended:  # what the program does after its last function may not have run
         why = f"the program ended without Qt's closing totals: {' '.join(batch) or 'whole file'}\n"
         why += f'{stacks}\n' if stacks else ''

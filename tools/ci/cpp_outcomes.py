@@ -3,7 +3,7 @@
 
 python3 tools/ci/cpp_outcomes.py list BINARY PART FILE   add the program's cases to FILE
 python3 tools/ci/cpp_outcomes.py record RAW PART         RAW is what EDI_CPP_OUTCOMES wrote
-python3 tools/ci/cpp_outcomes.py known RAW               exit 0 if RAW failed only known reds
+python3 tools/ci/cpp_outcomes.py known RAW STATUS        exit 0 if STATUS is only known reds
 """
 
 from __future__ import annotations
@@ -59,8 +59,12 @@ def record(raw: Path, target: outcomes.Writer) -> None:
             notes.append(rest if kind == 'note' else line)
 
 
-def only_known(raw: Path) -> bool:
-    """Whether cases ran, each that started ended, and each failure is listed for this platform."""
+def only_known(raw: Path, status: int) -> bool:
+    """Whether failed cases explain the exit status, each listed here, and each case ended.
+
+    doctest exits 1 when a case failed. Any other status, or 1 without a failed case, is a program
+    that ended badly by itself, perhaps after its last case.
+    """
     platform = outcomes.platform()
     listed = {test for test, red in known_reds.read().items() if platform in red.platforms}
     started, ended, failed = set(), set(), []
@@ -76,7 +80,10 @@ def only_known(raw: Path) -> bool:
     unknown = [test for test in failed if test not in listed]
     for test in unknown:
         print(f'cpp-outcomes: not a known red here: {test}')
-    return bool(ended) and started <= ended and not unknown
+    explained = status == 1 and bool(failed)
+    if not explained:
+        print(f'cpp-outcomes: exit {status} is not explained by its {len(failed)} failed cases')
+    return explained and started <= ended and not unknown
 
 
 def main(argv: list[str]) -> int:
@@ -90,8 +97,9 @@ def main(argv: list[str]) -> int:
         if target and Path(argv[1]).is_file():
             record(Path(argv[1]), target)
         return 0
-    if len(argv) == 2 and argv[0] == 'known':
-        return 0 if Path(argv[1]).is_file() and only_known(Path(argv[1])) else 1
+    if len(argv) == 3 and argv[0] == 'known':
+        raw = Path(argv[1])
+        return 0 if raw.is_file() and only_known(raw, int(argv[2])) else 1
     print(__doc__, file=sys.stderr)
     return 2
 
