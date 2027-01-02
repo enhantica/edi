@@ -6210,7 +6210,8 @@ void DemoDriver::next_action() {
         });
         return;
     }
-    if (documentation_ || scripted_demo_ || replay_ || !steps_[current_].capture) {
+    // Only the whole demo's pictures are compared: a time measurement or a lesson's replay sees the program as it is.
+    if (!only_.isEmpty() || documentation_ || scripted_demo_ || replay_ || !steps_[current_].capture) {
         settle_then(save);
         return;
     }
