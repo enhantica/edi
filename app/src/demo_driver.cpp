@@ -137,7 +137,9 @@ QStringList open_example(const QString& id) {
     const qsizetype row = ExampleListModel::bundledIds().indexOf(id);
     return {QStringLiteral("appBar.tab.project"), QStringLiteral("sideBar.tab.basic"),
             QStringLiteral("show:examples.list:%1").arg(row),
-            QStringLiteral("examples.open.") + id};
+            QStringLiteral("examples.open.") + id,
+            // The question about the changes of the project that is open, when it has any.
+            QStringLiteral("if-enabled:unsavedChanges.discard")};
 }
 
 // Open a test project the app does not bundle, from the Project page, when a step needs that project's own content.
@@ -239,7 +241,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"19-experiment-extras", {extras}});
     // The profile chosen above is not saved: opening another example asks about it.
     steps_.push_back({"20-experiment-tof", open_example("pd-neut-tof_si-sepd")
-                                               + QStringList{"unsavedChanges.discard", experiment, basic, "group.peak_profile"}});
+                                               + QStringList{experiment, basic, "group.peak_profile"}});
     steps_.push_back({"21-structure-extras", {"appBar.tab.structure", extras, "group.scattering_length"}});
     steps_.push_back({"22-analysis-fitting-mode", {"appBar.tab.analysis", extras, "group.fitting_mode"}});
     steps_.push_back({"23-experiment-text", {experiment, text}});
@@ -258,7 +260,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     // The experiment loaded above is not saved: opening another example asks about it. The row's middle is its type,
     // which opens a dialog, so the click is on the name.
     steps_.push_back({"27-experiment-xray", open_example("pd-neut-xray-cwl_pbso4-d1a-lab") +
-                                                QStringList{"unsavedChanges.discard", experiment, basic,
+                                                QStringList{experiment, basic,
                                                             "experiments.name.1", extras, "group.scattering_source"}});
     // ... then the owner's review notes, each on the page it changed (the note-to-image map is
     // docs/dev/design/app-review-captures.json): the constant-wavelength instrument, the linked structure table,
@@ -1459,10 +1461,10 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
             steps_.push_back({QStringLiteral("value-mark-02-slider-shared-%1").arg(filter), {"if-enabled:parameters.shared.0", "wait-settled", "if-enabled:parameters.row.0", "key:Escape", "hover:parameters.slider"}});
         }
         steps_.push_back({"value-mark-02-slider-unfiltered", {"key:Escape", "parameters.clearFilters", "wait-settled", "hover:parameters.slider"}});
-        steps_.push_back({"value-mark-03-adp-iso-off", QStringList{"preference:toolTipLevel=Off"} + start + open_example("pd-neut-cwl_cosio-d20") + QStringList{"unsavedChanges.discard", structure, basic, "group.atom_site_aniso", "atomSiteAdp.type.3", "choose:Uani", "wait-settled", "hover:atomSiteAdp.iso.3"}});
+        steps_.push_back({"value-mark-03-adp-iso-off", QStringList{"preference:toolTipLevel=Off"} + start + open_example("pd-neut-cwl_cosio-d20") + QStringList{structure, basic, "group.atom_site_aniso", "atomSiteAdp.type.3", "choose:Uani", "wait-settled", "hover:atomSiteAdp.iso.3"}});
         steps_.push_back({"value-mark-04-adp-iso-all", {"preference:toolTipLevel=All", "hover:atomSiteAdp.type.3", "hover:atomSiteAdp.iso.3"}});
         steps_.push_back({"value-mark-05-moment-off", QStringList{"preference:toolTipLevel=Off"} + start + open_example("pd-neut-cwl_cosio-d20_2k") +
-                                                          QStringList{"unsavedChanges.discard", structure, basic, "fold:group.structures", "fold:group.atom_site", "expand:group.atom_site_moment", "wait-settled", "hover:atomSiteMoment.modulus.0"}});
+                                                          QStringList{structure, basic, "fold:group.structures", "fold:group.atom_site", "expand:group.atom_site_moment", "wait-settled", "hover:atomSiteMoment.modulus.0"}});
         steps_.push_back({"value-mark-06-restored", {"preference:toolTipLevel=Important"}});
         // The marks in every icon style and theme, in the Analysis table of the two-experiment example.
         steps_.push_back({"value-mark-07-table", start + open_example("pd-neut-xray-cwl_pbso4-d1a-lab") + QStringList{analysis, basic}});
