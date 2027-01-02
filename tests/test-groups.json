@@ -127,12 +127,6 @@
             "tests/system/py/test_e09_t75_round3_pins.py::test_effective_pin_admission_agrees_through_each_public_consumer[invalid-toml-native]",
             "tests/system/py/test_e09_t75_round3_pins.py::test_effective_pin_admission_agrees_through_each_public_consumer[wrong-table-native]"
           ]
-        },
-        {
-          "reason": "It waits for the assistant to scroll the sidebar to the Constraints group. The sidebar now fits its tables to the room there is, so even in the smallest window, with letters of the usual size, the group is in view and nothing scrolls.",
-          "names": [
-            "tests/system/py/test_e11_t5_dev_native_integration.py::test_original_reveal_accepts_same_exposed_target_after_real_window_resize_without_scroll"
-          ]
         }
       ]
     },
