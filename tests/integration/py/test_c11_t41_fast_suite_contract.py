@@ -575,6 +575,14 @@ def _assert_licence_delivery_controls(jobs, active):
                 _assert_licence_delivery(changed, active)
 
 
+def _outside_ci(groups):
+    return [
+        f'--{"deselect" if "::" in name else "ignore"}={name}'
+        for lot in groups['outside-ci']['tests']
+        for name in lot['names']
+    ]
+
+
 def _assert_platform_nightly_partition(groups, tasks, jobs, active):
     nightly_paths = [
         'tests/system/py/test_scan_app_execution.py',
@@ -679,6 +687,7 @@ def _assert_platform_nightly_partition(groups, tasks, jobs, active):
                 *ignores,
                 *left_out,
                 *selector_ignores,
+                *_outside_ci(groups),
                 '--ignore=tests/system/app',
                 '--ignore=' + LICENCE_MODULE,
                 '--ignore=tests/system/py/test_survey_events.py',
