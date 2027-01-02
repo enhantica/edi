@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "assistant_markdown.hpp"
 #include "engine_setup.hpp"
+#include "long_runs.hpp"
 
 #include <QImage>
 #include <QGuiApplication>
@@ -32,7 +33,6 @@
 #include <optional>
 #include <utility>
 #include <QTextBlock>
-#include <QTextBoundaryFinder>
 #include <QTextList>
 #include <QTextTable>
 #include <QTextOption>
@@ -970,35 +970,6 @@ void AssistantMarkdown::setMarkdown(bool markdown) {
     ++presentation_revision_;
     render();
 }
-namespace {
-// Qt reads a run without a possible line break to its end for each of its lines: 256 KB kept the app busy for seconds.
-// Broken anywhere it reads each line once, and such a run has the same lines either way.
-bool holds_long_run(const QString& text) {
-    constexpr qsizetype longest = 8192;
-    qsizetype start = 0;
-    for (qsizetype end = 0; end <= text.size(); ++end) {
-        if (end < text.size() && !text[end].isSpace()) continue;
-        if (end - start > longest) {
-            // Chinese and the like break without a space.
-            QTextBoundaryFinder breaks(QTextBoundaryFinder::Line, QStringView(text).sliced(start, end - start));
-            for (qsizetype last = 0, next = breaks.toNextBoundary(); next >= 0; last = std::exchange(next, breaks.toNextBoundary()))
-                if (next - last > longest) return true;
-        }
-        start = end + 1;
-    }
-    return false;
-}
-}  // namespace
-void wrap_long_runs(QQuickItem* field) {
-    auto* shown = field ? field->property("textDocument").value<QQuickTextDocument*>() : nullptr;
-    auto* document = shown ? shown->textDocument() : nullptr;
-    if (!document) return;
-    // Told after the text has changed and before it is laid out.
-    QObject::connect(document, &QTextDocument::contentsChange, field, [field, document] {
-        const auto wrap = holds_long_run(document->toPlainText()) ? QTextOption::WrapAnywhere : QTextOption::WrapAtWordBoundaryOrAnywhere;
-        if (document->defaultTextOption().wrapMode() != wrap) field->setProperty("wrapMode", static_cast<int>(wrap));
-    });
-}
 
 void AssistantMarkdown::render() noexcept {
     const QPointer<AssistantMarkdown> receiver(this);
@@ -1010,7 +981,7 @@ void AssistantMarkdown::render() noexcept {
     const auto restoreMetadata=[&]{restoreMathMetadata(document,captured,current);};
     try {
         // Before the text, which is laid out as it is set. The TextEdit gives the document its own mode at each change.
-        const auto wrap = holds_long_run(source_) ? QTextOption::WrapAnywhere : QTextOption::WrapAtWordBoundaryOrAnywhere;
+        const auto wrap = wrap_mode_for(source_);
         if (document->defaultTextOption().wrapMode() != wrap) {
             document->setPlainText({});  // else the message shown before is laid out with the new mode
             if (!current()) return;

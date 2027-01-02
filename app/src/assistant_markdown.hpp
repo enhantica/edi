@@ -15,9 +15,6 @@
 #include <QtQml/qqmlregistration.h>
 
 namespace edi_app {
-/// Lets a text field break a very long run without spaces anywhere, as a shown message does; its words again without one.
-void wrap_long_runs(QQuickItem* field);
-
 /// Passive presentation of an already-retained reply, never a file/network resource door.
 class AssistantMarkdown : public QQuickItem {
     Q_OBJECT

@@ -269,6 +269,8 @@ Rectangle {
                     padding: 0
                     backgroundOpacity: 0
                     wrapMode: TextEdit.Wrap
+                    // As the field is made, before the project's text is laid out.
+                    readonly property bool wrapsLongRuns: ApplicationInfo.wrapLongRuns(descriptionInput)
                     placeholderText: qsTr("Enter project description here")
                     text: tab.project ? tab.project.description : ""
                     onEditingFinished: commit()
