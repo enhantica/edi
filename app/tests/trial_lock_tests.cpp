@@ -282,7 +282,7 @@ private slots:
      QCOMPARE(shown.last(), 2);
      QCOMPARE(fit->last_token_ - asked, std::uint64_t(1));
      project.currentExperiment()->setChartShown(&chart, false);
-     fit->ended(*report);
+     if (report) fit->ended(*report);
      QTRY_VERIFY_WITH_TIMEOUT(!fit->running() && !fit->scanning() && !project.calculating(), 30000);
  }
  void replacementOnlyDeletesItsOwnRetiredProject() {

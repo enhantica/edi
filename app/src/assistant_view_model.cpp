@@ -3279,7 +3279,7 @@ struct AssistantViewModel::State {
         if(sessions_wait) {
             if(sessions_unreachable()){refuse_session_request();return;}
             if(sessions_loading || !session_ready())return;
-            const bool nextPage=*std::exchange(sessions_wait,std::nullopt);
+            const bool nextPage=std::exchange(sessions_wait,std::nullopt).value_or(false);
             if(nextPage && !sessions_more)emit owner.sessionsChanged();
             else owner.refreshSessions(nextPage);
             return;
