@@ -820,6 +820,13 @@ sites:
     generated_projects: auto_fit_negative/projects.py
     why: The lines below the fit results are compared between Python and both command lines after a fit.
     assertion_feed: The best B and its uncertainty, computed by least squares on the formulas alone.
+  - file: tests/system/py/test_moment_starts_of_zero_in_the_report.py
+    catalogue: true
+    executing_projects:
+      - pd-neut-cwl_nio-d20_synthetic
+      - sc-neut-cwl_cosio-heidi
+    why: Fit and Auto fit of magnetic examples from moments of exactly 0 show when the report tells the changed start.
+    assertion_feed: The atoms of the examples and the moments the test types; no fitted value is compared.
   - file: tests/system/py/test_auto_fit_cell.py
     catalogue: true
     executing_projects:

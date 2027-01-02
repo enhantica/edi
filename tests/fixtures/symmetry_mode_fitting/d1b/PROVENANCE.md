@@ -95,8 +95,10 @@ in the flat bottom they leave. What counts as flat is the 95 % point of chi-squa
 with six degrees of freedom, 12.59, times 3.855, the reduced chi-squared of these
 data: 48.5 in the sum of weighted squares of about 1345. The fitted sum may be
 above FullProf's by no more than that, and the sum with the six modes held at 0
-above the fitted one by less than that. Displacements, cells and scales are compared as in
-the LT case, and the fixed modes stay 0.
+above the fitted one by less than that. In the fit itself `Rwp` is the stricter
+limit. The limit of the sum, 1394.1, must still refuse moments these data exclude:
+with all six modes held at 1 the sum is 1596. Displacements, cells and scales are
+compared as in the LT case, and the fixed modes stay 0.
 
 The modes come from a run on 2027-01-02 of the symmetric control described below,
 with the same executable. It converged at cycle 414 with the same factors as the
