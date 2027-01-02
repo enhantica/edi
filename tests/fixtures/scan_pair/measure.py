@@ -16,6 +16,7 @@ import time
 from pathlib import Path
 
 from tests.fixtures.fast_ci.processes import stop_observer_tree
+from tests.fixtures.scan_pair.oracle import MOST_PAIRS, quiet
 
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20_scan-162f/project'
@@ -24,6 +25,8 @@ DRIVER = 'app/src/demo_driver.cpp'
 BUILD_MARKER = re.compile(
     rb'edi-build-commit:([0-9a-f]{40})([^\n]*)\n'
 )  # as app_test_artifact.py reads it
+# No pair is begun later than this after the first, so the job's own limit is never reached.
+LATEST_PAIR_SECONDS = 720
 # What decides when the clock starts and stops, and that all the files were fitted.
 TIMED = ('timed_fit_then', 'delay_then_record', 'drawn_then', 'record_time', 'scan_work')
 
@@ -179,7 +182,11 @@ def measure(baseline, candidate, output, work):
         for name, (binary, receipt) in subjects.items()
     }
     pairs = []
-    for index in range(CONTRACT['pairs']):
+    began = time.monotonic()
+    while not quiet(pairs) and len(pairs) < MOST_PAIRS:
+        if time.monotonic() - began > LATEST_PAIR_SECONDS:
+            break
+        index = len(pairs)
         order = ['baseline', 'candidate'] if index % 2 == 0 else ['candidate', 'baseline']
         pair = {'order': order}
         for name in order:

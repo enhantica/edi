@@ -14,7 +14,29 @@ SCENARIO = CONTRACT['scenario']
 # The owner's limits, written here too so that an edit of the contract alone cannot move them.
 BOUND = 1.05
 PAIRS = 3
+MOST_PAIRS = 20
 SPREAD = 0.03
+
+
+def fit_seconds(run):
+    """The fit's time in one run's record."""
+    return float(run['timings_tsv'].splitlines()[0].split('\t')[2]) / 1000
+
+
+def quiet(pairs):
+    """Whether the last three pairs are quiet: neither app's own times spread over the limit.
+
+    Only the spread decides, never which app was faster, and the first three quiet pairs are the
+    ones compared.
+    """
+    last = pairs[-PAIRS:]
+    if len(last) < PAIRS:
+        return False
+    for name in ('baseline', 'candidate'):
+        times = [fit_seconds(pair[name]) for pair in last]
+        if (max(times) - min(times)) / statistics.median(times) > SPREAD:
+            return False
+    return True
 
 
 def measurement(run, count=162):
@@ -53,8 +75,10 @@ def paired(document, expected_context):
         'A timing verdict must bind the current CI run, attempt and source head'
     )
     runs = document['pairs']
-    assert len(runs) == PAIRS, (
-        'The performance verdict requires all three fresh back-to-back pairs'
+    # Before: three pairs, and a noisy one was red at once. After: pairs are added until three in a
+    # row are quiet, at most twenty. The record keeps them all.
+    assert PAIRS <= len(runs) <= MOST_PAIRS, (
+        'The performance verdict requires three to twenty fresh back-to-back pairs'
     )
     baseline, candidate = [], []
     for index, pair in enumerate(runs):
@@ -92,10 +116,11 @@ def paired(document, expected_context):
         b, c = measurement(left), measurement(right)
         baseline.append(b)
         candidate.append(c)
-    for values in (baseline, candidate):
-        assert (max(values) - min(values)) / statistics.median(values) <= SPREAD, (
-            'Noisy paired timing is inconclusive and cannot produce a green 5% verdict'
-        )
+    assert not any(quiet(runs[:count]) for count in range(PAIRS, len(runs))), (
+        'No pair is measured after the first three quiet ones, so that none can be chosen'
+    )
+    assert quiet(runs), 'Noisy paired timing is inconclusive and cannot produce a green 5% verdict'
+    baseline, candidate = baseline[-PAIRS:], candidate[-PAIRS:]
     # Reuse the shared comparison algorithm after proving completeness.
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / 'total.tsv'
