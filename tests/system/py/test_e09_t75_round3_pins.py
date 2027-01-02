@@ -12,7 +12,7 @@ import yaml
 
 from tests.fixtures.native_process import environment_bash
 from tests.integration.py.test_e09_t75_sdk_consumer import ROOT, consumer
-from tests.system.py.test_e09_t75_native_execution import restore
+from tests.system.py.test_e09_t75_native_execution import hosted_restore, hosted_sample
 
 
 def declaration(text, accident):
@@ -27,14 +27,12 @@ def declaration(text, accident):
 
 @pytest.mark.parametrize('reader', ['acquire', 'pairing', 'native', 'installer'])
 @pytest.mark.parametrize('accident', ['canonical', 'wrong-table', 'extra-table', 'invalid-toml'])
-def test_effective_pin_admission_agrees_through_each_public_consumer(
-    tmp_path, reader, accident, request
-):
-    if reader == 'native':
-        request.getfixturevalue('private_native_workflow')
+def test_effective_pin_admission_agrees_through_each_public_consumer(tmp_path, reader, accident):
     transform = partial(declaration, accident=accident)
     if reader == 'native':
-        result = restore(tmp_path, 'core', 'linux-64', pin_transform=transform)[0][-1]
+        result = hosted_restore(
+            *hosted_sample(tmp_path, 'core', 'linux-64', pin_transform=transform)
+        )
     else:
         env, repo, _ = consumer(tmp_path, platform='linux-64', download=True, prepare_only=True)
         path = repo / 'pixi.toml'

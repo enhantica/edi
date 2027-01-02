@@ -3,12 +3,24 @@
 from __future__ import annotations
 
 import json
+import subprocess
+from shlex import split
 
 import pytest
 import yaml
 
+from tests.integration.py.test_e09_t75_native_workflow import (
+    NATIVE_JOBS,
+    jobs,
+    producer_boundary,
+)
 from tests.integration.py.test_e09_t75_sdk_consumer import ABI_PACKAGES, ROOT, consumer
-from tests.system.py.test_e09_t75_native_execution import assert_restored, native_producer, restore
+from tests.system.py.test_e09_t75_native_execution import (
+    assert_hosted_restore,
+    hosted_context,
+    hosted_restore,
+    hosted_sample,
+)
 
 
 def lock_packages(path, environment, platform):
@@ -97,27 +109,49 @@ def test_f15_diagnostic_sdk_requires_independent_qualification(tmp_path, field):
 
 
 @pytest.mark.parametrize('accident', ['cache-cli', 'cache-tests', 'parent-member'])
-@pytest.mark.usefixtures('private_native_workflow')
 def test_f15_native_reuse_proves_current_bytes_and_its_extraction_root(tmp_path, accident):
-    result = restore(tmp_path, 'audit', 'linux-64', defect=accident)
-    runs = result[0]
-    assert runs, ' F15 native consumer must execute its restore boundary'
+    context, steps = hosted_sample(tmp_path / 'matching', 'audit', 'linux-64')
+    assert_hosted_restore(context, hosted_restore(context, steps))
     if accident == 'parent-member':
-        assert runs[0].returncode != 0, ' F15 an archive rebased outside build/ci must refuse'
-        assert not (tmp_path / 'edi/escaped.txt').exists(), (
-            ' F15 rejected extraction cannot write outside its native tree'
+        context, steps = hosted_sample(tmp_path / 'changed', 'audit', 'linux-64', accident)
+        result = hosted_restore(context, steps)
+        assert result.returncode != 0 and 'outside build/ci' in result.stderr, (
+            'F15 an archive member outside build/ci must be refused by name: ' + result.stderr
         )
-    elif all(r.returncode == 0 for r in runs):
-        assert_restored(result)  # Restoring the original bytes is also an acceptable repair.
-    else:
-        assert runs[0].returncode == 0, (
-            ' F15 cache challenge must first have a successfully restored control'
+        assert not (context.root / 'escaped.txt').exists(), (
+            'F15 a refused archive cannot write outside its native tree'
         )
-        assert len(runs) == 2, (
-            ' F15 cache challenge must first have a successfully restored control'
-        )
+        return
+    name = 'cli/easydiffraction' if accident == 'cache-cli' else 'core/edi_tests'
+    (context.root / 'build/ci' / name).unlink()
+    assert_hosted_restore(context, hosted_restore(context, steps))
 
 
-@pytest.mark.usefixtures('private_native_workflow')
 def test_f15_native_pack_observes_the_actual_linked_dependency(tmp_path):
-    native_producer(tmp_path, 'linux-64', defect='linked-pin')
+    job = jobs()[NATIVE_JOBS['linux-64']]
+    (_, pack), (_, upload) = producer_boundary(job, checked=True)[1:]
+    for linked in ('the pin', 'another commit'):
+        home = tmp_path / linked.replace(' ', '-')
+        home.mkdir()
+        context = hosted_context(home, 'linux-64')
+        if linked == 'another commit':
+            (context.root / 'build/ci/.crysta-linked-sha').write_text('f' * 40 + '\n')
+        result = subprocess.run(
+            split(pack['run']),
+            cwd=context.root,
+            env=context.env,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=5,
+        )
+        packed = (context.root / upload['with']['path']).exists()
+        if linked == 'the pin':
+            assert result.returncode == 0 and packed, (
+                'F15 a build linked to the pinned crysta must be packed: ' + result.stderr
+            )
+        else:
+            assert result.returncode != 0 and 'linked crysta ' + 'f' * 40 in result.stderr, (
+                'F15 a build linked to another crysta must be refused by name: ' + result.stderr
+            )
+            assert not packed, 'F15 a refused build leaves nothing to upload'

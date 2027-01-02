@@ -18,7 +18,11 @@ import pytest
 from tests.fixtures.e09_t75_commands import assert_no_swallowed_refusal
 from tests.fixtures.native_process import environment_bash
 from tests.integration.py.test_e09_t75_sdk_consumer import consumer
-from tests.system.py.test_e09_t75_native_execution import restore
+from tests.system.py.test_e09_t75_native_execution import (
+    assert_hosted_restore,
+    hosted_restore,
+    hosted_sample,
+)
 
 
 def run_sdk(env, repo, sdk, route):
@@ -80,25 +84,17 @@ def test_required_sdk_bytes_and_recorded_digests_cannot_qualify_by_joint_absence
 
 @pytest.mark.parametrize('platform', ['linux-64', 'osx-arm64'])
 @pytest.mark.parametrize('member', ['cli', 'tests'])
-@pytest.mark.usefixtures('private_native_workflow')
 def test_native_cache_restoration_reproves_runnable_permissions(tmp_path, platform, member):
-    result = restore(tmp_path, 'core', platform, defect='mode-' + member)
-    runs = result[0]
-    assert runs[0].returncode == 0, (
-        ' I34 the native permission challenge must first restore its qualified control'
-    )
-    assert len(runs) == 2, ' I34 execute-bit loss must reach actual repeated restore'
-    if runs[-1].returncode:
-        return
-    target = (
-        tmp_path
-        / 'edi/build/ci'
-        / ('cli/easydiffraction' if member == 'cli' else 'core/edi_tests')
-    )
+    context, steps = hosted_sample(tmp_path, 'core', platform)
+    assert_hosted_restore(context, hosted_restore(context, steps))
+    name = 'cli/easydiffraction' if member == 'cli' else 'core/edi_tests'
+    target = context.root / 'build/ci' / name
+    target.chmod(target.stat().st_mode & ~0o111)
+    assert_hosted_restore(context, hosted_restore(context, steps))
     assert os.access(target, os.X_OK), (
-        ' I34 successful reuse must preserve the independently required executable mode'
+        'I34 a repeated restore must give back the executable mode the build had'
     )
     result = subprocess.run([str(target)], capture_output=True, text=True, check=False, timeout=2)
     assert result.returncode == 0, (
-        ' I34 successful reuse must leave the actual CLI/test-runner runnable'
+        'I34 after a repeated restore the command line and the test runner must start'
     )

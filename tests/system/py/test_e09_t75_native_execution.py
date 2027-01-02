@@ -389,8 +389,14 @@ def native_execution_workflow(request):
     return data
 
 
-def hosted_context(tmp_path, platform):
-    context = world(tmp_path, platform, 'workflow_dispatch', export_source=True)
+def hosted_context(tmp_path, platform, *, pin_transform=str):
+    context = world(
+        tmp_path,
+        platform,
+        'workflow_dispatch',
+        export_source=True,
+        pin_transform=pin_transform,
+    )
     context.env.pop('EDI_NATIVE_ARCHIVES')
     context.env['GITHUB_ENV'] = str(tmp_path / 'job-env')
     context.env['PYTHONDONTWRITEBYTECODE'] = '1'
@@ -450,6 +456,14 @@ def hosted_restore(context, commands):
     return result
 
 
+# What each archive holds besides the build: a name or a link that leads out of build/ci.
+ADDED_MEMBERS = {
+    'parent-member': ('build/ci/../../escaped.txt', tarfile.REGTYPE, ''),
+    'symlink-destination': ('build/ci/escape', tarfile.SYMTYPE, '../../pixi.toml'),
+    'hardlink-destination': ('build/ci/escape', tarfile.LNKTYPE, 'pixi.toml'),
+}
+
+
 def hosted_artifact(context, defect=None):
     context.env['EDI_NATIVE_ARCHIVES'] = str(context.root / 'build/edi-native-artifact')
     if defect == 'embedded-commit':
@@ -481,7 +495,32 @@ def hosted_artifact(context, defect=None):
             archive.addfile(member, io.BytesIO(payload))
         record['sha256'] = digest(asset)
         manifest.write_text(json.dumps(record))
+    elif defect in ADDED_MEMBERS:
+        name, kind, target = ADDED_MEMBERS[defect]
+        payload = b'' if target else b'a member from another directory'
+        member = tarfile.TarInfo(name)
+        member.type, member.linkname, member.size = kind, target, len(payload)
+        with tarfile.open(asset, 'a') as archive:
+            archive.addfile(member, io.BytesIO(payload))
+        record['sha256'] = digest(asset)
+        manifest.write_text(json.dumps(record))
     return field
+
+
+def hosted_sample(tmp_path, consumer, platform, defect=None, *, pin_transform=str):
+    """A checkout with its downloaded build, and the public steps that restore it."""
+    tmp_path.mkdir(exist_ok=True)
+    context = hosted_context(tmp_path, platform, pin_transform=pin_transform)
+    hosted_artifact(context, defect)
+    return context, hosted_restore_steps(jobs(), consumer, platform)
+
+
+def assert_hosted_restore(context, result):
+    assert result.returncode == 0, 'The matching build must be restored: ' + result.stderr
+    assert all(
+        (context.root / name).read_bytes() == data for name, data in context.payloads.items()
+    ), 'The restored files hold exactly the bytes the build job packed'
+    assert not context.commands.exists(), 'Restoring a build cannot call a compiler'
 
 
 @pytest.fixture(scope='module')

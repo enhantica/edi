@@ -13,7 +13,7 @@ import pytest
 
 from tests.fixtures.native_process import environment_bash
 from tests.integration.py.test_e09_t75_sdk_consumer import consumer
-from tests.system.py.test_e09_t75_native_execution import restore
+from tests.system.py.test_e09_t75_native_execution import hosted_restore, hosted_sample
 
 
 def sdk_form(base, quoted):
@@ -35,9 +35,7 @@ def sdk_form(base, quoted):
 
 
 @pytest.mark.parametrize('reader', ['pairing', 'native'])
-def test_semantic_pin_readers_share_source_boundary_admission(tmp_path, reader, request):
-    if reader == 'native':
-        request.getfixturevalue('private_native_workflow')
+def test_semantic_pin_readers_share_source_boundary_admission(tmp_path, reader):
     good, _, _ = sdk_form(tmp_path / 'source-control', False)
     assert good.returncode == 0, ' I26 canonical complete pin must acquire its SDK'
     source, env, repo = sdk_form(tmp_path / 'quoted-source', True)
@@ -58,12 +56,15 @@ def test_semantic_pin_readers_share_source_boundary_admission(tmp_path, reader, 
         control = run(control_repo, control_env)
         observed = run(repo, env)
     else:
-        control_home = tmp_path / 'native-control'
-        control_home.mkdir()
-        control = restore(control_home, 'core', 'linux-64')[0][-1]
-        subject = tmp_path / 'native-subject'
-        subject.mkdir()
-        observed = restore(subject, 'core', 'linux-64', defect='single-quoted-pin')[0][-1]
+        control = hosted_restore(*hosted_sample(tmp_path / 'native-control', 'core', 'linux-64'))
+        observed = hosted_restore(
+            *hosted_sample(
+                tmp_path / 'native-quoted',
+                'core',
+                'linux-64',
+                pin_transform=lambda text: text.replace(chr(34), chr(39)),
+            )
+        )
     assert control.returncode == 0, f' I26 canonical {reader} control must admit: {control.stderr}'
     assert (observed.returncode == 0) == (source.returncode == 0), (
         f' I26 {reader} must share SDK source admission after a quote-only pin edit'

@@ -96,11 +96,13 @@ def write_probe_package(root):
     )
 
 
-def world(tmp_path, platform, event, *, matching_pin=True, export_source=False):
+def world(tmp_path, platform, event, *, matching_pin=True, export_source=False, pin_transform=str):
     prefix, root, _, _, manifest = make(tmp_path, platform)
     source = engine_source(tmp_path / 'engine-source', manifest) if export_source else None
     pin = manifest['source_sha']
-    (root / 'pixi.toml').write_text('[activation.env]\nCRYSTA_COMMIT = "' + pin + '"\n')
+    (root / 'pixi.toml').write_text(
+        pin_transform('[activation.env]\nCRYSTA_COMMIT = "' + pin + '"\n')
+    )
     (root / '.gitignore').write_text('build/\n__pycache__/\n')
     (root / 'CMakeLists.txt').write_text('cmake_minimum_required(VERSION 3.28)\n')
     copy_runner_scripts(root, export_source=export_source)
