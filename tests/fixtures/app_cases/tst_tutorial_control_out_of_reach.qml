@@ -392,4 +392,91 @@ TestCase {
         tryVerify(() => !panel.visible && panel.tutorial === null);
         open("pd-neut-cwl_lbco-hrpt");
     }
+
+    // The online database opened again after its load: Next leaves the loaded entry's card and closes it, so the next
+    // search of lesson 5.3 opens its own. What the user typed in it, or opened on another card, stays open.
+    function test_a_search_opened_again_closes_data() {
+        return [
+            {
+                tag: "by Next",
+                open: false
+            },
+            {
+                tag: "source chosen",
+                open: false
+            },
+            {
+                tag: "typed in",
+                open: true
+            },
+            {
+                tag: "opened by hand",
+                open: true
+            }
+        ];
+    }
+    function test_a_search_opened_again_closes(data) {
+        Session.closeProject();
+        verify(Session.startUntitledProject());
+        AppState.open(AppState.Page.Structure);
+        tryVerify(() => item("structures.load") !== null && !window.pagesSlide, 30000);
+        const lesson = ApplicationInfo.tutorials().find(entry => entry.id === "lesson-5.3").steps;
+        const first = lesson.findIndex(step => step.check === "menu:structures.load.web");
+        const cards = lesson.slice(first, first + 10);
+        compare(cards.map(step => (step.check ?? "").split(":")[0]).join(" "), "menu web-dialog pick field web-search web-row page menu web-dialog ");
+        begin({
+            id: "test-search-again",
+            title: "Test",
+            steps: cards
+        });
+        const forward = (from, to) => {
+            for (let step = from; step <= to; ++step) {
+                panel.forward();
+                settled(step);
+            }
+        };
+        const back = to => {
+            while (panel.step > panel.firstStep + to) {
+                const step = panel.step - panel.firstStep - 1;
+                panel.back();
+                settled(step);
+            }
+        };
+        const online = () => item("onlineLoad.field.id") !== null;
+        window.requestActivate();
+        tryCompare(window, "active", true);
+        forward(1, 6);
+        tryVerify(() => !online());
+        if (data.tag === "opened by hand") {
+            const entry = cards[3].check.split("=")[1];
+            click("structures.load");
+            click("structures.load.web");
+            tryVerify(online, 10000);
+            choose("onlineLoad.source", cards[2].check.split("=")[1]);
+            tryVerify(() => panel.searchedFor("structure", entry), 20000, "the source brings its last search back");
+            back(5);
+        } else {
+            back(0);
+            forward(1, 2);
+            if (data.tag === "source chosen")
+                choose("onlineLoad.source", cards[2].check.split("=")[1]);
+            forward(3, 5);
+            verify(online(), "opened again by Next");
+            if (data.tag === "typed in") {
+                mouseClick(item("onlineLoad.field.name"));
+                keyClick("x");
+                tryCompare(item("onlineLoad.field.name"), "text", "x");
+            }
+        }
+        forward(6, 6);
+        wait(500);
+        compare(online(), data.open);
+        if (data.open)
+            click("onlineLoad.close");
+        else
+            forward(7, 9);
+        panel.stop();
+        tryVerify(() => !panel.visible && panel.tutorial === null);
+        open("pd-neut-cwl_lbco-hrpt");
+    }
 }

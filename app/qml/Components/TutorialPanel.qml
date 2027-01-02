@@ -401,12 +401,31 @@ Popup {
         } else if (panel.current && (panel.current.check ?? "").startsWith("free-choice")) {
             // A Free · all (Fixed · all) already in effect: the menu closes as the choice would have closed it.
             panel.closesFreeMenu = true;
+        } else if (panel.current) {
+            panel.closeLoadedSearch(panel.current.check ?? "");
         }
         if (panel.step + 1 < panel.steps.length) {
             ++panel.step;
             panel.arrivedForward = true;
             panel.show();
         }
+    }
+    // The online database opened again after Back, by these cards, would stay over the later ones once Next leaves the
+    // card of an entry loaded before. Closed only while it holds that entry's search and nothing else the user entered.
+    function closeLoadedSearch(check) {
+        const spec = check.match(/^(?:web-row|load-options):([^=;]+)/)?.[1];
+        const dialog = panel.onlineDialog();
+        if (!spec || dialog === null || !panel.heldBefore || panel.loadOptionsShown())
+            return;
+        const at = spec.indexOf(":"), kind = spec.slice(0, at), entry = spec.slice(at + 1);
+        // The cards of one search begin with the one that opens its menu, just before the one that opens the dialog.
+        const opens = panel.steps.slice(0, panel.step).map(one => one.check === "web-dialog:" + kind).lastIndexOf(true);
+        if (opens < 0 || panel.onlineOpenedAt < opens - 1 || panel.onlineOpenedAt > panel.step)
+            return;
+        // A source chosen again brings its last search back, with the loaded row selected: the first one (searchedFor).
+        const entered = Object.entries(dialog.values).filter(([, value]) => value !== "");
+        if (panel.searchedFor(kind, entry) && dialog.selectedRows.every(row => row === 0) && entered.every(([key, value]) => key === "id" && value === entry))
+            dialog.close();
     }
     // A project kept as one file: a .zip, or a NeXus .h5 (ADR-0130). Anything else names a folder.
     function isArchiveName(name) {
@@ -2099,9 +2118,12 @@ Popup {
     function takenAway(): string {
         if (panel.step >= panel.foundUpTo || !panel.valueGone(panel.current))
             return "";
-        // A choice on another page cannot be read from here.
-        if (panel.laterChoices().some(one => panel.locate(one.target, false) === null || panel.holds(one.check)))
+        const choices = panel.laterChoices();
+        if (choices.some(one => panel.holds(one.check)))
             return "a later choice took its control away";
+        // A choice on another page cannot be read from here.
+        if (choices.some(one => panel.locate(one.target, false) === null))
+            return "a later card chooses it";
         // A parameter no later choice took left the model by the user's own change, and a later fit would miss it.
         if (panel.current.target.startsWith("parameters.") && panel.current.target.includes("@"))
             return "";
@@ -4510,6 +4532,8 @@ Popup {
     // the status bar keeps the step. A control in that dialog keeps its card. Asked for are those a pressed control, of
     // this step or the next, or Next itself opened within the press, as long as that step lasts.
     property var asked: []
+    // The step at which the online database was opened last.
+    property int onlineOpenedAt: -1
     // Opened within the event being handled, whose click may still be told (onClicked).
     property var openingDialogs: []
     function ask(step) {
@@ -4571,6 +4595,8 @@ Popup {
             const dialog = AppState.openDialogs[AppState.openDialogs.length - 1];
             panel.asked = panel.asked.filter(one => one.dialog && one.dialog !== dialog && one.dialog.visible);
             panel.openingDialogs = panel.openingDialogs.concat([dialog]);
+            if (dialog.objectName === "onlineLoad")
+                panel.onlineOpenedAt = panel.step;
             Qt.callLater(panel.forgetOpening);
         }
     }
