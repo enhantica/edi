@@ -239,7 +239,7 @@ ALLOWED = {
     'a call for the desktop': '#if EDI_APP_ASSISTANT && !defined(__EMSCRIPTEN__)\n'
     'void f() { wrap(0); }\n#endif\n',
     'the else of a web part': '#ifdef __EMSCRIPTEN__\n#else\nvoid f() { wrap(0); }\n#endif\n',
-    'a part of the observation trace': '#if EDI_UI_INSTRUMENTATION\nvoid f() { wrap(0); }\n#endif\n',
+    'a part of the UI trace': '#if EDI_UI_INSTRUMENTATION\nvoid f() { wrap(0); }\n#endif\n',
     'the same name elsewhere': 'void f() { edi::wrap(0); Other::wrap(0); }\n',
     'a member of that name': 'void f(Other& o) { o.wrap(0); }\n',
     'a function of its own': 'void Other::wrap(int) {}\nvoid Other::f() { wrap(0); }\n',
