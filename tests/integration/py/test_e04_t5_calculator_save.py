@@ -10,8 +10,6 @@ from pathlib import Path
 import gemmi
 import pytest
 
-from tests.conftest import output_about
-
 ROOT = Path(__file__).resolve().parents[3]
 LIB = importlib.import_module('edi')
 SEEDS = {
@@ -73,7 +71,7 @@ def test_e04_t5_unsupported_calculator_warns_and_saves_crysta(tmp_path, capfd, d
         lines.insert(1, '_calculator.type ' + declared)
     experiment.write_text('\n'.join(lines) + '\n')
     project = LIB.Project.load(source)
-    warning = output_about(capfd.readouterr().err, '_calculator.type')
+    warning = capfd.readouterr().err
     expected = (
         ''
         if declared in {None, 'crysta'}

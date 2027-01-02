@@ -19,7 +19,7 @@ from typing import Any
 
 import pytest
 
-from conftest import calculator_load_warning, crysta_reference_prefix, output_about
+from conftest import calculator_load_warning, crysta_reference_prefix
 from tests.fixtures import bounded_wish
 from tests.fixtures.correlations.machine_record import without_pair_count
 
@@ -570,7 +570,7 @@ def test_c09_t9_crysta_and_edi_machine_records_conform_like_for_like(
     crysta_result = conformance_outputs['crysta', verbosity]
     edi_result = conformance_outputs['edi', verbosity]
     assert crysta_result.stderr == ''
-    assert output_about(edi_result.stderr, '_calculator.type') == ''
+    assert edi_result.stderr == ''
     crysta_keys, crysta_record = _assert_fit_record(
         crysta_result.stdout,
         verbosity=verbosity,
@@ -645,7 +645,7 @@ def test_c09_t9_cli_defaults_to_compact_human() -> None:
     single_project = _single_project()
     expected_warning = calculator_load_warning(single_project)
     default = _run_edi('fit', str(single_project), '--dry', timeout=None)
-    assert output_about(default.stderr, '_calculator.type') == expected_warning, (
+    assert default.stderr == expected_warning, (
         ' default CLI stderr admits exactly the declared calculator warning'
     )
     assert default.stdout.strip()
@@ -662,7 +662,7 @@ def test_c09_t9_cli_defaults_to_compact_human() -> None:
         'compact',
         timeout=None,
     )
-    assert output_about(explicit.stderr, '_calculator.type') == expected_warning, (
+    assert explicit.stderr == expected_warning, (
         ' explicit compact CLI stderr admits exactly the declared calculator warning'
     )
     assert explicit.stdout.strip()
@@ -682,7 +682,7 @@ def test_c09_t9_cli_full_verbosity_reports_parameters() -> None:
         'full',
         timeout=None,
     )
-    assert output_about(full.stderr, '_calculator.type') == expected_warning, (
+    assert full.stderr == expected_warning, (
         ' full CLI stderr admits exactly the declared calculator warning'
     )
     assert 'parameter' in full.stdout.casefold()
@@ -702,7 +702,7 @@ def test_c09_t9_cli_verbosity_off_is_silent_for_both_reports() -> None:
             timeout=None,
         )
         assert off.stdout == ''
-        assert output_about(off.stderr, '_calculator.type') == expected_warning, (
+        assert off.stderr == expected_warning, (
             ' load diagnostics remain exact even when fit verbosity is off'
         )
 
@@ -712,7 +712,7 @@ def test_c09_t9_library_fit_is_silent_without_callback() -> None:
     script = f'import edi\nproject = edi.Project.load({str(_single_project())!r})\nproject.fit()\n'
     completed = _run([sys.executable, '-c', script], timeout=None)
     assert completed.stdout == '', ': a silent library fit must write nothing to stdout'
-    assert output_about(completed.stderr, '_calculator.type') == expected_warning, (
+    assert completed.stderr == expected_warning, (
         '/: library fit emits no stderr beyond the exact load warning'
     )
 

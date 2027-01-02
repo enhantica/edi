@@ -8,8 +8,6 @@ from pathlib import Path
 import edi
 import pytest
 
-from tests.conftest import output_about
-
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURES = ROOT / 'tests/fixtures/e04_t1'
 
@@ -71,7 +69,7 @@ def test_independent_project_inputs_observe_actual_library_warning_channel(path,
     expected = (
         f'Warning: unsupported _minimizer.type "{warning}" - using crysta' if warning else ''
     )
-    assert output_about(captured.err, '_minimizer.type').strip() == expected, (
+    assert captured.err.strip() == expected, (
         'review-4 F1: the actual library stderr diagnostic matches the committed token'
     )
     assert not captured.out, 'review-4 F1: the loader warning is not a stdout diagnostic'

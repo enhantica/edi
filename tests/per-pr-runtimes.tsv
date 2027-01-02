@@ -355624,6 +355624,7 @@ UNMEASURED:awaiting-ci	tests/test_undo_sequence_restores_replaced_rows.py::test_
 0.040	tests/test_unknown_items_a_save_drops.py::test_a_column_edi_does_not_read_is_named
 0.010	tests/test_unknown_items_a_save_drops.py::test_a_missing_value_says_nothing
 UNMEASURED:awaiting-ci	tests/test_unknown_items_a_save_drops.py::test_a_saved_project_of_every_kind_opens_without_the_message[0]
+UNMEASURED:awaiting-ci	tests/test_unknown_items_a_save_drops.py::test_a_saved_project_of_every_kind_opens_without_the_message[1]
 UNMEASURED:awaiting-ci	tests/test_unknown_items_a_save_drops.py::test_a_saved_project_of_every_kind_opens_without_the_message[10]
 UNMEASURED:awaiting-ci	tests/test_unknown_items_a_save_drops.py::test_a_saved_project_of_every_kind_opens_without_the_message[11]
 UNMEASURED:awaiting-ci	tests/test_unknown_items_a_save_drops.py::test_a_saved_project_of_every_kind_opens_without_the_message[12]
@@ -355633,7 +355634,6 @@ UNMEASURED:awaiting-ci	tests/test_unknown_items_a_save_drops.py::test_a_saved_pr
 UNMEASURED:awaiting-ci	tests/test_unknown_items_a_save_drops.py::test_a_saved_project_of_every_kind_opens_without_the_message[16]
 UNMEASURED:awaiting-ci	tests/test_unknown_items_a_save_drops.py::test_a_saved_project_of_every_kind_opens_without_the_message[17]
 UNMEASURED:awaiting-ci	tests/test_unknown_items_a_save_drops.py::test_a_saved_project_of_every_kind_opens_without_the_message[18]
-UNMEASURED:awaiting-ci	tests/test_unknown_items_a_save_drops.py::test_a_saved_project_of_every_kind_opens_without_the_message[1]
 UNMEASURED:awaiting-ci	tests/test_unknown_items_a_save_drops.py::test_a_saved_project_of_every_kind_opens_without_the_message[2]
 UNMEASURED:awaiting-ci	tests/test_unknown_items_a_save_drops.py::test_a_saved_project_of_every_kind_opens_without_the_message[3]
 UNMEASURED:awaiting-ci	tests/test_unknown_items_a_save_drops.py::test_a_saved_project_of_every_kind_opens_without_the_message[4]
@@ -358482,14 +358482,6 @@ UNMEASURED:awaiting-ci	tests/unit/py/test_operation_entry_census.py::test_a_remo
 0.000	tests/unit/py/test_operation_entry_census.py::test_writable_properties_cannot_bypass_the_ownership_inventory[ParameterItem]
 0.000	tests/unit/py/test_operation_entry_census.py::test_writable_properties_cannot_bypass_the_ownership_inventory[ProjectViewModel]
 0.000	tests/unit/py/test_operation_entry_census.py::test_writable_properties_cannot_bypass_the_ownership_inventory[Session]
-UNMEASURED:awaiting-ci	tests/unit/py/test_output_about.py::test_a_second_warning_on_the_subject_is_kept
-UNMEASURED:awaiting-ci	tests/unit/py/test_output_about.py::test_a_warning_on_another_subject_is_left_out
-UNMEASURED:awaiting-ci	tests/unit/py/test_output_about.py::test_any_other_line_is_kept[bare-word]
-UNMEASURED:awaiting-ci	tests/unit/py/test_output_about.py::test_any_other_line_is_kept[crash]
-UNMEASURED:awaiting-ci	tests/unit/py/test_output_about.py::test_any_other_line_is_kept[empty-line]
-UNMEASURED:awaiting-ci	tests/unit/py/test_output_about.py::test_any_other_line_is_kept[error]
-UNMEASURED:awaiting-ci	tests/unit/py/test_output_about.py::test_any_other_line_is_kept[fit-warning]
-UNMEASURED:awaiting-ci	tests/unit/py/test_output_about.py::test_any_other_line_is_kept[traceback]
 0.000	tests/unit/py/test_project_copy_reflection_status.py::test_copy_status_retains_both_thresholds[amplitude-cut-above]
 0.000	tests/unit/py/test_project_copy_reflection_status.py::test_copy_status_retains_both_thresholds[amplitude-observed-above]
 0.000	tests/unit/py/test_project_copy_reflection_status.py::test_copy_status_retains_both_thresholds[cut-above-observed]

@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any, Self
 import edi
 import edi.__main__ as cli
 
-from conftest import corpus_case_dir, output_about
+from conftest import corpus_case_dir
 
 if TYPE_CHECKING:
     import pytest
@@ -261,5 +261,5 @@ def _streamed_joint_fit() -> list[tuple[list[str], dict[str, str]]]:
         '--verbosity',
         'full',
     )
-    assert not output_about(completed.stderr), 'The streamed fit reports no error'
+    assert not completed.stderr
     return [_parse_record(record) for record in _split_records(completed.stdout)]

@@ -10,12 +10,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from tests.conftest import (
-    calculator_load_warning,
-    corpus_case_dir,
-    crysta_reference_prefix,
-    output_about,
-)
+from tests.conftest import calculator_load_warning, corpus_case_dir, crysta_reference_prefix
 from tests.fixtures.correlations.machine_record import without_pair_count
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -100,9 +95,9 @@ def main():
                 capture_output=True,
                 check=True,
             )
-            assert output_about(edi.stderr, '_calculator.type') == calculator_load_warning(
-                project
-            ), 'The capture permits only the declared unsupported-calculator warning'
+            assert edi.stderr == calculator_load_warning(project), (
+                'The capture permits only the declared unsupported-calculator warning'
+            )
             lines = edi.stdout.splitlines()
             assert sum(line.startswith('elapsed_ms=') for line in lines) == 1, (
                 'The real CLI capture must contain exactly one wall-time row'
