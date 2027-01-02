@@ -27,7 +27,8 @@
     "assistant": {
       "part": "assistant controls",
       "starts": {"edi_trial_lock_tests": 1, "edi_load_attempt_tests": 1, "edi_online_search_tests": 1},
-      "macOS": {"edi_trial_lock_tests": 1, "edi_online_search_tests": 1}
+      "macOS": {"edi_trial_lock_tests": 1, "edi_online_search_tests": 1},
+      "night": {"edi_trial_lock_tests": 1, "edi_online_search_tests": 1}
     },
     "assistant_load": {"part": "assistant load", "starts": {"edi_load_attempt_tests": 3}},
     "assistant_load_night": {"part": "assistant load", "starts": {"edi_load_attempt_tests": 1}},

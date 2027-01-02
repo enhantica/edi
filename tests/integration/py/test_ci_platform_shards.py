@@ -1104,6 +1104,17 @@ def _run_report(step, row, environment, jobs, summary, monkeypatch, *, test_part
     return result.value.code
 
 
+# The steps whose cases are divided between several parts, each with a share of its own.
+SHARED_STEPS = {
+    'Fast replay of the built-in App lessons',
+    "Check the assistant's interface",
+    'Check the slow shown Auto fit cases',
+    'Check the shown Auto fit sequence cases',
+    'Check the project-load cases of this Linux night part',
+    "The app group's Python tests (tests/integration/app)",
+}
+
+
 @pytest.mark.parametrize(
     ('platform', 'cadence'), [('Linux', 'night'), ('macOS', 'platform'), ('Windows', 'night')]
 )
@@ -1150,16 +1161,48 @@ def test_every_step_a_platform_report_asks_for_runs_on_one_of_its_parts(platform
         if job.get('name') in {f'build · {platform}', f'two threads · {platform}'}
         for step in job['steps']
     }
-    lost = {
-        name
-        for name in asked - elsewhere
-        if not any(
-            step.get('name') == name and active(step, event, outputs=ready | part, **route)
-            for step in jobs[f'test-{key}']['steps']
+    times = {
+        name: sum(
+            any(
+                step.get('name') == name and active(step, event, outputs=ready | part, **route)
+                for step in jobs[f'test-{key}']['steps']
+            )
             for part in planned
         )
+        for name in asked - elsewhere
     }
+    lost = {name for name, count in times.items() if not count}
     assert not lost, f'No {platform} part of a full run runs what its report asks for: {lost}'
+    repeated = {name for name, count in times.items() if count > 1} - SHARED_STEPS
+    assert not repeated, f'Several {platform} parts of a full run repeat one step: {repeated}'
+
+
+@pytest.mark.parametrize(
+    ('platform', 'cadence'), [('Linux', 'night'), ('macOS', 'push'), ('Linux', 'push')]
+)
+def test_the_report_expects_the_assistant_programs_their_step_starts(platform, cadence, tmp_path):
+    step = next(
+        step
+        for step in _workflow('ci.yml')['test-linux']['steps']
+        if step.get('name') == 'Check assistant edits, controls and runtime lifetime'
+    )
+    # Only the lists of programs are read: pixi and the command runner are stand-ins.
+    (tmp_path / 'tools/ci').mkdir(parents=True)
+    (tmp_path / 'tools/ci/run-each.sh').write_text('exit 0\n')
+    started = subprocess.run(
+        [environment_bash(), '-c', 'pixi() { echo "${@: -1}"; }\n' + step['run']],
+        cwd=tmp_path,
+        env={**os.environ, 'APP_PLATFORM': platform, 'CI_CADENCE': cadence},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert started.returncode == 0, f'The assistant step must list its programs: {started.stderr}'
+    group = ci_shard.table()['qt_programs']['assistant']
+    expected = group.get(platform, group.get(cadence, group['starts']))
+    assert {Path(line).name for line in started.stdout.split()} == set(expected), (
+        f'The report must expect of {platform} {cadence} only the programs that its step starts'
+    )
 
 
 def _require_report_route(jobs, platform, report, checks):
