@@ -1162,7 +1162,8 @@ def assert_app_shard_cadence(jobs, job, platform, event, route, full):
                 outputs=APP_BUILD_OUTCOMES,
                 bindings={**bindings, 'runner.os': 'Windows'},
             ), f'{task} stays on its hosted Unix platform'
-    assert qml_cohorts == int(platform == 'Linux'), 'Only the Linux planner assigns the QML lint'
+    # The QML lint reads types compiled for each platform, so a full run lints on macOS too.
+    assert qml_cohorts == 1, f'One {platform} part of this route runs the QML lint'
     assert scan_save_cohorts == int(full and platform == 'Linux'), (
         'One nightly Linux shard exercises native scan and save'
     )

@@ -2,8 +2,8 @@
   "schema": "edi.tests.native-document-interface-snapshot/1",
   "kind": "ORIGINAL_INTERFACE_HEADERS_ONLY_NO_PARSER_IMPLEMENTATION",
   "source_repository": "crysta",
-  "source_commit": "11fdb94e9179faa52e9bcc1898329597e3043a7b",
-  "source_tree": "593d064471b468012a76dc7eb5bb0d81ee48b1d9",
+  "source_commit": "cae06f1ea815919c29eca1f3bd64c6b6712f84f1",
+  "source_tree": "fa8af9ce37851e06b72d5f0cc27cb8d172cc9117",
   "files": [
     {
       "snapshot": "edi.hpp",
@@ -124,7 +124,7 @@
       "sdk_manifest_sha256": "140b8794b59f9d5982a1f0447bf1757e1dfb62c79c484eba52b67746133ca6a1"
     },
     {
-      "source": "11fdb94e9179faa52e9bcc1898329597e3043a7b",
+      "source": "cae06f1ea815919c29eca1f3bd64c6b6712f84f1",
       "src/core/edi.hpp": {
         "sha256": "e1426dc24098ae92aa2f2af127f6283b1b331d1cf3444902450cbd3cba2ea48d",
         "bytes": 8717,
@@ -145,7 +145,9 @@
   ],
   "known_compatible_linked_build_commits": [
     "51a2bad668907ce20b7b3e29c2a7cbcc1409f5ff",
-    "11fdb94e9179faa52e9bcc1898329597e3043a7b"
+    "11fdb94e9179faa52e9bcc1898329597e3043a7b",
+    "77c9d84bdeea975aa6b7eec88907efd758ca6ae0",
+    "cae06f1ea815919c29eca1f3bd64c6b6712f84f1"
   ],
   "default405_disposition": "NOT allowed, like every commit before 51a2bad66890: EdiBlock and EdiDocument have gained members since, so their layout differs. An unsupported linked revision fails before the document is read; it is never skipped.",
   "local_SDK_manifest": "Original locally built SDK2 has no installed share/crysta-sdk/manifest.json; generated Edi app info therefore cannot prove a manifest source. Actual linked native build_commit/version functions + root SDK2 artifact bond are separate honest inputs.",

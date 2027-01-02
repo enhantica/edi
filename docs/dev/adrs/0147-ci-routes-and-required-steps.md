@@ -53,8 +53,10 @@ and two nightlies a day waited for each other.
   QML ahead of time, as the published app does, and only a full route keeps its app for reuse.
 - A test runs on one platform unless it tests that platform. The macOS parts of the nightly and the candidate get the
   `platform` cadence (`tools/ci/ci_shard.py`, `platform_units` in `ci-shards.json`) and `EDI_CORE_GROUP` and
-  `EDI_APP_GROUP` set to `macos-platform`; all of macOS fits three parts that way, where the whole suite needed
-  about 13 (decision of 2026-12-18).
+  `EDI_APP_GROUP` set to `macos-platform`; all of macOS fits four parts that way, where the whole suite needed
+  about 13 (decision of 2026-12-18). Each of the four is planned under 25 minutes and stops at 30; only a full Mac run,
+  with the assistant, has longer. They make no onboarding capture, which none of their files reads, and the two files
+  that open every project share one opening of each.
 - The regular macOS route leaves out the system tier and CIF matrices. The system files in the `macos-platform`
   group that are app cases run with the app's tests (owner, 2026-12-17); its other Python files, for what only a
   Mac's disks can show, run with the core tests.

@@ -32,6 +32,7 @@ from tests.fixtures.metadata_transition.source_bytes import (
     previous_example_description,
 )
 from tests.fixtures.project_categories.historical_bytes import native_edi_bytes, prior_digest
+from tests.fixtures.project_save import settled_decimals
 from tests.fixtures.report_units.iucr_reference import without_default_rule
 from tools.testing.project_fixtures import FIXTURES, recorded_source_path
 
@@ -263,6 +264,7 @@ def observe(
             project = package.Project.load(controlled)
             shutil.rmtree(controlled)
             save_as_preserving_source(project, controlled, destination)
+    settled_decimals.restore(destination)
     if historical_weights:
         return {
             p.relative_to(destination).as_posix(): hashlib.sha256(
