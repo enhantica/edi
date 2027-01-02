@@ -12588,6 +12588,24 @@ def test_confirmed_same_current_session_click_settles_its_original_browser_waite
     )
 
 
+def _sessions_press(actor):
+    """What a press on Sessions left: a lost one opens no dialog, a refused one loads nothing."""
+    state = (
+        '{dialog: AppState.dialogOpen, loading: Session.assistant.sessionsLoading, '
+        'error: Session.assistant.sessionsError, working: Session.assistant.canCancel}'
+    )
+    found = {'after the press': qml(actor, state)}
+    found['lists asked for'] = len(_session_wire(actor, 'thread/list'))
+    qml(actor, '(Session.assistant.refreshSessions(), true)')
+    found['after asking once more'] = qml(actor, state)
+    with contextlib.suppress(AssertionError):
+        actor.until(
+            lambda _value: len(_session_wire(actor, 'thread/list')) > found['lists asked for']
+        )
+    found['lists asked for after it'] = len(_session_wire(actor, 'thread/list'))
+    return 'Sessions: ' + json.dumps(found)
+
+
 def test_old_runtime_history_error_cannot_settle_newer_pending_browser_refresh(
     main_actor, tmp_path, monkeypatch
 ):
@@ -12631,12 +12649,15 @@ def test_old_runtime_history_error_cannot_settle_newer_pending_browser_refresh(
         )
         original_history = _session_wire(restored, 'thread/items/list')[-1]
         restored.command('click', name='assistant.sessions')
-        restored.until(
-            lambda _value: (
-                qml(restored, 'Session.assistant.sessionsLoading')
-                and bool(_session_wire(restored, 'thread/list'))
+        try:
+            restored.until(
+                lambda _value: (
+                    qml(restored, 'Session.assistant.sessionsLoading')
+                    and bool(_session_wire(restored, 'thread/list'))
+                )
             )
-        )
+        except AssertionError as failure:
+            raise AssertionError(f'{failure}\n{_sessions_press(restored)}') from None
         newer_list = _session_wire(restored, 'thread/list')[-1]
         before_error = qml(restored, 'Session.assistant.sessionsError')
         release_items.touch()

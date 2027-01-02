@@ -1006,6 +1006,42 @@ def _check_qt_routes(root, task, environments, monkeypatch):
         )
 
 
+PLAYED_BY_THE_SYSTEM_TIER = {
+    'test_field_has_an_explicit_group_and_tab_predecessor',
+    'test_field_pointer_aims_at_the_input_center',
+    'test_status_strip_stays_fixed_and_drives_the_same_tutorial',
+}
+
+
+def test_only_the_checks_of_the_system_tier_have_no_row_in_the_app_tier():
+    emptied = {
+        (name, function)
+        for name in ci_shard.table()['qt_data_rows']
+        for function, tags in qt_tier.data_rows(Path(name)).items()
+        if not tags
+    }
+    assert emptied == {
+        ('tst_tutorial_navigation.qml', function) for function in PLAYED_BY_THE_SYSTEM_TIER
+    }, 'An empty list of rows takes the whole check away, unless the system tests play its rows'
+
+
+@pytest.mark.parametrize('name', sorted(ci_shard.table()['qt_data_rows']))
+def test_an_emptied_list_of_rows_is_a_red_file(name, monkeypatch):
+    rows = qt_tier.data_rows(Path(name))
+    monkeypatch.setattr(
+        qt_tier, 'functions', lambda *_: [f'Suite::{function}' for function in rows]
+    )
+    listed = qt_tier.selectors('unused', Path(name))
+    assert len(listed) == sum(map(len, rows.values())), 'Each listed row is played once'
+    for function, tags in rows.items():
+        if not tags:
+            continue
+        emptied = {**rows, function: []}
+        monkeypatch.setattr(qt_tier, 'data_rows', lambda _, emptied=emptied: emptied)
+        with pytest.raises(qt_tier.NotLoadedError, match=function):
+            qt_tier.selectors('unused', Path(name))
+
+
 def _memoize_app_starts():
     original = app_test_shard.part_starts
     cached = cache(lambda platform, cadence: original(ci_shard.table(), platform, cadence))

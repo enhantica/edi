@@ -1264,7 +1264,7 @@ EaComponents.ApplicationWindow {
         onRejected: abandonAction()
         // The assistant closes a saved project: nothing to save, only Close project or Cancel.
         property bool saved: false
-        property string closing: ""
+        property string closeReason: ""
         title: saved ? qsTr("Close the project?") : qsTr("Save the changes?")
         standardButtons: saved ? Dialog.Yes | Dialog.Cancel : Dialog.Save | Dialog.Discard | Dialog.Cancel
         // The project this question is about (Session.projectGeneration): its answers act only while it is the open one.

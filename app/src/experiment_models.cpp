@@ -231,10 +231,10 @@ ReflectionListModel::ReflectionListModel(const edi::ExperimentBase& experiment, 
 }
 
 void ReflectionListModel::sync() {
-    // The calculation's reflections while a save writes them, else those the file carried (edi::experiment_categories).
+    // The calculation's reflections, also where a save writes only the range it was made over, else those the file carried.
     QList<Row> rows;
     bool magnetic = false;
-    if (edi::detail::writes_calculation(experiment_)) {
+    if (edi::detail::holds_calculation(experiment_)) {
         const edi::PowderReflnDataBase& refln = experiment_.refln;
         const auto& m_perp = refln.f_m_perp_squared_calc;
         const auto& total = refln.f_squared_total_calc;

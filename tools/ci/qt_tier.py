@@ -86,6 +86,12 @@ def parse(report: str, selected: str = '') -> tuple[dict[str, tuple[str, str]], 
     return found, '\nTotals: ' in report
 
 
+def failure_status(report: str) -> int:
+    """The exit status Qt gives these failures: how many there are, at most 127."""
+    totals = re.findall(r'^Totals: \d+ passed, (\d+) failed', report, re.MULTILINE)
+    return min(sum(map(int, totals)), 127)
+
+
 def without_cut(
     report: str, done: dict[str, tuple[str, str]], selected: str
 ) -> dict[str, tuple[str, str]]:
@@ -148,6 +154,17 @@ def unloaded(case: Path) -> str:
     return f'{case.stem}::compile'
 
 
+# The checks whose rows the system tests play, one by one or in the walk of a whole lesson
+# (tests/system/py/test_tutorial_navigation.py). Only these may have an empty list of rows here.
+SYSTEM_TIER_CHECKS = {
+    'tst_tutorial_navigation.qml': {
+        'test_field_has_an_explicit_group_and_tab_predecessor',
+        'test_field_pointer_aims_at_the_input_center',
+        'test_status_strip_stays_fixed_and_drives_the_same_tutorial',
+    }
+}
+
+
 def data_rows(case: Path) -> dict[str, list[str]]:
     roster = ci_shard.table().get('qt_data_rows', {}).get(case.name)
     return {} if roster is None else json.loads((ROOT / roster).read_text(encoding='utf-8'))
@@ -160,6 +177,13 @@ def selectors(runner: str, case: Path) -> list[str]:
     if missing:
         raise NotLoadedError(
             f'{case.name} lists no function for the data rows: {", ".join(sorted(missing))}'
+        )
+    emptied = {function for function, tags in rows.items() if not tags}
+    emptied -= SYSTEM_TIER_CHECKS.get(case.name, set())
+    if emptied:
+        raise NotLoadedError(
+            f'{case.name} plays no row of {", ".join(sorted(emptied))}, and no other test does: '
+            'its list of data rows is empty'
         )
     expanded = []
     for function in listed:
@@ -519,9 +543,10 @@ def execute(
 ) -> tuple[dict, bool, bool]:
     """Run the file, or these functions of it, and read each function's outcome.
 
-    Also says whether the job's time ran out, and whether the runner exited badly with no failure
-    to show for it (a crash). In a file with a function limit, the batch's one function fails when
-    it reaches the limit. A run without Qt's closing totals has a failed row of its own, `totals`.
+    Also says whether the job's time ran out, and whether the runner exited with a status its
+    failures do not explain (a crash, perhaps after its last function). In a file with a function
+    limit, the batch's one function fails when it reaches the limit. A run without Qt's closing
+    totals has a failed row of its own, `totals`.
     """
     left = outcomes.seconds_left()
     stop = min((x for x in (left, limit) if x is not None), default=None)
@@ -563,12 +588,11 @@ def execute(
         why = 'without a completed data row' if aggregate else 'for this file'
         done = still_running(done, batch[0], f'still running after the {limit:g} s limit {why}\n')
     each = time.monotonic() - began
+    crashed = status not in {0, None} and (not ended or status != failure_status(text))
     if status != 0:
         why = 'reached the time limit' if status is None else f'exited {status}'
+        why += ', which its failed cases do not explain' if crashed else ''
         print(f'qt-tier: {case.name} {" ".join(batch)} {why}'.rstrip(), flush=True)
-    crashed = status not in {0, None} and (
-        not ended or all(outcome != 'failed' for outcome, _ in done.values())
-    )
     if not ended:  # what the program does after its last function may not have run
         why = f"the program ended without Qt's closing totals: {' '.join(batch) or 'whole file'}\n"
         why += f'{stacks}\n' if stacks else ''

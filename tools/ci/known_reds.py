@@ -459,7 +459,10 @@ if __name__ == '__main__':
         if sys.argv[1:2] == ['finding'] and len(sys.argv) == 5:
             sys.exit(finding(sys.argv[2:]))
         active = read()
-        listed = {row['nodeid'] for row in tomllib.loads(LIST.read_text(encoding='utf-8'))['test']}
+        listed = {
+            row['nodeid']
+            for row in tomllib.loads(LIST.read_text(encoding='utf-8')).get('test', [])
+        }
         print(f'known reds: {len(active)} active entries, {len(listed - active.keys())} expired')
     except (ValueError, OSError) as error:
         sys.exit(f'known reds: {error}')

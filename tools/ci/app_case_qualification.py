@@ -19,7 +19,7 @@ PHASES = ('setup', 'call', 'teardown')
 
 def select(registry: Path) -> dict[str, str]:
     """Resolve each reviewed case to one exact Linux entry."""
-    entries = tomllib.loads(registry.read_text(encoding='utf-8'))['test']
+    entries = tomllib.loads(registry.read_text(encoding='utf-8')).get('test', [])
     selected = {}
     for case in CASES:
         matches = [

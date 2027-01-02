@@ -72,9 +72,9 @@ A coefficient is a plain number in the unit written beside it:
 A strain coefficient is a small number, 6.5·10⁻⁹ Å⁻⁴ for the LaMnO₃ below, so files, tables and Python write it with a
 power of ten: `6.52e-9(84)`. The apparent strain in the Reflections table is a fraction.
 
-Projects saved before version 27.2 hold FullProf's scaled numbers (S₀₄₀ 1630 for the same strain). They open with the
+Projects saved before version 27.1 hold FullProf's scaled numbers (S₀₄₀ 1630 for the same strain). They open with the
 present ones, their uncertainties, constraints and scan results too, and the fit is the same. After a save, a project
-that holds one of these numbers opens only in 27.2 and later. The spheroid's D and the ellipsoid's S₁₁ and so on are
+that holds one of these numbers opens only in 27.1 and later. The spheroid's D and the ellipsoid's S₁₁ and so on are
 as before.
 
 Each anisotropic model has a mixing parameter that sets how much of its width is Lorentzian; the shape model

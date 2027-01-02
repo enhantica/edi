@@ -7,6 +7,8 @@
 Without plans, this runs the App's walkthroughs in `app/docs` and every ordinary built-in lesson
 from its first card to its last (edi ADR-0119). Prepared projects and numerical results are
 checked where the records declare them. Assistant lessons require their own recorded exchanges.
+The lessons open the examples of this checkout (ADR-0068), not the published ones, so that a
+card and the example it describes change together; EDI_ONLINE_SOURCES takes another collection.
 Each explicit plan runs through
 `tools/docs/capture-gui.sh OUTPUT/<plan> --docs-script PLAN --docs-replay` (edi ADR-0060), its
 receipts in OUTPUT/<plan>/replay.json; the run fails on the first one that does not finish. The
@@ -101,6 +103,15 @@ def result_receipt(
         raise ValueError(f'{tutorial}: the App walkthrough opened an unexpected prepared project')
 
 
+def checkout_sources() -> str:
+    """The examples of the checkout, in place of the online collections, as for the app tests."""
+    collection = ROOT / 'build/collection'
+    subprocess.run(
+        ['bash', str(ROOT / 'tools/dev/tree-collection.sh'), str(collection)], cwd=ROOT, check=True
+    )
+    return f'cod={collection.as_uri()};easydiffraction={collection.as_uri()}'
+
+
 def lesson_part(lessons: list[str], part: str) -> list[str]:
     """Every N-th lesson from the K-th, so that N parts replay each lesson once."""
     k, _, n = part.partition('/')
@@ -151,6 +162,9 @@ def replay_results(
         if tutorial not in positions or not cards:
             raise ValueError(f'{tutorial}: no complete built-in App lesson is available')
         jobs.append((tutorial, positions[tutorial], record, cards))
+    # Made once, before the lessons that share it start.
+    if not os.environ.get('EDI_ONLINE_SOURCES'):
+        os.environ['EDI_ONLINE_SOURCES'] = checkout_sources()
     with ThreadPoolExecutor(max_workers=4) as pool:
         results = pool.map(
             lambda job: replay_lesson_results(output, *job, outside_project=outside_project), jobs
@@ -169,6 +183,11 @@ def report_lesson_failure(log: Path, tutorial: str, reason: str) -> None:
     )
     progress = lines[progress_index] if progress_index >= 0 else 'no walkthrough progress recorded'
     print(f'{tutorial}: App walkthrough {reason}; {progress}; see {log}', file=sys.stderr)
+    # What the app itself said last, such as an address that did not answer.
+    for line in reversed(lines[progress_index + 1 :]):
+        if ' WARNING ' in line:
+            print(f'{tutorial}: {line}', file=sys.stderr)
+            break
     if reason.startswith('failed ('):
         for line in reversed(lines[progress_index + 1 :]):
             if line.startswith('edi_app --demo: '):

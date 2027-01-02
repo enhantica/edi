@@ -175,9 +175,12 @@ def test_a_removed_experiment_takes_its_start_values_along(fitted, capfd):
 
 def test_a_removed_background_point_takes_its_start_value_along(fitted, capfd):
     # A point that was fixed again: no fitted parameter's, so the fit's list does not name it.
+    # A misspelt name looks the same, so the message names the row.
     _add_start_rows(fitted, ('spodi.background.22', 6500))
     project = edi.Project.load(str(fitted))
-    assert capfd.readouterr().err.count(OUTDATED) == 1
+    said = capfd.readouterr().err
+    assert said.count(OUTDATED) == 1
+    assert "no such parameter: 'spodi.background.22'. If a name is misspelt" in said
     restored, _ = project._undo_fit()
     assert 'spodi.background.21' in restored
     assert 'spodi.background.22' not in restored
@@ -206,7 +209,9 @@ def test_a_removed_background_point_takes_its_start_value_along(fitted, capfd):
 def test_a_start_value_of_any_kind_goes_with_what_it_belonged_to(fitted, capfd, name):
     _add_start_rows(fitted, (name, 0.1))
     project = edi.Project.load(str(fitted))
-    assert capfd.readouterr().err.count(OUTDATED) == 1
+    said = capfd.readouterr().err
+    assert said.count(OUTDATED) == 1
+    assert f"no such parameter: '{name}'." in said
     restored, _ = project._undo_fit()
     assert 'structure.cell.length_a' in restored
     assert name not in restored

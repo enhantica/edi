@@ -142,13 +142,14 @@ def execute(project, manifest, required, temporary):
         tutorial = any(
             target.resolve().is_relative_to(folder.resolve()) for folder in tutorial_roots
         )
-        if tutorial:
+        if tutorial or target.suffix == '.webp':
             assert target.suffix == '.webp' and webp_info(target)['loaded'], (
-                'Each freshly captured tutorial output must be a complete WebP image'
+                'Each freshly captured tutorial output, and each other WebP output, must be a '
+                'complete WebP image'
             )
         else:
             assert valid_png(target), (
-                'Each freshly captured feature output must be a complete nonempty PNG image'
+                'Each other freshly captured output must be a complete nonempty PNG image'
             )
         produced.add((theme, relative))
     assert declared <= produced and required <= produced, (

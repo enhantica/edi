@@ -7979,11 +7979,9 @@ static std::vector<std::string> gone_from_record(const Block& block, const std::
     return gone;
 }
 
-// Whether what start value's row `id` belongs to is gone. Its owner is a leading part of the id: a structure
-// (`structure.si`), an atom (`structure.O`, `structure.si.O`), an experiment (`hrpt`), a phase (`hrpt.si`). The owner is gone
-// when it has no parameter left and the fit's record names it. The record names only what was fitted, so a row with an item
-// of edi's is also one of what is gone: its owner is not there (an atom whose B was tied), or is there without the item (one
-// whose displacement became anisotropic). Anything else is a typing error.
+// Whether the fit's record tells that what start value's row `id` belongs to is gone. Its owner is a leading part of the id:
+// a structure (`structure.si`), an atom (`structure.O`, `structure.si.O`), an experiment (`hrpt`), a phase (`hrpt.si`). The
+// owner is gone when it has no parameter left and the record names it.
 static bool start_owner_is_gone(const std::string& id, const std::map<std::string, Parameter*>& slots,
                                 const std::vector<std::string>& gone) {
     const auto has_part = [](const std::string& name, const std::string& part) {
@@ -8010,6 +8008,16 @@ static bool start_owner_is_gone(const std::string& id, const std::map<std::strin
         }
         from = dot + 1;
     }
+    return false;
+}
+
+// Whether start value's row `id` can be one of a part that is gone although the fit's record does not name it. The record
+// names only what was fitted, so a row with an item of edi's can be one: its owner is not there (an atom whose B was tied),
+// or is there without the item (one whose displacement became anisotropic). A misspelt name of a point or an atom looks the
+// same, so such a row is named when it is left out. Anything else is a typing error.
+static bool start_owner_can_be_gone(const std::string& id) {
+    const bool of_structure = id.starts_with(kStructureStart);
+    const std::string experiment = id.substr(0, id.find('.'));
     constexpr std::array structure_kinds{"cell", "atom_site", "atom_site_aniso", "atom_site_moment", "magnetic_form_factor"};
     constexpr std::array experiment_kinds{"peak_profile", "instrument_profile", "instrument", "absorption", "extinction",
                                           "surface_roughness", "linked_structure", "preferred_orientation", "microstructure",
@@ -8036,11 +8044,13 @@ static bool start_owner_is_gone(const std::string& id, const std::map<std::strin
     return of_structure ? std::ranges::any_of(structure_kinds, is_item) : std::ranges::any_of(experiment_kinds, is_item);
 }
 
-// The last fit's correlations and the values its parameters started from, in the analysis file `where`.
-static void read_fit_parameter_state(const Block& block, const std::string& where, Project& project,
-                                     const std::map<std::string, std::string>& legacy_names,
-                                     const std::map<std::string, std::string>& legacy_ids,
-                                     const std::map<std::string, int>& experiment_versions, bool other_file_edited) {
+// The last fit's correlations and the values its parameters started from, in the analysis file `where`. Gives the start
+// values' rows left out without the record telling that their part is gone. `edited` is the file whose text is applied,
+// empty for a project that is opened.
+static std::vector<std::string> read_fit_parameter_state(const Block& block, const std::string& where, Project& project,
+                                                         const std::map<std::string, std::string>& legacy_names,
+                                                         const std::map<std::string, std::string>& legacy_ids,
+                                                         const std::map<std::string, int>& experiment_versions, const std::string& edited) {
     // The fit's parameter correlations (diffraction-lib's `_fit_parameter_correlation`), crysta's read mirrored:
     // read whether or not a result is held, as a scan keeps each file's pairs with none. `file_path` is optional;
     // a coefficient outside [-1, 1] fails closed.
@@ -8073,6 +8083,11 @@ static void read_fit_parameter_state(const Block& block, const std::string& wher
         project.fit_result.correlations.assign(std::move(rows));
     }
     const std::vector<std::string> gone = read_fitted_parameters(block, project, legacy_names, experiment_versions, where);
+    std::vector<std::string> unexplained;
+    const auto refuse_start = [&where](const std::string& id) {
+        throw IoError(detail::joined({"analysis.edi: _fit_parameter row '", id, "' names no parameter: ", where,
+                                      ". The row only serves Undo of the last fit: correct its id or delete it"}));
+    };
     // Read the persisted pre-fit snapshot back onto the model. Each row's id resolves
     // through the SAME slot walk the writer emits from, so the two cannot drift; a duplicate
     // id is refused, one of a parameter that is gone is left out: there is nothing to put its
@@ -8116,6 +8131,7 @@ static void read_fit_parameter_state(const Block& block, const std::string& wher
         std::map<std::string, Parameter> gone_starts;  // each read and checked as any other, and left out
         const FittedStructure fitted = fitted_structure(project, slot_map, gone, *fit_rows);
         const std::vector<std::string> gone_names = gone_from_record(block, where, project, gone);
+        const bool own_text = edited == "analysis/analysis.edi";
         for (const auto& row : fit_rows->rows) {
             // An older file's position name is refused, never guessed.
             const std::string id = detail::current_parameter_reference(
@@ -8128,12 +8144,15 @@ static void read_fit_parameter_state(const Block& block, const std::string& wher
             const std::string experiment = id.substr(0, id.find('.'));
             const bool experiment_gone = is_gone && !holds_experiment(project, experiment) && start_owner_is_gone(id, slot_map, gone_names);
             if (!experiment_gone) refuse_older_parameter_name(project, id);
-            // One of what is gone, or that the text applied to another file took away; any other is a typing error.
-            if (is_gone && !present.empty() && !other_file_edited && (!gone.empty() || !project.fit_result.members.empty()) &&
+            // One of what is gone, or that the text applied to another file took away; any other is a typing error. The text
+            // of this file shows no row of what was gone before, so there a row the record does not explain was typed.
+            if (is_gone && !present.empty() && (edited.empty() || own_text) && (!gone.empty() || !project.fit_result.members.empty()) &&
                 std::ranges::none_of(gone, [&id](const std::string& name) { return is_start_of(id, name); }) &&
-                !start_owner_is_gone(id, slot_map, gone_names))
-                throw IoError(detail::joined({"analysis.edi: _fit_parameter row '", id, "' names no parameter: ", where,
-                                              ". The row only serves Undo of the last fit: correct its id or delete it"}));
+                !start_owner_is_gone(id, slot_map, gone_names)) {
+                if (own_text || !start_owner_can_be_gone(id))
+                    refuse_start(id);
+                unexplained.push_back(id);
+            }
             Parameter* const slot = is_gone ? &gone_starts[id] : found->second;
             if (slot->start_value.has_value()) {
                 throw IoError(detail::joined({"analysis.edi: _fit_parameter declares '", id, "' more than once: ", where}));
@@ -8164,14 +8183,18 @@ static void read_fit_parameter_state(const Block& block, const std::string& wher
         seed_positional_start_companions(project, tied_rows, where);
     }
     for (const auto& [id, read] : had_none)
-        if (!read)
+        if (!read) {
+            // With one start value left out, its name was misspelt. Of several it is not known which.
+            if (unexplained.size() == 1) refuse_start(unexplained.front());
             throw IoError(detail::joined({"analysis.edi: _fit_start_state row '", id, "' names no _fit_parameter row: ", where}));
-    if (project.fit_result.lost_part) return;
+        }
+    if (project.fit_result.lost_part) return unexplained;
     std::set<std::string> present;
     for (const NamedSlot& slot : named_slots(project)) present.insert(slot.unique_name);
     project.fit_result.lost_part = !gone.empty() || std::ranges::any_of(project.fit_result.correlations, [&present](const auto& pair) {
         return !present.contains(pair->parameter_unique_name_i.value()) || !present.contains(pair->parameter_unique_name_j.value());
     });
+    return unexplained;
 }
 
 // analysis/analysis.edi: the fit's settings, the relations and the last fit's result, onto a project whose structures
@@ -8251,12 +8274,19 @@ static void read_analysis_file(Project& project, const fs::path& analysis_file, 
         }
     }
     read_fit_result(block, analysis_file.string(), project);
-    read_fit_parameter_state(block, analysis_file.string(), project, legacy_names, legacy_ids, experiment_versions,
-                             edit != nullptr && edit->relative != "analysis/analysis.edi");
+    const std::vector<std::string> unexplained =
+        read_fit_parameter_state(block, analysis_file.string(), project, legacy_names, legacy_ids, experiment_versions,
+                                 edit != nullptr ? edit->relative : std::string());
     // Said on opening a project. A text edit says what any edit says, and no more.
-    if (project.fit_result.lost_part && edit == nullptr)
+    if (project.fit_result.lost_part && edit == nullptr) {
+        std::string rows;
+        for (const std::string& id : unexplained) rows += (rows.empty() ? "'" : ", '") + id + "'";
+        if (!rows.empty())
+            rows = ". Left out of _fit_parameter in analysis.edi, as the project has no such parameter: " + rows +
+                   ". If a name is misspelt, correct it before you save";
         warn("The last fit's results name what the project no longer has. That was left out, and the results are outdated: "
-             "fit again to renew them");
+             "fit again to renew them" + rows);
+    }
 }
 
 // A project may hold experiments with measured data and experiments with a calculation grid side by

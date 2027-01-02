@@ -8,30 +8,7 @@
 # other failure of the test is red, and an entry without `error` (or a `setup_error`) matches no failure. Fill them from
 # a run's saved outcomes, whose failed rows carry the identity CI saw (`phase` and `error`). A Python wrapper that
 # reports several different native errors at the same line can also require the specific `message_contains` text.
+#
+# While no test is listed, `test = []` stands here; the first [[test]] entry replaces it.
 
-[[test]]
-nodeid = "tests/system/py/test_project_page_readiness.py::test_tab_availability_improves_the_committed_opening_baseline[cold-folder]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The first frame of an opened project comes later than its limit."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_page_readiness.py:122"
-issue = "533"
-
-[[test]]
-nodeid = "tests/system/py/test_project_page_readiness.py::test_tab_availability_improves_the_committed_opening_baseline[cold-project.edi]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The first frame of an opened project comes later than its limit."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_page_readiness.py:122"
-issue = "533"
-
-[[test]]
-nodeid = "tests/system/py/test_project_page_readiness.py::test_tab_availability_improves_the_committed_opening_baseline[cold-zip]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The first frame of an opened project comes later than its limit."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_page_readiness.py:122"
-issue = "533"
+test = []

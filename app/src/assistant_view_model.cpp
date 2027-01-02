@@ -1342,7 +1342,8 @@ struct AssistantViewModel::State {
     Rows sessions{{"id","name","modified","current","canArchive"},&owner};
     bool sessions_loading=false,sessions_more=false;
     std::optional<bool> sessions_wait;  // the list was asked for while something else went on; whether its next page
-    struct SessionWatch { quint64 operation; bool list; };
+    enum class SessionWork { List, Open, Archive };
+    struct SessionWatch { quint64 operation; SessionWork work; };
     std::optional<SessionWatch> sessions_watch;  // what was asked for, until its answer has come
     bool sessions_looking=false;
     bool archived_open_session=false;  // the open conversation was archived and no other one is prepared yet
@@ -2974,7 +2975,7 @@ struct AssistantViewModel::State {
         generic_workspace=std::move(prepared->workspace.workspace);generic_skill_paths=std::move(prepared->workspace.skills);
         staged_skill_inventory=prepared->disclosure->skills;generic_skill_declarations=staged_skill_inventory->declarations;
         prepared->workspace.root->setAutoRemove(false);
-        resume_checkpoint=std::move(checkpoint);session_restore_target=prepared->id;sessions_loading=true;
+        resume_checkpoint=std::move(checkpoint);session_restore_target=prepared->id;sessions_loading=true;watch_sessions(SessionWork::Open);
         session_preparation_observation["stage"]="awaiting_original_runtime_resume";
         schedule_resume_connection();
     }
@@ -3125,7 +3126,7 @@ struct AssistantViewModel::State {
             if(!saved_session_account_fits(id,record))return false;
         }
         const auto previous=viewed_session && viewed_session_current(*viewed_session)?viewed_session->thread:generic_thread;
-        session_selection_target=id;sessions_loading=true;
+        session_selection_target=id;sessions_loading=true;watch_sessions(SessionWork::Open);
         if(session_history_thread!=id)session_history_loading=false;
         if(!previous.isEmpty() && previous!=id)remember_current_session();
         if(history_session!=id)remember_session_draft();
@@ -3141,7 +3142,7 @@ struct AssistantViewModel::State {
         if(generic_authenticated){session_account_target=id;session_account_operation=session_operation;session_account_email=email;}
         if(!generic_authenticated && !verified) {
             if(savedEmail.isEmpty())throw std::runtime_error("Sign in before selecting this older conversation; its original account association is unavailable");
-            session_restore_target=id;sessions_loading=true;
+            session_restore_target=id;sessions_loading=true;watch_sessions(SessionWork::Open);
             session_account_target=id;session_account_operation=session_operation;session_account_email.clear();session_account_automatic=automatic;
             session_account_preflight=true;start_session_account_check();return true;
         }
@@ -3162,7 +3163,7 @@ struct AssistantViewModel::State {
         saved_session_refusal=QObject::tr("The account it belongs to is not recorded.");
         if(automatic && record.value("email").toString().isEmpty()){session_selection_target.clear();return false;}
         const auto expectedEmail=original_session_email(id,record);
-        sessions_loading=true;
+        sessions_loading=true;watch_sessions(SessionWork::Open);
         session_preparation=stage_session_preparation(id,project,record,expectedEmail);
         if(session_preparation)offer_session_preparation();
         return true;
@@ -3257,8 +3258,8 @@ struct AssistantViewModel::State {
         look_for_sessions();
         emit owner.sessionsChanged();
     }
-    void watch_sessions(bool list) {
-        sessions_watch=SessionWatch{session_operation,list};
+    void watch_sessions(SessionWork work) {
+        sessions_watch=SessionWatch{session_operation,work};
         look_for_sessions();
     }
     void look_for_sessions() {
@@ -3285,20 +3286,25 @@ struct AssistantViewModel::State {
         }
         if(!sessions_watch)return;
         const auto watch=*sessions_watch;
-        const bool same=watch.operation==session_operation;
+        const bool same=watch.operation==session_operation,list=watch.work==SessionWork::List;
         if(!sessions_loading) {
             sessions_watch.reset();
-            if(watch.list && !same && sessions_error.isEmpty())wait_for_sessions(false);
+            if(list && !same && sessions_error.isEmpty())wait_for_sessions(false);
             return;
         }
         if(!same) {
-            if(!watch.list)sessions_watch.reset();
+            if(!list)sessions_watch.reset();
             return;
         }
-        if(sessions_answer_comes(watch.list))return;
+        if(sessions_answer_comes(list))return;
         sessions_watch.reset();
-        if(!watch.list) {
-            fail_session_operation(session_operation,{},QObject::tr("The project, the conversation or the account changed before this was done. Refresh the list and try again."));
+        if(!list) {
+            // An archive that was sent may have been done.
+            const bool sent=watch.work==SessionWork::Archive && !std::ranges::any_of(std::as_const(session_requests),
+                [](const SessionRequest& request) {return request.kind=="archive" && request.account_unwritten;});
+            fail_session_operation(session_operation,{},sent?
+                QObject::tr("The project, the conversation or the account changed, so edi cannot tell whether it was archived. Refresh the list to see."):
+                QObject::tr("The project, the conversation or the account changed before this was done. Refresh the list and try again."));
             return;
         }
         session_requests.removeIf([](const auto& entry) {return entry.value().kind=="list";});
@@ -3312,14 +3318,16 @@ struct AssistantViewModel::State {
             return (list?request.kind=="list":(request.kind=="archive" || request.kind=="select-read")) && session_request_current(request);
         });
     }
-    // The titles belong to the account that leaves.
-    void forget_sessions() {
+    // The titles belong to the account that leaves. Where another one is signed in, its own are asked for.
+    void forget_sessions(bool signedIn=false) {
         const bool listed=!session_metadata.isEmpty();
         if(sessions_epoch!=UINT64_MAX)++sessions_epoch;
         session_metadata.clear();sessions_cursor.clear();sessions_seen_cursors.clear();sessions_more=false;
-        if(listed && !sessions_loading && !sessions_wait)sessions_error=QObject::tr("The assistant is not connected. Connect to see the sessions.");
+        if(listed && !signedIn && !sessions_loading && !sessions_wait)sessions_error=QObject::tr("The assistant is not connected. Connect to see the sessions.");
         const QPointer<AssistantViewModel> receiver(&owner);
         sessions.assign({});
+        if(!receiver || receiver->state_.get()!=this)return;
+        if(listed && signedIn)wait_for_sessions(false);
         if(receiver && receiver->state_.get()==this)emit owner.sessionsChanged();
     }
     static QJsonArray session_source_kinds() {
@@ -18620,6 +18628,9 @@ struct AssistantViewModel::State {
             if(!email.isNull() && !email.isString())throw std::runtime_error("The account email could not be read.");
         }
         accountStage("ACCOUNT_IDENTITY_COMPARE");
+        // The rows belong to the account they were listed with, which may have been changed outside edi.
+        const auto listedFor=generic_native.value("account").toObject().value("email").toString();
+        const bool otherPerson=emailProof && !listedFor.isEmpty() && email.toString()!=listedFor;
         if(account_read_check_only) {
             const auto expected=generic_native.value("account").toObject().value("email");
             const bool expectedProof=expected.isString() && !expected.toString().isEmpty();
@@ -18639,6 +18650,8 @@ struct AssistantViewModel::State {
             const bool same=sameUnnamed || (kind==account_kind() && expectedProof && emailProof && email==expected);
             session_account_observation["same_identity"]=same;account_confirmation_pending=false;
             if(!same) {
+                if(otherPerson)forget_sessions(true);
+                if(!publication.input_current())return false;
                 accountStage(kind==account_kind()?"ACCOUNT_CURRENT_MISMATCH":"ACCOUNT_MANAGED_UNAVAILABLE");
                 generic_fail(kind==account_kind()?QObject::tr("This is not the account the conversation started with. Connect with that account to continue."):
                     QObject::tr("The account changed. Sign in with the account the conversation started with; your work is kept."));return false;
@@ -18658,6 +18671,8 @@ struct AssistantViewModel::State {
             return false;
         }
         account_confirmation_pending=false;
+        if(otherPerson)forget_sessions(true);
+        if(!publication.input_current())return false;
         if(session_account_preflight) {
             const auto target=session_account_target;const auto operation=session_account_operation;const auto automatic=session_account_automatic;
             if(operation!=session_operation || session_restore_target!=target) {
@@ -23235,7 +23250,7 @@ void AssistantViewModel::refreshSessions(bool nextPage) {
         if(!original->session_ready()){original->wait_for_sessions(nextPage);return;}
         if(original->session_operation==UINT64_MAX)return;
         ++original->session_operation;
-        original->sessions_loading=true;original->sessions_error.clear();original->sessions_wait.reset();original->watch_sessions(true);
+        original->sessions_loading=true;original->sessions_error.clear();original->sessions_wait.reset();original->watch_sessions(State::SessionWork::List);
         if(!nextPage) {
             if(original->sessions_epoch==UINT64_MAX)throw std::runtime_error("The session browser identity is unavailable");
             ++original->sessions_epoch;original->session_metadata.clear();original->sessions_cursor.clear();original->sessions_seen_cursors.clear();original->sessions_more=false;
@@ -23273,7 +23288,7 @@ void AssistantViewModel::selectSession(const QString& threadId) {
         if(!current())return;
         original->remember_current_session();
         if(!current())return;
-        original->sessions_loading=true;original->sessions_error.clear();original->watch_sessions(false);const auto epoch=original->sessions_epoch;emit sessionsChanged();
+        original->sessions_loading=true;original->sessions_error.clear();original->watch_sessions(State::SessionWork::Open);const auto epoch=original->sessions_epoch;emit sessionsChanged();
         if(!current() || original->sessions_epoch!=epoch)return;
         if(!original->session_ready()){original->fail_session_operation(original->session_operation,threadId,original->session_refusal());return;}
         if(original->account_confirmation_pending) {
@@ -23297,7 +23312,7 @@ void AssistantViewModel::archiveSession(const QString& threadId) {
         if(!original->owned_session(original->session_metadata.value(threadId)))return;
         if(original->session_operation==UINT64_MAX)return;
         ++original->session_operation;
-        original->sessions_loading=true;original->sessions_error.clear();original->watch_sessions(false);const auto epoch=original->sessions_epoch;emit sessionsChanged();
+        original->sessions_loading=true;original->sessions_error.clear();original->watch_sessions(State::SessionWork::Archive);const auto epoch=original->sessions_epoch;emit sessionsChanged();
         if(!current() || original->sessions_epoch!=epoch)return;
         if(!original->session_ready()){original->fail_session_operation(original->session_operation,threadId,original->session_refusal());return;}
         if(!original->owned_session(original->session_metadata.value(threadId)))throw std::runtime_error("The original listed app session changed before Archive");

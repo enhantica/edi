@@ -4750,6 +4750,9 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_catalogue_fullprof.py::t
 0.000	tests/integration/py/test_chart_axis_labels.py::test_data_table_declares_named_component_columns
 UNMEASURED:failed-in-this-run	tests/integration/py/test_chart_axis_labels.py::test_tooltip_and_legend_names_follow_the_axis_vocabulary
 UNMEASURED:awaiting-ci	tests/integration/py/test_ci_platform_shards.py::test_a_qt_file_left_to_a_python_test_is_run_whole_by_it
+UNMEASURED:not-completed-in-this-run	tests/integration/py/test_ci_platform_shards.py::test_an_emptied_list_of_rows_is_a_red_file[tst_scan_axis_sync.qml]
+UNMEASURED:not-completed-in-this-run	tests/integration/py/test_ci_platform_shards.py::test_an_emptied_list_of_rows_is_a_red_file[tst_table_geometry.qml]
+UNMEASURED:not-completed-in-this-run	tests/integration/py/test_ci_platform_shards.py::test_an_emptied_list_of_rows_is_a_red_file[tst_tutorial_navigation.qml]
 0.190	tests/integration/py/test_ci_platform_shards.py::test_crysta_linux_python_fanout_follows_the_shared_table
 UNMEASURED:awaiting-ci	tests/integration/py/test_ci_platform_shards.py::test_crysta_shard_collection_balances_measured_nodes
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_platform_shards.py::test_edi_every_platform_has_its_own_report
@@ -4775,6 +4778,7 @@ UNMEASURED:awaiting-ci	tests/integration/py/test_ci_platform_shards.py::test_the
 UNMEASURED:awaiting-ci	tests/integration/py/test_ci_platform_shards.py::test_the_report_expects_the_assistant_programs_their_step_starts[Linux-push]
 UNMEASURED:awaiting-ci	tests/integration/py/test_ci_platform_shards.py::test_the_report_expects_the_assistant_programs_their_step_starts[macOS-push]
 UNMEASURED:awaiting-ci	tests/integration/py/test_ci_platform_shards.py::test_what_no_job_can_run_is_named_with_its_reason_and_reported
+UNMEASURED:not-completed-in-this-run	tests/integration/py/test_ci_platform_shards.py::test_only_the_checks_of_the_system_tier_have_no_row_in_the_app_tier
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_source_boundary.py::test_cold_and_warm_sdk_handoffs_never_implicitly_save_the_archive_directory
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_source_boundary.py::test_compiler_cache_can_never_restore_entries_from_before_output_checks[actions/wasm-cache/action.yml-ccache-wasm-]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_source_boundary.py::test_compiler_cache_can_never_restore_entries_from_before_output_checks[workflows/ci.yml-ccache-app-]
@@ -242947,6 +242951,7 @@ UNMEASURED:awaiting-ci	tests/integration/py/test_removed_names.py::test_what_lea
 0.000	tests/integration/py/test_report_builder_seams.py::test_cw_d_axis_uses_bragg_law_and_ascending_points
 0.010	tests/integration/py/test_report_builder_seams.py::test_scan_evolution_keeps_extracted_x_numeric_su_and_core_text
 0.000	tests/integration/py/test_report_builder_seams.py::test_tof_d_axis_uses_linear_calibration_with_nonzero_offset
+0.060	tests/integration/py/test_report_calculated_reflections.py::test_report_lists_the_reflections_of_a_pattern_without_data
 UNMEASURED:failed-in-this-run	tests/integration/py/test_report_chart_amendments.py::test_default_pattern_titles_are_coloured_segments_with_unstyled_separators
 0.000	tests/integration/py/test_report_chart_amendments.py::test_palette_rows_are_data_with_default_first_colour_and_valid_hex[False]
 0.000	tests/integration/py/test_report_chart_amendments.py::test_palette_rows_are_data_with_default_first_colour_and_valid_hex[True]
@@ -248493,6 +248498,13 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_sequence_magnetic.p
 0.840	tests/system/py/test_assistant_sequence_magnetic.py::test_single_magnetic_group_keeps_normal_scale_fit
 0.000	tests/system/py/test_assistant_sequence_pbso4_lab.py::test_pbso4_lab_matches_reference_objective
 0.000	tests/system/py/test_assistant_sequence_pbso4_lab.py::test_pbso4_lab_matches_reference_parameters
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_assistant_sequence_recordings.py::test_a_later_end_is_no_worse_than_it_was[pd-neut-cwl_lbco-hrpt]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_assistant_sequence_recordings.py::test_a_later_end_is_no_worse_than_it_was[pd-neut-tof_ferrite-austenite-beer_joint]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_assistant_sequence_recordings.py::test_a_later_end_is_no_worse_than_it_was[pd-neut-tof_si-sepd]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_assistant_sequence_recordings.py::test_a_later_end_is_no_worse_than_it_was[pd-neut-xray-cwl_pbso4-d1a-lab]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_assistant_sequence_recordings.py::test_a_later_end_is_no_worse_than_it_was[pd-xray-cwl_pbso4-lab]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_assistant_sequence_recordings.py::test_a_later_end_is_no_worse_than_it_was[sc-neut-cwl_pr2nio4-5c2]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_assistant_sequence_recordings.py::test_a_later_end_is_no_worse_than_it_was[sc-neut-tof_taurine-senju]
 0.000	tests/system/py/test_assistant_sequence_recordings.py::test_adr_records_provider_as_not_yet_captured[Claude]
 0.000	tests/system/py/test_assistant_sequence_recordings.py::test_adr_records_provider_as_not_yet_captured[GitHub Copilot]
 0.000	tests/system/py/test_assistant_sequence_recordings.py::test_capture_binding_ignores_fit_output_but_binds_analysis_inputs
@@ -248524,6 +248536,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_sequence_magnetic.p
 0.010	tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_inputs_and_engine_report[pd-xray-cwl_pbso4-lab]
 0.000	tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_inputs_and_engine_report[sc-neut-cwl_pr2nio4-5c2]
 0.000	tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_inputs_and_engine_report[sc-neut-tof_taurine-senju]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_assistant_sequence_recordings.py::test_each_later_end_is_named_with_its_excess
 0.000	tests/system/py/test_assistant_sequence_recordings.py::test_report_comparison_refuses_a_bad_numeric_result[nan]
 0.000	tests/system/py/test_assistant_sequence_recordings.py::test_report_comparison_refuses_a_bad_numeric_result[unit-type]
 0.000	tests/system/py/test_assistant_sequence_recordings.py::test_report_comparison_refuses_a_bad_numeric_result[value]
@@ -338125,6 +338138,14 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.p
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_declared_capture_command_freshly_produces_the_required_app_images
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_every_content_image_resolves_distinct_scheme_variants
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_every_image_border_has_a_small_step_in_the_required_direction
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_only_a_listed_picture_goes_without_a_border[listed-but-gone]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_only_a_listed_picture_goes_without_a_border[listed-with-a-border]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_only_a_listed_picture_goes_without_a_border[listed]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_only_a_listed_picture_goes_without_a_border[not-listed]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_only_a_listed_picture_is_taken_by_hand[listed-but-captured]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_only_a_listed_picture_is_taken_by_hand[listed-but-gone]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_only_a_listed_picture_is_taken_by_hand[listed]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_only_a_listed_picture_is_taken_by_hand[not-listed]
 1.630	tests/system/py/test_docs_image_reference.py::test_required_image_slots_and_decoding_reach_the_browser_witness[None]
 1.590	tests/system/py/test_docs_image_reference.py::test_required_image_slots_and_decoding_reach_the_browser_witness[hidden-slot]
 1.580	tests/system/py/test_docs_image_reference.py::test_required_image_slots_and_decoding_reach_the_browser_witness[undecodable-svg]

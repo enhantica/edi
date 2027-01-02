@@ -3721,7 +3721,7 @@ void ApplicationInfo::projectChangesQuestion(const QJSValue& action, const QJSVa
                        !panelUsageTruth(panelUsageRead(frame, asked, "rowsWaiting")) &&
                        !projectFieldIs(frame, "AppState", "waitingDescription", asked);
     projectWrite(frame, "unsavedChanges", "setAside", QJSValue(setAside));
-    projectWrite(frame, "unsavedChanges", "closing", QJSValue(closing));
+    projectWrite(frame, "unsavedChanges", "closeReason", QJSValue(closing));
     projectWrite(frame, "unsavedChanges", "saved", QJSValue(saved));
     const auto previous = assistantContextField(frame, "unsavedChanges", "abandoned");
     projectWrite(frame, "unsavedChanges", "abandoned", consentNull());
@@ -12909,7 +12909,7 @@ QJSValue ApplicationInfo::windowUnsavedText() const {
     const auto f = panelUsageEngine(this);
     if (panelUsageTruth(assistantContextField(f, "unsavedChanges", "setAside")))
         return mainText(f, QT_TRANSLATE_NOOP("Main", "Your own project, set aside for the tutorial, has unsaved changes."));
-    const auto closing = assistantContextField(f, "unsavedChanges", "closing").toString();
+    const auto closing = assistantContextField(f, "unsavedChanges", "closeReason").toString();
     const bool saved = panelUsageTruth(assistantContextField(f, "unsavedChanges", "saved"));
     const char* line = QT_TRANSLATE_NOOP("Main", "The current project <b>%1</b> has unsaved changes.");
     if (closing == QLatin1String("create"))

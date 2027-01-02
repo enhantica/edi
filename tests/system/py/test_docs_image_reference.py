@@ -18,6 +18,33 @@ from tests.fixtures.report_evolution.observe_browser import chromium
 
 ROOT = Path(__file__).resolve().parents[3]
 
+# ADR-0060: the five drawings of the user guide's Concepts page, which have frames of their own.
+# A name says where the light picture is; its dark twin has the same name in `dark/`.
+UNFRAMED = frozenset(
+    f'assets/concepts/{name}'
+    for name in (
+        'data-acquisition_instrument-v2.svg',
+        'data-acquisition_raw-detector.webp',
+        'data-reduction_pattern.webp',
+        'data-analysis_fit.webp',
+        'data-analysis_structure.webp',
+    )
+)
+# ADR-0060: the pictures of a live conversation with the assistant, taken by hand.
+TAKEN_BY_HAND = frozenset(
+    f'assets/gui/assistant/assistant-{name}.webp'
+    for name in (
+        'approve',
+        'ask',
+        'connect',
+        'fitted',
+        'panel',
+        'question',
+        'ready',
+        'result',
+    )
+)
+
 
 def reference(name):
     spec = importlib.util.spec_from_file_location(
@@ -112,6 +139,22 @@ def asset(site, source, prefix):
     return path
 
 
+def picture(path, site):
+    """A built picture's place in the site, the same for both of its variants."""
+    parts = path.relative_to(site).parts
+    return '/'.join(part for part in parts[:-1] if part != 'dark') + '/' + parts[-1]
+
+
+def shown_pictures(images):
+    """The places of the content pictures that a reader sees, for each scheme."""
+    site, prefix, rows = images
+    shown = {'light': set(), 'dark': set()}
+    for row in figures(rows):
+        if row['visible']:
+            shown[row['theme']].add(picture(asset(site, row['source'], prefix), site))
+    return shown
+
+
 def portraits(rows):
     """The photo and the contributors' pictures on the About page (ADR-0092)."""
     return [
@@ -186,14 +229,27 @@ def test_every_content_image_resolves_distinct_scheme_variants(images):
         )
 
 
-def test_every_image_border_has_a_small_step_in_the_required_direction(images):
-    rows = figures(images[2])
+def check_borders(images, unframed):
+    site, prefix, rows = images
+    for theme, shown in shown_pictures(images).items():
+        gone = sorted(unframed - shown)
+        assert not gone, (
+            'ADR-0060: each picture on the list of those without a border is still shown, '
+            f'else its name leaves the list; not shown in the {theme} scheme: {gone}'
+        )
     colours = defaultdict(lambda: defaultdict(set))
-    for row in rows:
+    for row in figures(rows):
         if not row['visible']:
             continue
+        place = picture(asset(site, row['source'], prefix), site)
+        if place in unframed:
+            assert row['borderWidth'] == 0, (
+                f'ADR-0060: {place} has a frame of its own and no border of the site'
+            )
+            continue
         assert row['borderWidth'] > 0 and row['borderAlpha'] > 0, (
-            'Every content image must have a visible computed border in its active scheme'
+            'Every content image must have a visible computed border in its active scheme: '
+            f'{place} on {row["document"]}, {row["theme"]}'
         )
         colours[row['document'], row['key']][row['theme']].add(tuple(row['border']))
         border, page = luminance(row['border']), luminance(row['page'])
@@ -210,7 +266,32 @@ def test_every_image_border_has_a_small_step_in_the_required_direction(images):
         )
 
 
-def capture_plan(images):
+def test_every_image_border_has_a_small_step_in_the_required_direction(images):
+    check_borders(images, UNFRAMED)
+
+
+@pytest.mark.parametrize(
+    ('unframed', 'refusal'),
+    [
+        (('diagram.png',), None),
+        ((), r'visible computed border.*assets/gui/diagram\.png'),
+        (('diagram.png', 'gone.png'), r'not shown.*assets/gui/gone\.png'),
+        (('diagram.png', 'ordinary.png'), r'assets/gui/ordinary\.png has a frame of its own'),
+    ],
+    ids=['listed', 'not-listed', 'listed-but-gone', 'listed-with-a-border'],
+)
+def test_only_a_listed_picture_goes_without_a_border(tmp_path, unframed, refusal):
+    site, _, _ = reference('build').build(tmp_path, 'unframed-svg')
+    witness = observe_site(site, tmp_path)
+    listed = frozenset(f'assets/gui/{name}' for name in unframed)
+    if refusal:
+        with pytest.raises(AssertionError, match=refusal):
+            check_borders(witness, listed)
+    else:
+        check_borders(witness, listed)
+
+
+def capture_plan(images, by_hand=TAKEN_BY_HAND):
     site, prefix, rows = images
     rows = figures(rows)
     path = Path(
@@ -230,18 +311,58 @@ def capture_plan(images):
     required = {
         (row['theme'], asset(site, row['source'], prefix)) for row in rows if row['visible']
     }
-    assert required <= declared, (
-        'The capture command manifest must include every built content image in both themes'
-    )
+    missing = {'light': set(), 'dark': set()}
+    for theme, path in required - declared:
+        missing[theme].add(picture(path, site))
+    for theme, shown in shown_pictures(images).items():
+        gone = sorted(by_hand - shown)
+        assert not gone, (
+            'ADR-0060: each picture on the list of those taken by hand is still shown, '
+            f'else its name leaves the list; not shown in the {theme} scheme: {gone}'
+        )
+        assert missing[theme] == by_hand, (
+            'The capture command manifest must include every built content image in both themes '
+            f'but those taken by hand (ADR-0060). In the {theme} scheme, '
+            f'neither taken by the command nor on the list: {sorted(missing[theme] - by_hand)}; '
+            f'on the list, yet taken by the command: {sorted(by_hand - missing[theme])}'
+        )
     return manifest, {
         (theme, path.relative_to(site).as_posix())
-        for theme, path in required
+        for theme, path in required & declared
         if path.relative_to(site).as_posix().startswith('assets/gui/')
     }
 
 
 def test_capture_command_manifest_covers_every_theme_image(images):
     capture_plan(images)
+
+
+@pytest.mark.parametrize(
+    ('left_out', 'by_hand', 'refusal'),
+    [
+        (('diagram.png',), ('diagram.png',), None),
+        (('diagram.png',), (), r'nor on the list: .*assets/gui/diagram\.png.*; on'),
+        ((), ('diagram.png',), r'yet taken by the command: .*assets/gui/diagram\.png'),
+        (('diagram.png',), ('diagram.png', 'gone.png'), r'not shown.*assets/gui/gone\.png'),
+    ],
+    ids=['listed', 'not-listed', 'listed-but-captured', 'listed-but-gone'],
+)
+def test_only_a_listed_picture_is_taken_by_hand(tmp_path, left_out, by_hand, refusal):
+    site, _, manifest = reference('build').build(tmp_path)
+    manifest['images'] = [
+        row for row in manifest['images'] if Path(row['path']).name not in left_out
+    ]
+    (site / 'assets/capture-manifest.json').write_text(json.dumps(manifest), encoding='utf-8')
+    witness = observe_site(site, tmp_path)
+    listed = frozenset(f'assets/gui/{name}' for name in by_hand)
+    if refusal:
+        with pytest.raises(AssertionError, match=refusal):
+            capture_plan(witness, listed)
+    else:
+        _, captured = capture_plan(witness, listed)
+        assert captured == {(row['theme'], row['path']) for row in manifest['images']}, (
+            'The capture command still has to make every picture that is not taken by hand'
+        )
 
 
 def test_declared_capture_command_freshly_produces_the_required_app_images(images, tmp_path):
@@ -290,7 +411,7 @@ def test_required_image_slots_and_decoding_reach_the_browser_witness(tmp_path, f
             test_every_content_image_resolves_distinct_scheme_variants(witness)
     else:
         test_every_content_image_resolves_distinct_scheme_variants(witness)
-        test_every_image_border_has_a_small_step_in_the_required_direction(witness)
+        check_borders(witness, frozenset())
         assert all('hero' not in row['source'] for row in witness[2]), (
             'The valid landing hero control must use ordinary asset names'
         )

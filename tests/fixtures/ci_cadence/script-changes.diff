@@ -20,7 +20,7 @@
 +python tools/ci/cpp_outcomes.py record "$TREE/edi_tests.outcomes" 'cpp unit' || failed=1
 @@ -56 +57,3 @@
 -if [ "$status" -ne 0 ]; then
-+if [ "$status" -ne 0 ] && python tools/ci/cpp_outcomes.py known "$TREE/edi_tests.outcomes"; then
++if [ "$status" -ne 0 ] && python tools/ci/cpp_outcomes.py known "$TREE/edi_tests.outcomes" "$status"; then
 +    echo "cpp-test: edi_tests exited $status, every failed case a known red here"
 +elif [ "$status" -ne 0 ]; then
 @@ -76 +79,3 @@
@@ -30,7 +30,7 @@
 +    python tools/ci/cpp_outcomes.py record "$TREE/edi_integration_tests.outcomes" 'cpp integration' || failed=1
 @@ -78 +83,3 @@
 -    if [ "$istatus" -ne 0 ]; then
-+    if [ "$istatus" -ne 0 ] && python tools/ci/cpp_outcomes.py known "$TREE/edi_integration_tests.outcomes"; then
++    if [ "$istatus" -ne 0 ] && python tools/ci/cpp_outcomes.py known "$TREE/edi_integration_tests.outcomes" "$istatus"; then
 +        echo "cpp-test: edi_integration_tests exited $istatus, every failed case a known red here"
 +    elif [ "$istatus" -ne 0 ]; then
 --- tools/ci/crysta_sdk.py

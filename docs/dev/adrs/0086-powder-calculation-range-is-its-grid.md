@@ -16,7 +16,7 @@ The range is the grid. Its minimum and maximum are the grid's first and last poi
 
 ## Consequences
 
-Nothing outside the model holds a range, so a copied or reloaded experiment has the same range as the original. A value typed between grid points is not kept: setting a smaller step afterwards starts from the last point, not from the value typed.
+Nothing outside the model holds a range, so a copied or reloaded experiment has the same range as the original. The file holds the range and not the calculation made over it; the app still lists the reflections of that calculation, as for a measured pattern. A value typed between grid points is not kept: setting a smaller step afterwards starts from the last point, not from the value typed.
 
 ## Alternatives considered
 

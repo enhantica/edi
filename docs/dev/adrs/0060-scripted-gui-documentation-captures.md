@@ -86,4 +86,8 @@ several receipts it estimates their merge, and with `--split-at` the two parts o
   [app/docs/README.md](../../../app/docs/README.md).
 - A plan selects its example with one `EXAMPLE_ID`. The creation plan supports one structure and one constant-wavelength
   powder experiment with measured data; other cases refuse with a reason.
+- Every content picture of the site has a thin border, lighter or darker than the page with its theme, except the five
+  drawings of the user guide's Concepts page, which have frames of their own.
+- One command, `tools/docs/capture_all.py`, takes every app picture of the site again, except those in
+  `assets/gui/assistant`: they show a live conversation and are taken by hand when the look of the app changes.
 - Option lists and icon names in the docs come from the app, so the docs cannot list options the app does not offer.
