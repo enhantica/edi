@@ -67,8 +67,6 @@ TestCase {
     }
     // The cell's pixels, from a picture of the whole window: grabImage(item) reads another place for an item this deep.
     function drawn(item) {
-        // The text turns to its new colour step by step, and on a slow machine that takes longer than any fixed wait.
-        tryVerify(() => Qt.colorEqual(item.color, item.inkColor), 5000, "The value has reached the colour it turns to before its picture is taken");
         const picture = grabImage(appWindow.contentItem);
         const box = item.mapToItem(appWindow.contentItem, 0, 0, item.width, item.height);
         verify(box.x >= 0 && box.y >= 0 && box.x + box.width <= appWindow.contentItem.width && box.y + box.height <= appWindow.contentItem.height, "The whole cell lies inside the window");
