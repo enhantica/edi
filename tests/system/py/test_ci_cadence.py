@@ -8,12 +8,13 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tomllib
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from functools import cache
 from operator import itemgetter
 from pathlib import Path
@@ -1527,20 +1528,36 @@ def native_scan_save_identity_faults(report, function, location, error, detail):
 def check_native_scan_save_outcomes(tmp_path):
     function = 'magneticScaleFollowsAHeldNuclearScale'
     node = f'app/tests/scan_save_tests.cpp::ScanSaveTests::{function}'
+    # Before: this read the one entry the list held, and that failure is repaired. After: the list
+    # holds none, so the real one excuses nothing, and a list of the test's own keeps the entry.
     registered = [
-        row
+        row['nodeid']
         for row in tomllib.loads((ROOT / 'tools/ci/known-reds.toml').read_text())['test']
         if row['nodeid'].startswith('app/tests/scan_save_tests.cpp::')
     ]
-    assert [row['nodeid'] for row in registered] == [node], (
-        f'The native scan/save registry requires review: {[row["nodeid"] for row in registered]}'
+    assert not registered, f'The native scan/save registry requires review: {registered}'
+    location = 'app/tests/scan_save_tests.cpp(2843)'
+    error = (
+        "'std::abs(magnetic->value.get() - follows) < 1e-12 * std::abs(follows)' returned FALSE."
     )
-    (row,) = registered
-    assert row['platforms'] == ['Linux'], 'The native scan/save exception is Linux only'
-    location, error = row['error'].split(' ', 1)
+    detail = '(0.0029297)'
+    wrappers = tmp_path / 'scan-save-wrapper'
+    wrappers.mkdir()
+    for source in (ROOT / 'tools/ci').glob('*.py'):
+        shutil.copy2(source, wrappers / source.name)
+    (wrappers / 'known-reds.toml').write_text(
+        '[[test]]\n'
+        f'nodeid = "{node}"\n'
+        'platforms = ["Linux"]\n'
+        'owner = "edi"\n'
+        'reason = "An entry of this test."\n'
+        f'expires = {datetime.now(UTC).date() + timedelta(days=10)}\n'
+        f'error = "{location} {error}"\n'
+        f'message_contains = "{detail}"\n'
+        'issue = "1"\n'
+    )
     failure = (
-        f'FAIL!  : ScanSaveTests::{function}() {error} {row["message_contains"]}\n'
-        f'   Loc: [/checkout/{location}]\n'
+        f'FAIL!  : ScanSaveTests::{function}() {error} {detail}\n   Loc: [/checkout/{location}]\n'
     )
     scan_end = (
         'Totals: 99 passed, 1 failed, 0 skipped, 0 blacklisted, 20ms\n'
@@ -1551,16 +1568,14 @@ def check_native_scan_save_outcomes(tmp_path):
         'Totals: 7 passed, 0 failed, 0 skipped, 0 blacklisted, 2ms\n'
         '********* Finished testing of SetAsideFolderTests *********\n'
     )
-    active_exception = sys.platform == 'linux' and datetime.now(UTC).date() < row['expires']
+    active_exception = sys.platform == 'linux'
     complete = failure + scan_end + companion + companion_end
     extra_red = failure.replace(function, 'unregisteredFailure') + complete.replace(
         '99 passed, 1 failed', '98 passed, 2 failed'
     )
     cases = (
         ('registered red only', complete, 1, 0 if active_exception else 1),
-        *native_scan_save_identity_faults(
-            complete, function, location, error, row['message_contains']
-        ),
+        *native_scan_save_identity_faults(complete, function, location, error, detail),
         ('unregistered extra failure', extra_red, 2, 2),
         (
             'missing companion suite despite two totals',
@@ -1576,7 +1591,7 @@ def check_native_scan_save_outcomes(tmp_path):
         ),
     )
 
-    def check(number, case):
+    def check(number, case, tools=wrappers):
         label, report, status, expected = case
         native = tmp_path / f'scan-save-{number}'
         # a71c87f80: the wrapper asks the program for its cases before it runs them.
@@ -1587,7 +1602,7 @@ def check_native_scan_save_outcomes(tmp_path):
         )
         native.chmod(0o755)
         run = subprocess.run(
-            [sys.executable, str(ROOT / 'tools/ci/scan_save_outcomes.py'), str(native)],
+            [sys.executable, str(tools / 'scan_save_outcomes.py'), str(native)],
             capture_output=True,
             text=True,
             timeout=10,
@@ -1601,6 +1616,9 @@ def check_native_scan_save_outcomes(tmp_path):
 
     with ThreadPoolExecutor(4) as pool:
         list(pool.map(check, range(len(cases)), cases))
+    check(
+        len(cases), ('a failure the shipped list does not hold', complete, 1, 1), ROOT / 'tools/ci'
+    )
 
 
 @pytest.mark.parametrize('event', ['pull_request', 'push', 'schedule', 'workflow_dispatch'])
