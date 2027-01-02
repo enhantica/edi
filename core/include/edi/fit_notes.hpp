@@ -64,7 +64,7 @@ private:
 
 /// One note below the tables of a fit's results: "Not physical: B of Si is -1.08(19). …".
 struct FitNote {
-    std::string kind;     ///< `not_physical`, `held` or `not_determined`
+    std::string kind;     ///< `not_physical`, `held`, `not_determined` or `start`
     std::string title;    ///< "Not physical"
     std::string text;     ///< what follows the title
     bool serious = false; ///< red; else amber
