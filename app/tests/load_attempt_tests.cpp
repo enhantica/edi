@@ -11753,10 +11753,11 @@ private slots:
         QFETCH(QString, state);
         QFETCH(QRect, opens);
         QFETCH(QRect, normal);
+        // Before the engine, which writes the window's size once more as it goes.
+        const auto forget = qScopeGuard([] { keepWindow({}, {}, {}); });
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
         keepWindow(QRect(0, 0, 800, 800), kept, state);
-        const auto forget = qScopeGuard([] { keepWindow({}, {}, {}); });
         WindowSizes seen;
         QCoreApplication::instance()->installEventFilter(&seen);
         engine.loadFromModule("edi.app", "Main");
@@ -11786,10 +11787,11 @@ private slots:
     void enlargedWindowKeepsItsOldSize() {
         QFETCH(bool, full);
         QFETCH(int, late);
+        // Before the engine, which writes the window's size once more as it goes.
+        const auto forget = qScopeGuard([] { keepWindow({}, {}, {}); });
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
         keepWindow(QRect(0, 0, 800, 800), QRect(40, 30, 620, 560), {});
-        const auto forget = qScopeGuard([] { keepWindow({}, {}, {}); });
         engine.loadFromModule("edi.app", "Main");
         QVERIFY(!engine.rootObjects().isEmpty());
         auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
@@ -11810,10 +11812,11 @@ private slots:
     }
     // A window that a person made as large as the screen is kept with that size.
     void windowFillingTheScreenIsKeptAtClosing() {
+        // Before the engine, which writes the window's size once more as it goes.
+        const auto forget = qScopeGuard([] { keepWindow({}, {}, {}); });
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
         keepWindow(QRect(0, 0, 800, 800), QRect(40, 30, 620, 560), {});
-        const auto forget = qScopeGuard([] { keepWindow({}, {}, {}); });
         engine.loadFromModule("edi.app", "Main");
         QVERIFY(!engine.rootObjects().isEmpty());
         auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
@@ -11827,10 +11830,11 @@ private slots:
     }
     // A window as large as the screen, dragged from a larger one, hangs over the edge: its place there is kept.
     void largeWindowOverTheEdgeKeepsItsPlace() {
+        // Before the engine, which writes the window's size once more as it goes.
+        const auto forget = qScopeGuard([] { keepWindow({}, {}, {}); });
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
         keepWindow(QRect(0, 0, 800, 800), QRect(40, 30, 620, 560), {});
-        const auto forget = qScopeGuard([] { keepWindow({}, {}, {}); });
         engine.loadFromModule("edi.app", "Main");
         QVERIFY(!engine.rootObjects().isEmpty());
         auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
