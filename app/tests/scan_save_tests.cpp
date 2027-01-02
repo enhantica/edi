@@ -692,10 +692,37 @@ private slots:
         QVERIFY(refused({{start + "hrpt.background.3 ", start + "hrpt.background.3x "}}).find("'hrpt.background.3x' names no _fit_parameter row") != std::string::npos);
         const std::pair<std::string, std::string> gone{"\nhrpt.background.3.intensity ", "\nhrpt.background.99.intensity "};
         QCOMPARE(named({gone}), lost);
-        // A start value of nothing is a typing error, also beside a parameter that is gone, and so is a row left of a start
-        // value whose own loop was deleted.
+        // A point's name is free, so a misspelt one cannot be told from a point that was removed: the project opens and names
+        // the row it left out. One that the fit's list explains is not named.
         const std::string starts = "_fit_parameter.start_tied\n";
-        QVERIFY(refused({gone, {starts + "hrpt.background.3 ", starts + "hrpt.background.5x "}}).find("_fit_parameter row 'hrpt.background.5x' names no parameter") != std::string::npos);
+        const auto said = [&](const Changes& changes) {
+            std::string all;
+            (void)edi::load_project(edited(changes), edi::WarningSink([&all](const std::string& message) { all += message + "\n"; }));
+            return all;
+        };
+        const Changes misspelt{gone, {starts + "hrpt.background.3 ", starts + "hrpt.background.5x "}};
+        QCOMPARE(named(misspelt), lost);
+        QVERIFY(said(misspelt).find("Left out of _fit_parameter in analysis.edi, as the project has no such parameter: 'hrpt.background.5x'. ") != std::string::npos);
+        QVERIFY(said({gone, {starts + "hrpt.background.3 ", starts + "hrpt.background.99 "}}).find("Left out") == std::string::npos);
+        // The Text tab shows no row of what was gone, so there the same row was typed.
+        {
+            const edi::Project open = edi::load_project(folder, quiet);
+            std::string text;
+            for (const auto& [name, held] : edi::project_edi_files(open))
+                if (name == "analysis/analysis.edi") text = held;
+            const std::string row = starts + "hrpt.background.3 ";
+            const std::size_t at = text.find(row);
+            QVERIFY(at != std::string::npos);
+            text.replace(at, row.size(), starts + "hrpt.background.5x ");
+            std::string error;
+            try {
+                (void)edi::project_with_file_text(open, "analysis/analysis.edi", text, quiet);
+            } catch (const std::exception& problem) {
+                error = problem.what();
+            }
+            QVERIFY2(error.find("_fit_parameter row 'hrpt.background.5x' names no parameter") != std::string::npos, error.c_str());
+        }
+        // A row left of a start value whose own loop was deleted is a typing error.
         std::ifstream in(folder + "/analysis/analysis.edi");
         const std::string saved{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
         const std::size_t loop = saved.find("loop_\n_fit_parameter.id\n");
