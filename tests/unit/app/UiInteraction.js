@@ -29,6 +29,13 @@ function readinessDeadline(testCase, timeout, description) {
     };
 }
 
+// Qt asks a condition once more after it was met, and judges that second answer. A condition that waits for a frame
+// of its own can miss the second frame on a busy machine, so this one keeps its first yes.
+function kept(condition) {
+    let met = false;
+    return () => met || (met = Boolean(condition()));
+}
+
 function waitForWorkflowPage(testCase, window, advanceClock = null, timeLeft = ms => ms, limit = 5000) {
     testCase.tryVerify(() => {
         if (advanceClock)

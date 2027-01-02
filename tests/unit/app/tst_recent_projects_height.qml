@@ -58,7 +58,7 @@ TestCase {
                     removeX: remove.mapToItem(table, 0, 0).x};
         }
         let drawn = null;
-        tryVerify(() => {
+        tryVerify(Ui.kept(() => {
             const before = iconLayout();
             const remaining = end - Date.now();
             if (!before || remaining <= 0 || isPolishScheduled(table))
@@ -71,7 +71,7 @@ TestCase {
                    drawn.status === before.status && drawn.remove === before.remove &&
                    Math.abs(drawn.statusX - before.statusX) <= 0.5 &&
                    Math.abs(drawn.removeX - before.removeX) <= 0.5;
-        }, 5000, "Recent projects draws its status and remove controls at their settled column positions");
+        }), 5000, "Recent projects draws its status and remove controls at their settled column positions");
         const status = drawn.status;
         verify(drawn.statusX < drawn.removeX, "The status icon precedes the remove control");
         verify(status.toolTip.length > 0, "The headerless status remains explained by its tooltip");

@@ -112,7 +112,7 @@ TestCase {
     function settledFrame(item) {
         const view = app.contentItem;
         let previous, result;
-        tryVerify(() => {
+        tryVerify(Ui.kept(() => {
             app.update();
             if (!waitForRendering(view, 150))
                 return false;
@@ -128,7 +128,7 @@ TestCase {
             const stable = crop === previous;
             previous = crop;
             return stable;
-        }, 3000, "The composed value stays at rest across two frames");
+        }), 3000, "The composed value stays at rest across two frames");
         return result;
     }
 
@@ -192,8 +192,8 @@ TestCase {
                   "The actual window holds the requested width and settled layout: " + data.width);
         showSidebar();
         Ui.expandGroup(test, Probe, app, "group.datasets");
-        const table = Ui.find(Ui.page(app), "datasets.list", true);
-        verify(table !== null, "The Datasets group owns the real table at " + data.width);
+        let table = null;
+        tryVerify(() => (table = Ui.find(Ui.page(app), "datasets.list", true)) !== null, 2000, "The Datasets group owns the real table at " + data.width);
         let row, labels;
         tryVerify(() => {
             row = table.itemAtIndex(0);
@@ -216,12 +216,12 @@ TestCase {
             return Ui.visiblePointerPoint(app, item, {x: 1, y: 1}) !== null &&
                    Ui.visiblePointerPoint(app, item, {x: item.width - 1, y: item.height - 1}) !== null;
         });
-        tryVerify(() => {
+        tryVerify(Ui.kept(() => {
             if (!settledRow())
                 return false;
             app.update();
             return waitForRendering(row, 150) && settledRow();
-        }, 5000, "The Name and both extracted cells are wholly exposed in the settled Datasets frame: " + data.width);
+        }), 5000, "The Name and both extracted cells are wholly exposed in the settled Datasets frame: " + data.width);
         const ink = labels.map(label => actualInk(label, row));
         const issues = [];
         const authored = stem + "0";
