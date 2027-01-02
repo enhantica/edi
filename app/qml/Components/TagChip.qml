@@ -43,7 +43,9 @@ Rectangle {
 
         anchors.horizontalCenter: parent.horizontalCenter
         height: parent.height
-        implicitWidth: (glyph.visible ? glyph.implicitWidth + AppSizes.fieldSpacing / 2 : 0) + word.implicitWidth
+        // By the icon's text, not its visibility: a chip measured out of sight (TagRowsWidth) is as wide as one drawn.
+        readonly property real iconRoom: glyph.text !== "" ? glyph.implicitWidth + AppSizes.fieldSpacing / 2 : 0
+        implicitWidth: iconRoom + word.implicitWidth
 
         EaElements.Label {
             id: glyph
@@ -65,7 +67,7 @@ Rectangle {
         }
         EaElements.Label {
             id: word
-            x: glyph.visible ? glyph.implicitWidth + AppSizes.fieldSpacing / 2 : 0
+            x: content.iconRoom
             y: chip.snap(content.height / 2 - (baselineOffset - capital.tightBoundingRect.height / 2), 1)
             topPadding: 0
             bottomPadding: 0
