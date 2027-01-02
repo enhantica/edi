@@ -338117,6 +338117,14 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.p
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_declared_capture_command_freshly_produces_the_required_app_images
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_every_content_image_resolves_distinct_scheme_variants
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_every_image_border_has_a_small_step_in_the_required_direction
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_only_a_listed_picture_goes_without_a_border[listed-but-gone]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_only_a_listed_picture_goes_without_a_border[listed-with-a-border]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_only_a_listed_picture_goes_without_a_border[listed]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_only_a_listed_picture_goes_without_a_border[not-listed]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_only_a_listed_picture_is_taken_by_hand[listed-but-captured]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_only_a_listed_picture_is_taken_by_hand[listed-but-gone]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_only_a_listed_picture_is_taken_by_hand[listed]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_only_a_listed_picture_is_taken_by_hand[not-listed]
 1.630	tests/system/py/test_docs_image_reference.py::test_required_image_slots_and_decoding_reach_the_browser_witness[None]
 1.590	tests/system/py/test_docs_image_reference.py::test_required_image_slots_and_decoding_reach_the_browser_witness[hidden-slot]
 1.580	tests/system/py/test_docs_image_reference.py::test_required_image_slots_and_decoding_reach_the_browser_witness[undecodable-svg]

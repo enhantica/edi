@@ -48,6 +48,11 @@ def build(root, fault=None):
     season.parent.mkdir(parents=True)
     season.write_bytes(png((200, 40, 40)))
     hidden = 'figure.ed-landing__preview {display:none}' if fault == 'hidden-slot' else ''
+    frame = (
+        ''
+        if fault == 'unframed-svg'
+        else '<rect class="gui-image-frame" width="101" height="51"/>'
+    )
     html = (
         """<html><head><link rel="canonical" href="https://example.invalid/"></head>
 <body data-md-color-scheme="default"><style>
@@ -73,7 +78,9 @@ body[data-md-color-scheme=slate] [data-theme=light] {display:none}
 </figure><figure><svg width="102" height="52">
 <image data-theme="light" href="assets/gui/diagram.png" width="100" height="50"/>
 <image data-theme="dark" href="assets/gui/dark/diagram.png" width="100" height="50"/>
-<rect class="gui-image-frame" width="101" height="51"/>
+"""
+        + frame
+        + """
 </svg></figure></article></main></body></html>"""
     )
     (site / 'index.html').write_text(html, encoding='utf-8')
