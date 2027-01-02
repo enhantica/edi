@@ -808,3 +808,14 @@ MIGRATIONS[
     SCAN_TIME + 'test_adaptive_162_file_end_to_end_time_is_within_five_percent_of_c22_t26'
 ] = [SCAN_RELEASE]
 MIGRATIONS[SCAN_PAIR.format('no-reset')] = [SCAN_PAIR.format('second-interval')]
+
+# crysta comes from its public releases (ADR-0148). Before: the workflow that built a new crysta
+# commit read the pin. After: the installers, which ask for that commit's archives, read it.
+PINS = (
+    'tests/system/py/test_e09_t75_round3_pins.py::'
+    'test_effective_pin_admission_agrees_through_each_public_consumer'
+)
+MIGRATIONS.update({
+    f'{PINS}[{accident}-updater]': [f'{PINS}[{accident}-installer]']
+    for accident in ('canonical', 'wrong-table', 'extra-table', 'invalid-toml')
+})

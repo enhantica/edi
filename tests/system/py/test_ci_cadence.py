@@ -742,6 +742,7 @@ def test_bootstrap_migrations_refuse_each_missing_tool_witness(tool):
         'scan-time-old-record',
         'scan-time-old-pair',
         'scan-time-second-interval',
+        *[f'pin-reader-{name}' for name in ('canonical', 'wrong-table', 'extra-table', 'invalid')],
     ],
 )
 def test_inventory_migration_refuses_every_dropped_successor(retired):
@@ -1192,6 +1193,10 @@ def test_linux_keeps_frozen_groups_and_gate_commands(event):
             assert system_job_budget_errors(damaged) == [
                 f'{name}: Override control: JOB_MINUTES must stay {minutes}'
             ], 'A step cannot restore a stale test budget despite correct job fields'
+    archive = workflow['jobs']['crysta-sdk']
+    assert archive['uses'] == './.github/workflows/crysta-archives.yml', (
+        'The full edi cadence consumes the published engine build and observer qualification'
+    )
     for file, job, title, command in OWN_STEPS:
         steps = document(ROOT / '.github/workflows' / file)['jobs'][job]['steps']
         found = [step for step in steps if step.get('name') == title]
@@ -1832,10 +1837,17 @@ def test_linux_source_guard_reaches_task_and_script_replacement(event, damage):
             assert extension != baseline and retains_work(path, baseline, extension), (
                 'An added macOS alias is admitted in the original mapping layout too'
             )
-            # Before: the script of 26.20. After: with the one input script-changes.diff names.
-            named = "    'tools/ci/compile_large.py',\n"
-            assert candidate.count(named) == path.endswith('.py'), (
-                'Only the native build lists the step for the large files as an input'
+            # Before: the script of 26.20. After: with the one line script-changes.diff names.
+            named = {
+                'tools/ci/edi_native.py': "    'tools/ci/compile_large.py',\n",
+                'tools/ci/build-crysta.sh': (
+                    '  [ -n "${CI:-}" ] || '
+                    'python tools/ci/crysta_archives.py desk "$PLATFORM" >&2\n'
+                ),
+            }[path]
+            assert candidate.count(named) == 1, (
+                'The native build lists the step for the large files as an input, and only a desk '
+                'downloads the archives of the pinned crysta commit'
             )
             unchanged = candidate.replace(named, '')
             retired = without_retired_app_aliases(path, unchanged)
@@ -1861,9 +1873,19 @@ def test_linux_source_guard_reaches_task_and_script_replacement(event, damage):
                     'A macOS alias cannot hide reduced Linux mapping, acquisition, ownership, '
                     'provenance, import qualification or artifact restore work'
                 )
-                assert not retains_work(path, baseline, sources[path]), (
+                assert not retains_work(path, baseline, unchanged.replace(old, new)), (
                     'The platform source comparison itself rejects each reduced operation'
                 )
+            if path.endswith('.sh'):
+                for line in (
+                    named.replace('[ -n "${CI:-}" ] || ', ''),
+                    named.replace(' >&2', ' >&2 || true'),
+                    named.replace('"$PLATFORM"', 'linux-64'),
+                ):
+                    sources[path] = candidate.replace(named, line)
+                    assert linux_closure_errors(SHIPPED, manifest, sources.__getitem__, event), (
+                        'A CI job takes only the archive that was handed to it, and a desk its own'
+                    )
             sources[path] = candidate
 
     assert linux_closure_errors(SHIPPED, manifest, sources.__getitem__, event), (
@@ -2304,7 +2326,12 @@ def test_catalogue_task_additions_cannot_replace_or_reorder_existing_work():
 
 
 def test_a_named_script_change_admits_no_other_line():
-    for path in ('tools/ci/cpp-test.sh', 'tools/ci/crysta_sdk.py', 'tools/ci/edi_native.py'):
+    for path in (
+        'tools/ci/build-crysta.sh',
+        'tools/ci/cpp-test.sh',
+        'tools/ci/crysta_sdk.py',
+        'tools/ci/edi_native.py',
+    ):
         accepted = SHIPPED['execution_sources'][path]
         actual = (ROOT / path).read_text(encoding='utf-8')
         assert named_script_change(path, accepted, actual), (

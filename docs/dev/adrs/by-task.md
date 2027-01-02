@@ -202,7 +202,7 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
     - Rule: The items. `_surface_roughness.type` is `none`, `suortti` or `pitschke`.
 - **[0171](0171-auto-fit.md) Auto fit** (Accepted; built: yes)
     - Read when you change what Auto fit frees, in which order, what it keeps, holds or gives up, or how it ends
-    - Rule: Auto fit decides what the measured data can decide.
+    - Rule: Auto fit decides what the data can decide.
 
 ## Fitting
 
@@ -247,7 +247,7 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
     - Rule: the staged and the plain fit judge a value by one check each, and which parameters a fit varied is read from the list that fit wrote, never derived later.
 - **[0171](0171-auto-fit.md) Auto fit** (Accepted; built: yes)
     - Read when you change what Auto fit frees, in which order, what it keeps, holds or gives up, or how it ends
-    - Rule: Auto fit decides what the measured data can decide.
+    - Rule: Auto fit decides what the data can decide.
 
 ## Scans and joint fits
 
@@ -391,7 +391,7 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
     - Rule: a new fixed label has a row in `app/data/labels.tsv` and shows through `AdaptiveLabel` (a table header through `HeaderLabel`); a short form is entered in the registry, never as a literal at the call site. ...
 - **[0105](0105-declared-columns.md) Declared columns** (Accepted; built: partly)
     - Read when you add a table or a column to the app's sidebar
-    - Rule: a new sidebar table declares a kind for every column and, for each text column, the model role it shows (`DataTable.columnTexts`); a column that cannot name one says why in a comment.
+    - Rule: a new sidebar table declares a kind for every column and, for each text column, the model role or the function of the row it shows (`DataTable.columnTexts`); a column that cannot name one says why in a comment.
 - **[0117](0117-seasonal-home-decorations.md) Seasonal Home decorations** (Accepted; built: yes)
     - Read when you add or change a seasonal decoration of the Home page
     - Rule: Seasons are dated ranges on the Copenhagen calendar.
@@ -583,7 +583,7 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
     - Rule: All product resource families use one CMake byte serializer.
 - **[0083](0083-edi-builds-crysta-in-its-own-ci.md) edi builds crysta's SDK in its own CI** (Accepted; built: partly)
     - Read when you change how edi's CI builds the engine, moves its pinned commit, or stores and prints its build output
-    - Rule: an edi job or product that needs crysta takes the SDK and source of the pinned commit from the crysta-sdk workflow; it neither downloads crysta builds nor clones crysta.
+    - Rule: an edi job or product that needs crysta takes the archive of the pinned commit from its public release and reads the source only through `.github/actions/crysta-source`.
 - **[0091](0091-code-signing.md) Code signing and notarisation on macOS and Windows** (Accepted; built: yes)
     - Read when you add a program, library or download that must be signed, or change the signing in the release
     - Rule: Identity. The app is signed as the European Spallation Source:
@@ -599,15 +599,15 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
 - **[0111](0111-updates-carry-only-changed-components.md) Updates carry only the components that changed** (Accepted; built: partly)
     - Read when you add an installer component, or change what goes into one or when it is offered as an update
     - Rule: A component's input identity is a sha256 over what it is built from, never over the built bytes: its metadata folder, with `Version` and `ReleaseDate` taken out of `package.xml`;
-- **[0112](0112-crysta-checks-run-in-edi-ci.md) crysta's checks run in edi's CI** (Accepted; built: partly)
+- **[0112](0112-crysta-checks-run-in-edi-ci.md) crysta's checks run in edi's CI** (Superseded by 0148; built: partly)
     - Read when you add or change a check of the engine that runs in edi's CI
-    - Rule: a crysta check is added to `.github/workflows/crysta.yml`, never to a workflow in crysta, and a crysta commit counts as tested only through an edi run that pins it.
+    - Rule: none in edi. A crysta check is added in the public crysta repository (ADR-0148).
 - **[0113](0113-utf-8-paths-on-windows.md) UTF-8 paths on Windows** (Accepted; built: yes)
     - Read when you pass a file path between Python, C++, Qt and Windows, or add a Windows executable
     - Rule: a narrow string that holds a path is UTF-8 everywhere in edi; a new Windows executable gets the manifest from the build without asking for it, and the Python module turns every path argument into the narrow text core expects through its one conversion.
 - **[0121](0121-ci-builds-once-then-balanced-shards.md) CI builds once per platform, then runs balanced test shards** (Accepted; built: partly)
     - Read when you change CI build jobs, test shards, their balance or their time limits
-    - Rule: The same shape on every platform, in `ci.yml` and `crysta.yml`: one build job (edi and crysta built once and kept as an artifact), then test shards that take that build, the static checks (clang-tidy, cppcheck, the runtime audit) beside the shards, then one report that names every failure of every shard (`Report`, ADR-0112's jobs included).
+    - Rule: The same shape on every platform, in `ci.yml` and in the public crysta repository's tests (ADR-0148): one build job (edi and crysta built once and kept as an artifact), then test shards that take that build, the static checks (clang-tidy, cppcheck, the runtime audit) beside the shards, then one report that names every failure of every shard (`Report`, ADR-0112's jobs included).
 - **[0123](0123-publish-documentation-from-the-release-tag.md) Publish documentation from the release tag** (Accepted; built: partly)
     - Read when you publish the public site, or change which version of the documentation it shows
     - Rule: A published stable release builds the public site from its Git tag.
@@ -623,7 +623,7 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
 - **[0147](0147-ci-routes-and-required-steps.md) CI routes, their required jobs and steps, and every test's outcome** (Accepted; built: partly)
     - Read when you add, rename or remove a CI job or step, or a test disappears from CI
     - Rule: The pull request from `dev` to `main` runs the content check alone, and a push to `main` runs no tests: `main` receives the tree the candidate tested.
-- **[0148](0148-crysta-built-in-its-own-public-repository.md) crysta is built in its own public repository** (Accepted; built: no)
+- **[0148](0148-crysta-built-in-its-own-public-repository.md) crysta is built in its own public repository** (Accepted; built: partly)
     - Read when you change how edi obtains the engine: its archives, its public repository or its version; until it is built, 0083 and 0147 hold
     - Rule: edi neither builds nor tests crysta, nor starts such a run. It takes crysta's archives from the public crysta repository, found by its id.
 - **[0153](0153-portable-cpp20.md) Portable C++20** (Accepted; built: yes)

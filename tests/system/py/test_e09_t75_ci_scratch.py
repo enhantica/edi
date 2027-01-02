@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.fixtures.e09_t75_archive_take import ROOT, archive_take, take_command
+from tests.fixtures.e09_t75_archive_take import archive_take, take_command
 from tests.fixtures.e09_t75_scratch import directories, exercise, observe_tool
 from tests.fixtures.native_process import python_program
 from tests.integration.py.test_crysta_source_archive import (
@@ -15,6 +15,8 @@ from tests.integration.py.test_crysta_source_archive import (
     git,
     source_runner_env,
 )
+
+ROOT = Path(__file__).resolve().parents[3]
 
 
 @pytest.mark.parametrize('ending', ['finish', 'fail', 'term', 'kill'])
@@ -53,7 +55,4 @@ def test_archive_download_scratch_is_contained_in_runner_temp(tmp_path, ending):
     _, job = directories(tmp_path, env)
     destination = job / 'archives'
     destination.mkdir()
-    observe_tool(Path(tmp_path / 'bin/gh'), "a[:2] == ['run', 'download']")
-    if ending == 'fail':
-        (tmp_path / 'mode').write_text('interrupted')
     exercise(take_command(destination), ROOT, env, ending)
