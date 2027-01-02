@@ -595,6 +595,9 @@ before invoking that target, and a failed build must prevent it. The existing
 no-build task dispatcher substitutes these scan executables after resolving their
 real dependencies; it never invokes CMake from an orchestration-only witness.
 
+The chips that a catalogue's rows draw side by side are a typed `TagChipRow` list,
+each with its chips' places in the catalogue's `TagChip` list.
+
 Catalogue facet choices also expose a typed `FacetOption` list with value and
 title, retaining count text, sorting and filtering. ComboBoxMetrics observes its
 typed QObject control's model notification internally rather than exporting a
