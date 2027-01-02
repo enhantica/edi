@@ -172,7 +172,8 @@ class ReflectionListModel : public RowTableModel {
    public:
     ReflectionListModel(const edi::ExperimentBase& experiment, QObject* parent);
     void sync();
-    /// After an edit: the calculation's rows stay until the next calculation is published, or refused.
+    /// After an edit: the calculation's rows stay until the next calculation is published, or refused. Not where the
+    /// experiment has other measured data by now, as another file of a scan: those rows would stand under its name.
     void syncEdited();
     /// Whether the rows are those of an earlier calculation, kept by syncEdited().
     bool outlived() const;
@@ -197,6 +198,8 @@ class ReflectionListModel : public RowTableModel {
     bool calculated_ = false;
     bool sized_ = false;
     bool of_calculation_ = false;  // the rows, else they are the file's
+    std::uint64_t data_written() const;
+    std::uint64_t of_data_ = 0;  // the measured data the rows belong to
 };
 
 // A single crystal's reflections: `h`, `k`, `l`, the measured F² and its su, the calculated F² and the

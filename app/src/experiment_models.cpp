@@ -235,7 +235,11 @@ void ReflectionListModel::syncEdited() {
 }
 
 bool ReflectionListModel::outlived() const {
-    return of_calculation_ && rowCount() > 0 && !edi::detail::holds_calculation(experiment_);
+    return of_calculation_ && rowCount() > 0 && of_data_ == data_written() && !edi::detail::holds_calculation(experiment_);
+}
+
+std::uint64_t ReflectionListModel::data_written() const {
+    return experiment_.data ? experiment_.data->intensity_meas.written() : 0;
 }
 
 void ReflectionListModel::sync() {
@@ -243,6 +247,7 @@ void ReflectionListModel::sync() {
     QList<Row> rows;
     bool magnetic = false;
     of_calculation_ = edi::detail::holds_calculation(experiment_);
+    of_data_ = data_written();
     if (of_calculation_) {
         const edi::PowderReflnDataBase& refln = experiment_.refln;
         const auto& m_perp = refln.f_m_perp_squared_calc;
