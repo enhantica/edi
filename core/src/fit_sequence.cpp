@@ -3409,6 +3409,25 @@ struct FitSequenceRun::State : KeptResult {
                 report.hints.push_back("Held, as the fit cannot tell it from " + short_name(edi_name_of(*with), several) + ": " + short_name(edi_name_of(*one), several) + ".");
         }
     }
+    // A start value one fit of the run changed is not told when a later one held the term: the result does not have it.
+    void forget_starts_of_held_terms() {
+        const auto entries = parameter_entries(*accepted);
+        std::erase_if(accepted->fit_result.start_adjustments, [&](const std::string& moved) {
+            constexpr std::string_view kMoments = " moments";
+            std::string names = moved.substr(0, moved.find(" from "));
+            const bool moments = names.ends_with(kMoments);
+            if (moments) names.resize(names.size() - kMoments.size());
+            bool found = false, free = false;
+            for (const ParameterEntry& one : entries) {
+                const bool named = moments ? is_moment(one.path) && (", " + names + ",").find(", " + one.row_label + ",") != std::string::npos
+                                           : one.name == names.substr(names.rfind('.') + 1);
+                if (!named || !one.parameter) continue;
+                found = true;
+                free = free || one.parameter->free;
+            }
+            return found && !free;
+        });
+    }
     // The terms fitted along a limit by a relation the project does not get are fixed where they are, without an s.u.: free
     // they would leave the limit. All other s.u. are of that fit, which had these terms free too.
     void fix_what_moved_with_a_limit() {
@@ -4057,6 +4076,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             accepted_result->iterations = iterations;
             accepted_result->multistart_probe_iterations = probe_iterations;
             accepted->fit_result.iterations = iterations;
+            forget_starts_of_held_terms();
         }
         report.result = accepted_result;
         report.status = status;
