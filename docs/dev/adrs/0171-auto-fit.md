@@ -84,7 +84,8 @@ squares, χ²ᵣ is χ² / (N − P).
     with why. So does Stop; one Undo reverts a run. The start is the project as opened, before the ties of rule 8. A
     background the project lacks is estimated before it, which the report says.
 17. The report names each held term, tried effect and refused lower end, with reason, and where each dataset fits badly.
-18. A run takes about ten plain fits, at most 60, a group at most 100 iterations.
+18. A run takes about ten plain fits, at most 60. A group takes no further fit after 100 iterations; a fit that starts
+    twice for small moments counts both runs, so it can pass them, and a converged end stands.
 19. Before a release every single example runs with and without boxes, beside plain fit and last version.
 
 ### Powder, neutrons, constant wavelength

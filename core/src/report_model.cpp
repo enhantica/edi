@@ -1349,8 +1349,8 @@ void add_fit_result(ReportCategory& result, const Project& project, const FitRes
         result.rows.push_back({label("fit_result.last_shift_su"),
                                formatted("fit_result.last_shift_su", *record.last_shift_su), ""});
     }
-    // The starting values the fit moved off zero, in one line instead of console notices (owner record
-    // 2026-11-08).
+    // The starting values the fit moved off zero, or off moments too small to see where the end from there was
+    // kept, in one line instead of console notices (owner record 2026-11-08).
     if (!record.start_adjustments.empty()) {
         std::string joined;
         for (const std::string& item : record.start_adjustments) joined += (joined.empty() ? "" : "; ") + item;

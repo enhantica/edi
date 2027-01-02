@@ -1171,7 +1171,8 @@ struct StageFit {
 
 // The fits of a stage may take this many iterations together, or the project's own limit when that is larger. A stage
 // that uses them up stops the sequence; one that needs more than kExpectedIterations is reported (ADR-0124). Datasets
-// fitted one by one have the budget each.
+// fitted one by one have the budget each. A fit that starts twice for small moments counts both runs, up to twice its
+// own limit; its converged end stands.
 constexpr int kIterationCeiling = 100;
 constexpr int kExpectedIterations = 20;
 // The fit of the scales and the background that asks which phases the data show takes this many at most.

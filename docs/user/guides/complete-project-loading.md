@@ -65,7 +65,7 @@ a single fit, a joint fit and each file's fit in a scan. The command line has no
 | --- | --- | --- |
 | `_minimizer.descent` | the descent strategy: `fast_descent` (Fast descent); `ladder` (Ladder); or `combined` (Combined), which in a single or joint fit runs fast descent and the ladder briefly from the start and continues with the lower χ², and fits a point that starts from the point before it, in a sequential fit of one experiment, with fast descent alone; an older file naming `auto`, `fast_descent_and_ladder` or `multistart_prune` loads as `combined` and is saved as `combined`, and one naming a retired linear-snap descent loads as `fast_descent` with a warning | `fast_descent` |
 | `_minimizer.chi_square_tolerance` | a positive number: the relative chi-square improvement below which the fit has converged | `1e-4` |
-| `_minimizer.max_iterations` | a positive whole number: the most iterations a fit may take | `50` |
+| `_minimizer.max_iterations` | a positive whole number: the most iterations a fit may take; twice as many where it starts twice for small magnetic moments (below) | `50` |
 | `_minimizer.stop_rules` | what ends a fit as converged, one rule or both: `chi_square_change` (the tolerance above) and `shift_su`, every free parameter's last shift and the shift of a full undamped step below `shift_tolerance` times its s.u. on two iterations in a row; the fit stops at the first rule met. An older file's single `_minimizer.stop_rule` is still read, `shift_su` as both rules | both rules |
 | `_minimizer.shift_tolerance` | a positive number: the Shift/s.u. value | `0.1` |
 | `_minimizer.moments_near_zero` | `try_exact_zero`: late in a fit, free magnetic moments are tried at exactly zero and kept there when χ² is lower; `keep_free`: never | `keep_free` |
@@ -77,6 +77,12 @@ _minimizer.max_iterations 1000
 ```
 
 A descent the table does not list is refused when the project loads, and the message lists the names that exist.
+
+Free magnetic moments too small for the data to tell from zero start at about 1 μB, as a fit could not leave such small
+values. The fit also runs from your own values and keeps the lower end. Where that is the one from the larger moments,
+the fit results name both values under **Starting values adjusted**. The iterations shown count both runs, so they can
+pass the limit above.
+
 A tolerance or a number of iterations that is not positive is refused too. Saving writes back the settings the
 project declares, and only those.
 
