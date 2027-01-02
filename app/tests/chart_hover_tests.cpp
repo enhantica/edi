@@ -88,11 +88,15 @@ private slots:
     }
     // A Loader and a Repeater take their item out of the window, then destroy it: no message of Qt Graphs in between.
     void aChartLeavingItsWindowIsQuiet_data() {
+        QTest::addColumn<bool>("resized");
         QTest::addColumn<bool>("returns");
-        QTest::newRow("destroyed") << false;
-        QTest::newRow("put back") << true;
+        QTest::newRow("destroyed") << false << false;
+        QTest::newRow("put back") << false << true;
+        QTest::newRow("made smaller, destroyed") << true << false;
+        QTest::newRow("made smaller, put back") << true << true;
     }
     void aChartLeavingItsWindowIsQuiet() {
+        QFETCH(bool, resized);
         QFETCH(bool, returns);
         QQmlEngine engine;
         edi_app::configure_engine(engine);
@@ -119,6 +123,7 @@ private slots:
         view->setParentItem(window.contentItem());
         view->ensurePolished();  // queues the axes' start
         view->setParentItem(nullptr);
+        if (resized) view->setWidth(400);  // queues it once more
         QCoreApplication::processEvents();
         if (!returns) return;
         view->setParentItem(window.contentItem());
