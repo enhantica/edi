@@ -54,8 +54,17 @@ def test_web_ticks_and_titles_share_the_app_font(browser_fonts, case):
                 and {'x-theme', 'y-theme'} <= {field['role'] for field in fields}
             ), 'Browser font equality covers both axis themes, real ticks and own titles'
             if case == 'powder-bragg':
-                assert counts['structures'] > 0 and counts['structure-name'] > 0, (
-                    'Browser Bragg fonts include actual strip structure names'
+                # Before: each structure's name stood in the strip. After: its icon alone does, and
+                # the name is the tooltip's, as the desktop check in ChartFonts.qml asks.
+                assert counts['structures'] > 0, 'The browser Bragg strip marks its structures'
+                assert counts['structureIcons'] == [1] * counts['structures'], (
+                    'Every browser Bragg label shows its one icon'
+                )
+                assert counts['structureNames'] == [0] * counts['structures'], (
+                    "No browser Bragg label writes its name in the pane's edge"
+                )
+                assert all(counts['structureTooltips']), (
+                    "Every browser Bragg label keeps its structure's name in a tooltip"
                 )
             if case in {'stacked', 'map'} and counts['rowLabels']:
                 assert counts['row-names'] > 0, (
