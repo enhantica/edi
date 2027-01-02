@@ -180,6 +180,10 @@ popup instead of the panel: the assistant is available in the desktop app with t
 link to download it. `tools/ci/wasm-assistant-check.sh` runs after every kit links and fails the build if the linked
 `edi_app.wasm`, its loader or a data file still holds an assistant symbol, component or resource.
 
+A source that stays may include the header of one that is left out, so a call to its functions compiles and only the
+linker finds it, at the end of the web build. `tools/checks/web_calls.py`, part of `tools/ci/lint.sh`, finds such a call
+in the text: the use belongs under `#if EDI_APP_ASSISTANT`.
+
 ## Consequences
 
 - The owner can test the app in a browser from one archive; every later app change is built for the browser too.

@@ -41,6 +41,11 @@ if [ "${1:-all}" != style ]; then
         status=1
         failed+=(radio-buttons)
     fi
+    # The web app calls no function of the sources it leaves out, which else only its linker finds (ADR-0023).
+    if ! python3 tools/checks/web_calls.py --self-test || ! python3 tools/checks/web_calls.py; then
+        status=1
+        failed+=(web-calls)
+    fi
     # Whose outcome and numbers a saved fit holds is answered in one place (ADR-0154).
     if ! python3 tools/checks/fit_readers.py --self-test || ! python3 tools/checks/fit_readers.py; then
         status=1
