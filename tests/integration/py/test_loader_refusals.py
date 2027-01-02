@@ -242,16 +242,22 @@ def test_finished_fit_opens_without_a_row_for_a_removed_name(folder, tmp_path, c
         fitted = FIT_RECORD_ROWS['fitted-parameter'][0]
         if case == 'start-uncertainty':
             broken = rows.replace('structure.gone.fract_x 0.25 .\n', '')
-            diagnostic = f"_fit_start_state row '{removed}' names no _fit_parameter row"
             write_analysis(folder, result + fitted + '\n' + broken)
+            error = refusal(folder)
+            assert type(error) is edi.IoError, 'A companion without its row is a loader error'
+            assert f"_fit_start_state row '{removed}' names no _fit_parameter row" in str(error), (
+                'A companion without its row is refused by its full name'
+            )
         else:
-            unowned = fitted.replace('lbco.atom_site.gone.fract_x', 'lbco.atom_site.other.fract_x')
-            diagnostic = f"_fit_parameter row '{removed}' names no parameter"
-            write_analysis(folder, result + unowned + '\n' + rows)
-        error = refusal(folder)
-        assert type(error) is edi.IoError and diagnostic in str(error), (
-            'An unowned start row or companion is refused by its full name'
-        )
+            # The list of the fit names only what was fitted, here not the atom that is gone.
+            unlisted = fitted.replace('lbco.atom_site.gone.fract_x 0.25 0.01', '')
+            write_analysis(folder, result + unlisted + '\n' + rows)
+            edi.Project.load(folder).save_as(tmp_path / 'unlisted')
+            saved = (tmp_path / 'unlisted' / ANALYSIS).read_text(encoding='utf-8')
+            assert 'structure.cell.length_a' in saved, 'The start value of the cell is still saved'
+            assert removed not in saved, (
+                'A start value of an atom that is gone is left out, also when no list names it'
+            )
         rows = fitted + '\n' + rows
     write_analysis(folder, result + rows)
     capfd.readouterr()
@@ -283,6 +289,22 @@ def test_finished_fit_opens_without_a_row_for_a_removed_name(folder, tmp_path, c
         assert any(line.split()[:3] == ['hrpt', 'lbco', '2'] for line in saved.splitlines()), (
             'Saving retains the Bragg R factor of the phase still linked to the fitted bank'
         )
+
+
+@pytest.mark.parametrize('name', ['structure.cell.length_q', 'structure.gone.fract_q'])
+def test_start_value_of_no_known_item_is_refused(folder, name):
+    write_analysis(
+        folder,
+        '_fit_result.result_kind deterministic\n_fit_result.success true\n'
+        'loop_\n_fit_result_parameter.id\n_fit_result_parameter.value\n'
+        '_fit_result_parameter.uncertainty\nlbco.cell.length_a 3.88 0.1\n'
+        + FIT_RECORD_ROWS['start-parameter'][0].replace('structure.gone.fract_x', name),
+    )
+    error = refusal(folder)
+    assert type(error) is edi.IoError, 'A mistyped start row raises the loader error type'
+    assert f"_fit_parameter row '{name}' names no parameter" in str(error), (
+        'A name with no item of edi is a typing error, not a removed part, and is refused'
+    )
 
 
 @pytest.mark.parametrize('mistake', ['alias', 'constraint'])
