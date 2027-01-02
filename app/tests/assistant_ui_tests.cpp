@@ -2593,7 +2593,7 @@ private slots:
         QTest::addColumn<bool>("markdown");
         QTest::addColumn<QString>("source");
         QTest::addColumn<bool>("anywhere");
-        const QString run(256 * 1024, u'x');
+        const QString run(qsizetype{256} * 1024, u'x');
         for (const bool markdown : {true, false}) {
             const QString kind = markdown ? "reply, " : "user's message, ";
             QTest::newRow(qPrintable(kind + "a long run")) << markdown << run << true;

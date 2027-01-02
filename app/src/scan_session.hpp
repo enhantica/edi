@@ -229,12 +229,13 @@ class ScanSession : public QObject {
     void refuseIndex(const std::string& why);
     int indexRow(const edi::Project& project, const std::vector<std::string>& cells, const std::string& termination,
                  QString& error);
-    void followRun(const edi::Project& project);
     struct OwnRun {
         std::optional<bool> new_pass;
         std::unordered_map<std::size_t, std::uint64_t> told;  // the digest of each row its events brought
     };
     std::optional<OwnRun> own_run_;
+    // Reads the files of `run`, the one under way.
+    void followRun(const edi::Project& project, const OwnRun& run);
 
     edi::ScanDatasets datasets_;
     // Raised at every change of datasets_, so sharedDatasets() copies it once per listing.
