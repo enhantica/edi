@@ -43,6 +43,8 @@ TestCase {
         window.width = size.width;
         window.height = size.height;
         AppState.open(AppState.Page.Home);
+        // The dialog measures its list against the window as it opens, so the new size has to have arrived.
+        tryCompare(window.contentItem, "height", size.height, 3000, "the window takes its new height");
         const dialog = findChild(window, "tutorials");
         dialog.open();
         tryVerify(() => dialog.opened, 3000, "the Tutorials dialog opens");
