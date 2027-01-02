@@ -1059,8 +1059,10 @@ EaComponents.ApplicationWindow {
         AppState.pressed = true;
         if (over(sideBarToggle) || over(assistantToggle))
             AppState.holdTyping(window.activeFocusItem);
+        AppState.keepCameBack(over);
     }
     function pressEnded(): void {
+        Qt.callLater(AppState.letClose);
         Qt.callLater(AppState.giveBackTyping);
         AppState.pressed = false;
         AppState.messageCut = false;

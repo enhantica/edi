@@ -348,12 +348,18 @@ QtObject {
     onTypedInChanged: {
         if (typedIn !== null)
             messageCut = false;
+        if (typedIn !== cameBack)
+            cameBack = null;
         Qt.callLater(endHold);
         Qt.callLater(giveBackTyping);
     }
     property Item heldInSide: null
     property Item heldInMain: null
     property var heldValues: ({})
+    // A menu that opened by itself with its text. Whoever goes back to its field may press there just after that, which
+    // would close the menu and drop half a number: the next press on the field leaves the menu (`keptOpen`) open, once.
+    property Item cameBack: null
+    property var keptOpen: null
     // A mouse button or a finger is down: no text comes back before the release has done what it was for.
     property bool pressed: false
     // The assistant closed by itself while the user wrote to it: what the user types next is meant for it, so a held text
@@ -423,6 +429,21 @@ QtObject {
         const at = editor?.popupOwner?.menuAnchor ?? editor;
         return at !== null && at.visible && (place === "heldInSide" ? sideUsable && !assistantLeaves : mainShown);
     }
+    // A press begins, on the items that `over` says.
+    function keepCameBack(over: var): void {
+        const owner = cameBack !== null && cameBack === typedIn ? cameBack.popupOwner : null;
+        cameBack = null;
+        if (owner === null || !over(owner.menuAnchor))
+            return;
+        keptOpen = owner.contextMenu;
+        keptOpen.closePolicy = 0;  // Popup.NoAutoClose
+    }
+    // After the release, which closes a menu as well.
+    function letClose(): void {
+        if (keptOpen)
+            keptOpen.closePolicy = undefined;
+        keptOpen = null;
+    }
     // The user went back to a held text, which goes on as any other.
     function endHold(): void {
         if (typedIn !== null && typedIn === heldInSide && sideUsable)
@@ -438,9 +459,10 @@ QtObject {
             const at = editor?.popupOwner?.menuAnchor ?? editor;
             if (!inSight(place) || !at.enabled)
                 continue;
-            if (editor.popupOwner)
+            if (editor.popupOwner) {
                 editor.popupOwner.openContextMenu(editor.popupOwner, at);
-            else
+                cameBack = editor;
+            } else
                 editor.forceActiveFocus();
             appState[place] = null;
             // The other one comes back once this is done.

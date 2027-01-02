@@ -985,6 +985,81 @@ TestCase {
         compare(Session.project.currentStructure.cell.lengthA.value, before);
         Session.project.currentStructure.cell.lengthA.value = given;
     }
+    // The menu comes back by itself just after the slide, maybe as the user presses on its field: the text stands in it,
+    // whichever of the two is first.
+    property var atTheEnd: null
+    Connections {
+        target: AppState
+        function onMovingChanged() {
+            if (!AppState.moving && test.atTheEnd !== null) {
+                const act = test.atTheEnd;
+                test.atTheEnd = null;
+                act();
+            }
+        }
+    }
+    function test_a_press_on_its_field_keeps_the_text_data() {
+        const rows = [];
+        for (const [group, name] of [["group.cell", "cell.length_a"], ["group.atom_site_aniso", "atomSiteAdp.iso.0"]])
+            for (const [when, later] of [["before the menu", -1], ["as the menu comes", 0], ["while it opens", 100], ["once it is open", 500]])
+                rows.push({
+                    tag: `${name}, ${when}`,
+                    group: group,
+                    name: name,
+                    later: later
+                });
+        return rows;
+    }
+    function test_a_press_on_its_field_keeps_the_text(data) {
+        window.requestActivate();
+        tryVerify(() => window.active);
+        const field = sideField(data.group, data.name);
+        rests(field);
+        const before = field.item.value;
+        const find = () => ItemLocator.findAnywhere(window, field.objectName + (data.group === "group.cell" ? ".menu.popup.value" : ".popup.value"));
+        press(field);
+        tryVerify(() => find()?.activeFocus ?? false);
+        const editor = find();
+        type("3.9e");
+        press(button);
+        settled();
+        tryVerify(() => !side.visible && !editor.visible);
+        let pressed = false;
+        const begin = () => {
+            pressed = true;
+            mousePress(field, 20, field.height / 2);
+        };
+        if (data.later < 0)
+            atTheEnd = begin;
+        press(button);
+        if (data.later >= 0) {
+            tryVerify(() => editor.activeFocus);
+            wait(data.later);
+            begin();
+        }
+        tryVerify(() => pressed);
+        wait(80);
+        mouseRelease(field, 20, field.height / 2);
+        wait(400);
+        compare(editor.text, "3.9e");
+        verify(editor.activeFocus && editor.visible);
+        compare(field.item.value, before);
+        // Typing goes on where it stopped, and the next press on the field takes the number as ever. A release after the
+        // menu has closed opens it again.
+        type("0");
+        compare(editor.text, "3.9e0");
+        mousePress(field, 20, field.height / 2);
+        tryVerify(() => !editor.activeFocus && !editor.visible);
+        compare(field.item.value, 3.9);
+        mouseRelease(field, 20, field.height / 2);
+        tryVerify(() => editor.activeFocus);
+        field.item.value = before;
+        tryVerify(() => {
+            if (editor.visible)
+                keyClick(Qt.Key_Escape);
+            return !editor.visible;
+        });
+    }
     // What is typed over a long number stays, whether it is half a number or a shorter one.
     function test_text_typed_over_a_long_number_stays_data() {
         return [
