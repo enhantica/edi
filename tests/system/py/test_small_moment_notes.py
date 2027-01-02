@@ -109,6 +109,21 @@ def test_auto_fit_that_holds_a_value_and_fits_again_keeps_what_it_says(tmp_path)
         assert numbers(text) == {0.01, 1}, 'The typed value and the new one are given'
 
 
+def test_a_changed_start_of_a_term_held_at_the_end_is_not_told(tmp_path):
+    # The pattern has no axial divergence in it, so S/L starts just above 0 and is then held at 0.
+    project = opened(tmp_path / 'project', POWDER, 0.01)
+    project.experiments[0].peak_profile.function = 'cwl_tch_pseudo_voigt_fcj'
+    project.experiments[0].instrument_profile.asym_fcj_sl.value = 0
+    project.experiments[0].instrument_profile.asym_fcj_sl.free = True
+    auto_fit(project)
+    term = project.experiments[0].instrument_profile.asym_fcj_sl
+    assert (term.free, term.value) == (False, 0), 'Auto fit holds the term at 0'
+    (row,) = report_rows(project)
+    assert 'asym_fcj_sl' not in row, 'The result has no such start'
+    assert 'Ni moments from' in row, 'The start of the moments, still free, is told'
+    assert len(notes_of(project)) == 1, 'So is its note'
+
+
 def test_crystals_fitted_on_their_own_report_moments_of_exactly_zero(tmp_path):
     project = opened(tmp_path / 'project', CRYSTALS, 0)
     fit(project)

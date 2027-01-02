@@ -350016,6 +350016,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_slider_pointer_release.py::te
 UNMEASURED:failed-in-this-run	tests/system/py/test_slider_release_contract.py::test_held_adjustment_defers_text_context_and_one_undo[cell]
 UNMEASURED:failed-in-this-run	tests/system/py/test_slider_release_contract.py::test_held_adjustment_defers_text_context_and_one_undo[profile]
 UNMEASURED:failed-in-this-run	tests/system/py/test_slider_release_contract.py::test_held_adjustment_defers_text_context_and_one_undo[wavelength]
+UNMEASURED:awaiting-ci	tests/system/py/test_small_moment_notes.py::test_a_changed_start_of_a_term_held_at_the_end_is_not_told
 UNMEASURED:awaiting-ci	tests/system/py/test_small_moment_notes.py::test_auto_fit_that_holds_a_value_and_fits_again_keeps_what_it_says
 UNMEASURED:awaiting-ci	tests/system/py/test_small_moment_notes.py::test_crystals_fitted_on_their_own_report_moments_of_exactly_zero
 UNMEASURED:awaiting-ci	tests/system/py/test_small_moment_notes.py::test_the_examples_start_where_they_say[pd-neut-cwl_ceb6-d20]
