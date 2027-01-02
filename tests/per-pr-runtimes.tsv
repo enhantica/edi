@@ -349913,6 +349913,15 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_slider_pointer_release.py::te
 UNMEASURED:failed-in-this-run	tests/system/py/test_slider_release_contract.py::test_held_adjustment_defers_text_context_and_one_undo[cell]
 UNMEASURED:failed-in-this-run	tests/system/py/test_slider_release_contract.py::test_held_adjustment_defers_text_context_and_one_undo[profile]
 UNMEASURED:failed-in-this-run	tests/system/py/test_slider_release_contract.py::test_held_adjustment_defers_text_context_and_one_undo[wavelength]
+UNMEASURED:awaiting-ci	tests/system/py/test_small_moment_notes.py::test_auto_fit_that_holds_a_value_and_fits_again_keeps_what_it_says
+UNMEASURED:awaiting-ci	tests/system/py/test_small_moment_notes.py::test_crystals_fitted_on_their_own_report_moments_of_exactly_zero
+UNMEASURED:awaiting-ci	tests/system/py/test_small_moment_notes.py::test_the_examples_start_where_they_say[pd-neut-cwl_ceb6-d20]
+UNMEASURED:awaiting-ci	tests/system/py/test_small_moment_notes.py::test_the_examples_start_where_they_say[pd-neut-cwl_cosio-d20_2k]
+UNMEASURED:awaiting-ci	tests/system/py/test_small_moment_notes.py::test_the_examples_start_where_they_say[pd-neut-cwl_nio-d20_synthetic]
+UNMEASURED:awaiting-ci	tests/system/py/test_small_moment_notes.py::test_the_examples_start_where_they_say[sc-neut-cwl_cosio-heidi]
+UNMEASURED:awaiting-ci	tests/system/py/test_small_moment_notes.py::test_the_fit_that_changed_small_moments_says_so_once[powder-auto-fit]
+UNMEASURED:awaiting-ci	tests/system/py/test_small_moment_notes.py::test_the_fit_that_changed_small_moments_says_so_once[powder-fit]
+UNMEASURED:awaiting-ci	tests/system/py/test_small_moment_notes.py::test_the_fit_that_changed_small_moments_says_so_once[three-crystals-fit]
 0.140	tests/system/py/test_stacked_line_quality.py::test_quality_comparison_rejects_degraded_reference_controls[dpr1-gpu-needle]
 0.490	tests/system/py/test_stacked_line_quality.py::test_quality_comparison_rejects_degraded_reference_controls[dpr1-gpu-peak]
 0.140	tests/system/py/test_stacked_line_quality.py::test_quality_comparison_rejects_degraded_reference_controls[dpr1-software-needle]
