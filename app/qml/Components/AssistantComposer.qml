@@ -593,6 +593,7 @@ Rectangle {
                 objectName: "assistant.composer"
                 placeholderText: qsTr("Ask about your project or describe a fitting plan…")
                 wrapMode: TextEdit.Wrap
+                Component.onCompleted: ApplicationInfo.composerWrapsLongRuns(editor)
                 selectByMouse: true
                 persistentSelection: true
                 selectionColor: EaStyle.Colors.themeAccent
