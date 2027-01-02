@@ -35,6 +35,7 @@
   const snow = typeof januarySnow === "undefined" || typeof januarySnowFrames === "undefined" ||
     typeof decemberIntro === "undefined" ? null : januarySnow(januarySnowFrames);
   const dark = document.documentElement.dataset.scheme === "dark";
+  const asked = new URLSearchParams(location.search).get("intro");
 
   if (season?.idle === "cuff-flex" && haveHat && data) {
     const hat = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -74,6 +75,45 @@
     return { canvas, width, height, columns, stepX: tileWidth / ratio, stepY: tileHeight / ratio };
   }
 
+  // While the mark turns, each turn throws a few flakes up at its foot. Their animations run on the mark's own clock:
+  // both start in this one step, so the same frame starts them. A mark that stands still throws none.
+  let frontSnow = null;
+  let thrown = [];
+  function turnMark() {
+    const mark = splash.querySelector(".mark");
+    mark.style.animation = "none";
+    void mark.offsetWidth;  // the turn starts again
+    mark.style.animation = "";
+    thrown.forEach((flake) => flake.remove());
+    thrown = [];
+    const turn = mark.getAnimations()[0];
+    if (frontSnow === null || !turn || (navigator.webdriver && asked !== "1")) return;
+    const duration = turn.effect.getTiming().duration;
+    const unit = splash.getBoundingClientRect().width * data.frame / data.width / 100;
+    for (const { start, life, size, place } of snow.turnFlakes(duration, true)) {
+      const half = size + 0.5;  // its edge included
+      const ratio = window.devicePixelRatio || 1;
+      const flake = document.createElement("canvas");
+      flake.width = flake.height = Math.ceil(2 * half * unit * ratio);
+      flake.style.cssText = `position: absolute; left: 0; top: 0; opacity: 0; will-change: transform, opacity;
+        width: ${flake.width / ratio}px; height: ${flake.width / ratio}px; pointer-events: none`;
+      flake.setAttribute("aria-hidden", "true");
+      const context = flake.getContext("2d");
+      context.scale(unit * ratio, unit * ratio);
+      snow.drawFlake(context, half, half, size, dark);
+      const steps = Array.from({ length: 17 }, (_, i) => {
+        const { x, y } = place(life * i / 16);
+        return { offset: life / duration * i / 16, opacity: 1,
+          transform: `translate(${(x - half) * unit}px, ${(y - half) * unit}px)` };
+      });
+      const { offset, transform } = steps.at(-1);
+      frontSnow.before(flake);
+      flake.animate([...steps, { offset, opacity: 0, transform }, { offset: 1, opacity: 0, transform }],
+        { duration, delay: start - duration, iterations: Infinity });
+      thrown.push(flake);
+    }
+  }
+
   if (season?.idle === "snow-bank" && snow && data) {
     const unit = splash.getBoundingClientRect().width * data.frame / data.width / 100;
     for (const front of [false, true]) {
@@ -82,7 +122,7 @@
       canvas.style.top = `${snow.bounds.top * unit}px`;
       canvas.style.pointerEvents = "none";
       canvas.setAttribute("aria-hidden", "true");
-      if (front) splash.append(canvas);
+      if (front) splash.append(frontSnow = canvas);
       else splash.prepend(canvas);
     }
   }
@@ -191,17 +231,13 @@
       splash.style.transform = shift;
       status.style.transform = shift;
     }
-    const mark = splash.querySelector(".mark");
-    mark.style.animation = "none";
-    void mark.offsetWidth;  // restart the turn from the angle the intro's mark ended at
-    mark.style.animation = "";
+    turnMark();  // from the angle the intro's mark ended at
   }
 
   const box = splash.getBoundingClientRect();
   const page = loading.getBoundingClientRect();
   const scale = data ? box.width / data.width : 1;  // px per logo unit
   const markSize = data ? data.frame * scale : 0;
-  const asked = new URLSearchParams(location.search).get("intro");
   const wanted =
     stored() && (!navigator.webdriver || asked === "1") && asked !== "0" &&
     !matchMedia("(prefers-reduced-motion: reduce)").matches && window.ediIntroWords !== undefined;
@@ -242,7 +278,10 @@
     // the app's start, which keeps the page busy, cannot hold them on their first frame.
     ready: Promise.resolve(),
   };
-  if (!wanted) return;
+  if (!wanted) {
+    turnMark();
+    return;
+  }
 
   // Where the logo lands: Home's wordmark, as the app last laid it out in this browser (HomePage.qml keeps its offset
   // from the window's centre), scaled to this size of mark, so the page fades out over the same logo as on the
@@ -369,21 +408,27 @@
     }
   }
 
-  // The tagline, centred on the page, "easy" laid out in SemiBold.
+  // The tagline, centred on the page, "easy" laid out in SemiBold: one line, or two where it does not fit with its
+  // margins (ADR-0117), the same size of letters in both.
   const w = data.words;
-  const lineWidth = (w.making.advance + w.diffraction.advance + w.middle.advance + w.easyBold.advance) * scale;
-  const baseline = page.top + page.height / 2;
-  let x = page.left + (page.width - lineWidth) / 2;
-  const making = word("making", x, baseline);
-  x += w.making.advance * scale;
-  const diffraction = word("diffraction", x, baseline);
-  const diffractionX = x;
-  x += w.diffraction.advance * scale;
-  const middle = word("middle", x, baseline);
-  x += w.middle.advance * scale;
-  const easyBold = word("easyBold", x, baseline);
-  const easy = word("easy", x, baseline);
-  const easyX = x;
+  const firstWidth = (w.making.advance + w.diffraction.advance) * scale;
+  const secondWidth = (w.middle.advance + w.easyBold.advance) * scale;
+  const twoLines = firstWidth + secondWidth + 2 * 16 > page.width;
+  const space = twoLines ? data.space * scale : 0;  // before "data", nothing at a line's start
+  const halfStep = twoLines ? 0.275 * markSize : 0;
+  const centred = (width) => page.left + (page.width - width) / 2;
+  const middleY = page.top + page.height / 2;
+  const diffractionY = middleY - halfStep;
+  const easyY = middleY + halfStep;
+  const makingX = centred(twoLines ? firstWidth : firstWidth + secondWidth);
+  const diffractionX = makingX + w.making.advance * scale;
+  const middleX = twoLines ? centred(secondWidth - space) - space : makingX + firstWidth;
+  const easyX = middleX + w.middle.advance * scale;
+  const making = word("making", makingX, diffractionY);
+  const diffraction = word("diffraction", diffractionX, diffractionY);
+  const middle = word("middle", middleX, easyY);
+  const easyBold = word("easyBold", easyX, easyY);
+  const easy = word("easy", easyX, easyY);
 
   // The timing of HomeIntro.qml: a 1 s pause, a 1.5 s fade-in, a 2.5 s hold, a 2 s fade of the other
   // words, then the 1 s move with the mark's 1.2 s roll starting with it.
@@ -396,15 +441,15 @@
   const fadeIn = [[1000, 0], [2500, 1]];
   fadeThrough(diffraction, fadeIn);
   for (const element of [making, middle]) fadeThrough(element, [...fadeIn, [5000, 1], [7000, 0]]);
-  const moveTo = (fromX, toX, toY) => [
+  const moveTo = (fromX, fromY, toX, toY) => [
     { transform: "translate(0, 0)" },
-    { transform: `translate(${toX - fromX}px, ${toY - baseline}px)` },
+    { transform: `translate(${toX - fromX}px, ${toY - fromY}px)` },
   ];
   const easyEnd = [end.left + data.nameX * scale, end.top + data.baselines.easy * scale];
   const diffractionEnd = [end.left + data.nameX * scale, end.top + data.baselines.diffraction * scale];
-  play(diffraction, moveTo(diffractionX, ...diffractionEnd), 7000, 1000, outExpo);
-  play(easyBold, moveTo(easyX, ...easyEnd), 7000, 1000, outExpo);
-  play(easy, moveTo(easyX, ...easyEnd), 7000, 1000, outExpo);
+  play(diffraction, moveTo(diffractionX, diffractionY, ...diffractionEnd), 7000, 1000, outExpo);
+  play(easyBold, moveTo(easyX, easyY, ...easyEnd), 7000, 1000, outExpo);
+  play(easy, moveTo(easyX, easyY, ...easyEnd), 7000, 1000, outExpo);
   // "easy" turns Regular over the middle of the move, as on the desktop: from 0.2 to 0.8 of the move's out-expo
   // progress, which it reaches 32 ms and 232 ms after the move starts.
   const lightAt = (t) => Math.min(1, Math.max(0, (1 - Math.pow(2, -10 * t) - 0.2) / 0.6));

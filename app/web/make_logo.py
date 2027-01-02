@@ -123,8 +123,9 @@ def intro_words() -> dict:
                 paths.append(pen.getCommands())
             x += glyphs[name].width * scale
         out[key] = {'d': ' '.join(paths), 'advance': round(x, 2)}
-    hhea = TTFont(APP / 'resources/fonts/Baloo_2/Baloo2-Regular.ttf')['hhea']
-    em = TTFont(APP / 'resources/fonts/Baloo_2/Baloo2-Regular.ttf')['head'].unitsPerEm
+    regular = TTFont(APP / 'resources/fonts/Baloo_2/Baloo2-Regular.ttf')
+    hhea = regular['hhea']
+    em = regular['head'].unitsPerEm
     return {
         'frame': D,
         'width': None,  # filled by main(): the full logo's width
@@ -132,6 +133,7 @@ def intro_words() -> dict:
         'baselines': {'easy': LINES[0][2], 'diffraction': LINES[1][2]},
         'ascent': round(hhea.ascent * NAME_SIZE / em, 2),
         'descent': round(-hhea.descent * NAME_SIZE / em, 2),
+        'space': round(regular.getGlyphSet()['space'].width * NAME_SIZE / em, 2),
         'words': out,
     }
 
