@@ -8761,7 +8761,8 @@ void DemoDriver::settle_then(const std::function<void()>& next) {
             preparing = preparing || (item && item->property("preparing").toBool()) ||
                         (page != nullptr && page->property("status").toInt() == kLoading);
         }
-        const QImage frame = grab();
+        // No frame while the program is at work: drawing it in software takes longer than the work itself.
+        const QImage frame = calculating || opening || preparing ? QImage() : grab();
 #if EDI_UI_INSTRUMENTATION
         const int compare = ++tool_id_;
         trace_measurement(true, compare, QStringLiteral("compare-images"));
