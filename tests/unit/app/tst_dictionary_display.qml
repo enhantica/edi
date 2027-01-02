@@ -231,6 +231,20 @@ TestCase {
             {tag: "preferred_orientation", page: "experiment", tier: "extras", group: "preferred_orientation", uid: "preferred_orientation.march_r", value: 0.923456}
         ];
     }
+    // A press on a title that still moves with the opening sidebar can end beside it.
+    function atRest(name) {
+        let last = "";
+        tryVerify(() => {
+            const group = Ui.find(Ui.page(appWindow), name, true);
+            appWindow.update();
+            if (group === null || !waitForRendering(appWindow.contentItem, 200))
+                return false;
+            const at = group.titleArea.mapToItem(null, 0, 0), now = at.x + " " + at.y + " " + group.titleArea.width;
+            const rests = now === last;
+            last = now;
+            return rests;
+        }, 5000, "The title stands still in the opened sidebar: " + name);
+    }
     function test_category(data) {
         if (data.desktop) {
             appWindow.width = 1280;
@@ -245,6 +259,7 @@ TestCase {
                 Ui.click(test, Probe, appWindow, "appBar.tab." + data.page);
                 tryVerify(() => AppSizes.oneSide, 2000, "The page's tabs leave the narrow window room for one side");
                 Ui.showSidebar(test, Probe, appWindow);
+                atRest("group." + data.group);
                 checkCategory(data);
                 AppState.showSideBar(false);
             });
