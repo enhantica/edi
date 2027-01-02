@@ -20,7 +20,8 @@ class TestAnimations : public QObject {
     // How many there were.
     Q_INVOKABLE int remove(QQuickItem* item) {
         int removed = 0;
-        const auto children = item->children();
+        // A list of its own: the loop takes children away.
+        const auto children = item->findChildren<QObject*>(Qt::FindDirectChildrenOnly);
         for (QObject* const child : children) {
             if (!child->inherits("QQuickBehavior")) continue;
             delete child;
