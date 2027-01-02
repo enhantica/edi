@@ -85,6 +85,37 @@ TestCase {
         compare(Session.project.structures.rowCount(), before + 1);
     }
 
+    // Opened again while it still fades, a dialog takes its buttons and Enter again.
+    function test_opened_again_while_it_fades_data() {
+        return [
+            {
+                tag: "OK",
+                press: () => mouseClick(dialog.standardButton(Dialog.Ok))
+            },
+            {
+                tag: "Enter",
+                press: () => keyClick(Qt.Key_Return)
+            }
+        ];
+    }
+    function test_opened_again_while_it_fades(data) {
+        dialog = maker.createObject(window.contentItem, {
+            parent: window.Overlay.overlay
+        });
+        dialog.open();
+        tryVerify(() => dialog.opened);
+        mouseClick(dialog.standardButton(Dialog.Cancel));
+        compare(dialog.rejects, 1);
+        verify(dialog.visible && !dialog.opened, "the dialog still fades");
+        dialog.open();
+        tryVerify(() => dialog.opened, 5000, "the dialog opens again");
+        data.press();
+        compare(dialog.accepts, 1);
+        tryVerify(() => !dialog.visible);
+        compare(dialog.accepts, 1);
+        compare(dialog.rejects, 1);
+    }
+
     function test_pressed_twice_acts_once_data() {
         const key = (name, press) => ({
                     tag: name,
