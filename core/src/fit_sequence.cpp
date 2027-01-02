@@ -1207,6 +1207,7 @@ void leave_last_fit_out(FitSequenceStageOutcome& row) {
     if (row.fits.empty()) return;
     auto& last = row.fits.back();
     row.retry_removed = last.held;
+    if (last.reason == "phase_scales" || last.reason == "scales_first") last.kind = "scales";  // its reason told that
     last.reason = "cancelled";
     last.chi_square = std::numeric_limits<double>::quiet_NaN();
     last.rwp.reset();
