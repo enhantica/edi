@@ -635,6 +635,10 @@ sites:
     assertion_feed: Weighted normal equations, Fisher covariance, named dataset agreement and independent saved-value rounding.
     audit: 2026-11-09; no CLI-produced value supplies an expected physical answer.
 
+  - file: tests/system/py/test_zero_count_joint_scan.py
+    case: constraint-covariance
+    why: The authored joint series with a position of zero counts or without a point outside the excluded regions.
+    assertion_feed: The names of the fitted and skipped positions, and the same scan with another uncertainty of the zeros.
   - file: tests/system/py/test_joint_series.py
     case: constraint-covariance
     why: Authored joint-series extension checks known generating parameters, normal equations and damaged filesystem states.
