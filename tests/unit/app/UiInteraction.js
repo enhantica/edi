@@ -1,4 +1,5 @@
 .pragma library
+.import edi.app as App
 
 function createTestWindow(component, width, height) {
     const window = component.createObject(null, {width, height, visible: true});
@@ -46,6 +47,41 @@ function waitForWorkflowPage(testCase, window, advanceClock = null, timeLeft = m
         return viewport && viewport.currentItem === selected &&
             Math.abs(selected.mapToItem(viewport, 0, 0).x) < 1;
     }, timeLeft(limit), "The selected workflow page is aligned with its viewport before input");
+}
+
+// While the sidebar, the chat or a tutorial's card moves, the app takes no press (ADR-0103 W7): a user waits until all
+// stand, and so does every press of this file. A case that presses during a move on purpose presses by itself and says
+// so in its name.
+var waits = 0;  // how often something waited here
+function waitUntilStill(testCase, timeLeft = ms => ms, advanceClock = null) {
+    if (!App.InputPause.active)
+        return;
+    const moves = () => ["moving", "sideMoving", "sheetMoving"].filter(name => App.AppState[name]);
+    const moved = new Set(moves());
+    const begun = Date.now();
+    const deadline = begun + timeLeft(2000);
+    while (moves().length > 0 && Date.now() < deadline) {
+        if (advanceClock)
+            advanceClock();
+        testCase.wait(5);
+        moves().forEach(name => moved.add(name));
+    }
+    const waited = Date.now() - begun;
+    testCase.verify(moves().length === 0, "Something still moves after " + waited + " ms (" + moves().join(", ") + "); the app takes " +
+                    (App.InputPause.active ? "no press" : "presses again") + ", and none was sent");
+    ++waits;
+    console.info("A press waited " + waited + " ms, moved: " + Array.from(moved).join(", "));
+}
+
+// A slide can move a control or cover it, so its point is looked for once nothing slides, and again if a slide began
+// meanwhile.
+function foundAtRest(testCase, look, timeLeft = ms => ms, advanceClock = null) {
+    let found;
+    do {
+        waitUntilStill(testCase, timeLeft, advanceClock);
+        found = look();
+    } while (App.InputPause.active);
+    return found;
 }
 
 function windowRoot(window) {
@@ -141,6 +177,7 @@ function compactClickPoint(testCase, item) {
         if (typeof viewport.contentY !== "number" || !viewport.interactive)
             continue;
         for (let step = 0; step < 12; ++step) {
+            waitUntilStill(testCase);
             const center = item.mapToItem(viewport, item.width / 2, item.height / 2);
             const top = viewport.coveredAbove || 0;
             const bottom = viewport.height - (viewport.coveredBelow || 0);
@@ -161,6 +198,7 @@ function compactClickPoint(testCase, item) {
                 break;
         }
     }
+    waitUntilStill(testCase);
     const point = clickPoint(item);
     testCase.verify(item.enabled && point, "The 800 × 800 window exposes the scrolled control: " + item.objectName);
     return point;
@@ -234,6 +272,7 @@ function groupNames(root) {
 function selectSidebarTab(testCase, page, suffix, sidebar = null, window = null) {
     const name = "sideBar.tab." + suffix;
     const timeLeft = window ? readinessDeadline(testCase, 5000, name + " before input") : ms => ms;
+    waitUntilStill(testCase, timeLeft);
     if (window)
         waitForWorkflowPage(testCase, window, null, timeLeft);
     else
@@ -248,7 +287,8 @@ function selectSidebarTab(testCase, page, suffix, sidebar = null, window = null)
         return tab && tab.visible && tab.enabled;
     }, timeLeft(5000), "The real sidebar exposes " + name + " after its page arrives");
     if (!tab.checked) {
-        const point = window ? pointerAfterFrame(testCase, window, tab, null, timeLeft, true) : {x: tab.width / 2, y: tab.height / 2};
+        const point = foundAtRest(testCase, () => window ? pointerAfterFrame(testCase, window, tab, null, timeLeft, true) :
+            {x: tab.width / 2, y: tab.height / 2}, timeLeft);
         testCase.mouseClick(tab, point.x, point.y);
     }
     testCase.tryCompare(tab, "checked", true, 2000, "Pointer input selects " + name);
@@ -304,7 +344,8 @@ function pressDelayFor(item) {
     return delay;
 }
 
-function click(testCase, probe, window, name, localLayout = false, advanceClock = null, timeLeft = ms => ms) {
+// The control to press and the point on it, once the layout stands.
+function settledTarget(testCase, probe, window, name, localLayout, advanceClock, timeLeft) {
     if (preparingWorkflowTabs(window).length > 0)
         testCase.tryVerify(() => preparingWorkflowTabs(window).length === 0, timeLeft(15000),
                            "ADR-0052: declared workflow-page preparation completes before layout/input settling");
@@ -336,7 +377,12 @@ function click(testCase, probe, window, name, localLayout = false, advanceClock 
         }, timeLeft(2000), "I10/I19: real input target is enabled and inside the visible viewport: " + name);
     }
     const item = target(control(probe, window, name));
-    const point = clickPoint(item);
+    return {item, point: clickPoint(item)};
+}
+
+function click(testCase, probe, window, name, localLayout = false, advanceClock = null, timeLeft = ms => ms) {
+    const {item, point} = foundAtRest(testCase, () =>
+        settledTarget(testCase, probe, window, name, localLayout, advanceClock, timeLeft), timeLeft, advanceClock);
     timeLeft(2000);
     testCase.mouseClick(item, point.x, point.y, undefined, undefined, pressDelayFor(item));
     if (advanceClock)
@@ -418,10 +464,13 @@ function parameterPopupName(control) {
 }
 
 function openAtomType(test, root, cell) {
-    scrollIntoView(cell);
-    let point;
-    test.tryVerify(() => cell && cell.enabled && (point = clickPoint(cell)) !== null,
-                   3000, "The atom site's Type cell is an exposed click target");
+    const point = foundAtRest(test, () => {
+        let exposedAt = null;
+        scrollIntoView(cell);
+        test.tryVerify(() => cell && cell.enabled && (exposedAt = clickPoint(cell)) !== null,
+                       3000, "The atom site's Type cell is an exposed click target");
+        return exposedAt;
+    });
     test.mouseClick(cell, point.x, point.y);
     return experimentDialog(test, root, "atomType.dialog");
 }
@@ -442,6 +491,7 @@ function parameterPopupItem(test, control, popup, part) {
 }
 
 function parameterPopup(test, cell, button) {
+    waitUntilStill(test);
     scrollIntoView(cell);
     const point = clickPoint(cell);
     test.verify(point !== null, "The parameter number exposes a real pointer target");
@@ -457,6 +507,7 @@ function parameterValue(test, cell, popup) {
 }
 
 function focusParameter(test, editor) {
+    waitUntilStill(test);
     const point = clickPoint(editor);
     test.verify(point !== null, "The actual value field is exposed");
     test.mouseClick(editor, point.x, point.y);
@@ -703,12 +754,14 @@ function pointerAfterFrame(testCase, window, item, at = null, timeLeft = ms => m
 }
 
 function clickDrawn(testCase, window, item, button = Qt.LeftButton, timeLeft = ms => ms) {
-    testCase.tryVerify(() => {
-        scrollIntoView(item);
-        const point = visiblePointerPoint(window, item);
-        return point !== null && pointerCover(window, item, point) === "";
-    }, timeLeft(3000), "The sidebar exposes the enabled, uncovered control: " + pointerName(item));
-    const point = pointerAfterFrame(testCase, window, item, null, timeLeft);
+    const point = foundAtRest(testCase, () => {
+        testCase.tryVerify(() => {
+            scrollIntoView(item);
+            const shown = visiblePointerPoint(window, item);
+            return shown !== null && pointerCover(window, item, shown) === "";
+        }, timeLeft(3000), "The sidebar exposes the enabled, uncovered control: " + pointerName(item));
+        return pointerAfterFrame(testCase, window, item, null, timeLeft);
+    }, timeLeft);
     testCase.mouseClick(item, point.x, point.y, button, Qt.NoModifier, pressDelayFor(item));
 }
 
@@ -743,6 +796,8 @@ function pressFirstDrawn(testCase, window, target, reveal, name) {
                 return;
             if (frame !== first.frame) {
                 problem = "another frame arrived before the press";
+            } else if (App.InputPause.active) {
+                problem = "the app slides, so it takes no press";
             } else {
                 const current = item.mapFromItem(window.contentItem, first.scene.x, first.scene.y);
                 if (visiblePointerPoint(window, item, current)) {

@@ -113,7 +113,9 @@ background and the scale belong to the loaded data, in the order regions, backgr
    already confirmed. A project set-up loads its data without the estimate: it gives the points it names, or
    estimates in its own last step, from the measured pattern and its excluded regions alone, and a refusal of that
    step leaves no points. It excludes exactly the regions it names, none when it names none, and its answer lists the
-   detected regions left in. All of it holds whether its actions are shown or not.
+   detected regions left in. All of it holds whether its actions are shown or not. A set-up with its actions shown that
+   is stopped after its data are loaded and before that last step keeps the data without an estimated background, and no
+   message says that it is missing: the user estimates it in the Background group.
 
 3. **One transaction, one order, off the GUI thread.** Every route (Load data from a file, from the web,
    several files as separate experiments or a scan, a data file for a new experiment, a series of

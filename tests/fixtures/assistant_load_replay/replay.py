@@ -27,7 +27,7 @@ def main():
     parser.add_argument(
         '--no-structure',
         action='store_true',
-        help="the owner's shorter sequence: no CIF, an empty experiment, then load_data",
+        help="the owner's shorter sequence: no CIF, an empty experiment, its wavelength, then load_data",
     )
     args = parser.parse_args()
     binary = args.binary.resolve(strict=True)
@@ -101,6 +101,8 @@ def main():
                 )
                 response = actor.responses()[-1]
                 mode['steps'].append({'step': tool, 'response': response})
+                if response.get('result', {}).get('success') is not True:
+                    mode.setdefault('refused', []).append(tool)
                 (folder / 'steps.json').write_text(json.dumps(mode, indent=2) + '\n')
                 return response
 
@@ -132,14 +134,14 @@ def main():
                 for row in actor.last['ui']['project']['parameters']
                 if row['path'].endswith('instrument.setup_wavelength')
             )
-            if not args.no_structure:
-                call('set_parameters', values=[{'path': wavelength, 'value': 1.49}])
+            call('set_parameters', values=[{'path': wavelength, 'value': 1.49}])
             loaded = call('load_data', experiment=experiment, file_id=file_id('.xye'))
             mode['load_data'] = loaded
             mode['loaded'] = 'action_error' not in json.dumps(loaded)
             if args.no_structure:
                 # The owner's sequence ends at the load.
                 mode['relations'] = mode['fitted'] = True
+                mode['owner'] = []
                 continue
             # The owner's next steps (2026-11-17): estimate the background, read a data summary, free the cell
             # length, the 2θ offset and the scale (the scale's row is in another category of the parameter table).
@@ -202,14 +204,20 @@ def main():
                 for reply in fitted
             )
         except Exception as error:
-            mode['driver_error'] = str(error)
+            mode['driver_error'] = repr(error)
         finally:
             if actor:
                 actor.close()
             (output / 'RESULT.json').write_text(json.dumps(summary, indent=2) + '\n')
+    for mode in summary['modes']:
+        print(
+            f'Show actions {mode["show_actions"]}: refused {mode.get("refused", "nothing")}, '
+            f'driver error {mode.get("driver_error", "none")}'
+        )
     return int(
         any(
             mode.get('driver_error')
+            or mode.get('refused')
             or not mode.get('loaded')
             or not mode.get('relations')
             or not mode.get('fitted')
