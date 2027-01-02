@@ -8552,6 +8552,19 @@ void ApplicationInfo::tableDestroyed() const {
         if (!panelUsageReady(f)) return {};
         return QJSValuePrivate::fromReturnedValue(f.vm()->fromVariant(result));
     };
+    // Written past the property's binding and animations: a row that goes too may have lost its animations already, and
+    // Qt would still look through them.
+    const auto store = [&](const QJSValue& target, const char* name, auto value) {
+        const auto object = tableDeferredOwner(f, target);
+        if (!tableDeferredLive(object)) return;
+        const auto* data = QQmlData::get(object.data());
+        const int index = object->metaObject()->indexOfProperty(name);
+        if (index < 0 || (data->context && !data->context->isValid())) return;
+        int status = -1, flags = QQmlPropertyData::BypassInterceptor | QQmlPropertyData::DontRemoveBinding;
+        void* arguments[] = {&value, nullptr, &status, &flags};
+        QMetaObject::metacall(object.data(), QMetaObject::WriteProperty, index, arguments);
+        f.checked();
+    };
     const auto owns = [&](const QJSValue& row) {
         return consentQtObject(f, row) && stored(row, "listView").strictlyEquals(owner)
             && panelUsageReady(f);
@@ -8569,7 +8582,7 @@ void ApplicationInfo::tableDestroyed() const {
         const auto source = data.isNull() || data.isUndefined() ? f->newArray() : data;
         const auto childrenAgain = panelUsageMemberCall(f, arrayAgain, "from", {source});
         return panelUsageEach(f, childrenAgain, [&](const QJSValue& child) {
-            if (consentQtObject(f, child) && tableHas(f, child, "ignoreUnknownSignals") && tableHas(f, child, "target") && stored(child, "target").strictlyEquals(owner)) assistantMemberWrite(f, child, "enabled", QJSValue(false));
+            if (consentQtObject(f, child) && tableHas(f, child, "ignoreUnknownSignals") && tableHas(f, child, "target") && stored(child, "target").strictlyEquals(owner)) store(child, "enabled", false);
             return panelUsageReady(f);
         });
     });
@@ -8580,7 +8593,7 @@ void ApplicationInfo::tableDestroyed() const {
             if (auto* item = qobject_cast<QQuickItem*>(row.toQObject())) item->setHeight(item->height());
         return panelUsageReady(f);
     });
-    panelUsageEach(f, rows, [&](const QJSValue& row) { if (owns(row)) assistantMemberWrite(f, row, "listView", consentNull()); return panelUsageReady(f); });
+    panelUsageEach(f, rows, [&](const QJSValue& row) { if (owns(row)) store(row, "listView", static_cast<QObject*>(nullptr)); return panelUsageReady(f); });
 }
 QJSValue ApplicationInfo::tableTextWidth(int row, const QString& role) const {
     const auto f = panelUsageEngine(this); QJSValue text(QString{});
