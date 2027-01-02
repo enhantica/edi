@@ -1,5 +1,5 @@
 {
-  "provenance": "Regression census of edi f7e911b13 and crysta 51a2bad66: functions moved and joined, and no field is new or gone. The published IN5078 GSAS CIF qualifies legacy signed operations and moment columns. ADR-0108 section 12 and the fixed native moment companions qualify the admitted values on their declared routes.",
+  "provenance": "Regression census of edi be939959a and crysta 77c9d84bd: functions moved and joined, and no field is new or gone. The published IN5078 GSAS CIF qualifies legacy signed operations and moment columns. ADR-0108 section 12 and the fixed native moment companions qualify the admitted values on their declared routes.",
   "aliases": {
     "_parent_space_group.name_H-M": "_parent_space_group.name_H-M_alt",
     "_edi_magnetic_form_factor.type_symbol": "_magnetic_form_factor.type_symbol",
