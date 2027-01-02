@@ -6195,7 +6195,56 @@ void DemoDriver::next_action() {
         });
         return;
     }
-    settle_then(save);
+    if (documentation_ || scripted_demo_ || replay_ || !steps_[current_].capture) {
+        settle_then(save);
+        return;
+    }
+    settle_then([this, save] { steady_then(save, 0); });
+}
+
+void DemoDriver::steady_then(const std::function<void()>& next, int attempts) {
+    // A project's temporary folder, the report's date, and a fit's seconds.
+    static const QRegularExpression folder(QStringLiteral("/[^ ]*/EasyDiffraction-[A-Za-z0-9]{6}(/[a-z0-9]{8}(?=/))?"));
+    static const QRegularExpression date(QStringLiteral("^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}( .*)?$"));
+    static const QRegularExpression seconds(QStringLiteral("^\\d+(\\.\\d+)?( ?)s$"));
+    bool changed = false;
+    std::function<void(QQuickItem*)> walk = [&](QQuickItem* parent) {
+        for (QQuickItem* item : parent->childItems()) {
+            if (!item->isVisible()) continue;
+            walk(item);
+            if (item->property("folding").toBool()) changed = true;
+            if (item->inherits("QQuickScrollBar")) {
+                constexpr int kAlwaysOn = 2;  // ScrollBar.AlwaysOn
+                if (item->property("active").toBool() || item->property("policy").toInt() == kAlwaysOn) continue;
+                // It stays for 2.5 s after its last use and then fades: gone at once.
+                for (const char* part : {"contentItem", "background"}) {
+                    auto* shown = item->property(part).value<QQuickItem*>();
+                    if (shown == nullptr || shown->opacity() <= 0.0) continue;
+                    shown->setOpacity(0.0);
+                    changed = true;
+                }
+            } else if (item->inherits("QQuickText") || QByteArrayView(item->metaObject()->className()).startsWith("DigitText_")) {
+                const QString text = item->property("text").toString();
+                QString steady = text;
+                steady.replace(folder, QStringLiteral("<temporary>"));
+                steady.replace(date, QStringLiteral("2026-01-01 12:00"));
+                steady.replace(seconds, QStringLiteral("1\\2s"));
+                if (steady == text) continue;
+                item->setProperty("text", steady);
+                changed = true;
+            }
+        }
+    };
+    walk(window_.contentItem());
+    if (!changed) {
+        next();
+        return;
+    }
+    if (attempts == kSettleMaxAttempts) {
+        fail(QStringLiteral("step %1: the window kept changing").arg(steps_[current_].image));
+        return;
+    }
+    settle_then([this, next, attempts] { steady_then(next, attempts + 1); });
 }
 
 bool DemoDriver::tutorial_fit_check(QObject* panel, int step) {

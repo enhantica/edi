@@ -137,6 +137,9 @@ class DemoDriver : public QObject {
     QImage grab();  // window_.grabWindow(), bracketed in the UI trace as the driver's own work
     bool click(const QString& object_name);
     void settle_then(const std::function<void()>& next);
+    // Takes out of a settled window what differs from run to run: a fading scroll bar, a folding group, the name of a
+    // temporary folder, the report's date, a fit's seconds.
+    void steady_then(const std::function<void()>& next, int attempts);
     // Waits until the fit has ended or, with `files`, until a running scan has fitted that many files.
     void wait_fit_then(const std::function<void()>& next, int waited_ms = 0, int files = -1);
     void wait_shown_then(const QString& object_name, const std::function<void()>& next,
