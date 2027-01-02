@@ -244672,6 +244672,11 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_sdk_untested_opt_in.py::
 0.000	tests/integration/py/test_serialized_source_admission.py::test_valid_individual_sources_still_enter_every_public_parser[project-reflections-tof-collection]
 0.000	tests/integration/py/test_serialized_source_admission.py::test_valid_individual_sources_still_enter_every_public_parser[project-reflections-tof-own]
 0.000	tests/integration/py/test_serialized_source_admission.py::test_valid_individual_sources_still_enter_every_public_parser[project-reflections-tof-path]
+UNMEASURED:awaiting-ci	tests/integration/py/test_settled_decimals.py::test_no_other_change_can_be_recorded[a-place]
+UNMEASURED:awaiting-ci	tests/integration/py/test_settled_decimals.py::test_no_other_change_can_be_recorded[another-item]
+UNMEASURED:awaiting-ci	tests/integration/py/test_settled_decimals.py::test_no_other_change_can_be_recorded[another-place]
+UNMEASURED:awaiting-ci	tests/integration/py/test_settled_decimals.py::test_no_other_change_can_be_recorded[another-rounding]
+UNMEASURED:awaiting-ci	tests/integration/py/test_settled_decimals.py::test_recorded_digits_are_put_back_and_any_other_byte_keeps_its_change
 0.097	tests/integration/py/test_shared_correlation_saved_bytes.py::test_fitted_correlation_loop_matches_pre_change_regression_pin[scan]
 0.079	tests/integration/py/test_shared_correlation_saved_bytes.py::test_fitted_correlation_loop_matches_pre_change_regression_pin[single]
 0.004	tests/integration/py/test_shared_correlation_saved_bytes.py::test_frozen_numeric_table_keeps_the_declared_pre_change_fitted_state[scan]
