@@ -1553,6 +1553,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void filesChecked(int request, bool accepted);
     // A message for the status bar's Messages (Session lists it): a load's account.
     void message(const QString& text);
+    // A message told before is no longer true: it leaves the list.
+    void messageEnded(const QString& text);
     // An information entry for the Messages: a removed structure's links, or why an estimate with the calculated peaks
     // set to auto subtracted or ignored them (the owner, 2026-10-20).
     void information(const QString& text);

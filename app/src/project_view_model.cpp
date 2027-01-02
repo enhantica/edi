@@ -16385,7 +16385,14 @@ void ProjectViewModel::tellCalculationWarnings() {
     if (!calculated_once_) return;
     if (!std::exchange(opened_told_, true)) return tellEngineWarnings();
     if (fit_ != nullptr && fit_->running()) return;  // said at its end
-    for (const std::string& note : edi::take_calculation_notes()) {
+    std::vector<std::string> ended;
+    const std::vector<std::string> notes = edi::take_calculation_notes(project_->message_scope, ended);
+    for (const std::string& note : ended) {
+        const QString text = QString::fromStdString(note);
+        engine_told_.removeAll(text);
+        emit messageEnded(text);
+    }
+    for (const std::string& note : notes) {
         const QString text = QString::fromStdString(note);
         if (engine_told_.contains(text)) continue;
         engine_told_ << text;

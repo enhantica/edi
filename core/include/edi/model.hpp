@@ -5928,9 +5928,10 @@ std::vector<std::string> absorption_file_tokens(BeamModeEnum mode);
 // range are left out: standing_warnings names those that still hold.
 void collect_engine_warnings();
 std::vector<std::string> take_engine_warnings();
-// Of them edi's own alone, of what a calculation leaves out or cannot estimate: the app lists these at once, and the
-// engine's at the end of a fit.
-std::vector<std::string> take_calculation_notes();
+// Of them edi's own alone and of one project, named by its Project::message_scope: what a calculation leaves out or
+// cannot estimate. The app lists these at once, and the engine's at the end of a fit. `ended`: told before and no
+// longer true.
+std::vector<std::string> take_calculation_notes(std::uint64_t scope, std::vector<std::string>& ended);
 // Another project is open now, named by its Project::message_scope: the warnings of the projects before it go, and those
 // a calculation of theirs still gives are not kept.
 void start_engine_warnings(std::uint64_t scope);

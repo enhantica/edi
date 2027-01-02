@@ -222,6 +222,11 @@ void WarningListModel::withdraw(const QString& key) {
     }
 }
 
+void WarningListModel::withdrawText(const QString& text) {
+    const QString shown = plain_message(text);
+    if (std::erase_if(messages_, [&shown](const Message& message) { return message.text == shown; }) > 0) changed();
+}
+
 bool WarningListModel::lists(const QString& key) const {
     return std::any_of(messages_.begin(), messages_.end(), [&key](const Message& message) { return message.key == key; });
 }
@@ -3741,6 +3746,7 @@ void Session::connectOpenProject() {
         connect(project_, &ProjectViewModel::message, this, [this](const QString& text) {
             warnings_->post(QStringLiteral("project:%1").arg(++project_messages_), text, QStringLiteral("warning"));
         });
+        connect(project_, &ProjectViewModel::messageEnded, warnings_, &WarningListModel::withdrawText);
         connect(project_, &ProjectViewModel::information, this, [this](const QString& text) {
             warnings_->post(QStringLiteral("project:%1").arg(++project_messages_), text, QStringLiteral("information"));
         });

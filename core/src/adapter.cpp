@@ -15362,6 +15362,7 @@ struct EngineWarning {
     bool operator==(const EngineWarning&) const = default;
 };
 std::vector<EngineWarning> engine_warnings;
+std::vector<EngineWarning> ended_notes;  // edi's own that are no longer true
 std::uint64_t engine_warnings_from = 0;  // the open project's scope: those before it are closed
 thread_local std::vector<std::string>* engine_warnings_read = nullptr;
 }  // namespace
@@ -15483,20 +15484,26 @@ std::vector<std::string> take_engine_warnings() {
     return taken;
 }
 
-std::vector<std::string> take_calculation_notes() {
+std::vector<std::string> take_calculation_notes(std::uint64_t scope, std::vector<std::string>& ended) {
     const std::lock_guard<std::mutex> lock(engine_warnings_mutex);
     std::vector<std::string> taken;
-    std::erase_if(engine_warnings, [&taken](const EngineWarning& warning) {
-        if (warning.own && std::ranges::find(taken, warning.text) == taken.end()) taken.push_back(warning.text);
-        return warning.own;
-    });
+    const auto take = [scope](std::vector<EngineWarning>& from, std::vector<std::string>& to) {
+        std::erase_if(from, [&](const EngineWarning& warning) {
+            const bool asked = warning.own && warning.scope == scope;
+            if (asked && std::ranges::find(to, warning.text) == to.end()) to.push_back(warning.text);
+            return asked;
+        });
+    };
+    take(engine_warnings, taken);
+    take(ended_notes, ended);
     return taken;
 }
 
 void start_engine_warnings(std::uint64_t scope) {
     const std::lock_guard<std::mutex> lock(engine_warnings_mutex);
     engine_warnings_from = scope;
-    std::erase_if(engine_warnings, [scope](const EngineWarning& warning) { return warning.scope < scope; });
+    for (auto* const list : {&engine_warnings, &ended_notes})
+        std::erase_if(*list, [scope](const EngineWarning& warning) { return warning.scope < scope; });
 }
 
 namespace {
@@ -21263,9 +21270,13 @@ void warn_of_parts_not_used(const Project& project) {
         say("edi.scattering.real_part_only", note);
     std::vector<std::string> ended;
     const std::vector<std::string> notes = new_reciprocal_notes(project, &ended);
-    if (!ended.empty()) {  // a value dragged past is not said
+    if (!ended.empty() && engine_collected) {  // a value dragged past is not said, and a line told before leaves
         const std::lock_guard<std::mutex> lock(engine_warnings_mutex);
-        std::erase_if(engine_warnings, [&ended](const EngineWarning& warning) { return warning.own && std::ranges::find(ended, warning.text) != ended.end(); });
+        for (const std::string& note : ended) {
+            const EngineWarning old{project.message_scope, note, true};
+            std::erase(engine_warnings, old);
+            if (old.scope >= engine_warnings_from) ended_notes.push_back(old);
+        }
     }
     for (const std::string& note : notes) say("edi.instrument.reciprocal_not_used", note);
 }
