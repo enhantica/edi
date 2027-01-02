@@ -60,6 +60,8 @@ Rectangle {
             app.requestActivate();
             tryCompare(app, "active", true, 2000, "The workflow window receives real pointer input");
             Ui.click(this, Probe, app, "appBar.tab." + (data.analysis ? "analysis" : "experiment"));
+            // The page slides in for about a third of a second, and a click meanwhile misses the box it was meant for.
+            Ui.waitForWorkflowPage(this, app);
             Ui.click(this, Probe, app, "mainArea.tab.pattern");
             let measured;
             tryVerify(() => {
