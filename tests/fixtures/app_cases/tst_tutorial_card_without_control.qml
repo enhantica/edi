@@ -260,6 +260,9 @@ TestCase {
         beginAll("structure", "basic", [["structures.load", "menu:structures.load.web"], ["structures.load.web", check], ["appBar.workflow", ""]]);
         panel.forward();
         tryVerify(() => panel.step === panel.firstStep + 1 && painted() && panel.placedTarget?.objectName === "structures.load.web", 8000);
+        // A key goes to the active window.
+        window.requestActivate();
+        tryVerify(() => window.active, 5000, "the app's window takes the key");
         keyClick(Qt.Key_Escape);
     }
     function test_the_card_stays_for_a_closed_menu() {
