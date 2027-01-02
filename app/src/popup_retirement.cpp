@@ -5,6 +5,7 @@
 #include <QtQuickTemplates2/private/qquickoverlay_p_p.h>
 #include <QtQuickTemplates2/private/qquickpopup_p.h>
 #include <QtQuickTemplates2/private/qquickpopup_p_p.h>
+#include <QtQuickTemplates2/private/qquickpopupitem_p_p.h>
 
 namespace edi_app {
 
@@ -40,6 +41,8 @@ void PopupRetirement::followFocus(QObject* object) const {
     // The window's root has it once the popup lets it go, and it goes back from there.
     const QQuickItem* went = popup->window()->activeFocusItem();
     if (went == nullptr || went->parentItem() == nullptr) return;
+    // The second press of a double click is on a button that goes with the popup.
+    if (static_cast<const QQuickItem*>(popup->popupItem())->isAncestorOf(went)) return;
     const int reason = went->property("focusReason").toInt();
     if (reason != Qt::TabFocusReason && reason != Qt::BacktabFocusReason) leaveFocus(popup);
 }
