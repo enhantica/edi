@@ -1192,6 +1192,10 @@ def test_linux_keeps_frozen_groups_and_gate_commands(event):
             assert system_job_budget_errors(damaged) == [
                 f'{name}: Override control: JOB_MINUTES must stay {minutes}'
             ], 'A step cannot restore a stale test budget despite correct job fields'
+    archive = workflow['jobs']['crysta-sdk']
+    assert archive['uses'] == './.github/workflows/crysta-archives.yml', (
+        'The full edi cadence consumes the published engine build and observer qualification'
+    )
     for file, job, title, command in OWN_STEPS:
         steps = document(ROOT / '.github/workflows' / file)['jobs'][job]['steps']
         found = [step for step in steps if step.get('name') == title]

@@ -21,19 +21,23 @@
 +    elif [ "$istatus" -ne 0 ]; then
 --- tools/ci/crysta_sdk.py
 +++ tools/ci/crysta_sdk.py
-@@ -11,4 +11,8 @@
+@@ -11,6 +11,10 @@
 -
 -The pin is `CRYSTA_COMMIT` under `[activation.env]` in pixi.toml. edi's own CI builds that commit's
 -SDK once per platform (.github/workflows/crysta-sdk.yml) and hands it to every job as an archive in
 -`CRYSTA_SDK_ARCHIVES` (default build/crysta-sdk-archives); a desk build packs it from a crysta
+-checkout (crysta: `pixi run -e cpp-ci sdk-pack <sha> <platform> <dir>`) or points CRYSTA_SDK_DIR at
+-one. Nothing is downloaded from crysta. Every refusal exits 1 naming its cause.
 +  crysta_sdk.py pack --prefix DIR --sha SHA --tree TREE --platform P --key KEY --archives DIR
 +      pack an installed crysta compiled for the browser or with ThreadSanitizer (crysta-compile.sh)
 +
 +`fetch --key KEY` of those two refuses an archive made with another toolchain or other options.
 +
-+The pin is `CRYSTA_COMMIT` under `[activation.env]` in pixi.toml. crysta-pin.yml builds that
-+commit's SDK once per platform (ADR-0147), and every other run hands it to its jobs as an archive
-+in `CRYSTA_SDK_ARCHIVES` (default build/crysta-sdk-archives); a desk build packs it from a crysta
++The pin is `CRYSTA_COMMIT` under `[activation.env]` in pixi.toml. The public crysta repository
++publishes that commit's SDK once per platform (ADR-0148), and every run hands it to its jobs as an
++archive in `CRYSTA_SDK_ARCHIVES` (default build/crysta-sdk-archives); a desk build packs it from a
++crysta checkout (crysta: `pixi run -e cpp-ci sdk-pack <sha> <platform> <dir>`) or points
++CRYSTA_SDK_DIR at one. Every refusal exits 1 naming its cause.
 @@ -39 +43,4 @@
 -PLATFORMS = ('linux-64', 'osx-arm64', 'win-64')
 +NATIVE = ('linux-64', 'osx-arm64', 'win-64')
@@ -47,19 +51,20 @@
 +        if not key or manifest.get('key') != key:
 +            refuse(f'{sdk_dir} was compiled as {manifest.get("key")!r}, not {key!r}')
 +        return manifest
-@@ -357,4 +369,7 @@
+@@ -357,4 +369,8 @@
 -                f'{tarball} is missing: CI takes it from the crysta-sdk workflow; at a desk, '
 -                'pack it '
 -                f'in a crysta checkout at {sha} (pixi run -e cpp-ci sdk-pack {sha} {platform} '
 -                f'{archives}) or set CRYSTA_SDK_DIR'
-+                f'{tarball} is missing: CI takes it from the last crysta-pin run; at a desk, '
++                f'{tarball} is missing: the public crysta repository has it in the release of '
++                f'that commit; without one, '
 +                + (
 +                    f'compile it (pixi run -e app crysta-compile {platform})'
 +                    if platform in COMPILED
 +                    else f'pack it in a crysta checkout at {sha} (pixi run -e cpp-ci sdk-pack '
 +                    f'{sha} {platform} {archives}) or set CRYSTA_SDK_DIR'
 +                )
-@@ -375,0 +391,34 @@
+@@ -375,0 +392,34 @@
 +
 +
 +def pack(prefix: Path, sha: str, tree: str, platform: str, key: str, archives: Path) -> Path:
@@ -94,24 +99,24 @@
 +    checksum = archive.with_name(archive.name + '.sha256')
 +    checksum.write_text(f'{sha256(archive)}  {archive.name}\n', encoding='ascii', newline='\n')
 +    return archive
-@@ -446 +495 @@
+@@ -446 +496 @@
 -    pre.add_argument('--platform', required=True, choices=PLATFORMS)
 +    pre.add_argument('--platform', required=True, choices=NATIVE)
-@@ -460,0 +510,6 @@
+@@ -460,0 +511,6 @@
 +    made = sub.add_parser('pack')
 +    for name in ('--sha', '--tree', '--key'):
 +        made.add_argument(name, required=True)
 +    made.add_argument('--platform', required=True, choices=COMPILED)
 +    for name in ('--prefix', '--archives'):
 +        made.add_argument(name, required=True, type=Path)
-@@ -461,0 +517 @@
+@@ -461,0 +518 @@
 +        command.add_argument('--key')
-@@ -482,0 +539,4 @@
+@@ -482,0 +540,4 @@
 +        return
 +    if a.cmd == 'pack':
 +        archive = pack(a.prefix, a.sha, a.tree, a.platform, a.key, a.archives)
 +        print(f'crysta: packed {archive.name}')
-@@ -497 +557 @@
+@@ -497 +558 @@
 -        key: getattr(a, key) for key in ('lockfile', 'environment') if getattr(a, key, None)
 +        key: getattr(a, key) for key in ('lockfile', 'environment', 'key') if getattr(a, key, None)
 --- tools/ci/edi_native.py

@@ -25,7 +25,7 @@ def declaration(text, accident):
     return text
 
 
-@pytest.mark.parametrize('reader', ['acquire', 'pairing', 'native', 'updater'])
+@pytest.mark.parametrize('reader', ['acquire', 'pairing', 'native', 'installer'])
 @pytest.mark.parametrize('accident', ['canonical', 'wrong-table', 'extra-table', 'invalid-toml'])
 def test_effective_pin_admission_agrees_through_each_public_consumer(
     tmp_path, reader, accident, request
@@ -39,13 +39,13 @@ def test_effective_pin_admission_agrees_through_each_public_consumer(
         env, repo, _ = consumer(tmp_path, platform='linux-64', download=True, prepare_only=True)
         path = repo / 'pixi.toml'
         path.write_text(transform(path.read_text()))
-        if reader == 'updater':
-            workflow = yaml.safe_load((ROOT / '.github/workflows/crysta-pin.yml').read_text())
+        if reader == 'installer':
+            workflow = yaml.safe_load((ROOT / '.github/workflows/installers.yml').read_text())
             pin = next(
-                step for step in workflow['jobs']['pin']['steps'] if step.get('id') == 'commit'
+                step for step in workflow['jobs']['pin']['steps'] if step.get('id') == 'pin'
             )
             args = [environment_bash(), '-e', '-c', pin['run']]
-            env.update(ASKED='', SET='linux', GITHUB_OUTPUT=str(tmp_path / 'pin-output'))
+            env['GITHUB_OUTPUT'] = str(tmp_path / 'pin-output')
         elif reader == 'pairing':
             args = [environment_bash(), 'tools/ci/crysta-source.sh']
         else:
@@ -62,12 +62,11 @@ def test_effective_pin_admission_agrees_through_each_public_consumer(
             assert result.stdout.splitlines() == [expected], (
                 'F04 pairing must emit the exact commit from the shared pin'
             )
-        if reader == 'updater':
+        if reader == 'installer':
             expected = tomllib.loads(path.read_text())['activation']['env']['CRYSTA_COMMIT']
             assert (tmp_path / 'pin-output').read_text().splitlines() == [
                 'sha=' + expected,
-                'set=linux',
-            ], 'The qualification workflow publishes the exact repository pin'
+            ], 'The installer archive caller receives the exact repository pin'
     else:
         assert result.returncode != 0, (
             f' F04 {reader} cannot credit a pin outside the effective platform declaration'

@@ -1,6 +1,6 @@
-# The crysta archives a run builds and tests against (edi ADR-0147): downloaded from the crysta-pin run that built and
-# tested them, checked as ADR-0083 asks, and handed to this run's jobs (.github/actions/crysta-sdk). Nothing is built
-# here: a commit without its archives is refused by name before any job configures anything.
+# The crysta archives a run builds and tests against: downloaded from the commit's release in the public crysta
+# repository (ADR-0148), checked, and handed to this run's jobs (.github/actions/crysta-sdk). Nothing is built or
+# waited for here: a commit without a release is refused by name before any job configures anything.
 name: Take crysta archives
 
 on:
@@ -17,12 +17,10 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 jobs:
   resolve:
-    # A pull request that moves the pin waits here for the pin's own run.
-    timeout-minutes: 250  # waits up to four hours for the run that builds the archives
+    timeout-minutes: 20  # no run yet
     runs-on: ubuntu-24.04
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))
     steps:
@@ -34,7 +32,6 @@ jobs:
       - name: Take the archives of the pinned commit
         env:
           GH_TOKEN: ${{ github.token }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           SHA: ${{ inputs.crysta-sha }}
           PLATFORMS: ${{ inputs.platforms }}
         run: |

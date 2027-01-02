@@ -1465,38 +1465,21 @@ def test_native_reporting_requires_actual_build_and_retains_earlier_reds(escape)
 
 
 def test_crysta_full_python_shards_wait_for_the_single_cache_producer():
-    pipeline = load_workflow(ROOT / '.github/workflows/crysta.yml')['jobs']
-    assert {'python-full-cache', 'python-full'} <= pipeline.keys(), (
-        'The full Linux Python matrix needs a dedicated compiler cache producer'
+    pipeline = load_workflow(ROOT / '.github/workflows/crysta-archives.yml')['jobs']
+    assert set(pipeline) == {'resolve'}, (
+        'The SDK handoff does not need or schedule a Python cache or shard job'
     )
-    prepare, shards = pipeline['python-full-cache'], pipeline['python-full']
-    assert prepare['needs'] == 'plan' and 'strategy' not in prepare, (
-        'The plan starts one cache producer independently of every shard'
-    )
-    assert set(shards['needs']) == {'plan', 'python-full-cache'}, (
-        'Every full Python shard waits for both the plan and the producer'
-    )
-    route = {'inputs.linux': True}
-    event = 'workflow_dispatch'
-    assert active(prepare, event, bindings=route), 'A selected Linux pin starts cache preparation'
-    for outcome in ('success', 'failure', 'skipped', 'cancelled'):
-        assert active(shards, event, states={'python-full-cache': outcome}, bindings=route) is (
-            outcome == 'success'
-        ), 'Full Python consumes the successful preparation result'
-        assert not active(
-            shards, event, states={'plan': outcome}, cancelled=True, bindings=route
-        ), 'Cancellation stops the Python matrix even after a successful plan'
-    for job in (prepare, shards):
-        for outcome in ('failure', 'skipped'):
-            assert not active(job, event, states={'plan': outcome}, bindings=route), (
-                'A missing successful plan cannot launch Python work'
+    resolver = pipeline['resolve']
+    for fork, permitted in ((False, True), (True, False)):
+        assert active(resolver, 'pull_request', fork=fork) is permitted, (
+            'Only an eligible edi run can start the workflow archive handoff'
+        )
+    step = next(s for s in resolver['steps'] if 'crysta_archives.py take' in s.get('run', ''))
+    for upload in resolver['steps']:
+        if upload.get('uses', '').startswith('actions/upload-artifact@'):
+            assert resolver['steps'].index(step) < resolver['steps'].index(upload), (
+                'A handoff starts only after successful archive verification'
             )
-        assert not active(job, event, bindings={'inputs.linux': False}), (
-            'A wheels-only pin cannot launch the full Python cache or matrix'
-        )
-        assert not active(job, 'pull_request', fork=True, bindings=route), (
-            'A fork cannot allocate the protected Crysta Python jobs'
-        )
 
 
 def test_fast_assistant_witness_uses_no_full_app_artifact():

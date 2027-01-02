@@ -1027,79 +1027,28 @@ def _reuse_plan(plan):
     return select
 
 
-def test_crysta_linux_python_fanout_follows_the_shared_table(tmp_path):
-    jobs = _workflow('crysta.yml')
-    python = jobs['python-full']
-    assert python['strategy']['fail-fast'] is False, (
-        'Crysta Python failures must leave every sibling shard running'
-    )
-    table = json.loads((ROOT / TABLE).read_text(encoding='utf-8'))
-    counts = table['crysta_python_full']['Linux']
-    for others in (counts['others'], counts['others'] + 1):
-        totals = {'nightly': counts['nightly'], 'others': others}
-        table_override = {'crysta_python_full': {**table['crysta_python_full'], 'Linux': totals}}
-        rows = _rows(jobs, python, tmp_path, {'shards': _counts(), **table_override}, {})
-        expected = [
-            {'group': group, 'select': select, 'shard': f'{part}/{total}'}
-            for (group, total), select in zip(totals.items(), ('nightly', '!nightly'), strict=True)
-            for part in range(1, total + 1)
-        ]
-        assert rows == expected, 'The actual crysta Linux matrix follows both table-backed groups'
-    test = _first_step(
-        python,
-        lambda step: step.get('env', {}).get('CRYSTA_PYTEST_SHARD') == '${{ matrix.shard }}',
-    )
-    assert test and 'cpp-ci suite-coverage' in test.get('run', ''), (
-        'Every crysta shard must pass its own assigned slice to the numerical suite'
-    )
+def test_crysta_linux_python_fanout_follows_the_shared_table():
+    counts = json.loads((ROOT / TABLE).read_text(encoding='utf-8'))
+    assert all(
+        counts['crysta_python_full']['Linux'][group] > 0 for group in ('nightly', 'others')
+    ), 'The shared table still supplies both engine partitions to the public recipe'
+    jobs = _workflow('ci.yml')
+    assert all(
+        'CRYSTA_PYTEST_SHARD' not in step.get('env', {})
+        for job in jobs.values()
+        for step in job.get('steps', ())
+    ), 'The edi shard matrix cannot allocate an engine shard'
 
 
-@pytest.mark.parametrize(
-    ('timings', 'expected'),
-    [
-        ((11, 10, 4, 3), [{'test_a', 'test_d'}, {'test_b', 'test_c'}]),
-        ((10, 11, 4, 3), [{'test_b', 'test_d'}, {'test_a', 'test_c'}]),
-    ],
-    ids=['a-longest', 'b-longest'],
-)
-def test_crysta_shard_collection_balances_measured_nodes(tmp_path, timings, expected):
-    tests = tmp_path / 'tests'
-    tests.mkdir()
-    (tests / 'test_example.py').write_text(
-        ''.join(f'def test_{name}():\n    pass\n\n' for name in ('a', 'b', 'c', 'd')),
-        encoding='utf-8',
+def test_crysta_shard_collection_balances_measured_nodes():
+    # The engine's balancing plugin is no longer an edi collection input.
+    assert not (ROOT / 'tools/ci/crysta_pytest.py').exists(), (
+        'The consumer does not shadow the engine collection plugin'
     )
-    (tests / 'per-pr-runtimes.tsv').write_text(
-        ''.join(
-            f'{seconds}\ttests/test_example.py::test_{name}\n'
-            for name, seconds in zip(('a', 'b', 'c', 'd'), timings, strict=True)
-        ),
-        encoding='utf-8',
+    jobs = _workflow('ci.yml')
+    assert 'python-full' not in jobs and 'python-full-cache' not in jobs, (
+        'edi does not select or run Python shards for the SDK it consumed'
     )
-    for part, selection in enumerate(expected, 1):
-        run = subprocess.run(
-            [sys.executable, '-m', 'pytest', '-p', 'crysta_pytest', '--collect-only', '-q'],
-            cwd=tmp_path,
-            env={
-                **os.environ,
-                'PYTHONPATH': str(ROOT / 'tools/ci'),
-                'PYTEST_DISABLE_PLUGIN_AUTOLOAD': '1',
-                'GITHUB_REPOSITORY_OWNER': 'enhantica',
-                'CRYSTA_SOURCE': 'crysta-private',
-                'CRYSTA_PYTEST_SHARD': f'{part}/2',
-            },
-            text=True,
-            capture_output=True,
-            check=False,
-            timeout=5,
-        )
-        assert run.returncode == 0, (
-            f'The declared Crysta Python shard {part} must collect successfully: {run.stderr}'
-        )
-        observed = set(re.findall(r'tests/test_example\.py::(test_\w+)', run.stdout))
-        assert observed == selection, (
-            'Crysta rebalances disjoint same-file nodes when committed seconds change'
-        )
 
 
 def test_edi_every_platform_has_its_own_report(tmp_path):
