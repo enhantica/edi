@@ -5,11 +5,13 @@ import os
 import re
 import shutil
 import subprocess
+import sys
+import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 from queue import Empty, Queue
 from threading import Thread
-from time import monotonic
+from time import monotonic, sleep
 
 import pytest
 
@@ -39,6 +41,57 @@ def managed_x_display():
         timeout=5,
     )
     return owner.returncode == 0 and f'window id # {match[1]}' in owner.stdout
+
+
+@contextmanager
+def window_manager():
+    """A headless X display with Weston's window manager, on Linux; the caller's own if it has one.
+
+    Gives the display's name, or None where there is none.
+    """
+    if managed_x_display():
+        yield os.environ['DISPLAY']
+        return
+    weston = shutil.which('weston') or ROOT / '.pixi/envs/app/bin/weston'
+    if sys.platform != 'linux' or not Path(weston).is_file():
+        yield None
+        return
+    # A socket's path may have only 107 characters, so this folder is not the test's own.
+    with tempfile.TemporaryDirectory(prefix='edi-wm-', dir='/tmp') as folder:
+        log = Path(folder) / 'weston.log'
+        with (
+            log.open('w', encoding='utf-8') as output,
+            subprocess.Popen(
+                [
+                    weston,
+                    '--backend=headless',
+                    '--renderer=pixman',
+                    '--width=1600',
+                    '--height=1000',
+                    '--socket=edi-wm',
+                    '--idle-time=0',
+                    '--xwayland',
+                ],
+                env={**os.environ, 'XDG_RUNTIME_DIR': folder},
+                stdout=output,
+                stderr=subprocess.STDOUT,
+            ) as server,
+        ):
+            try:
+                end = monotonic() + 20
+                while not (found := re.search(r'listening on display (:\d+)', log.read_text())):
+                    assert server.poll() is None and monotonic() < end, (
+                        f'The headless window manager must start: {log.read_text()}'
+                    )
+                    sleep(0.05)
+                yield found[1]
+                # The X server starts with its first window.
+                assert 'created wm' in log.read_text(), (
+                    f'The windows of the test must have a window manager: {log.read_text()}'
+                )
+            finally:
+                server.terminate()
+                server.wait(timeout=10)
 
 
 class OnlineHost:
@@ -128,6 +181,7 @@ def run_online_host(  # noqa: PLR0913 - explicit selectors belong to the fixture
     request_timeout=30,
     output_log=None,
     managed_display=False,
+    display=None,
 ):
     runner = Path(os.environ.get('EDI_APP_TEST_RUNNER', ROOT / 'build/app/app/edi_app_tests'))
     assert runner.is_file(), 'Online loading requires the built production Qt host'
@@ -136,7 +190,7 @@ def run_online_host(  # noqa: PLR0913 - explicit selectors belong to the fixture
     scratch = mailbox / 'tmp'
     scratch.mkdir(exist_ok=True)
     test_types = (ROOT / 'tests/unit/app').as_uri()
-    managed_keyboard = managed_display and managed_x_display()
+    managed_keyboard = managed_display and (display is not None or managed_x_display())
     keyboard_property = (
         f'    managedKeyboard: {json.dumps(managed_keyboard)}\n' if managed_display else ''
     )
@@ -180,6 +234,8 @@ def run_online_host(  # noqa: PLR0913 - explicit selectors belong to the fixture
         'EDI_ONLINE_SOURCES': sources,
         'OMP_NUM_THREADS': '1',
     }
+    if display is not None:
+        environment['DISPLAY'] = display
     if hover_enabled is not None:
         environment['QT_QUICK_CONTROLS_HOVER_ENABLED'] = '1' if hover_enabled else '0'
     command = [str(runner), '-input', str(test_file), '-o', '-,txt', '-maxwarnings', '0']

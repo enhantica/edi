@@ -229,15 +229,22 @@ def group_paths() -> set[str] | None:
     return paths
 
 
+def driven() -> set[str]:
+    """The files that a Python test runs with inputs it prepares; alone they could only skip."""
+    groups = json.loads((ROOT / 'tests/test-groups.json').read_text(encoding='utf-8'))['groups']
+    return set(groups['driven-by-a-test']['drivers'])
+
+
 def cases() -> list[Path]:
     """The Qt Quick files of this run."""
     found = [CASES, *(ROOT / 'tests/fixtures' / folder for folder in MORE)]
-    group = group_paths()
+    group, elsewhere = group_paths(), driven()
     return sorted(
         case
         for folder in found
         for case in folder.glob('tst_*.qml')
-        if group is None or case.relative_to(ROOT).as_posix() in group
+        if case.relative_to(ROOT).as_posix() not in elsewhere
+        and (group is None or case.relative_to(ROOT).as_posix() in group)
     )
 
 
@@ -736,7 +743,10 @@ def main() -> int:
     )
     args = parser.parse_args()
     if args.python_files:
-        found = sorted(path for path in group_paths() or () if path.endswith('.py'))
+        # The group's other Python files run with the core tests (tools/ci/core-tests.sh).
+        found = sorted(
+            path for path in group_paths() or () if path.endswith('.py') and '/app/' in path
+        )
         if not found:
             raise SystemExit('qt-tier: the app group names no pytest file')
         print('\n'.join(found))

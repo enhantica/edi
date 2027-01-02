@@ -4749,6 +4749,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_catalogue_fullprof.py::t
 0.030	tests/integration/py/test_cell_length_admission.py::test_cell_length_limits_match_at_python_factory_and_file_boundaries
 0.000	tests/integration/py/test_chart_axis_labels.py::test_data_table_declares_named_component_columns
 UNMEASURED:failed-in-this-run	tests/integration/py/test_chart_axis_labels.py::test_tooltip_and_legend_names_follow_the_axis_vocabulary
+UNMEASURED:awaiting-ci	tests/integration/py/test_ci_platform_shards.py::test_a_qt_file_left_to_a_python_test_is_run_whole_by_it
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_ci_platform_shards.py::test_an_emptied_list_of_rows_is_a_red_file[tst_scan_axis_sync.qml]
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_ci_platform_shards.py::test_an_emptied_list_of_rows_is_a_red_file[tst_table_geometry.qml]
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_ci_platform_shards.py::test_an_emptied_list_of_rows_is_a_red_file[tst_tutorial_navigation.qml]
@@ -4776,6 +4777,7 @@ UNMEASURED:awaiting-ci	tests/integration/py/test_ci_platform_shards.py::test_eve
 UNMEASURED:awaiting-ci	tests/integration/py/test_ci_platform_shards.py::test_the_report_expects_the_assistant_programs_their_step_starts[Linux-night]
 UNMEASURED:awaiting-ci	tests/integration/py/test_ci_platform_shards.py::test_the_report_expects_the_assistant_programs_their_step_starts[Linux-push]
 UNMEASURED:awaiting-ci	tests/integration/py/test_ci_platform_shards.py::test_the_report_expects_the_assistant_programs_their_step_starts[macOS-push]
+UNMEASURED:awaiting-ci	tests/integration/py/test_ci_platform_shards.py::test_what_no_job_can_run_is_named_with_its_reason_and_reported
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_ci_platform_shards.py::test_only_the_checks_of_the_system_tier_have_no_row_in_the_app_tier
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_source_boundary.py::test_cold_and_warm_sdk_handoffs_never_implicitly_save_the_archive_directory
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_source_boundary.py::test_compiler_cache_can_never_restore_entries_from_before_output_checks[actions/wasm-cache/action.yml-ccache-wasm-]

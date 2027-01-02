@@ -53,10 +53,13 @@ and two nightlies a day waited for each other.
   QML ahead of time, as the published app does, and only a full route keeps its app for reuse.
 - A test runs on one platform unless it tests that platform. The macOS parts of the nightly and the candidate get the
   `platform` cadence (`tools/ci/ci_shard.py`, `platform_units` in `ci-shards.json`) and `EDI_CORE_GROUP` and
-  `EDI_APP_GROUP` set to `macos-platform`; all of macOS fits three parts that way, where the whole suite needed
-  about 13 (decision of 2026-12-18).
+  `EDI_APP_GROUP` set to `macos-platform`; all of macOS fits four parts that way, where the whole suite needed
+  about 13 (decision of 2026-12-18). Each of the four is planned under 25 minutes and stops at 30; only a full Mac run,
+  with the assistant, has longer. They make no onboarding capture, which none of their files reads, and the two files
+  that open every project share one opening of each.
 - The regular macOS route leaves out the system tier and CIF matrices. The system files in the `macos-platform`
-  group are app cases and run with the app's tests (owner, 2026-12-17).
+  group that are app cases run with the app's tests (owner, 2026-12-17); its other Python files, for what only a
+  Mac's disks can show, run with the core tests.
 - clang-tidy and cppcheck run on Linux only, in seven parts: the same code would be analysed again on each platform,
   and the code only one platform builds is compiled there with warnings as errors (owner, 2026-12-17). The browser keeps
   its startup syntax check.
@@ -178,6 +181,9 @@ run them. `Report` compares that list with what the parts recorded.
   a part counts.
 - A skipped test must pass on another platform at the same commit. One that passed on that platform in the last
   accepted run may not skip there. There is no list of allowed skips.
+- A test that no job can run is not listed and not started. The group `outside-ci` of `tests/test-groups.json` names
+  it with its reason, and the report of a full run prints the group.
+- A Qt Quick file whose inputs a Python test prepares runs from that test alone (`driven-by-a-test` in the same file).
 - Every test file and native test program has a CI job, or stands in `tests/tests-without-a-job.toml` with its reason
   and a last day (`tools/checks/tests_have_a_job.py`, part of lint). Until January 2027 the Qt Quick files in
   `tests/fixtures/app_cases` ran in no job. They run with the Qt Quick tier now, and a pull request that builds the app

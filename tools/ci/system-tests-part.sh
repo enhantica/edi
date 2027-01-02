@@ -57,6 +57,8 @@ if [ "$tier" = system ] && [ "${EDI_RUN_NIGHTLY_ONLY:-false}" = true ] && [ "$(u
 fi
 # The selector job runs the checks that need an instrumented app (tools/ci/selector-tests.sh).
 while IFS= read -r ignore; do set -- "$@" "$ignore"; done < <(python tools/ci/selector_files.py --ignore | tr -d '\r')
+# What no job can run, each with its reason in the group outside-ci; the report of a full run names it.
+while IFS= read -r left; do set -- "$@" "$left"; done < <(python tools/ci/selector_files.py outside | tr -d '\r')
 # Native app system cases run in group-app after its declared Qt build.
 set -- "$@" --ignore=tests/system/app
 # The licence checks run on the four staged surfaces, which the workflow's app and app-wasm jobs build and run them
