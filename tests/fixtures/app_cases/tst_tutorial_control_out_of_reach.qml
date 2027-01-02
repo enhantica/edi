@@ -402,6 +402,10 @@ TestCase {
                 open: false
             },
             {
+                tag: "source chosen",
+                open: false
+            },
+            {
                 tag: "typed in",
                 open: true
             },
@@ -449,16 +453,14 @@ TestCase {
             click("structures.load.web");
             tryVerify(online, 10000);
             choose("onlineLoad.source", cards[2].check.split("=")[1]);
-            tryVerify(() => item("onlineLoad.field.id").visible && !Session.onlineSearch.busy, 10000);
-            mouseClick(item("onlineLoad.field.id"));
-            for (const letter of entry)
-                keyClick(letter);
-            click("onlineLoad.search");
-            tryVerify(() => panel.searchedFor("structure", entry), 20000);
+            tryVerify(() => panel.searchedFor("structure", entry), 20000, "the source brings its last search back");
             back(5);
         } else {
             back(0);
-            forward(1, 5);
+            forward(1, 2);
+            if (data.tag === "source chosen")
+                choose("onlineLoad.source", cards[2].check.split("=")[1]);
+            forward(3, 5);
             verify(online(), "opened again by Next");
             if (data.tag === "typed in") {
                 mouseClick(item("onlineLoad.field.name"));

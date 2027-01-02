@@ -415,15 +415,16 @@ Popup {
     function closeLoadedSearch(check) {
         const spec = check.match(/^(?:web-row|load-options):([^=;]+)/)?.[1];
         const dialog = panel.onlineDialog();
-        if (!spec || dialog === null || panel.loadOptionsShown())
+        if (!spec || dialog === null || !panel.heldBefore || panel.loadOptionsShown())
             return;
         const at = spec.indexOf(":"), kind = spec.slice(0, at), entry = spec.slice(at + 1);
         // The cards of one search begin with the one that opens its menu, just before the one that opens the dialog.
         const opens = panel.steps.slice(0, panel.step).map(one => one.check === "web-dialog:" + kind).lastIndexOf(true);
         if (opens < 0 || panel.onlineOpenedAt < opens - 1 || panel.onlineOpenedAt > panel.step)
             return;
+        // A source chosen again brings its last search back, with the loaded row selected: the first one (searchedFor).
         const entered = Object.entries(dialog.values).filter(([, value]) => value !== "");
-        if (panel.searchedFor(kind, entry) && dialog.selectedRows.length === 0 && entered.every(([key, value]) => key === "id" && value === entry))
+        if (panel.searchedFor(kind, entry) && dialog.selectedRows.every(row => row === 0) && entered.every(([key, value]) => key === "id" && value === entry))
             dialog.close();
     }
     // A project kept as one file: a .zip, or a NeXus .h5 (ADR-0130). Anything else names a folder.
