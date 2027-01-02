@@ -122,10 +122,10 @@ TestCase {
                     }
                     const experimentTools = area === "sidebar" && name === "experiment" && tab.key === "tools";
                     const analysisSettings = area === "sidebar" && name === "analysis" && tab.key === "settings";
-                    // These simulation fixtures have no saved outputs. A crystal's measured
-                    // reflections are on Extra, so neither kind supplies Experiment Info here (ADR-0118).
-                    const emptyExperimentInfo = area === "sidebar" && name === "experiment" && tab.key === "info" &&
-                                                (!data.measured || !data.powder);
+                    // A powder lists its reflections on Info, also those of a pattern calculated without data
+                    // (ADR-0086). A crystal's are on Extra, which leaves its Info empty (ADR-0118).
+                    const experimentInfo = area === "sidebar" && name === "experiment" && tab.key === "info";
+                    const emptyExperimentInfo = experimentInfo && !data.powder;
                     const invites = tab.invites_ideas || emptyExperimentInfo;
                     const measuredComparison = area === "main" && tab.key === "meascalc";
                     const unavailable = (experimentTools || analysisSettings || measuredComparison) && !data.measured;
@@ -149,6 +149,8 @@ TestCase {
                             problems.push(label + " is missing its visible invitation and feedback link");
                         if (!invites && invite)
                             problems.push(label + " offers an invitation in place of its applicable groups");
+                        if (experimentInfo && data.powder && !Ui.groupNames(content).includes("refln"))
+                            problems.push(label + " is missing the reflections of the pattern");
                         if (experimentTools && data.measured && !Ui.groupNames(content).includes("k_search"))
                             problems.push(label + " is missing the available k-vector search group");
                     } else {
