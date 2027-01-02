@@ -3,6 +3,7 @@
 
 #include <filesystem>
 
+#include "edi/fit_notes.hpp"
 #include "edi/io.hpp"
 #include "edi/model.hpp"
 
@@ -25,4 +26,6 @@ TEST_CASE("A fit comes back from a start far above the data") {
     // The lowest chi-squared of these data with two ions, from the closed-form pattern (README.md beside the project).
     const double lowest = 188.674;
     CHECK_MESSAGE(chi_square == doctest::Approx(lowest).epsilon(1e-3), "The fit ends at the lowest chi-squared of the data");
+    // That start gave way to the values in the file, so the results do not say that it changed them.
+    CHECK_MESSAGE(edi::fit_notes_text(edi::fit_notes(project)).empty(), "A start that was not kept is not told");
 }
