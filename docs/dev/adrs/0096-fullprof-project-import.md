@@ -242,6 +242,9 @@ Each item is future work for crysta as a general feature, never a FullProf-only 
   highest angle on. At the lines themselves only a few elements beside an edge differ that much, such as Ho with
   Cu Kα. Values that the PCR gives are not kept: the import refuses the file from 1 % of an atom's intensity at zero
   angle on, and names a smaller difference from 0.1 % at the highest angle on.
+- **Dtt_1overD.** FullProf adds this term, divided by d, to a peak's time of flight. The import keeps the value, but
+  the calculation does not use it, so each peak is calculated earlier by Dtt_1overD/d µs (d in Å), or later for a
+  negative value. The import says so, and the report marks the value as not used.
 - **Scattering lengths.** crysta uses its Sears neutron table; FullProf's built-in values
   can differ in the last digits.
 
