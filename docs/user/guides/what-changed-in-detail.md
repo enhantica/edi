@@ -6,6 +6,7 @@ The notes in the app name the main changes. This page has all of them, the newes
 
 ### Added
 
+- Start magnetic moments close to zero: a fit that cannot tell them from zero also tries a larger start, keeps the better end, and the fit results name the start where it is kept. Such a fit shows the iterations of both tries.
 - A project whose files you edited by hand opens, or edi names the file, the item and its line. Items edi does not read, such as a misspelt setting, are listed with their lines, as the next save drops them from the structure, experiment and analysis files.
 - A message warns when neutron scattering by Gd, Sm, Eu or Cd, or by some isotopes, is calculated too weak. The calculation itself is as before.
 - A FullProf time-of-flight project that uses the term Dtt_1overD opens with a message: edi keeps the value but does not use it, so peaks are shifted.
