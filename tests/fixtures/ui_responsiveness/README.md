@@ -199,11 +199,15 @@ request to refresh. Use stable per-instance `view` identities and the inventory
   refresh and upload must consume it. Include every hidden instance, including
   an initialized hidden view and a previously lazy view. Emit `lazy-created`
   for the latter. The visible Analysis Pattern must refresh during fitting.
+  A view that was never drawn may draw once even if its input did not change.
+  Every kind needs a hidden instance but those in `never_hidden` of contract.json.
 * `build`: `view`, `thread`, `scales` (true for data-sized builders);
   `request` / `deliver`: `view`, `generation`; a `supersede` event records the
   old generation and its newer `replacement`. Exercise an out-of-order result.
 * `swap`: `view`, `frame`, `generation`, `thread`. `frame` is the real rendered
   frame sequence, not a timer tick; at most one swap per view in a frame.
+  It follows `deliver` within 100 ms. In a tab that was just opened it follows the
+  end of the tab's slide (`tab_slide_ms`), with the output in a frame within 100 ms.
 * `model-change`: `view`, `operation`, `first`, `last`, `rows`, `incremental`.
   An incremental edit exercises a strict subrange, with no model reset.
 

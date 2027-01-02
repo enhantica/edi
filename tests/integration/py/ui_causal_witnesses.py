@@ -251,11 +251,14 @@ def series_completion(trace, state, rendered):
     )
 
 
-def view_types():
-    contract = json.loads(
+def view_contract():
+    return json.loads(
         (Path(__file__).parents[2] / 'fixtures/ui_responsiveness/contract.json').read_text()
     )
-    return {v: k for k, v in contract['views'].items()}
+
+
+def view_types():
+    return {v: k for k, v in view_contract()['views'].items()}
 
 
 def hidden_input_history(start, end, changes, invalidations, before, after):
@@ -403,13 +406,15 @@ def work_key(row):
 
 def delivery(trace):
     gui_thread(trace)
-    contract = json.loads(
-        (Path(__file__).parents[2] / 'fixtures/ui_responsiveness/contract.json').read_text()
-    )
+    contract = view_contract()
     requests = {work_key(r): r for r in rows(trace, 'request')}
     need(len(requests) == len(rows(trace, 'request')), 'requests have distinct causal identities')
+    # Before: twelve builders, nine of which the app never had. After: the two that a series always
+    # asks for; the pattern's own read is left out while the fit brings the pattern it just fitted.
+    asked = {r['builder'] for r in requests.values()}
+    known = set(contract['builders']) | set(contract['optional_builders'])
     need(
-        {r['builder'] for r in requests.values()} == set(contract['builders']),
+        set(contract['builders']) <= asked <= known,
         'all known data-sized builders are exercised',
     )
     for name in ('build', 'built', 'deliver', 'discard', 'cancel', 'supersede', 'result-arrival'):
@@ -431,8 +436,8 @@ def delivery(trace):
         )
         relations[key] = replacement
     need(
-        {key[1] for key in relations} == set(contract['builders']),
-        'each known builder exercises supersession',
+        {key[1] for key in relations} >= set(contract['superseded_builders']),
+        'the builder that a series asks again exercises supersession',
     )
     for key, request in requests.items():
         execution(trace, request, key in relations)
@@ -515,6 +520,32 @@ def execution(trace, request, stale):
         need(done['t_ms'] <= records['deliver'][0]['t_ms'], 'delivery follows completed execution')
 
 
+def reached_a_sliding_tab(trace, key, delivered, swapped):
+    """Whether a view just opened had the output in time and only its tab was still moving.
+
+    A view counts as drawn once its tab stands still. Before: that wait counted against the 100 ms.
+    After: the output is in a frame within them, and the view is drawn as soon as the tab stands.
+    """
+    slide = view_contract()['tab_slide_ms']
+    frames = [
+        r
+        for r in rows(trace, 'view-render')
+        if r['view'] == key[0] and r.get('generation') == key[2] and r.get('dirty') is False
+    ]
+    stands = [
+        r['t_ms']
+        for r in rows(trace, 'show')
+        if r['view'] == key[0] and delivered < r['t_ms'] <= swapped
+    ]
+    return (
+        bool(frames)
+        and len(stands) == 1
+        and frames[0]['drawn'] is False
+        and delivered <= frames[0]['t_ms'] <= delivered + 100
+        and swapped <= min(stands[0], delivered + slide) + 100
+    )
+
+
 def snapshots(trace, requests, relations):
     owner = gui_thread(trace)
     consumed = set()
@@ -548,7 +579,11 @@ def snapshots(trace, requests, relations):
             )
             output = unique(trace, 'deliver', view=key[0], builder=key[1], generation=key[2])
             need(
-                output['t_ms'] <= swap['t_ms'] <= output['t_ms'] + 100,
+                output['t_ms'] <= swap['t_ms']
+                and (
+                    swap['t_ms'] <= output['t_ms'] + 100
+                    or reached_a_sliding_tab(trace, key, output['t_ms'], swap['t_ms'])
+                ),
                 'a shown completed output reaches its view within the coalescing bound',
             )
             consumed.add(key)
