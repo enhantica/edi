@@ -11,6 +11,7 @@ from tests.fixtures.example_catalogue.current_selection import (
     PAWLEY_APP,
     SUCROSE_PAWLEY,
 )
+from tools.ci import qt_tier
 
 APP = 'test_every_example_opens_through_its_page_row:magnetic'
 RETAINED = 'test_retained_fixture_directories_keep_their_independent_project_population:legacy'
@@ -43,6 +44,26 @@ def test_live_population_inventory_matches_the_complete_declared_roster(tmp_path
         assert archive.read(f'{SUCROSE_PAWLEY}/{relative}') == source.read_bytes(), (
             'The downloaded sucrose archive retains the committed measured experiment'
         )
+
+
+def test_the_qt_tier_serves_the_copies_the_values_are_read_from(tmp_path, monkeypatch):
+    example = 'pd-neut-tof_si-sepd'
+    monkeypatch.setattr(actor, 'PROJECT_CASES', [actor.project_actor_case(example)])
+    monkeypatch.delenv('EDI_ONLINE_SOURCES', raising=False)
+    case = actor.ROOT / 'tests/fixtures/app_cases/tst_e04_t1_projects.qml'
+    sources = qt_tier.native_environment(case, tmp_path)['EDI_ONLINE_SOURCES']
+    served = tmp_path / 'collection'
+    assert sources == f'cod={served.as_uri()};easydiffraction={served.as_uri()}', (
+        'The file run alone opens the examples of its own collection'
+    )
+    fixed = actor.ROOT / 'tests/fixtures/projects' / example / 'project'
+    with ZipFile(served / f'projects/{example}.zip') as archive:
+        opened = {name: archive.read(name) for name in archive.namelist()}
+    assert opened == {
+        f'{example}/{file.relative_to(fixed).as_posix()}': file.read_bytes()
+        for file in fixed.rglob('*')
+        if file.is_file()
+    }, 'The app opens the fixed copy of an example, whose values the case expects'
 
 
 @pytest.fixture
