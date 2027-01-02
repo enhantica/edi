@@ -730,8 +730,9 @@ TestCase {
         ItemLocator.findAnywhere(window, "home.about").clicked();
         const about = findChild(window, "about");
         tryVerify(() => about.opened);
-        wait(400);
-        compare(panel.opacity, 1);
+        verify(panel.covers(about), "the dialog the step asked for lies over its control");
+        tryVerify(() => !panel.covered && panel.uncovered === 1 && panel.opacity === 1, 5000,
+            "the card of the step that asked for the dialog stays whole");
         ++panel.step;
         panel.show();
         tryVerify(() => panel.shownStep === 1 && !panel.settling, 10000);
@@ -739,8 +740,8 @@ TestCase {
         tryCompare(panel, "opacity", 0);
         panel.back();
         tryVerify(() => panel.shownStep === 0 && !panel.settling, 10000);
-        wait(300);
-        compare(panel.opacity, 0);
+        tryVerify(() => panel.covered && panel.uncovered === 0 && panel.opacity === 0, 5000,
+            "back at the step, the dialog is no longer its own: the card is faded out");
         about.close();
         rests(0);
     }

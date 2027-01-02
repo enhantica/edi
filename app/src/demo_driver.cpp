@@ -256,7 +256,8 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                         // leaving and returning redraws it.
                                         "appBar.tab.analysis", experiment}});
     steps_.push_back({"27-experiment-xray", open_example("pd-neut-xray-cwl_pbso4-d1a-lab") +
-                                                QStringList{experiment, basic, "experiments.row.1", extras,
+                                                // The row's middle is its type, which opens a dialog.
+                                                QStringList{experiment, basic, "experiments.name.1", extras,
                                                             "group.scattering_source"}});
     // ... then the owner's review notes, each on the page it changed (the note-to-image map is
     // docs/dev/design/app-review-captures.json): the constant-wavelength instrument, the linked structure table,

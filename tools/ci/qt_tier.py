@@ -148,6 +148,17 @@ def unloaded(case: Path) -> str:
     return f'{case.stem}::compile'
 
 
+# The checks whose rows the system tests play, one by one or in the walk of a whole lesson
+# (tests/system/py/test_tutorial_navigation.py). Only these may have an empty list of rows here.
+SYSTEM_TIER_CHECKS = {
+    'tst_tutorial_navigation.qml': {
+        'test_field_has_an_explicit_group_and_tab_predecessor',
+        'test_field_pointer_aims_at_the_input_center',
+        'test_status_strip_stays_fixed_and_drives_the_same_tutorial',
+    }
+}
+
+
 def data_rows(case: Path) -> dict[str, list[str]]:
     roster = ci_shard.table().get('qt_data_rows', {}).get(case.name)
     return {} if roster is None else json.loads((ROOT / roster).read_text(encoding='utf-8'))
@@ -160,6 +171,13 @@ def selectors(runner: str, case: Path) -> list[str]:
     if missing:
         raise NotLoadedError(
             f'{case.name} lists no function for the data rows: {", ".join(sorted(missing))}'
+        )
+    emptied = {function for function, tags in rows.items() if not tags}
+    emptied -= SYSTEM_TIER_CHECKS.get(case.name, set())
+    if emptied:
+        raise NotLoadedError(
+            f'{case.name} plays no row of {", ".join(sorted(emptied))}, and no other test does: '
+            'its list of data rows is empty'
         )
     expanded = []
     for function in listed:
