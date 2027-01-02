@@ -2,7 +2,7 @@
   "run": 50517602281,
   "linux_balance": {
     "run": 52799493175,
-    "about": "Linux test job pytest phase totals per node: the longer of the night runs 53195509592 and 53236199245 of 2 January 2027 where the test passed, else the longest of these and of the runs before (52799493175, 50517602281, 52139206374). These longer observations are used only for assigning shards.",
+    "about": "Linux test job pytest phase totals per node: the longer of the night runs 53195509592 and 53236199245 of 2 January 2027 where the test passed, else the longest of these and of the runs before (52799493175, 50517602281, 52139206374). These longer observations are used only for assigning shards. The case of the shipped examples ran on 2 January 2027 with two programs side by side.",
     "seconds": {
       "tests/integration/app/test_about_components.py::test_actual_dependency_popup[component_list_excludes_development_sources]": 4.58,
       "tests/integration/app/test_adp_symmetry_gui.py::test_same_site_followers_and_tensor_equivalents_in_the_normal_qt_host[cubic-Bani-labels]": 0.5,
@@ -3251,6 +3251,7 @@
       "tests/system/app/test_series_edit_history.py::test_save_as_copies_every_joint_series_member[archive]": 2.32,
       "tests/system/app/test_series_edit_history.py::test_save_as_copies_every_joint_series_member[folder]": 1.84,
       "tests/system/app/test_series_edit_history.py::test_save_as_missing_joint_series_member_leaves_no_partial_copy": 1.27,
+      "tests/system/app/test_shipped_examples_open.py::test_every_shipped_example_opens_with_filled_tables": 299.44,
       "tests/system/app/test_shown_assistant_create_draft.py::test_shown_create_leaves_previous_project_draft_behind": 25.8,
       "tests/system/app/test_shown_fit_free_boxes.py::test_discarded_shown_fit_restores_every_box": 30.15,
       "tests/system/app/test_shown_fit_free_boxes.py::test_fixing_background_uses_the_header_only_if_every_free_box_must_clear[fixed-all]": 28.05,
