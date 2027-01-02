@@ -132,14 +132,14 @@ constexpr qsizetype kLegendNameChars = 20;
 // D1: a dialog is at most its content's width plus 2 em.
 constexpr double kDialogSpareEm = 2.0;
 
-// Open a bundled example from the Project page: scroll its row into view, click it.
-QStringList open_example(const QString& id) {
+// Open a bundled example from the Project page: scroll its row into view, click it. After a change that is not saved
+// (`changed`) the program must ask about it; else the question is answered when it comes, with a line in the log.
+QStringList open_example(const QString& id, bool changed = false) {
     const qsizetype row = ExampleListModel::bundledIds().indexOf(id);
     return {QStringLiteral("appBar.tab.project"), QStringLiteral("sideBar.tab.basic"),
             QStringLiteral("show:examples.list:%1").arg(row),
             QStringLiteral("examples.open.") + id,
-            // The question about the changes of the project that is open, when it has any.
-            QStringLiteral("if-enabled:unsavedChanges.discard")};
+            changed ? QStringLiteral("unsavedChanges.discard") : QStringLiteral("if-enabled:unsavedChanges.discard")};
 }
 
 // Open a test project the app does not bundle, from the Project page, when a step needs that project's own content.
@@ -244,7 +244,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"18-experiment-tch", {"choose:Thompson-Cox-Hastings pseudo-Voigt (TCH) + Finger-Cox-Jephcoat asymmetry (FCJ)"}});
     steps_.push_back({"19-experiment-extras", {extras}});
     // The profile chosen above is not saved: opening another example asks about it.
-    steps_.push_back({"20-experiment-tof", open_example("pd-neut-tof_si-sepd")
+    steps_.push_back({"20-experiment-tof", open_example("pd-neut-tof_si-sepd", true)
                                                + QStringList{experiment, basic, "group.peak_profile"}});
     steps_.push_back({"21-structure-extras", {"appBar.tab.structure", extras, "group.scattering_length"}});
     steps_.push_back({"22-analysis-fitting-mode", {"appBar.tab.analysis", extras, "group.fitting_mode"}});
@@ -263,7 +263,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                         "appBar.tab.analysis", experiment}});
     // The experiment loaded above is not saved: opening another example asks about it. The row's middle is its type,
     // which opens a dialog, so the click is on the name.
-    steps_.push_back({"27-experiment-xray", open_example("pd-neut-xray-cwl_pbso4-d1a-lab") +
+    steps_.push_back({"27-experiment-xray", open_example("pd-neut-xray-cwl_pbso4-d1a-lab", true) +
                                                 QStringList{experiment, basic,
                                                             "experiments.name.1", extras, "group.scattering_source"}});
     // ... then the owner's review notes, each on the page it changed (the note-to-image map is
@@ -6989,6 +6989,8 @@ bool DemoDriver::perform(const QString& action) {
         if (item == nullptr || !item->isEnabled() || !item->isVisible()) {
             return true;
         }
+        if (action.endsWith(QLatin1String("unsavedChanges.discard")))
+            std::fprintf(stderr, "edi_app --demo: step %s: asked about unsaved changes, discarded\n", qPrintable(steps_[current_].image));
         return perform(action.mid(11));
     }
     if (action.startsWith(QLatin1String("uncover:"))) {
