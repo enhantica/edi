@@ -3,7 +3,8 @@
 A calculation uses only the real part of a scattering length. The shares below come from the
 published lengths b' - ib'' in fm, b''^2 over b'^2 + b''^2, not from the program: V. F. Sears,
 Neutron News 3 (1992) No. 3, 26-37, and for gadolinium of the default table H. Rauch and
-W. Waschkowski, Neutron Data Booklet (2003): b' = 9.5 fm, with b'' = 13.8 fm.
+W. Waschkowski, Neutron Data Booklet (2003): b' = 9.5 fm. Its b'' is not in that table: it follows
+from the absorption cross-section of 49700 barn at 1.798 angstrom as sigma / (2 lambda) = 13.82 fm.
 """
 
 import json
@@ -23,7 +24,7 @@ LENGTHS = {
         'B': (5.30, 0.213),
         'La': (8.24, 0),
     },
-    'rauch2003ext': {'Gd': (9.5, 13.8)},
+    'rauch2003ext': {'Gd': (9.5, 49700 / (2 * 1.798) / 1000)},
 }
 
 
@@ -176,6 +177,15 @@ def test_an_extracted_phase_does_not_silence_a_calculated_one(told, tmp_path):
     assert len(notes) == 1, f'The atom of the calculated phase is named: {notes}'
     assert named(notes[0]) == published(['Gd']), 'It has the published share'
     assert report_shares(project) == published(['Gd']), 'The report names it too'
+
+
+def test_nothing_is_said_where_one_of_two_absorbers_has_its_own_length(told, tmp_path):
+    # Own lengths replace the table for the whole structure, so the other atom has none at all.
+    root = write_project(tmp_path / 'project', ('Cd', 'Gd'), declared={'Cd': 4.9}, table='')
+    notes, project = told(lambda: edi.Project.load(root))
+    assert not notes, f'No share of a table is named: {notes}'
+    with pytest.raises(RuntimeError, match='Gd'):
+        project.calculate()
 
 
 def test_an_absorber_set_later_is_named_by_the_next_calculation(told, tmp_path):
