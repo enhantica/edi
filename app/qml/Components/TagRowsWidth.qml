@@ -19,7 +19,7 @@ Item {
         if (made < chips.model.length)
             return widest;
         for (const row of model?.chipRows ?? [])
-            widest = Math.max(widest, row.reduce((sum, chip) => sum + (chips.itemAt(chip)?.width ?? 0), (row.length - 1) * AppSizes.fieldSpacing / 2));
+            widest = Math.max(widest, row.places.reduce((sum, chip) => sum + (chips.itemAt(chip)?.width ?? 0), (row.places.length - 1) * AppSizes.fieldSpacing / 2));
         return widest;
     }
 

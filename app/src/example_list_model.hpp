@@ -36,6 +36,16 @@ struct FacetOption {
    public:
     QString value, title;
 };
+// The chips one row of a catalogue draws side by side: their places in ExampleListModel's `chips`.
+struct TagChipRow {
+    Q_GADGET
+    QML_VALUE_TYPE(tagChipRow)
+    Q_PROPERTY(QList<int> places MEMBER places CONSTANT)
+
+   public:
+    QList<int> places;
+    bool operator==(const TagChipRow&) const = default;
+};
 TagChip tagChip(const QString& family, const QString& value, const QString& fallback);
 // The chip as a map for QML: label, glyph, light, dark and outlined.
 QVariantMap tagChipMap(const TagChip& chip);
@@ -63,7 +73,7 @@ class ExampleListModel : public RowTableModel {
     // Each chip of the catalogue once, and which of them the rows shown draw side by side, each such set once: the widest
     // row is known from these (TagRowsWidth), without the chips of every row.
     Q_PROPERTY(QList<edi_app::TagChip> chips READ chips CONSTANT)
-    Q_PROPERTY(QVariantList chipRows READ chipRows NOTIFY facetsChanged)
+    Q_PROPERTY(QList<edi_app::TagChipRow> chipRows READ chipRows NOTIFY facetsChanged)
    public:
     // A catalogue entry that is not a bundled example (a tutorial, ADR-0064): its id, title and description, and its
     // tags as "family:value", which give its chips, in their order, and its values for the filters.
@@ -90,7 +100,7 @@ class ExampleListModel : public RowTableModel {
                                            const QString& property) const;
     int facetRevision() const { return facet_revision_; }
     const QList<TagChip>& chips() const { return chips_; }
-    const QVariantList& chipRows() const { return chip_rows_; }
+    const QList<TagChipRow>& chipRows() const { return chip_rows_; }
     // One selector's value, empty for all of them.
     Q_INVOKABLE QString facetFilter(const QString& key) const { return facet_filters_.value(key); }
     Q_INVOKABLE void setFacetFilter(const QString& key, const QString& value);
@@ -109,7 +119,7 @@ class ExampleListModel : public RowTableModel {
         // A chip's outline: "1" for a value that is not its family's default (tagChip).
         QStringList tags, tag_icons, tag_colors, tag_dark_colors, tag_outlined;
         QHash<QString, QStringList> values;
-        QVariantList chips;  // its tags' places in chips_
+        TagChipRow chips;  // its tags' places in chips_
     };
     void publishProperties();
     // Adds a chip for `family`'s `value`, once.
@@ -119,7 +129,7 @@ class ExampleListModel : public RowTableModel {
     void addItem(const Item& item);
     QList<Entry> entries_;
     QList<TagChip> chips_;
-    QVariantList chip_rows_;
+    QList<TagChipRow> chip_rows_;
     ExampleOptions properties_, options_;
     QString search_text_, filter_property_ = QStringLiteral("purpose"), filter_value_;
     QHash<QString, QString> facet_filters_;
