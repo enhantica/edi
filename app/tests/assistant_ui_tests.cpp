@@ -6527,6 +6527,7 @@ AppDialog {
         QTest::newRow("unlisted-then-switched") << "unlisted-then-switched";
         QTest::newRow("archive-sent-then-new") << "archive-sent-then-new";
         QTest::newRow("another-person-signed-in") << "another-person-signed-in";
+        QTest::newRow("chosen-by-another-person") << "chosen-by-another-person";
         QTest::newRow("reopening-then-switched") << "reopening-then-switched";
         QTest::newRow("unconfirmed-before-the-list") << "unconfirmed-before-the-list";
         QTest::newRow("unconfirmed-before-the-conversation") << "unconfirmed-before-the-conversation";
@@ -6552,7 +6553,7 @@ AppDialog {
         QVERIFY2(!copied, copied.message().c_str());
         qputenv("EDI_UI_RECORD_RESULTS", "1");
         qputenv("EDI_UI_OWNED_THREADS", "1");
-        if (flow == "unsaved-then-new" || flow == "opened-with-its-account" || flow == "unconfirmed-before-the-conversation" || flow.endsWith("-while-read") || flow.endsWith("-while-archived")) qputenv("EDI_UI_RESUMABLE", "1");
+        if (flow == "unsaved-then-new" || flow == "chosen-by-another-person" || flow == "opened-with-its-account" || flow == "unconfirmed-before-the-conversation" || flow.endsWith("-while-read") || flow.endsWith("-while-archived")) qputenv("EDI_UI_RESUMABLE", "1");
         const auto unset = qScopeGuard([] {
             for (const char* name : {"EDI_UI_RECORD_RESULTS", "EDI_UI_OWNED_THREADS", "EDI_UI_RESUMABLE"}) qunsetenv(name);
         });
@@ -6923,6 +6924,30 @@ AppDialog {
             if (QTest::currentTestFailed()) return;
             QCOMPARE(lines(".threads").size(), 2);
             assistant->clearHistory();
+            return;
+        }
+        if (flow == "chosen-by-another-person") {
+            // Opening a listed conversation connects again, and the login found then is another person's: the list says so,
+            // and goes on saying it.
+            assistant->clearHistory();
+            QTRY_COMPARE_WITH_TIMEOUT(lines(".threads").size(), 2, 10000);
+            QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+            QVERIFY(mark(".listed", "load-thread"));
+            openSessions();
+            if (QTest::currentTestFailed()) return;
+            QTRY_VERIFY_WITH_TIMEOUT(!assistant->sessionsLoading() && assistant->sessions()->rowCount() == 1, 10000);
+            QVERIFY(mark(".other-person", "1"));
+            QStringList said;
+            connect(assistant, &edi_app::AssistantViewModel::sessionsChanged, window, [&] {
+                if (const auto reason = assistant->sessionsError(); !reason.isEmpty() && (said.isEmpty() || said.constLast() != reason)) said << reason;
+            });
+            assistant->selectSession("load-thread");
+            QTRY_VERIFY2_WITH_TIMEOUT(!said.isEmpty(), qPrintable(assistant->lastError()), 15000);
+            QTRY_VERIFY2_WITH_TIMEOUT(!assistant->sessionsLoading(), qPrintable(said.join(" | ")), 10000);
+            QTest::qWait(500);
+            QVERIFY2(said.constFirst().contains("another account"), qPrintable(said.join(" | ")));
+            QCOMPARE(said.join(" | "), said.constFirst());
+            QCOMPARE(assistant->sessionsError(), said.constFirst());
             return;
         }
         if (flow == "another-chosen-after-reconnect-while-archived") {
