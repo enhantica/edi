@@ -42,6 +42,7 @@ import ci_shard
 import known_reds
 import matrix_jobs
 import outcomes
+import selector_files
 
 RED = {'failure', 'timed_out', 'cancelled', 'startup_failure', 'action_required'}
 SELF = 'Report'
@@ -646,6 +647,14 @@ def missing_cif_jobs(expected: list[dict], found: list[dict]) -> list[str]:
     return missing
 
 
+def outside_list() -> list[str]:
+    """The summary's lines for the tests that no CI job can run, with their reasons."""
+    lines = ['', '### Tests that no CI job runs', '']
+    for lot in selector_files.outside():
+        lines += [f'- {lot["reason"]}', *(f'  - {cell(name)}' for name in lot['names'])]
+    return lines
+
+
 def not_run_list(rows: list[dict]) -> list[str]:
     """The summary's lines for the tests that were planned and not run, by part."""
     missed: dict[tuple[str, str], list[str]] = {}
@@ -724,6 +733,8 @@ def report_outcomes(args: argparse.Namespace, found: list[dict], executions: lis
         numbers = ' | '.join(str(held[key]) for key in COUNTED)
         lines.append(f'| {name} | {part} | {numbers} | {held["minutes"]:.0f} |')
     lines += not_run_list(rows)
+    if not args.one_platform:
+        lines += outside_list()
     if args.summary:
         with Path(args.summary).open('a', encoding='utf-8') as target:
             target.write('\n'.join(lines) + '\n')

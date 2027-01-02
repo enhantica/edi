@@ -8,6 +8,7 @@ import edi
 import pytest
 
 from tests.fixtures.native_ui_script.report_projection import browser_model
+from tests.fixtures.node_runtime import NODE_SECONDS
 from tests.unit.py.test_report_collection_domain import model
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -43,7 +44,7 @@ def test_all_delivered_axis_buttons_consume_the_complete_collection(tmp_path, in
         capture_output=True,
         text=True,
         check=False,
-        timeout=10,
+        timeout=NODE_SECONDS,
     )
     assert result.returncode == 0, (
         'The delivered report script executes against the actual vendored Three math: '

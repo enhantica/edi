@@ -6,6 +6,8 @@ import re
 import subprocess
 from pathlib import Path
 
+from tests.fixtures.node_runtime import NODE_SECONDS
+
 ROOT = Path(__file__).resolve().parents[3]
 TAKEN = ['scan.dat', '.5K.dat', '.05T_2K.xye', 'a..b', '5.dat']
 REFUSED = ['', '.', '..', '.hidden', '..5K.dat', 'a/b.dat', '.5K/b.dat', '/5K.dat']
@@ -13,7 +15,7 @@ REFUSED = ['', '.', '..', '.hidden', '..5K.dat', 'a/b.dat', '.5K/b.dat', '/5K.da
 
 def run_in_node(program):
     result = subprocess.run(
-        ['node', '-e', program], capture_output=True, text=True, timeout=10, check=False
+        ['node', '-e', program], capture_output=True, text=True, timeout=NODE_SECONDS, check=False
     )
     assert result.returncode == 0, 'The function of the web app runs: ' + result.stderr
     return json.loads(result.stdout)

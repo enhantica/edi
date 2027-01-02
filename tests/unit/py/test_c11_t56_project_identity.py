@@ -20,6 +20,7 @@ import pytest
 from conftest import calculator_load_warning, corpus_case_dir, crysta_reference_source
 from tests.fixtures.fitting_modes.historical_bytes import historical_analysis
 from tests.fixtures.project_categories.historical_bytes import check_project_spacing, prior_digest
+from tests.fixtures.project_save import settled_decimals
 from tests.fixtures.project_save.authored_values import restore_frozen_spelling
 from tests.fixtures.project_save.carried_results import carried_file_hash
 from tests.fixtures.project_save.source_positions import with_shortest_positions
@@ -867,6 +868,7 @@ def require_datablock_regression_pins(tmp_path: Path) -> None:
     saved = tmp_path / 'saved'
 
     project.save_as(saved)
+    settled_decimals.restore(saved)
     check_project_spacing(saved)
 
     for relative_path, prior_sha256 in PRE_FIX_DATABLOCK_SHA256.items():

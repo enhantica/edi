@@ -4749,6 +4749,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_catalogue_fullprof.py::t
 0.030	tests/integration/py/test_cell_length_admission.py::test_cell_length_limits_match_at_python_factory_and_file_boundaries
 0.000	tests/integration/py/test_chart_axis_labels.py::test_data_table_declares_named_component_columns
 UNMEASURED:failed-in-this-run	tests/integration/py/test_chart_axis_labels.py::test_tooltip_and_legend_names_follow_the_axis_vocabulary
+UNMEASURED:awaiting-ci	tests/integration/py/test_ci_platform_shards.py::test_a_qt_file_left_to_a_python_test_is_run_whole_by_it
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_ci_platform_shards.py::test_an_emptied_list_of_rows_is_a_red_file[tst_scan_axis_sync.qml]
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_ci_platform_shards.py::test_an_emptied_list_of_rows_is_a_red_file[tst_table_geometry.qml]
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_ci_platform_shards.py::test_an_emptied_list_of_rows_is_a_red_file[tst_tutorial_navigation.qml]
@@ -4773,10 +4774,11 @@ UNMEASURED:awaiting-ci	tests/integration/py/test_ci_platform_shards.py::test_eve
 0.008	tests/integration/py/test_ci_platform_shards.py::test_linux_core_plan_routes_every_test_to_one_outer_part[night]
 0.002	tests/integration/py/test_ci_platform_shards.py::test_linux_core_plan_routes_every_test_to_one_outer_part[pr]
 0.755	tests/integration/py/test_ci_platform_shards.py::test_linux_night_app_plan_keeps_each_case_in_one_part
+UNMEASURED:not-completed-in-this-run	tests/integration/py/test_ci_platform_shards.py::test_only_the_checks_of_the_system_tier_have_no_row_in_the_app_tier
 UNMEASURED:awaiting-ci	tests/integration/py/test_ci_platform_shards.py::test_the_report_expects_the_assistant_programs_their_step_starts[Linux-night]
 UNMEASURED:awaiting-ci	tests/integration/py/test_ci_platform_shards.py::test_the_report_expects_the_assistant_programs_their_step_starts[Linux-push]
 UNMEASURED:awaiting-ci	tests/integration/py/test_ci_platform_shards.py::test_the_report_expects_the_assistant_programs_their_step_starts[macOS-push]
-UNMEASURED:not-completed-in-this-run	tests/integration/py/test_ci_platform_shards.py::test_only_the_checks_of_the_system_tier_have_no_row_in_the_app_tier
+UNMEASURED:awaiting-ci	tests/integration/py/test_ci_platform_shards.py::test_what_no_job_can_run_is_named_with_its_reason_and_reported
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_source_boundary.py::test_cold_and_warm_sdk_handoffs_never_implicitly_save_the_archive_directory
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_source_boundary.py::test_compiler_cache_can_never_restore_entries_from_before_output_checks[actions/wasm-cache/action.yml-ccache-wasm-]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_source_boundary.py::test_compiler_cache_can_never_restore_entries_from_before_output_checks[workflows/ci.yml-ccache-app-]
@@ -244688,6 +244690,11 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_sdk_untested_opt_in.py::
 0.000	tests/integration/py/test_serialized_source_admission.py::test_valid_individual_sources_still_enter_every_public_parser[project-reflections-tof-collection]
 0.000	tests/integration/py/test_serialized_source_admission.py::test_valid_individual_sources_still_enter_every_public_parser[project-reflections-tof-own]
 0.000	tests/integration/py/test_serialized_source_admission.py::test_valid_individual_sources_still_enter_every_public_parser[project-reflections-tof-path]
+UNMEASURED:awaiting-ci	tests/integration/py/test_settled_decimals.py::test_no_other_change_can_be_recorded[a-place]
+UNMEASURED:awaiting-ci	tests/integration/py/test_settled_decimals.py::test_no_other_change_can_be_recorded[another-item]
+UNMEASURED:awaiting-ci	tests/integration/py/test_settled_decimals.py::test_no_other_change_can_be_recorded[another-place]
+UNMEASURED:awaiting-ci	tests/integration/py/test_settled_decimals.py::test_no_other_change_can_be_recorded[another-rounding]
+UNMEASURED:awaiting-ci	tests/integration/py/test_settled_decimals.py::test_recorded_digits_are_put_back_and_any_other_byte_keeps_its_change
 0.097	tests/integration/py/test_shared_correlation_saved_bytes.py::test_fitted_correlation_loop_matches_pre_change_regression_pin[scan]
 0.079	tests/integration/py/test_shared_correlation_saved_bytes.py::test_fitted_correlation_loop_matches_pre_change_regression_pin[single]
 0.004	tests/integration/py/test_shared_correlation_saved_bytes.py::test_frozen_numeric_table_keeps_the_declared_pre_change_fitted_state[scan]
@@ -248565,6 +248572,8 @@ UNMEASURED:awaiting-ci	tests/system/py/test_assistant_shown_table_row.py::test_a
 UNMEASURED:awaiting-ci	tests/system/py/test_assistant_shown_table_row.py::test_assistant_reveals_and_edits_occupancy[short-wide]
 UNMEASURED:awaiting-ci	tests/system/py/test_assistant_shown_table_row.py::test_assistant_reveals_and_edits_occupancy[ten-compact]
 UNMEASURED:awaiting-ci	tests/system/py/test_assistant_shown_table_row.py::test_assistant_reveals_and_edits_occupancy[ten-wide]
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_target_in_view.py::test_assistant_scrolls_only_while_the_button_is_out_of_view[window grows]
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_target_in_view.py::test_assistant_scrolls_only_while_the_button_is_out_of_view[window stays]
 UNMEASURED:awaiting-ci	tests/system/py/test_assistant_undone_change_notice.py::test_a_change_the_user_undoes_gives_no_notice
 UNMEASURED:awaiting-ci	tests/system/py/test_assistant_undone_change_notice.py::test_a_later_answer_of_the_same_turn_names_the_change_taken_back_once
 UNMEASURED:awaiting-ci	tests/system/py/test_assistant_undone_change_notice.py::test_a_request_after_a_change_taken_back_is_still_done
@@ -339757,6 +339766,8 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_desktop_availab
 0.010	tests/system/py/test_e11_t5_dev_integration_source.py::test_port_retains_current_gui_and_sdk_identities
 0.000	tests/system/py/test_e11_t5_dev_integration_source.py::test_shipped_skills_have_exact_self_contained_content_identity
 UNMEASURED:awaiting-ci	tests/system/py/test_e11_t5_dev_integration_source.py::test_the_assistant_estimates_a_background_as_the_app_does
+UNMEASURED:failed-in-this-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_a_press_waits_until_nothing_slides
+UNMEASURED:failed-in-this-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_a_timed_press_waits_and_a_slide_without_end_is_named
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_abandoned_original_deferred_open_settles_intent_and_unblocks_real_attachment_rows[actual_open_refused]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_abandoned_original_deferred_open_settles_intent_and_unblocks_real_attachment_rows[ordinary_cancel]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_actual_archived_notice_retires_original_pending_turn_start_without_resurrection[refusal]
@@ -340111,7 +340122,6 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_dev_native_inte
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_original_reset_preserves_only_genuine_pending_draft_inputs_and_rejects_late_picker[disconnected_file_only-cancel]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_original_reset_preserves_only_genuine_pending_draft_inputs_and_rejects_late_picker[disconnected_file_only-discard]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_original_reset_preserves_only_genuine_pending_draft_inputs_and_rejects_late_picker[disconnected_file_only-save]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_original_reveal_accepts_same_exposed_target_after_real_window_resize_without_scroll
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_original_settings_diagnostic_correlates_normal_ack_separately_from_applied_policy
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_original_settings_no_rpc_default_cannot_adopt_delayed_prior_receipt[ack]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_original_settings_no_rpc_default_cannot_adopt_delayed_prior_receipt[malformed_result]
@@ -350060,6 +350070,17 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_slider_pointer_release.py::te
 UNMEASURED:failed-in-this-run	tests/system/py/test_slider_release_contract.py::test_held_adjustment_defers_text_context_and_one_undo[cell]
 UNMEASURED:failed-in-this-run	tests/system/py/test_slider_release_contract.py::test_held_adjustment_defers_text_context_and_one_undo[profile]
 UNMEASURED:failed-in-this-run	tests/system/py/test_slider_release_contract.py::test_held_adjustment_defers_text_context_and_one_undo[wavelength]
+UNMEASURED:awaiting-ci	tests/system/py/test_small_moment_notes.py::test_a_changed_start_of_a_term_held_at_the_end_is_not_told
+UNMEASURED:awaiting-ci	tests/system/py/test_small_moment_notes.py::test_auto_fit_names_the_modes_it_started_anew_and_their_structure
+UNMEASURED:awaiting-ci	tests/system/py/test_small_moment_notes.py::test_auto_fit_that_holds_a_value_and_fits_again_keeps_what_it_says
+UNMEASURED:awaiting-ci	tests/system/py/test_small_moment_notes.py::test_crystals_fitted_on_their_own_report_moments_of_exactly_zero
+UNMEASURED:awaiting-ci	tests/system/py/test_small_moment_notes.py::test_the_examples_start_where_they_say[pd-neut-cwl_ceb6-d20]
+UNMEASURED:awaiting-ci	tests/system/py/test_small_moment_notes.py::test_the_examples_start_where_they_say[pd-neut-cwl_cosio-d20_2k]
+UNMEASURED:awaiting-ci	tests/system/py/test_small_moment_notes.py::test_the_examples_start_where_they_say[pd-neut-cwl_nio-d20_synthetic]
+UNMEASURED:awaiting-ci	tests/system/py/test_small_moment_notes.py::test_the_examples_start_where_they_say[sc-neut-cwl_cosio-heidi]
+UNMEASURED:awaiting-ci	tests/system/py/test_small_moment_notes.py::test_the_fit_that_changed_small_moments_says_so_once[powder-auto-fit]
+UNMEASURED:awaiting-ci	tests/system/py/test_small_moment_notes.py::test_the_fit_that_changed_small_moments_says_so_once[powder-fit]
+UNMEASURED:awaiting-ci	tests/system/py/test_small_moment_notes.py::test_the_fit_that_changed_small_moments_says_so_once[three-crystals-fit]
 0.140	tests/system/py/test_stacked_line_quality.py::test_quality_comparison_rejects_degraded_reference_controls[dpr1-gpu-needle]
 0.490	tests/system/py/test_stacked_line_quality.py::test_quality_comparison_rejects_degraded_reference_controls[dpr1-gpu-peak]
 0.140	tests/system/py/test_stacked_line_quality.py::test_quality_comparison_rejects_degraded_reference_controls[dpr1-software-needle]

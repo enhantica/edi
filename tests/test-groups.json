@@ -60,7 +60,7 @@
       "timeout_minutes": 24
     },
     "macos-platform": {
-      "tiers": ["unit/app", "integration/app", "system/app"],
+      "tiers": ["unit/app", "integration/app", "system/app", "system/py"],
       "paths": [
         "tests/integration/app/test_assistant_startup_reopen.py",
         "tests/integration/app/test_desktop_save_collision.py",
@@ -73,6 +73,8 @@
         "tests/system/app/test_large_collection_open.py",
         "tests/system/app/test_rendered_caption_capitalisation.py",
         "tests/system/app/test_untitled_work.py",
+        "tests/system/py/test_new_names_on_any_drive.py",
+        "tests/test_tied_b_and_u.py",
         "tests/unit/app/tst_data_file_open.qml",
         "tests/unit/app/tst_display_fonts.qml",
         "tests/unit/app/tst_load_menu_accessibility.qml",
@@ -80,6 +82,53 @@
         "tests/unit/app/tst_scan_axis_sync.qml"
       ],
       "gap_to_merge": "The release candidate runs these macOS app cases. The macOS full run at the candidate commit runs the entire app tier."
+    },
+    "driven-by-a-test": {
+      "tiers": [
+        "unit/app"
+      ],
+      "gap_to_merge": "none: each file needs inputs that the Python test named here prepares, and that test runs every function of the file",
+      "drivers": {
+        "tests/unit/app/tst_dictionary_display.qml": "tests/system/py/test_dictionary_app_display.py",
+        "tests/unit/app/tst_disabled_phase_projection.qml": "tests/system/app/test_disabled_phase_projection.py",
+        "tests/unit/app/tst_replaced_data_drawn.qml": "tests/system/app/test_replaced_data_drawn.py"
+      }
+    },
+    "outside-ci": {
+      "tiers": [
+        "system"
+      ],
+      "gap_to_merge": "none: no CI job can run these tests; the report of a full run names them with their reasons",
+      "tests": [
+        {
+          "reason": "Eleven of them compare the assistant's message box and session list with one older program and its source, each named by checksum. Those two were never bound (source_binding.json says PENDING) and CI has neither. The others check that comparison itself, which proves nothing without them.",
+          "names": [
+            "tests/system/py/e11_t5_original_controls"
+          ]
+        },
+        {
+          "reason": "They check how one job takes another job's native build, in the steps of the older private workflow. The public workflow hands the build on too, but through the edi-native action, so these steps are gone and the tests must first be moved to that action.",
+          "names": [
+            "tests/system/py/test_e09_t75_code_sdk.py::test_f15_native_pack_observes_the_actual_linked_dependency",
+            "tests/system/py/test_e09_t75_code_sdk.py::test_f15_native_reuse_proves_current_bytes_and_its_extraction_root[cache-cli]",
+            "tests/system/py/test_e09_t75_code_sdk.py::test_f15_native_reuse_proves_current_bytes_and_its_extraction_root[cache-tests]",
+            "tests/system/py/test_e09_t75_code_sdk.py::test_f15_native_reuse_proves_current_bytes_and_its_extraction_root[parent-member]",
+            "tests/system/py/test_e09_t75_native_boundaries.py::test_job_dependency_rechecks_emit_exactly_one_sdk_line[linux-64]",
+            "tests/system/py/test_e09_t75_native_boundaries.py::test_job_dependency_rechecks_emit_exactly_one_sdk_line[osx-arm64]",
+            "tests/system/py/test_e09_t75_native_boundaries.py::test_native_restore_refuses_links_escaping_the_native_tree[hardlink-destination]",
+            "tests/system/py/test_e09_t75_native_boundaries.py::test_native_restore_refuses_links_escaping_the_native_tree[symlink-destination]",
+            "tests/system/py/test_e09_t75_round2_artifacts.py::test_native_cache_restoration_reproves_runnable_permissions[cli-linux-64]",
+            "tests/system/py/test_e09_t75_round2_artifacts.py::test_native_cache_restoration_reproves_runnable_permissions[cli-osx-arm64]",
+            "tests/system/py/test_e09_t75_round2_artifacts.py::test_native_cache_restoration_reproves_runnable_permissions[tests-linux-64]",
+            "tests/system/py/test_e09_t75_round2_artifacts.py::test_native_cache_restoration_reproves_runnable_permissions[tests-osx-arm64]",
+            "tests/system/py/test_e09_t75_round2_pins.py::test_semantic_pin_readers_share_source_boundary_admission[native]",
+            "tests/system/py/test_e09_t75_round3_pins.py::test_effective_pin_admission_agrees_through_each_public_consumer[canonical-native]",
+            "tests/system/py/test_e09_t75_round3_pins.py::test_effective_pin_admission_agrees_through_each_public_consumer[extra-table-native]",
+            "tests/system/py/test_e09_t75_round3_pins.py::test_effective_pin_admission_agrees_through_each_public_consumer[invalid-toml-native]",
+            "tests/system/py/test_e09_t75_round3_pins.py::test_effective_pin_admission_agrees_through_each_public_consumer[wrong-table-native]"
+          ]
+        }
+      ]
     },
     "windows-platform": {
       "tiers": ["integration/py", "unit/app"],

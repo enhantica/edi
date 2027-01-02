@@ -507,12 +507,9 @@ def test_three_enabled_fractions_keep_hill_howard_normalization_and_saved_values
     )
     match = re.search(rb'_linked_structure.weight_fraction\n((?:[^\n]+\n)+)', data)
     assert match, 'Three linked structures retain their saved weight-fraction column'
-    np.testing.assert_allclose(
-        [float(line.split()[-1]) for line in match[1].splitlines()],
-        wanted,
-        rtol=2e-12,
-        atol=1e-14,
-        err_msg='Every multiphase saved fraction retains its independently normalized value',
+    saved = [float(line.split()[-1]) for line in match[1].splitlines()]
+    assert saved == [float(f'{fraction:.6g}') for fraction in wanted], (
+        'Every multiphase saved fraction is its independently normalized value, to six digits'
     )
 
 

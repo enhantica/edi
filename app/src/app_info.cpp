@@ -8561,7 +8561,7 @@ void ApplicationInfo::tableDestroyed() const {
         const int index = object->metaObject()->indexOfProperty(name);
         if (index < 0 || (data->context && !data->context->isValid())) return;
         int status = -1, flags = QQmlPropertyData::BypassInterceptor | QQmlPropertyData::DontRemoveBinding;
-        void* arguments[] = {&value, nullptr, &status, &flags};
+        void* arguments[] = {static_cast<void*>(&value), nullptr, &status, &flags};
         QMetaObject::metacall(object.data(), QMetaObject::WriteProperty, index, arguments);
         f.checked();
     };
@@ -13837,6 +13837,8 @@ bool ApplicationInfo::wrapLongRuns(QQuickItem* editor) const {
     edi_app::wrap_long_runs(editor);
     return true;
 }
+// NOLINTNEXTLINE(readability-convert-member-functions-to-static): called from QML
+int ApplicationInfo::wrapModeFor(const QString& text) const { return edi_app::wrap_mode_for(text); }
 
 void ApplicationInfo::composerDraftEdited(QObject* composer, QObject* editor, bool publishText) const {
     const auto frame = composerDraftFrame(composer, editor);

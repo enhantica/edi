@@ -71,9 +71,10 @@ The second season runs from January 1 through January 31, every year.
 - **Resting picture.** Home's wordmark keeps the patch for the season, behind and in front of the mark. Its level never
   changes once the snow has settled, and no falling snow lands on it. About shows the same wordmark without the snow.
 - **A turning logo.** Each turn of the loading logo and of Home's idle spin throws a few flakes up at the mark's foot,
-  most where the turn is fastest. They rise from behind the front snow and fall back into it at once, clear of the
-  letters. One list in `JanuarySnow.js` serves both; on the start page each flake is a compositor animation started
-  together with the mark's, as the page is busy then.
+  most where the turn is fastest. Each flies in a small arc to the side the foot is running at that moment: left
+  while the mark turns clockwise, right while it turns the other way. They rise from behind the front snow and fall back
+  into it at once, clear of the letters. One list in `JanuarySnow.js` serves both; on the start page each flake is a
+  compositor animation started together with the mark's, as the page is busy then.
 - **Ambience: High Flakes**, the same as in December.
 - **Browser start page.** Every moment of the snow is drawn into a canvas before the intro starts, and the compositor
   steps from tile to tile while Wasm starts. The loading logo lies in the settled snow.

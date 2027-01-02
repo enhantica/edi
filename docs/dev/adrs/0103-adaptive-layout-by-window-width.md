@@ -105,12 +105,14 @@ built from it was accepted on 2026-11-21.
      is being typed alone; a field under it that loses the focus is held, and a held text comes back in sight once no
      other field is typed in and no button or finger is down, after a click where the assistant closed over a message
      being written. A save takes a held text only while its side is out of sight and its value is the one it was typed
-     over. Where the assistant comes or goes too, only its sheet moves. While the sidebar, that sheet or a tutorial's
-     card is on its way, no press, wheel, touch, pen or key is taken anywhere in the app, by one filter (`InputPause`),
-     for 400 ms at most (the keys of a text being typed still are where the user started no move); only the button that
-     started a slide and a tutorial's Stop, also by Escape, answer. The release of each button and finger goes where its
-     press went. Another page, another project, a resize over the switch width or a tutorial's end shows its state at
-     once, in that change itself, and ends all three; so does an app with animations off.
+     over. A menu that is back with its text stays open at the first press on its field, which may have been on its way
+     before the menu showed, and at the second press of a double click there. Where the assistant comes or goes too, only its sheet moves. While the sidebar, that sheet
+     or a tutorial's card is on its way, no press, wheel, touch, pen or key is taken anywhere in the app, by one
+     filter (`InputPause`), for 400 ms at most (the keys of a text being typed still are where the user started no
+     move); only the button that started a slide and a tutorial's Stop, also by Escape, answer. The release of each
+     button and finger goes where its press went. Another page, another project, a resize over the switch width or a
+     tutorial's end shows its state at once, in that change itself, and ends all three; so does an app with animations
+     off.
    - **W8** A chart's second control row (the Evolution chart's) starts and ends with the selector row above it, its
      picker taking the rest of the row without an ellipsis while its name fits, and neither edge moves as the selection
      changes (the owner, 2026-11-24).

@@ -7,8 +7,11 @@
     "WebAssembly": 1
   },
   "platform_shards": {
-    "macOS": 3
+    "macOS": 4
   },
+  "platform_about": "The parts of the macOS platform files, from the three parts of run 53263556427: the longest set-up without the onboarding capture, and the seconds of all parts together for the app's Python files (each project opened once), its Qt Quick files and the core files. The core files are an estimate.",
+  "platform_set_up": {"macOS": 620},
+  "platform_seconds": {"macOS": {"app_python": 1150, "qt": 221, "core": 120}},
   "platform_units": {
     "macOS": ["cpp_unit", "consumer", "surface_checks", "fit_agree", "cli_projects", "wiring", "qml"]
   },
@@ -81,7 +84,7 @@
   "app_python": {"Linux": 8588, "macOS": 4488},
   "night_app_python": {"Linux": 15400},
   "units": {
-    "cpp_unit": {"seconds": {"Linux": 83, "macOS": 84, "Windows": 532}},
+    "cpp_unit": {"seconds": {"Linux": 83, "macOS": 280, "Windows": 532}},
     "fit_agree": {"seconds": {"Linux": 3, "macOS": 3, "Windows": 3}},
     "consumer": {"seconds": {"Linux": 5, "macOS": 22, "Windows": 47}},
     "surface_checks": {"seconds": {"Linux": 6, "macOS": 11, "Windows": 15}},

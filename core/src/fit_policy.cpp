@@ -1101,6 +1101,10 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             project.refresh_calculated_pattern(DueEstimates::Defer);  // no other experiment's background changes
             return alone;
         }
+        for (const std::string& moved : one.copy.fit_result.start_adjustments) {
+            if (std::ranges::find(record.start_adjustments, moved) == record.start_adjustments.end())
+                record.start_adjustments.push_back(moved);
+        }
         const FitResultBase& result = one.result;
         for (const auto& [path, value] : result.values) {
             combined.values[path] = value;

@@ -1051,7 +1051,8 @@ jobs:
           LESSONS_PART: ${{ steps.shard.outputs.unit_part }}
         run: pixi run -e app --skip-deps python tools/docs/replay_plans.py build/docs-replay --lesson-results-only --part "$LESSONS_PART"
       # The Qt test prerequisites, made before the tests that use them and outside their timing: standalone
-      # log, feedback and browser-geometry probes, plus a documentation capture from the app just built.
+      # log, feedback and browser-geometry probes, plus a documentation capture from the app just built. No macOS
+      # platform file uses the capture, and making it takes eight minutes, so those parts go without.
       - name: Fetch the onboarding bundle made once for the run
         id: onboarding-fetch
         if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && (!cancelled() && (needs.changes.outputs.mode == 'full') && env.APP_PLATFORM == 'Linux' && steps.apphost.outcome == 'success')) }}
@@ -1062,7 +1063,7 @@ jobs:
       - name: Prepare the onboarding test prerequisites
         timeout-minutes: ${{ runner.os == 'macOS' && 30 || 360 }}
         id: onboarding-capture
-        if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && (!cancelled() && (needs.changes.outputs.mode == 'full') && steps.apphost.outcome == 'success' && (env.APP_PLATFORM != 'Linux' || steps.onboarding-fetch.outcome == 'success'))) }}
+        if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && (!cancelled() && (needs.changes.outputs.mode == 'full') && steps.apphost.outcome == 'success' && env.CI_CADENCE != 'platform' && (env.APP_PLATFORM != 'Linux' || steps.onboarding-fetch.outcome == 'success'))) }}
         run: |
           if [ "$APP_PLATFORM" = Linux ]; then
             test -n "$(ls -A build/onboarding-capture)"
@@ -1761,7 +1762,9 @@ jobs:
   test-macos:
     name: test · macOS · ${{ matrix.shard }}
     if: ${{ !cancelled() && (needs.build-macos.result == 'success' || needs.build-macos.outputs.app_archive == 'success') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
-    timeout-minutes: 240  # no green run yet; at 90 every part was cut, and the longest needs about 175
+    # The platform files take four parts of about 20 minutes. A full Mac run, with the assistant's interface, needs
+    # up to 175 in its longest part.
+    timeout-minutes: ${{ needs.changes.outputs.macos_cadence == 'push' && 240 || 30 }}
     environment: crysta-source
     needs: [changes, build-macos]
     env:
@@ -1776,7 +1779,7 @@ jobs:
       # Only the macOS platform files in the nightly and the candidate (tests/test-groups.json, ADR-0147).
       EDI_CORE_GROUP: ${{ needs.changes.outputs.macos_cadence == 'platform' && 'macos-platform' || '' }}
       EDI_OUTCOMES: ${{ github.workspace }}/build/outcomes
-      JOB_MINUTES: 240
+      JOB_MINUTES: ${{ needs.changes.outputs.macos_cadence == 'push' && 240 || 30 }}
     strategy:
       fail-fast: false
       matrix:

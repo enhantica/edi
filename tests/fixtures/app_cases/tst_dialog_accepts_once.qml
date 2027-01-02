@@ -85,6 +85,21 @@ TestCase {
         compare(Session.project.structures.rowCount(), before + 1);
     }
 
+    // Its first opening starts lower than what it holds: a press there is not one outside the form.
+    function test_pressed_while_it_first_opens() {
+        const form = findChild(window, "feedback.form");
+        const include = findChild(form, "feedback.include");
+        verify(include.checked);
+        form.open();
+        tryVerify(() => form.visible && include.width > 0);
+        mouseClick(include);
+        verify(!form.closing, "the press does not close the form");
+        verify(!include.checked, "the press reaches the box");
+        include.checked = true;
+        form.close();
+        tryVerify(() => !form.visible);
+    }
+
     // Opened again while it still fades, a dialog takes its buttons and Enter again.
     function test_opened_again_while_it_fades_data() {
         return [

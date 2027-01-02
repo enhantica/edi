@@ -41,7 +41,9 @@ EaElements.Dialog {
     }
     // Its buttons have done their work once it closes: a second quick press on OK would do it again.
     readonly property Item closingCover: MouseArea {
-        parent: dialog.background?.parent ?? null
+        // Only meanwhile: with an item that fills it, Qt gives an opening window no press on what its height does not
+        // cover yet, and takes it for one outside.
+        parent: dialog.closing ? dialog.background?.parent ?? null : null
         anchors.fill: parent
         z: 1e6
         visible: dialog.closing

@@ -21,7 +21,7 @@ import pytest
 from tests.fixtures.e09_t75_workflow import active, artifact_options, ci_route, load_workflow
 from tests.fixtures.native_process import environment_bash
 from tests.system.py.ci_execution_contract import render
-from tools.ci import app_test_shard, ci_shard, core_durations, qt_tier
+from tools.ci import app_test_shard, ci_shard, core_durations, qt_tier, run_report
 
 ROOT = Path(__file__).resolve().parents[3]
 TABLE = Path('tools/ci/ci-shards.json')
@@ -1239,6 +1239,56 @@ def test_the_report_expects_the_assistant_programs_their_step_starts(platform, c
     assert {Path(line).name for line in started.stdout.split()} == set(expected), (
         f'The report must expect of {platform} {cadence} only the programs that its step starts'
     )
+
+
+def _groups():
+    return json.loads((ROOT / 'tests/test-groups.json').read_text(encoding='utf-8'))['groups']
+
+
+def test_a_qt_file_left_to_a_python_test_is_run_whole_by_it():
+    cases = {path.relative_to(ROOT).as_posix() for path in qt_tier.cases()}
+    for file, driver in _groups()['driven-by-a-test']['drivers'].items():
+        assert file not in cases, f'{file} must not run alone as well, where it could only skip'
+        source, text = (ROOT / file).read_text(), (ROOT / driver).read_text()
+        assert Path(file).name in text, f'{driver} must run {file}'
+        for name in re.findall(r'^\s*function (test_\w+)\(', source, re.MULTILINE):
+            if name.endswith('_data'):
+                continue
+            # A driver names each function, whole or after the prefix it adds itself.
+            short = name.removeprefix('test_')
+            assert re.search(rf"['\"(:]{short}\b|\b{name}\b", text), (
+                f'{driver} must run {name} of {file}'
+            )
+
+
+def test_what_no_job_can_run_is_named_with_its_reason_and_reported():
+    lots = _groups()['outside-ci']['tests']
+    names = [name for lot in lots for name in lot['names']]
+    assert len(names) == len(set(names)), 'A test that no job runs is named once'
+    for lot in lots:
+        assert len(lot['reason'].split()) > 8, 'Each lot says in a sentence why no job can run it'
+    for name in names:
+        path, _, node = name.partition('::')
+        assert (ROOT / path).exists(), f'{name} must still exist, or leave the group'
+        assert not node or f'def {node.partition("[")[0]}(' in (ROOT / path).read_text(), (
+            f'{name} must still be a test, or leave the group'
+        )
+    shown = subprocess.run(
+        [sys.executable, str(ROOT / 'tools/ci/selector_files.py'), 'outside'],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert shown.returncode == 0, f'The system parts must get the group: {shown.stderr}'
+    assert {line.partition('=')[2] for line in shown.stdout.splitlines()} == set(names), (
+        'The system parts and their list must leave out exactly the group'
+    )
+    assert 'selector_files.py outside' in (ROOT / 'tools/ci/system-tests-part.sh').read_text(), (
+        'The one script that lists and runs the system tier must leave the group out'
+    )
+    report = '\n'.join(run_report.outside_list())
+    missing = [one for one in [*names, *(lot['reason'] for lot in lots)] if one not in report]
+    assert not missing, f'The report of a full run must name each of them: {missing}'
 
 
 def _require_report_route(jobs, platform, report, checks):

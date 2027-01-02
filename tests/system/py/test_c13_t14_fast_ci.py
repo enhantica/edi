@@ -256,7 +256,11 @@ def test_each_pr_observer_factory_uses_the_normal_app_without_a_private_build(
         'scan-screen': 'tests/system/py/test_scan_screen.py',
     }
     if family != 'scan-screen' and off_pr[family] in declaration['paths']:
-        pytest.skip('This separate host is declared off PR and gated by the actual shard selector')
+        shards = json.loads((ROOT / 'tools/ci/ci-shards.json').read_text())
+        assert off_pr[family] in {*shards['selector'], *shards['builders']}, (
+            'A host that no pull request builds must belong to the night job that builds it'
+        )
+        return
     normal = Path(os.environ.get('EDI_APP_BINARY', ROOT / 'build/app/app/edi_app')).resolve()
     assert normal.is_file(), 'Every PR observer needs the CI-built normal app before construction'
     with process_guard(ROOT) as state:

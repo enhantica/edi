@@ -3768,10 +3768,14 @@ Rectangle {
                 verify(Number.isNaN(layer.valueAt(0, d)), "No intensity is read where nothing was measured, at d " + d);
         }
 
+        // The offscreen platform draws in software alone. tests/integration/app/test_scan_view_content.py runs the
+        // GPU rows by name, on a display.
+        readonly property var renderers: Qt.platform.pluginName === "offscreen" ? ["software"] : ["gpu", "software"]
+
         function test_scan_box_zoom_keeps_the_hover_dataset_data() {
             const cases = [];
             for (const mode of ["map", "stacked"])
-                for (const renderer of ["gpu", "software"])
+                for (const renderer of renderers)
                     for (const hover of ["cold", "named"])
                         cases.push({tag: [mode, renderer, hover].join("-"), mode, renderer, hover});
             return cases;
@@ -3791,8 +3795,7 @@ Rectangle {
             const files = ["all594687.dat", "all594791.dat", "all594842.dat"];
             if (data.renderer === "gpu") {
                 tryCompare(RenderingInfo, "detected", true, 3000, "The scene graph identifies its real renderer");
-                if (RenderingInfo.api === "Software")
-                    skip("The scene graph is using Software, so GPU drawing is unavailable");
+                verify(RenderingInfo.api !== "Software", "A row that draws on the GPU needs a display that has one");
             }
             tryCompare(layer, "gpu", data.renderer === "gpu", 3000,
                 "The production plot uses the requested rendering path");
@@ -3893,7 +3896,7 @@ Rectangle {
         }
 
         function test_stacked_spacing_keeps_the_named_hover_data() {
-            return ["gpu", "software"].map(renderer => ({tag: renderer, renderer}));
+            return renderers.map(renderer => ({tag: renderer, renderer}));
         }
 
         function test_stacked_spacing_keeps_the_named_hover(data) {
@@ -3911,8 +3914,7 @@ Rectangle {
                 "The spacing witness publishes its three authored filenames");
             if (data.renderer === "gpu") {
                 tryCompare(RenderingInfo, "detected", true, 3000, "The scene graph identifies its real renderer");
-                if (RenderingInfo.api === "Software")
-                    skip("The scene graph is using Software, so GPU drawing is unavailable");
+                verify(RenderingInfo.api !== "Software", "A row that draws on the GPU needs a display that has one");
             }
             tryCompare(layer, "gpu", data.renderer === "gpu", 3000,
                 "The placement witness draws through the requested renderer");

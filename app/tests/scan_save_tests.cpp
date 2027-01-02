@@ -10234,6 +10234,52 @@ Cu Cu 0 0 0 1 0.3 Biso
         QVERIFY(text.contains("_data_range.two_theta_max 80"));
         QVERIFY(!text.contains("_refln."));
     }
+    // An edit leaves the table of reflections where the user scrolled it, and its rows follow the new calculation.
+    void anEditKeepsTheReflectionsInTheirPlace_data() {
+        QTest::addColumn<QByteArray>("example");
+        QTest::newRow("calculated") << QByteArray("pd-neut-cwl_lbco_simulation");
+        QTest::newRow("measured") << QByteArray("pd-neut-cwl_lbco-hrpt");
+    }
+    void anEditKeepsTheReflectionsInTheirPlace() {
+        QFETCH(QByteArray, example);
+        AliasPage page;
+        page.open(example.constData());
+        if (QTest::currentTestFailed()) return;
+        auto* project = page.session->project();
+        for (const char* tab : {"appBar.tab.experiment", "sideBar.tab.info"})
+            QVERIFY2(click_workflow_tab(*page.window, QString::fromLatin1(tab), [&page](const QString& name) { return page.shown(name); }), tab);
+        QQuickItem *group = nullptr, *found = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT(take(group, page.shown("group.refln")), 10000);
+        QVERIFY(group->setProperty("collapsed", false));
+        QTRY_VERIFY_WITH_TIMEOUT(take(found, page.shown("reflections.list")) && found->property("drawn").toBool(), 20000);
+        const QPointer<QQuickItem> table(found);
+        const QAbstractItemModel* rows = project->experimentModels().constFirst()->reflections();
+        const int position = rows->roleNames().key("position");
+        const auto last = [&] { return rows->data(rows->index(rows->rowCount() - 1, 0), position).toDouble(); };
+        const int count = rows->rowCount();
+        QVERIFY(count > 10 && table->property("contentHeight").toDouble() > table->height());
+        QVERIFY(table->setProperty("contentY", table->property("contentY").toDouble() + 60));
+        const double place = table->property("contentY").toDouble(), before = last();
+        int fewest = count;
+        connect(rows, &QAbstractItemModel::rowsRemoved, page.window, [&] { fewest = std::min(fewest, rows->rowCount()); });
+        connect(rows, &QAbstractItemModel::modelReset, page.window, [&] { fewest = std::min(fewest, rows->rowCount()); });
+        // Too small a change for a reflection to come or go.
+        auto* cell = project->structureAt(0)->cell()->lengthA();
+        cell->setValue(cell->value() * 1.00001);
+        QVERIFY(project->calculating());
+        QTRY_VERIFY_WITH_TIMEOUT(!project->calculating(), 30000);
+        QCOMPARE(rows->rowCount(), count);
+        const double after = last();
+        QVERIFY2(after != before, "the reflections are those from before the edit");
+        QCOMPARE(fewest, count);
+        QVERIFY2(table && table->isVisible(), "the table was made anew");
+        QCOMPARE(table->property("contentY").toDouble(), place);
+        // Without its structure nothing is calculated, and no reflection of before is left.
+        project->removeStructure(0);
+        QTRY_VERIFY_WITH_TIMEOUT(!project->calculating(), 30000);
+        if (rows->rowCount() > 0) QVERIFY(last() != after);  // those its file holds
+        else QTRY_VERIFY(!page.shown("group.refln"));
+    }
 private:
     // The datasets of one HDF5 file outside the project, loaded as a linked series or copied in.
     // Runs the current row in a process of its own and answers what went wrong there: an app that never ends is seen, and

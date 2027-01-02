@@ -230,11 +230,25 @@ ReflectionListModel::ReflectionListModel(const edi::ExperimentBase& experiment, 
     sync();
 }
 
+void ReflectionListModel::syncEdited() {
+    if (!outlived()) sync();
+}
+
+bool ReflectionListModel::outlived() const {
+    return of_calculation_ && rowCount() > 0 && of_data_ == data_written() && !edi::detail::holds_calculation(experiment_);
+}
+
+std::uint64_t ReflectionListModel::data_written() const {
+    return experiment_.data ? experiment_.data->intensity_meas.written() : 0;
+}
+
 void ReflectionListModel::sync() {
     // The calculation's reflections, also where a save writes only the range it was made over, else those the file carried.
     QList<Row> rows;
     bool magnetic = false;
-    if (edi::detail::holds_calculation(experiment_)) {
+    of_calculation_ = edi::detail::holds_calculation(experiment_);
+    of_data_ = data_written();
+    if (of_calculation_) {
         const edi::PowderReflnDataBase& refln = experiment_.refln;
         const auto& m_perp = refln.f_m_perp_squared_calc;
         const auto& total = refln.f_squared_total_calc;
