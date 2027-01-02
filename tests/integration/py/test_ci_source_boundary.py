@@ -20,7 +20,7 @@ def workflow(relative):
     return yaml.safe_load((ROOT / '.github' / relative).read_text(encoding='utf-8'))
 
 
-@pytest.mark.parametrize('name', ['crysta-sdk', 'ci', 'pages', 'coverage', 'installers'])
+@pytest.mark.parametrize('name', ['crysta-archives', 'ci', 'pages', 'coverage', 'installers'])
 def test_sdk_archive_handoff_carries_no_source_archive(name):
     jobs = workflow(f'workflows/{name}.yml')['jobs']
     references = []
@@ -35,20 +35,16 @@ def test_sdk_archive_handoff_carries_no_source_archive(name):
 
 
 def test_cold_and_warm_sdk_handoffs_never_implicitly_save_the_archive_directory():
-    steps = workflow('workflows/crysta-sdk.yml')['jobs']['build']['steps']
-    combined = [
-        step
-        for step in steps
-        if step.get('uses', '').startswith('actions/cache@')
-        and 'crysta-sdk-archives' in str(step.get('with', {}).get('path', ''))
-    ]
-    assert not combined, 'SDK cache saves must run explicitly after checking the files'
+    steps = workflow('workflows/crysta-archives.yml')['jobs']['resolve']['steps']
+    assert not any('actions/cache' in step.get('uses', '') for step in steps), (
+        'The workflow publishes verified files from the release rather than a compiler cache'
+    )
 
 
 @pytest.mark.parametrize(
     ('definition', 'old_key'),
     [
-        ('workflows/crysta-sdk.yml', 'crysta-objects-v1-'),
+        ('workflows/crysta-archives.yml', 'crysta-objects-v1-'),
         ('workflows/ci.yml', 'ccache-core-'),
         ('workflows/ci.yml', 'ccache-app-'),
         ('workflows/ci.yml', 'ccache-app-windows-'),
@@ -101,7 +97,7 @@ def test_unavailable_source_list_prevents_the_runner_shell_executing_a_step(tmp_
     )
 
 
-SDK_WORKFLOW = Path('.github/workflows/crysta-sdk.yml')
+SDK_WORKFLOW = Path('.github/workflows/coverage.yml')
 
 
 def run_source_policy(root):
@@ -180,7 +176,7 @@ def test_policy_refuses_a_source_job_with_an_unchecked_output_path(
     shutil.copytree(clean_source_policy, tmp_path, dirs_exist_ok=True)
     workflow_path = tmp_path / SDK_WORKFLOW
     content = yaml.safe_load(workflow_path.read_text(encoding='utf-8'))
-    steps = content['jobs']['build']['steps']
+    steps = content['jobs']['coverage']['steps']
     replacements = {
         'publisher': {
             'uses': 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02',
@@ -201,5 +197,5 @@ def test_policy_refuses_a_source_job_with_an_unchecked_output_path(
     workflow_path.write_text(yaml.safe_dump(content, sort_keys=False), encoding='utf-8')
     changed = run_source_policy(tmp_path)
     assert changed.returncode == 1 and (
-        f"source-publishers: crysta-sdk.yml/build: 'Planted {mutation}'" in changed.stderr
+        f"source-publishers: coverage.yml/coverage: 'Planted {mutation}'" in changed.stderr
     ), f'The source-storage policy must report the planted {mutation}: {changed.stderr}'

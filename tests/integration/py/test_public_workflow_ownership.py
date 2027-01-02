@@ -16,7 +16,7 @@ def test_reusable_workflow_allowance_refuses_unknown_or_missing_ownership(damage
     )
     for caller, name, producer in (
         ('ci.yml', 'crysta-sdk', 'crysta-archives.yml'),
-        ('crysta-pin.yml', 'crysta-sdk', 'crysta-sdk.yml'),
+        ('coverage.yml', 'crysta-sdk', 'crysta-archives.yml'),
         ('dev-nightly.yml', 'focused-replay', 'focused-replay.yml'),
     ):
         changed = copy.deepcopy(documents)
@@ -38,8 +38,8 @@ def test_reusable_workflow_allowance_refuses_unknown_or_missing_ownership(damage
 
 
 def test_multiline_crysta_guard_retains_the_fork_boundary():
-    job = dict(policy.workflows())['crysta.yml']['jobs']['python-full']
-    guard = job['if']
+    job = dict(policy.workflows())['crysta-archives.yml']['jobs']['resolve']
+    guard = job['if'].replace(' && (', ' && (\n', 1)
     assert policy.nonfork(guard), 'Line breaks in the full Crysta guard preserve its protection'
     authenticated = (
         "github.event_name != 'pull_request' || "

@@ -14,13 +14,11 @@ import yaml
 
 from tests.fixtures.e09_t75_workflow import (
     CRYSTA_SDK_CACHE_PREFIX,
-    RETIRED_CRYSTA_CACHE_PREFIX,
     active,
     expression_value,
     render_workflow_string,
 )
 from tests.integration.py import test_ci_source_runtime as runtime
-from tools.ci import source_publishers
 from tools.ci.source_lists import mark_entry
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -93,7 +91,6 @@ def cache_entries(ccache, paths, kind):
 
 
 CACHE_ROUTES = [
-    ('crysta-sdk.yml', 'build', 'crysta-sdk', '${{ runner.temp }}/crysta-ccache'),
     ('ci.yml', 'native-linux', 'core', '~/.cache/edi-ccache'),
     ('ci.yml', 'build-linux', 'app', '~/.cache/edi-ccache'),
     ('ci.yml', 'build-macos', 'app', '~/.cache/edi-ccache'),
@@ -103,7 +100,6 @@ CACHE_ROUTES = [
     ('pages.yml', 'wasm', 'wasm', '~/.cache/edi-ccache'),
 ]
 ROUTE_IDS = [
-    'sdk',
     'native',
     'app-linux',
     'app-macos',
@@ -434,7 +430,13 @@ def test_compiler_cache_save_skips_a_manifest_without_results(tmp_path, ci_runne
     assert len(manifests) == 1, 'The compile creates a real ccache manifest beside its result'
     (manifest,) = manifests
     forget(result)
-    inputs = {**compiler_save_inputs(*CACHE_ROUTES[0]), 'path': str(cache)}
+    # Before: the job that compiled crysta asked for the trim. After: no job of edi compiles it
+    # (ADR-0148), so the case asks the action itself.
+    inputs = {
+        **compiler_save_inputs(*CACHE_ROUTES[0]),
+        'path': str(cache),
+        'drop-unused': 'true',
+    }
     action = yaml_file(ROOT, ACTIONS / 'store/action.yml')
     checked, handoff, receipt = run_compiler_cache_save(tmp_path, env, inputs, action)
     assert checked.returncode == 0 and manifest.is_file() and not result.exists(), (
@@ -538,41 +540,11 @@ def test_actual_compiler_restore_rejects_foreign_cache_family(
 
 
 def test_actual_compiler_restore_rejects_retired_crysta_prefixes():
-    routes = (
-        (
-            'crysta-sdk.yml',
-            'build',
-            'Restore the SDK compiler cache',
-            'sdk-${{ matrix.platform }}-',
-            CRYSTA_SDK_CACHE_PREFIX,
-        ),
-        (
-            'crysta.yml',
-            'checks',
-            'Restore the crysta compiler cache',
-            'checks-${{ runner.os }}-',
-            'ccache3-crysta-checks-',
-        ),
+    path = WORKFLOWS / 'crysta-archives.yml'
+    job = yaml_file(ROOT, path)['jobs']['resolve']
+    assert not any('actions/cache' in step.get('uses', '') for step in job['steps']), (
+        'The public archive resolver never restores a retired or current compiler cache'
     )
-    for workflow, job_name, name, suffix, current_prefix in routes:
-        job = yaml_file(ROOT, WORKFLOWS / workflow)['jobs'][job_name]
-        where = f'{workflow}/{job_name}'
-        (step,) = (step for step in job['steps'] if step.get('name') == name)
-        assert uses(step, 'actions/cache/restore'), f'{where} restores a compiler cache'
-        restore = step['with']
-        cache_path = '${{ runner.temp }}/crysta-ccache'
-        assert restore['path'] == cache_path, f'{where} restores the Crysta cache directory'
-        fallbacks = [key.strip() for key in restore['restore-keys'].splitlines() if key.strip()]
-        assert fallbacks and all(
-            key.startswith(current_prefix) for key in [restore['key'], *fallbacks]
-        ), f'{where} restores only the current cache generation'
-        assert list(source_publishers.caches(where, job)) == []
-
-        retired_key = RETIRED_CRYSTA_CACHE_PREFIX + suffix
-        restore['restore-keys'] += '\n' + retired_key
-        assert list(source_publishers.caches(where, job)) == [
-            f'{where}: {name!r} uses the cache {cache_path} with the key {retired_key}'
-        ], f'{where} must reject its own retired fallback'
 
 
 @pytest.mark.parametrize(

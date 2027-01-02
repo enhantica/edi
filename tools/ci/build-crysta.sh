@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-3-Clause
-# Acquire crysta as a CMake package: the C++ SDK of the pinned crysta commit, built and tested by edi's
-# own crysta-sdk workflow (edi ADR-0083). This script compiles nothing.
+# Acquire crysta as a CMake package: the C++ SDK of the pinned crysta commit, built, tested and
+# released by the public crysta repository (ADR-0148). This script compiles nothing.
 #
 # The pin is pixi.toml's CRYSTA_COMMIT. tools/ci/crysta_sdk.py reuses build/crysta-sdk/<sha>-<platform>/
-# when it is that commit's SDK, else unpacks the archive the crysta-sdk workflow left in
-# CRYSTA_SDK_ARCHIVES, and checks its toolchain fingerprint against this environment's pixi.lock (I25),
+# when it is that commit's SDK, else unpacks the archive in CRYSTA_SDK_ARCHIVES,
+# which a desk downloads from the commit's release when it has none, and checks its toolchain fingerprint against this environment's pixi.lock (I25),
 # refusing before anything configures. It prints the provenance line the CI evidence binds:
 #   crysta: using SDK build-<sha> tree <tree> sha256 <h> platform <p>
 #
@@ -49,6 +49,7 @@ elif [ -n "${CRYSTA_CONSUMER_SRC:-}" ]; then
   exit 1
 else
   PREFIX="$ROOT/build/crysta-prefix$ENV_SUFFIX"
+  [ -n "${CI:-}" ] || python tools/ci/crysta_archives.py desk "$PLATFORM" >&2
   OUT="$(python tools/ci/crysta_sdk.py fetch --platform "$PLATFORM")"
 fi
 # ONE provenance line per CI job (RUNNER_TEMP is job-scoped) — a later call linking the same SDK is silent, one

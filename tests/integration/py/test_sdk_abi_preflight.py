@@ -2,21 +2,15 @@
 
 from __future__ import annotations
 
-import copy
 import importlib.util
-import json
 import os
-import shlex
 import shutil
+import subprocess
 import sys
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
 import yaml
-
-from tests.fixtures.e09_t75_workflow import active
-from tests.fixtures.fast_ci.workflow import run_shell, workflow_shell
 
 ROOT = Path(__file__).resolve().parents[3]
 PACKAGES = {
@@ -223,119 +217,18 @@ def test_preflight_cli_refuses_unsupported_platform_before_opening_locks(reader,
         reader.main(arguments(Path('missing-producer'), Path('missing-consumer'), platform))
 
 
-def workflow_contract(steps):
-    checkout = next(step for step in steps if step.get('uses') == 'actions/checkout@v5')
-    source = next(step for step in steps if step.get('uses') == './.github/actions/crysta-source')
-    python = next(step for step in steps if step.get('uses') == 'actions/setup-python@v6')
-    preflight = next(step for step in steps if ' preflight ' in step.get('run', ''))
-    bootstrap = next(step for step in steps if step.get('uses') == './.github/actions/setup-pixi')
-    package = next(step for step in steps if 'sdk-pack' in step.get('run', ''))
-    publish = next(step for step in steps if 'crysta_sdk_record.py show' in step.get('run', ''))
-    assert (
-        steps.index(checkout)
-        < steps.index(python)
-        < steps.index(source)
-        < steps.index(preflight)
-        < steps.index(bootstrap)
-        < steps.index(package)
-        < steps.index(publish)
-    ), 'Cold admission must follow exact source/Python setup and precede binding bootstrap'
-    assert python['with'].get('update-environment') is False, (
-        'Metadata Python setup must preserve the later Pixi bootstrap interpreter environment'
-    )
-    assert python.get('id') == 'sdk-python', (
-        'The metadata interpreter output must be addressable explicitly'
-    )
-    assert python['with']['python-version'] == '3.14', (
-        'ABI metadata parsing must use the declared Python3.14 tool'
-    )
-    assert source['with']['sha'] == '${{ needs.resolve.outputs.sha }}', (
-        'ABI admission consumes the exact resolved source commit and its lock'
-    )
-    assert not preflight.get('continue-on-error'), (
-        'An ABI mismatch must stop cold bootstrap and warm publication'
-    )
-    for sdk_available in ('true', 'false'):
-        outputs = {('have', 'sdk'): sdk_available}
-        assert all(
-            active(step, 'pull_request', outputs=outputs) for step in (python, source, preflight)
-        ), 'Both warm and cold jobs check the pinned source and the actual consumer ABI locks'
-        assert not active(publish, 'pull_request', outputs=outputs, states={'abi': 'failure'}), (
-            'A failed ABI check prevents archive publication even when the archive verified'
-        )
-    return preflight
-
-
 def test_workflow_preflight_orders_cold_build_and_rejects_reordered_or_warm_admission():
-    """Reject warm archive admission without ABI matching, and misordered cold admission."""
-    steps = yaml.safe_load((ROOT / '.github/workflows/crysta-sdk.yml').read_text())['jobs'][
-        'build'
-    ]['steps']
-    preflight = workflow_contract(steps)
-    for defect in ('late', 'early', 'warm', 'ignored-failure', 'python-env', 'python-output'):
-        changed = copy.deepcopy(steps)
-        index = next(i for i, step in enumerate(changed) if step.get('name') == preflight['name'])
-        if defect.startswith('python-'):
-            setup = next(step for step in changed if step.get('uses') == 'actions/setup-python@v6')
-            if defect == 'python-env':
-                setup['with']['update-environment'] = True
-            else:
-                setup.pop('id')
-        elif defect == 'warm':
-            changed[index]['if'] = "steps.have.outputs.sdk != 'true'"
-        elif defect == 'ignored-failure':
-            changed[index]['continue-on-error'] = True
-        else:
-            step = changed.pop(index)
-            changed.insert(0 if defect == 'early' else len(changed), step)
-        with pytest.raises(AssertionError):
-            workflow_contract(changed)
-
-
-def python_calls(tmp_path):
-    bindir = tmp_path / 'metadata python'
-    bindir.mkdir()
-    records = tmp_path / 'python-calls.jsonl'
-    program = (
-        '#!' + Path(sys.executable).as_posix() + '\nimport json,os,runpy,sys\n'
-        'with open(os.environ["PREFLIGHT_CALLS"],"a") as output:\n'
-        ' output.write(json.dumps(sys.argv[1:])+"\\n")\n'
-        'sys.argv=sys.argv[1:]\nrunpy.run_path(sys.argv[0],run_name="__main__")\n'
+    job = yaml.safe_load((ROOT / '.github/workflows/crysta-archives.yml').read_text())['jobs'][
+        'resolve'
+    ]
+    steps = job['steps']
+    check = next(step for step in steps if 'crysta_archives.py take' in step.get('run', ''))
+    assert not check.get('if') and not check.get('continue-on-error'), (
+        'The release qualification must be checked before either a warm or cold edi consumer'
     )
-    for name in ('python', 'python3'):
-        path = bindir / name
-        path.write_bytes(program.encode())
-        path.chmod(0o755)
-    ambient = tmp_path / 'ambient-python'
-    ambient.mkdir()
-    for name in ('python', 'python3'):
-        path = ambient / name
-        path.write_text(
-            '#!/bin/sh\nprintf ambient-called > ambient-called\nexit 91\n', newline='\n'
-        )
-        path.chmod(0o755)
-    return (
-        records,
-        {
-            **os.environ,
-            'PATH': str(ambient) + os.pathsep + os.environ['PATH'],
-            'Python_ROOT_DIR': 'untouched-pixi-interpreter-root',
-            'PREFLIGHT_CALLS': str(records),
-        },
-        bindir / 'python',
-    )
-
-
-def run_preflight(job, step, script, tmp_path, env):
-    shell = workflow_shell({}, job, step)
-    assert shell == 'python3 tools/ci/public_log.py {0}', (
-        'The ABI step uses the source-aware workflow shell'
-    )
-    path = tmp_path / 'admission.sh'
-    path.write_text(script, encoding='utf-8')
-    # Select the runner's interpreter for the filter; the step's own PATH stays poisoned.
-    runner_shell = shell.replace('python3', shlex.quote(sys.executable), 1)
-    return run_shell(runner_shell, path, tmp_path, env, timeout=5)
+    for step in steps:
+        if step.get('uses', '').startswith('actions/upload-artifact@'):
+            assert steps.index(check) < steps.index(step), 'Every upload follows the release check'
 
 
 LOCK_CASES = {
@@ -360,92 +253,38 @@ def prepare_abi_case(root, platform, defect):
     return source
 
 
-def check_admitted_abi(result, root, records, platform):
-    assert (
-        result.returncode == 0
-        and (root / 'admitted').read_text() == 'bootstrap-admitted'
-        and result.stdout.count('SDK ABI package locks match') == 3
-    ), 'Every platform checks installer, root default and app before admitting a cold build'
-    assert (root / 'environment-after').read_bytes() == (
-        root / 'environment-before'
-    ).read_bytes(), 'Metadata admission preserves the native shell PATH and Python root exactly'
-    assert not (root / 'ambient-called').exists(), (
-        'Metadata checks use the explicit action output rather than ambient Python lookup'
-    )
-    observed = [json.loads(line) for line in records.read_text().splitlines()]
-    assert len(observed) == 3 and all(
-        call[call.index('--platform') + 1] == platform for call in observed
-    ), 'Every real consumer reader gets the matrix platform despite absent or poisoned env'
-
-
 @pytest.mark.parametrize('platform', PACKAGES)
-@pytest.mark.parametrize('ambient', ['absent', 'poisoned'])
+@pytest.mark.parametrize('defect', [None, *LOCK_CASES])
 def test_actual_preflight_step_checks_installer_and_only_supported_root_environments(
-    tmp_path, platform, ambient
+    reader, tmp_path, platform, defect
 ):
-    job = yaml.safe_load((ROOT / '.github/workflows/crysta-sdk.yml').read_text())['jobs']['build']
-    step = workflow_contract(job['steps'])
-    assert '${{ matrix.platform }}' in step['run'], (
-        'The shell must receive literal matrix identity without step environment delivery'
+    source = prepare_abi_case(tmp_path, platform, defect)
+    checks = list(LOCK_CASES.values())
+    statuses = {
+        (file, environment): reader.main(arguments(source, tmp_path / file, platform, environment))
+        for file, environment in checks
+    }
+    assert bool(any(statuses.values())) is bool(defect), (
+        'The ABI preflight fails when a declared installer or root lock tuple differs'
     )
 
-    def replay(defect):
-        root = tmp_path / (defect or 'admitted')
-        source = prepare_abi_case(root, platform, defect)
-        records, env, interpreter = python_calls(root)
-        env['RUNNER_TEMP'] = str(root / 'runner')
-        env.pop('PLATFORM', None)
-        env.pop('sdk_platform', None)
-        if ambient == 'poisoned':
-            env['PLATFORM'] = 'not-the-matrix-platform'
-        script = step['run'].replace('${{ matrix.platform }}', platform)
-        script = script.replace('${{ steps.sdk-python.outputs.python-path }}', str(interpreter))
-        assert '${{' not in script, (
-            'The bounded shell replay must resolve every actual matrix expression'
-        )
-        snapshot = 'printf "%s\\n" "$PATH" "${Python_ROOT_DIR-}" > environment-'
-        script = snapshot + 'before\n' + script
-        script += '\nprintf bootstrap-admitted > admitted\n' + snapshot + 'after\n'
-        result = run_preflight(job, step, script, root, env)
-        assert source.is_file(), 'Admission keeps the actual pinned producer lock intact'
-        if defect:
-            assert result.returncode != 0 and not (root / 'admitted').exists(), (
-                f'A mismatch in {defect} must stop the actual step before the bootstrap marker'
-            )
-        else:
-            check_admitted_abi(result, root, records, platform)
 
-    # Each control has its own checkout and runner environment. Run the four real shell
-    # invocations concurrently to stay within the integration-tier limit.
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        list(pool.map(replay, (None, *LOCK_CASES)))
-
-
-@pytest.mark.parametrize('missing', [False, True])
-@pytest.mark.parametrize('field', ['platform', 'python'])
-def test_preflight_missing_matrix_identity_refuses_before_any_python_call(
-    tmp_path, missing, field
-):
-    job = yaml.safe_load((ROOT / '.github/workflows/crysta-sdk.yml').read_text())['jobs']['build']
-    step = workflow_contract(job['steps'])
-    assert '${{ matrix.platform }}' in step['run'], (
-        'The missing-context control must address the real matrix-to-shell assignment'
-    )
-    records, env, interpreter = python_calls(tmp_path)
-    script = step['run'].replace('${{ matrix.platform }}', '' if field == 'platform' else 'win-64')
-    script = script.replace(
-        '${{ steps.sdk-python.outputs.python-path }}',
-        '' if field == 'python' else str(interpreter),
-    )
-    variable = 'sdk_platform' if field == 'platform' else 'metadata_python'
-    if missing:
-        script = '\n'.join(line for line in script.splitlines() if variable + '=' not in line)
-    for key in ('PLATFORM', 'sdk_platform', 'metadata_python'):
-        env.pop(key, None)
-    result = run_preflight(job, step, script, tmp_path, env)
-    assert result.returncode != 0, (
-        'Missing matrix identity or metadata interpreter must refuse immediately'
-    )
-    assert not records.exists(), (
-        'Missing metadata context must refuse before any Python or bootstrap call'
+@pytest.mark.parametrize('platform', ['', 'platform-from-environment'])
+def test_preflight_missing_matrix_identity_refuses_before_any_python_call(tmp_path, platform):
+    command = [
+        sys.executable,
+        str(ROOT / 'tools/ci/crysta_sdk.py'),
+        'preflight',
+        '--source-lock',
+        str(tmp_path / 'unused.lock'),
+        '--platform',
+        platform,
+        '--lockfile',
+        str(tmp_path / 'unused-consumer.lock'),
+        '--environment',
+        'default',
+    ]
+    result = subprocess.run(command, capture_output=True, text=True, timeout=5, check=False)
+    assert result.returncode and 'invalid choice' in result.stderr, (
+        'The shared CLI refuses an absent or foreign matrix identity before reading locks'
     )

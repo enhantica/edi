@@ -12,6 +12,20 @@ Install pixi; the C++ toolchain, CMake, Ninja, and Python all come from the envi
 pixi install
 ```
 
+## crysta, the calculation engine
+
+edi links crysta, whose source is private. Its compiled library is public: the builds below download it for the
+commit pinned in `pixi.toml` and need no login. Three commands also read crysta's source, for data that some tests
+compare with, and stop without a checkout of it in `CRYSTA_SRC`. Without access to the source, build like this:
+
+| Instead of | Run |
+|---|---|
+| `pixi run crysta-sdk` | `pixi run bash tools/ci/build-crysta.sh` |
+| `pixi run core-build` | `EDI_CORE_WITHOUT_CRYSTA_SOURCE=1 pixi run core-build` |
+| `pixi run -e app wasm-build` | `pixi run -e app wasm-toolchain`, then `pixi run -e app --skip-deps wasm-build` |
+
+`pixi run -e app app-build` works as it is. Tests that read crysta's source, and with them `pixi run verify`, need the checkout.
+
 ## The C++ core and CLI — `pixi run core-build`
 
 `core/` (the product core, ADR-0009) and `cli/` (the `easydiffraction` console binary, ADR-0007)

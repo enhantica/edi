@@ -12,11 +12,11 @@ def test_archive_take_retries_an_interrupted_download(tmp_path):
     result = subprocess.run(
         take_command(destination), env=env, capture_output=True, check=False, timeout=8
     )
-    downloads = [call for call in calls(tmp_path) if call[:2] == ['run', 'download']]
-    assert len(downloads) == 2 and downloads[0] == downloads[1], (
+    downloads = [call for call in calls(tmp_path) if call.startswith('releases/assets/')]
+    assert len(downloads) == 6 and downloads[2] == downloads[3], (
         'An interrupted download must retry the exact selected artifact'
     )
-    assert result.returncode == 0 and b'linux-64 from run 17' in result.stdout, (
+    assert result.returncode == 0 and b'built by run 23' in result.stdout, (
         'A retry must present a qualified producer archive before reporting success'
     )
     assert (destination / PLATFORM / NAME).read_bytes() == (producer / NAME).read_bytes(), (

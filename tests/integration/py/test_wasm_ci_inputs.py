@@ -143,14 +143,10 @@ def test_required_linux_wasm_compile_routes_through_sdk_build_and_exclusion_chec
     steps = job['steps']
     browser_steps = browser['steps']
     require_parallel_browser_phases(browser_steps)
-    observers = yaml.safe_load((ROOT / '.github/workflows/crysta.yml').read_text())['jobs'][
-        'browser-observers'
-    ]['steps']
-    assert [
-        step['run'].split('crysta-browser-observers ')[1].split()[0]
-        for step in observers
-        if 'crysta-browser-observers ' in step.get('run', '')
-    ] == ['threads', 'simd'], 'The crysta pin workflow owns both browser observer checks'
+    archives = jobs['crysta-sdk']
+    assert archives['uses'] == './.github/workflows/crysta-archives.yml' and (
+        'wasm32' in archives['with']['platforms']
+    ), 'The browser is built against the published WebAssembly archive'
     source = next(s for s in steps if s.get('uses') == './.github/actions/crysta-source')
     toolchain = next(s for s in steps if s.get('id') == 'toolchain')
     browser_toolchain = next(s for s in browser_steps if s.get('id') == 'toolchain')
