@@ -6200,7 +6200,7 @@ void DemoDriver::next_action() {
 void DemoDriver::steady_then(const std::function<void()>& next, int attempts) {
     // A project's temporary folder, the report's date, and a fit's seconds.
     static const QRegularExpression folder(QStringLiteral("/[^ ]*/EasyDiffraction-[A-Za-z0-9]{6}(/[a-z0-9]{8}(?=/))?"));
-    static const QRegularExpression date(QStringLiteral("^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}( .*)?$"));
+    static const QRegularExpression date(QStringLiteral("^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}"));
     static const QRegularExpression seconds(QStringLiteral("^\\d+(\\.\\d+)?( ?)s$"));
     bool changed = false;
     std::function<void(QQuickItem*)> walk = [&](QQuickItem* parent) {
