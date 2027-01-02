@@ -338133,7 +338133,6 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_distribution_licences.py::tes
 0.175	tests/system/py/test_docs_example_fit_methods.py::test_docs_rows_show_one_calculation_chip_per_example
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_about_page_shows_each_person_with_one_picture_in_both_schemes
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_capture_command_manifest_covers_every_theme_image
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_declared_capture_command_freshly_produces_the_required_app_images
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_every_content_image_resolves_distinct_scheme_variants
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_every_image_border_has_a_small_step_in_the_required_direction
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_only_a_listed_picture_goes_without_a_border[listed-but-gone]
@@ -338153,6 +338152,17 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.p
 0.130	tests/system/py/test_docs_image_reference.py::test_stale_site_images_cannot_replace_capture_execution[capture-incomplete-pixels]
 0.010	tests/system/py/test_docs_image_reference.py::test_stale_site_images_cannot_replace_capture_execution[capture-missing-command]
 0.060	tests/system/py/test_docs_image_reference.py::test_stale_site_images_cannot_replace_capture_execution[capture-omits-output]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_the_capture_command_freshly_produces_each_set_in_each_theme[joint-dark]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_the_capture_command_freshly_produces_each_set_in_each_theme[joint-light]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_the_capture_command_freshly_produces_each_set_in_each_theme[magnetic-dark]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_the_capture_command_freshly_produces_each_set_in_each_theme[magnetic-light]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_the_capture_command_freshly_produces_each_set_in_each_theme[sc-dark]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_the_capture_command_freshly_produces_each_set_in_each_theme[sc-light]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_the_capture_command_freshly_produces_each_set_in_each_theme[scan-dark]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_the_capture_command_freshly_produces_each_set_in_each_theme[scan-light]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_the_capture_command_freshly_produces_each_set_in_each_theme[y2o3-dark]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_the_capture_command_freshly_produces_each_set_in_each_theme[y2o3-light]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_the_capture_parts_hold_every_app_picture_of_the_site
 0.170	tests/system/py/test_dotted_experiment_sharing.py::test_joint_shared_refusal_names_the_dotted_experiment[calculate]
 0.220	tests/system/py/test_dotted_experiment_sharing.py::test_joint_shared_refusal_names_the_dotted_experiment[fit]
 0.120	tests/system/py/test_dotted_experiment_sharing.py::test_joint_shared_refusal_names_the_dotted_experiment[fit_joint]

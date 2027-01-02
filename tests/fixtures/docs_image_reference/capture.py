@@ -68,7 +68,30 @@ def decode_outputs(paths, temporary):
     )
 
 
-def execute(project, manifest, required, temporary):
+# What the capture command reads of a checkout, without the tests and their recorded results.
+CAPTURE_SOURCES = ('app', 'core', 'data', 'docs', 'tools', 'website', 'pixi.toml', 'pixi.lock')
+
+
+def app_parts(manifest):
+    """The app images of each set and theme, which the command can also take alone."""
+    parts = {}
+    for item in manifest['images']:
+        if item['path'].startswith('assets/gui/'):
+            part = item['path'].split('/')[2], item['theme']
+            parts.setdefault(part, set()).add((item['theme'], item['path']))
+    return parts
+
+
+def in_this_environment(argv, project, workspace):
+    """Run the copy's own script in the project's app environment, which the copy does not have."""
+    if argv[:2] != ['pixi', 'run']:
+        return argv
+    argv = [str(workspace / part) if part.endswith('.py') else part for part in argv]
+    return [*argv[:2], '--as-is', '--manifest-path', str(project / 'pixi.toml'), *argv[2:]]
+
+
+def execute(project, manifest, required, temporary, part=None):
+    """Take every declared app image anew, or those of one (set, theme) with the others kept."""
     command = manifest.get('command')
     assert (
         isinstance(command, list)
@@ -81,12 +104,16 @@ def execute(project, manifest, required, temporary):
         for item in manifest['images']
         if item['path'].startswith('assets/gui/') or item.get('kind') == 'app'
     }
+    if part:
+        declared = app_parts(manifest)[part]
     assert required and required <= declared, (
         'The capture declaration must cover every required app image under both schemes'
     )
     workspace = temporary / 'source'
     if (project / '.git').exists():
-        payload = subprocess.check_output(['git', 'archive', 'HEAD'], cwd=project)
+        payload = subprocess.check_output(
+            ['git', 'archive', 'HEAD', *CAPTURE_SOURCES], cwd=project
+        )
         workspace.mkdir()
         with tarfile.open(fileobj=io.BytesIO(payload)) as archive:
             archive.extractall(workspace, filter='data')
@@ -99,11 +126,12 @@ def execute(project, manifest, required, temporary):
             'A capture output must remain inside the disposable publication tree'
         )
         target.unlink(missing_ok=True)
-    for target in (publication / 'assets/gui').rglob('*'):
+    for target in () if part else (publication / 'assets/gui').rglob('*'):
         if target.suffix.lower() in {'.png', '.jpg', '.jpeg', '.svg', '.webp'}:
             target.unlink()
     output = temporary / 'captured'
-    argv = [str(output) if part == 'OUTPUT' else part for part in command]
+    argv = [str(output) if word == 'OUTPUT' else word for word in command]
+    argv = in_this_environment([*argv, *(('--only', *part) if part else ())], project, workspace)
     env = {**os.environ}
     app = project / 'build/app/app/edi_app'
     if 'EDI_DOCS_APP' not in env and app.is_file():
