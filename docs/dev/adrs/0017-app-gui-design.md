@@ -1500,6 +1500,8 @@ are required; source repair is not final browser or scientific acceptance.
   written. Choosing a dataset turns it off; pressing it turns it on again.
 - **The start dataset** (`_sequential_fit.template_file`) determines where a sequential fit starts. An
   omitted start means the first file. Choosing Start in the Datasets table changes it explicitly.
+  Another folder, file pattern or order that makes another file the start also puts that file's measured data into the
+  template, so a save and the report never show one file's data under another's name.
   Selecting or fitting another file leaves the start in place. A single fit can update the seed
   parameters, and the saved fit result names the file it fitted, so the status stays with that file (ADR-0154).
 - **Outdated.** A run records which template it fitted from (`analysis/scan-run.json`); results from another

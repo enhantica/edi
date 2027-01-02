@@ -2541,6 +2541,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     ScanSession* scan_session_ = nullptr;
     int current_dataset_ = -1;
     std::optional<edi::Project> scan_template_;
+    // The files the template's measured data and saved reflections were read with (templateFiles).
+    std::string template_files_;
     std::function<void(edi::Project&)> template_change_;  // what the edit being applied changes in the template itself
     std::function<void(edi::Project&)> template_step_;    // the step Undo or Redo is putting back there
     bool applying_view_ = false;
@@ -3286,6 +3288,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool modified_held_ = false;  // a drag step changed the project: modified and `edited` are announced on release  // a drag step changed a scan's template: its identity is hashed on release
     bool template_promotion_held_ = false;  // a drag step changed a shown dataset: the template takes it on release
     void promoteShownToTemplate();
+    // The files of the dataset that `held`, a scan's template, starts from: with their folder, one per experiment.
+    std::string templateFiles(const edi::Project& held) const;
+    // Another folder, pattern or order makes another file the template's: its data are read from that file, and the
+    // reflections saved with the data before go.
+    void readTemplateFiles();
     // The shown model before an edit, so that only what the edit changes reaches the scan's template.
     struct ShownBeforeEdit {
         struct Row {

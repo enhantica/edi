@@ -3752,6 +3752,7 @@ QString ProjectViewModel::declareDataFolder(const QString& folder, bool located)
     next.sequential_fit.data_dir = declared_folder(project_->path, folder).toStdString();
     edi::clear_fit_result(next);  // a folder linked anew, at the same place too, can hold other data under the same names
     const bool same = scanDeclaration(next) == scan_declaration_;
+    template_files_.clear();  // read again, for the same reason
     // The same scan at its new place holds its template.
     const QString error = declareScan(std::move(next), located);
     if (!self || retired_ || !error.isEmpty()) return error;
@@ -11696,6 +11697,53 @@ void ProjectViewModel::syncOutOfDate() {
     evolution_->setOutOfDate(stale);
 }
 
+std::string ProjectViewModel::templateFiles(const edi::Project& held) const {
+    if (!scan_ || scan_session_ == nullptr) return {};
+    const edi::ScanDatasets& datasets = scan_session_->datasets();
+    const std::string file = edi::effective_scan_template_file(held, datasets);
+    const int index = scan_session_->place(file);
+    if (index < 0) return {};
+    std::string files = datasets.directory + '\x1f' + datasets.series_digest + '\x1f' + file;
+    if (datasets.joint())
+        for (const std::string& each : datasets.point_files.at(static_cast<std::size_t>(index))) files += '\x1f' + each;
+    return files;
+}
+
+void ProjectViewModel::readTemplateFiles() {
+    if (!scan_template_) return;
+    edi::Project& held = *scan_template_;
+    const std::string files = templateFiles(held);
+    if (files.empty() || files == template_files_) return;
+    template_files_ = files;
+    DatasetView read;
+    try {
+        readDataset(read, scan_session_->datasets(), scan_session_->place(edi::effective_scan_template_file(held, scan_session_->datasets())),
+                    beamModes(), templateCalibration(), seriesServing(), edi::recorded_series_link(*project_));
+        if (read.data) read.series.push_back(std::move(*read.data));
+    } catch (const std::exception& problem) {
+        // Not readable or not downloaded yet: no data then, rather than another file's. The next edit tries again.
+        qCInfo(lcApp, "the scan's template could not be read: %s", problem.what());
+        template_files_.clear();
+        read.series.clear();
+    }
+    const auto measured = [](const edi::PdDataBase& data) {
+        return std::tie(data.two_theta.get(), data.time_of_flight.get(), data.intensity_meas.get(), data.intensity_meas_su.get());
+    };
+    for (std::size_t at = 0; at < held.experiments.size(); ++at) {
+        edi::BraggPdExperiment& experiment = *held.experiments[at];
+        if (at < read.series.size() && experiment.data && measured(*experiment.data) == measured(read.series[at])) continue;
+        experiment.carried_reflections.reset();  // saved with the data of the file before
+        if (at < read.series.size()) experiment.data = std::move(read.series[at]);
+        else experiment.data.reset();
+        experiment.calculation_only = false;
+    }
+    // Written outside the template's own editor: what was made of it before is made again.
+    identityMemoFor(&held).reset();
+    template_snapshot_.reset();
+    report_template_snapshot_.reset();
+    markTemplateChanged();
+}
+
 void ProjectViewModel::promoteShownToTemplate() {
     // An edit at a shown dataset reaches the template, over the template's own data file (edi ADR-0017 §19).
     if (!scan_template_) return;
@@ -11704,6 +11752,7 @@ void ProjectViewModel::promoteShownToTemplate() {
         edi::Project restored = *scan_template_;
         step(restored);
         scan_template_ = std::move(restored);
+        readTemplateFiles();
         shown_before_edit_.reset();
         return;
     }
@@ -13891,6 +13940,7 @@ ProjectViewModel::StepRecorder::~StepRecorder() {
     if (owner_.isNull() || owner_->retired_ || joined_) return;
     written();
     detach();
+    owner_->readTemplateFiles();  // not in the step: Undo reads the file before again
     if (opened_trial_ && owner_->history_.trial_open() && owner_->history_.revision() == from_) {
         owner_->history_.accept_trial();  // the edit changed nothing
         owner_->trial_opening_.reset();
@@ -17776,6 +17826,7 @@ std::string ProjectViewModel::templateIdentityOf(const edi::Project& project) co
 
 void ProjectViewModel::copyModelToTemplate() {
     scan_template_ = *project_;
+    template_files_ = templateFiles(*scan_template_);
     const std::optional<IdentityMemo>& model = identityMemoFor(project_.get());
     if (model && model->project == project_.get() && edi::unchanged_since(*project_, model->stamps)) {
         identityMemoFor(&*scan_template_) = IdentityMemo{&*scan_template_, edi::work_stamps(*scan_template_), model->identity};

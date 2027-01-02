@@ -415,6 +415,102 @@ private slots:
      QVERIFY(wrong.isEmpty());
      QCOMPARE(kept, QSet<int>{own});
  }
+ // Another folder, file pattern or order can make another file the one a scan starts from: its measured data are saved
+ // and reported then, never those of the file before, and the reflections saved with those go. Undo brings both back.
+ void aScanStartsWithTheDataOfItsNewFile_data() {
+     QTest::addColumn<QString>("way");
+     for (const char* way : {"folder", "pattern", "order", "experiment's pattern"}) QTest::newRow(way) << QString(way);
+ }
+ void aScanStartsWithTheDataOfItsNewFile() {
+     QFETCH(QString, way);
+     const bool joint = way == "experiment's pattern";
+     // The intensities as the file's own second column has them.
+     const auto column = [](const QString& path) {
+         std::vector<double> all;
+         QFile file(path);
+         if (!file.open(QIODevice::ReadOnly)) return all;
+         for (const QByteArray& line : file.readAll().split('\n')) {
+             const QList<QByteArray> cells = line.simplified().split(' ');
+             bool number = false;
+             const double value = cells.size() < 2 ? 0.0 : cells[1].toDouble(&number);
+             if (number && !line.trimmed().startsWith('#')) all.push_back(value);
+         }
+         return all;
+     };
+     QTemporaryDir root;
+     QString before, after;
+     if (joint) {
+         jointSeries(root);
+         if (QTest::currentTestFailed()) return;
+         const QString data = QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/projects/pd-neut-tof_ncaf-wish-5bank_scan-6p/project/data/");
+         before = data + "p000_wish_2_9.xye";
+         after = data + "p000_wish_3_8.xye";
+     } else {
+         QCOMPARE(threeFileScan(root), QString());
+         before = root.filePath("experiments/scan/01.xy");
+         after = root.filePath(way == "folder" ? "experiments/other/01.xy" : "experiments/scan/03.xy");
+         if (way == "folder") {
+             QVERIFY(QDir().mkpath(root.filePath("experiments/other")));
+             for (const auto& [from, to] : {std::pair{"02", "01"}, std::pair{"01", "02"}})
+                 QVERIFY(QFile::copy(root.filePath(QString("experiments/scan/%1.xy").arg(from)),
+                                     root.filePath(QString("experiments/other/%1.xy").arg(to))));
+         }
+     }
+     const std::size_t at = joint ? 1 : 0;
+     const std::vector<double> old = column(before), now = column(after);
+     QVERIFY(!old.empty() && !now.empty() && old != now);
+     const QDir experiments(root.filePath("experiments"));
+     for (const QString& file : experiments.entryList({"*.edi"})) QVERIFY(saveReflections(experiments.filePath(file)));
+     Session session(nullptr);
+     QVERIFY2(session.openProject(QUrl::fromLocalFile(root.path())), qPrintable(session.lastError()));
+     ProjectViewModel& project = *session.project();
+     const auto settled = [&] { return project.viewSettled() && !project.calculating() && project.readyForEdit(); };
+     const auto starts = [&] { return project.scanTemplateOrModel().experiments[at]->data->intensity_meas.get(); };
+     QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+     // The series' own files hold other numbers than its data files.
+     if (!joint) QCOMPARE(starts(), old);
+     const bool done = way == "folder"    ? project.setDataFolder("experiments/other")
+                       : way == "pattern" ? project.setScanFilePattern("*3.xy")
+                       : way == "order"   ? project.setScanReverse(true)
+                                          : project.setScanBankPattern("wish_2_9", "*_wish_3_8.xye");
+     QVERIFY2(done, qPrintable(project.lastError()));
+     QCOMPARE(starts(), now);  // at once: a save does not wait for the file to be shown
+     QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+     QCOMPARE(starts(), now);
+     QVERIFY(!project.scanTemplateOrModel().experiments[at]->carried_reflections.has_value());
+     QCOMPARE(project.project().experiments[at]->data->intensity_meas.get(), now);
+     QVERIFY(!savedOnes(project.experimentModels().at(static_cast<qsizetype>(at))->reflections()));
+     for (const bool back : {true, false}) {
+         back ? project.undo() : project.redo();
+         QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+         QCOMPARE(starts(), back ? old : now);
+         QCOMPARE(project.project().experiments[at]->data->intensity_meas.get(), back ? old : now);
+     }
+     QVERIFY2(session.save(), qPrintable(session.lastError()));
+     QCOMPARE(edi::load_project(root.path().toStdString()).experiments[at]->data->intensity_meas.get(), now);
+ }
+ // A folder whose first file cannot be read is refused: the scan keeps its folder and that folder's data together.
+ void aFolderWithAnUnreadableFirstFileChangesNothing() {
+     QTemporaryDir root;
+     QCOMPARE(threeFileScan(root), QString());
+     QVERIFY(QDir().mkpath(root.filePath("experiments/other")));
+     QFile first(root.filePath("experiments/other/01.xy"));
+     QVERIFY(first.open(QIODevice::WriteOnly) && first.write("no numbers\n") > 0);
+     first.close();
+     QVERIFY(QFile::copy(root.filePath("experiments/scan/02.xy"), root.filePath("experiments/other/02.xy")));
+     Session session(nullptr);
+     QVERIFY2(session.openProject(QUrl::fromLocalFile(root.path())), qPrintable(session.lastError()));
+     ProjectViewModel& project = *session.project();
+     const auto settled = [&] { return project.viewSettled() && !project.calculating(); };
+     QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+     const auto before = project.scanTemplateOrModel().experiment().data->intensity_meas.get();
+     QVERIFY(!project.setDataFolder("experiments/other"));
+     QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+     QVERIFY2(session.save(), qPrintable(session.lastError()));
+     const edi::Project saved = edi::load_project(root.path().toStdString());
+     QCOMPARE(saved.sequential_fit.data_dir, std::string("experiments/scan"));
+     QCOMPARE(saved.experiment().data->intensity_meas.get(), before);
+ }
  // Another point of a joint series: every experiment's chart shows that point's data at once, not only the one in view,
  // as the user can turn to another experiment before the calculation ends.
  void everyExperimentOfAJointSeriesShowsItsPoint() {
