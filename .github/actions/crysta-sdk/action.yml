@@ -1,8 +1,8 @@
 name: crysta SDK
 description: >-
-  Wait for and download this run's crysta archive of one platform, from .github/workflows/crysta-archives.yml
-  or, in crysta-pin.yml, crysta-sdk.yml (edi ADR-0083, ADR-0147), and point the build at it. A job using it
-  needs `actions: read`, not the crysta-sdk job.
+  Wait for and download this run's crysta archive of one platform and point the build at it. In edi
+  .github/workflows/crysta-archives.yml hands it on; the public crysta repository, which uses this action
+  too, builds it in the same run (ADR-0148). A job using it needs `actions: read`, not the crysta-sdk job.
 inputs:
   platform:
     description: linux-64, osx-arm64, win-64, wasm32 or linux-64-tsan
@@ -13,7 +13,7 @@ inputs:
 runs:
   using: composite
   steps:
-    # In every workflow but crysta-pin.yml the archives are there before a job that takes one starts.
+    # In every edi workflow the archives are there before a job that takes one starts.
     - name: Wait for this platform's crysta SDK
       if: inputs.already-ready != 'true'
       shell: bash

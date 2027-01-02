@@ -12,10 +12,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[3]
 
 
-# Only crysta-pin.yml compiles or tests crysta, through the two workflows it calls (ADR-0147).
-PRODUCERS = {'crysta-pin.yml', 'crysta-sdk.yml', 'crysta.yml'}
-# On Sundays the nightly asks for crysta's whole suite again at the commit dev pins (ADR-0147).
-WEEKLY_REPEAT = 'gh workflow run crysta-pin.yml --repo "$REPO" --ref dev -f set=full -f again=true'
+PRODUCERS = {'crysta-pin.yml', 'crysta-sdk.yml', 'crysta.yml', 'isodistort.yml'}
 
 
 def workflows():
@@ -29,14 +26,9 @@ def assert_consumer_only(documents):
     for document in documents.values():
         for job in document.get('jobs', {}).values():
             uses = job.get('uses', '')
-            assert not any(
-                name in uses
-                for name in (
-                    '/crysta.yml',
-                    '/crysta-sdk.yml',
-                    '/crysta-pin.yml',
-                )
-            ), 'edi workflows cannot call a crysta build or test producer under any job name'
+            assert not any(name in uses for name in ('/' + producer for producer in PRODUCERS)), (
+                'edi workflows cannot call a crysta build or test producer under any job name'
+            )
             for step in job.get('steps', []):
                 command = step.get('run', '')
                 assert not any(
@@ -48,38 +40,30 @@ def assert_consumer_only(documents):
                         'crysta_tidy_part.py',
                         'sdk-pack',
                         'crysta-pin.yml',
+                        'crysta_parts.py',
+                        'crysta_findings.py',
+                        'crysta_sdk_reuse.py',
+                        'sdk_red_summary.py',
+                        'crysta-browser-observers',
                     )
                 ), 'edi workflows cannot build, test or dispatch the crysta producer'
 
 
 def test_consumer_workflows_contain_no_crysta_producer():
     documents = workflows()
-    called = {
+    assert not PRODUCERS.intersection(documents), 'edi no longer defines its own crysta producer'
+    assert_consumer_only(documents)
+    consumers = {
         name
-        for name in PRODUCERS
+        for name, document in documents.items()
         if any(
-            job.get('uses', '').endswith('/' + name)
-            for job in documents['crysta-pin.yml']['jobs'].values()
+            job.get('uses') == './.github/workflows/crysta-archives.yml'
+            for job in document.get('jobs', {}).values()
         )
     }
-    assert called == PRODUCERS - {'crysta-pin.yml'}, (
-        'crysta-pin.yml calls the build of the SDK and the tests of crysta'
+    assert consumers == {'ci.yml', 'coverage.yml', 'installers.yml', 'pages.yml'}, (
+        'Each SDK-dependent edi workflow consumes the public release'
     )
-    asked = [
-        (name, step)
-        for name, document in documents.items()
-        for job in document.get('jobs', {}).values()
-        for step in job.get('steps', [])
-        if WEEKLY_REPEAT in step.get('run', '')
-    ]
-    assert [name for name, _ in asked] == ['dev-nightly.yml'], (
-        'Only the nightly asks for the weekly repeat of the tests of crysta'
-    )
-    ((_, step),) = asked
-    step['run'] = step['run'].replace(WEEKLY_REPEAT, '', 1)
-    assert_consumer_only({
-        name: document for name, document in documents.items() if name not in PRODUCERS
-    })
 
 
 @pytest.mark.parametrize('producer', ['crysta.yml', 'crysta-sdk.yml', 'crysta-pin.yml'])

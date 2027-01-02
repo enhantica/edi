@@ -121,24 +121,6 @@ def test_public_currency_boundary_and_pin_reader_have_distinct_obligations(tmp_p
 def test_workflow_keeps_currency_required_without_blocking_build_selection():
     workflows = ROOT / '.github/workflows'
     jobs = yaml.safe_load((workflows / 'ci.yml').read_text())['jobs']
-    pin_jobs = yaml.safe_load((workflows / 'crysta-pin.yml').read_text())['jobs']
-    pin = pin_jobs['pin']
-    select = next(step for step in pin['steps'] if step.get('id') == 'commit')
-    assert 'tools/ci/crysta_sdk.py pins pixi.toml' in select['run'], (
-        'Qualification defaults to the same committed pin as the build'
-    )
-    for job in ('crysta-sdk', 'crysta'):
-        assert pin_jobs[job]['needs'] == 'pin' and pin_jobs[job]['with']['crysta-sha'] == (
-            '${{ needs.pin.outputs.sha }}'
-        ), 'Both qualification producers use the selected commit'
-    qualification = pin_jobs['qualification']
-    assert set(qualification['needs']) == {'pin', 'crysta-sdk', 'crysta'}, (
-        'Qualification waits for both the SDK and the suite for the selected commit'
-    )
-    assert any(
-        'tools/ci/qualification.py --commit "$SHA"' in step.get('run', '')
-        for step in qualification['steps']
-    ), 'Qualification proves outcomes at the selected commit'
     changes = jobs['changes']
     assert any(
         step.get('id') == 'crysta-source' and 'crysta-source.sh' in step.get('run', '')
@@ -146,4 +128,10 @@ def test_workflow_keeps_currency_required_without_blocking_build_selection():
     ), 'The build independently reads the committed pin'
     assert changes['outputs']['crysta_sha'] == '${{ steps.crysta-source.outputs.sha }}', (
         'Downstream build jobs receive the independent pin reader output'
+    )
+
+    assert jobs['crysta-sdk']['needs'] == 'changes' and jobs['crysta-sdk']['with'][
+        'crysta-sha'
+    ] == ('${{ needs.changes.outputs.crysta_sha }}'), (
+        'Archive resolution uses the build reader pin without a qualification-side override'
     )
