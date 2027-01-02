@@ -2636,7 +2636,10 @@ private slots:
         // A key within the run goes in where the cursor stands.
         const int middle = static_cast<int>(pasted.size()) / 2;
         QVERIFY(message->setProperty("cursorPosition", middle));
+        clock.restart();
         QTest::keyClick(window, 'm');
+        const auto within = clock.restart();
+        QVERIFY2(within < 5000, qPrintable(QString("key in the middle %1 ms").arg(within)));
         const QString typed = pasted.left(middle) + "m" + pasted.mid(middle) + "y";
         QCOMPARE(message->property("text").toString(), typed);
         QCOMPARE(message->property("cursorPosition").toInt(), middle + 1);
@@ -2648,6 +2651,7 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(message, "undo"));
         const auto undone = clock.restart();
         QCOMPARE(message->property("text").toString(), typed);
+        QCOMPARE(message->property("cursorPosition").toInt(), typed.size());  // behind the text it brought back
         QVERIFY2(undone < 5000, qPrintable(QString("undo %1 ms").arg(undone)));
         QVERIFY(message->property("wrapMode").toInt() != words);
         QVERIFY(QMetaObject::invokeMethod(message, "clear"));
