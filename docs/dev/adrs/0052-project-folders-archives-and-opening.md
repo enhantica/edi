@@ -59,6 +59,19 @@ not the project being read (measured with the app's software renderer, as on the
    dropped on the desktop window opens too. In this dialog and in Save project as, a choice the platform cannot do is
    disabled whole, its circle and its text, with no hover or press feedback, and its tooltip says why.
 
+1. **Files edited in another program** open as edi would have written them, or are refused with the file, the item and
+   its line. In `project.edi` a value can stand in single or double quotes and a comment can follow it; a save writes
+   the item new, so opening names the comment. A byte-order mark before the first item of `project.edi` would hide that
+   item from the save as well, so it is refused. The start values of the last fit name no structure when the project had
+   one only (`structure.cell.length_a`). After a structure file is added, removed or replaced they belong to the structure
+   that the fit's list of parameters or its correlations name. When that one is gone they are left out, and opening says
+   that the last fit's results are outdated. Only where the record names no structure at all do they go to the one
+   structure that has them all. A structure renamed in another program counts as gone. The
+   same holds for an atom, an experiment, a phase, and an item that its atom or experiment no longer has. The
+   record names only what was fitted, not what followed or was fixed again, so an owner it does not name counts as gone
+   where the item is one of edi's. Any other row is a typing error and refused. Aliases and constraints are
+   settings, not results: one that names a missing parameter is refused, and the message says what to delete.
+
 1. **Where the project is.** The Project page's Location is the project's folder or `.zip`, never an internal
    temporary path. A project with none of its own yet says what it came from: *Not saved yet: example \<title>*, *Not
    saved yet: opened from \<name>.zip* for an archive in a read-only place, *Not saved yet: a copy of \<folder>* for a

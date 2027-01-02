@@ -6119,8 +6119,11 @@ std::string carried_project_record(const std::string& text) {
 
 std::vector<ProjectRecordItem> project_record_items(const std::string& text) {
     std::vector<ProjectRecordItem> items;
-    for (const crysta::ProjectRecordItem& item : crysta::project_record_items(text))
-        items.push_back({item.tag, item.value, item.text_field, item.text_closed, item.text});
+    std::size_t line = 1;
+    for (const crysta::ProjectRecordItem& item : crysta::project_record_items(text)) {
+        items.push_back({item.tag, item.value, item.text_field, item.text_closed, item.text, line});
+        line += item.lines.size();
+    }
     return items;
 }
 
