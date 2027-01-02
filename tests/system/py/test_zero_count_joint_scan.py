@@ -6,6 +6,7 @@ from pathlib import Path
 import edi
 import pytest
 
+from tests.fixtures import phase_scan
 from tests.fixtures.joint_series import cases as joint_series
 
 
@@ -98,9 +99,16 @@ def below_30(path):
     path.write_text(''.join(line for line in lines if float(line.split()[0]) < 30))
 
 
-def exclude_below_30(directory):
-    experiment = directory / 'experiments/0_zeta.edi'
-    region = 'loop_\n_excluded_region.id\n_excluded_region.start\n_excluded_region.end\n1 0 30\n\n'
+def ends_of(path):
+    points = [float(line.split()[0]) for line in path.read_text().splitlines()]
+    return points[0] - 1, points[-1] + 1
+
+
+def exclude(experiment, start, end):
+    region = (
+        'loop_\n_excluded_region.id\n_excluded_region.start\n_excluded_region.end\n'
+        f'1 {start:g} {end:g}\n\n'
+    )
     text = experiment.read_text()
     assert text.count('loop_\n_data.two_theta') == 1, 'The pattern has one measured table'
     experiment.write_text(
@@ -113,7 +121,7 @@ def test_a_scan_skips_a_position_its_excluded_regions_leave_empty(tmp_path, mode
     first, *others = joint_series.POINTS
     directory = joint_scan(tmp_path / 'scan')
     below_30(directory / 'scan' / f'{first}_b5.xy')
-    exclude_below_30(directory)
+    exclude(directory / 'experiments/0_zeta.edi', 0, 30)
     project = edi.Project.load(directory)
     project.analysis.fitting_mode = mode
     project.analysis.fit()
@@ -130,10 +138,25 @@ def test_a_fitted_file_that_a_region_empties_later_keeps_its_results(tmp_path):
     edi.Project.load(directory).analysis.fit()
     before = joint_rows(directory)
     assert first in {row['point'] for row in before}, 'The position is fitted without a region'
-    exclude_below_30(directory)
+    exclude(directory / 'experiments/0_zeta.edi', 0, 30)
     project = edi.Project.load(directory)
     with pytest.raises(ValueError, match='Reset fits') as refusal:
         project.analysis.fit()
     assert f'{first}_b5.xy' in str(refusal.value), 'The refusal names the file that is empty now'
     assert 'excluded regions' in str(refusal.value), 'It gives the reason'
     assert joint_rows(directory) == before, 'The results of the earlier fit stay'
+
+
+def test_a_scan_of_one_pattern_that_a_region_empties_later_says_the_same(tmp_path):
+    directory = phase_scan.materialize(tmp_path / 'scan', 'joint')
+    edi.Project.load(directory).analysis.fit()
+    table = directory / 'analysis/results.csv'
+    before = table.read_bytes()
+    first = directory / 'experiments/scan/01.xy'
+    (experiment,) = (directory / 'experiments').glob('*.edi')
+    exclude(experiment, *ends_of(first))
+    with pytest.raises(ValueError, match='Reset fits') as refusal:
+        edi.Project.load(directory).analysis.fit()
+    assert '.xy' in str(refusal.value), 'The refusal names a file that is empty now'
+    assert 'excluded regions' in str(refusal.value), 'It gives the reason'
+    assert table.read_bytes() == before, 'The results of the earlier fit stay'

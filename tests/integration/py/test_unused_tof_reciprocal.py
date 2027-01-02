@@ -90,6 +90,18 @@ def test_a_typed_term_is_named_by_the_first_calculation(told, tmp_path, term, si
     assert not told(project.calculate)[0], 'The next calculation does not repeat it'
 
 
+def test_a_changed_term_is_named_again(told, tmp_path):
+    notes, project = imported(told, tmp_path, 2.5)
+    term = project.experiments[0].instrument.calib_d_to_tof_reciprocal
+    for value in (200, 0, 7):
+        term.value = value
+        notes, _ = told(project.calculate)
+        if value:
+            assert said_of(notes, value) == (value, 'earlier'), 'The new value is said'
+        assert bool(notes) == bool(value), 'No term is nothing to say'
+        assert not told(project.calculate)[0], 'The next calculation does not repeat it'
+
+
 def test_a_term_of_zero_is_not_named(told, tmp_path):
     notes, project = imported(told, tmp_path, '0.00000')
     notes += told(project.calculate)[0]
