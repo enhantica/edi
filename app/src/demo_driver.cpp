@@ -291,7 +291,10 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                              + QStringList{analysis, extras, "group.joint_fit"}});
     steps_.push_back({"t2-15-scan-extraction", open_cli_project("pd-neut-cwl_cosio-d20_scan-324f")
                                                    + QStringList{analysis, extras, "group.sequential_fit_extract"}});
-    steps_.push_back({"t2-16-fit-start", {info, "group.fit_parameter"}});
+    // The start values of a fit made here: the scan's datasets have not been fitted.
+    steps_.push_back({"t2-16-fit-start", open_example("pd-neut-cwl_lbco-hrpt")
+                                             + QStringList{analysis, basic, "statusBar.fit.button", "wait-fit", "choose:OK", info,
+                                                           "group.fit_parameter"}});
     // The four constant-wavelength fields, which no bundled project declares: the D20 experiment
     // loaded again with both shifts declared, as a user edits it.
     steps_.push_back({"t2-17-instrument-cw-four",
@@ -313,14 +316,15 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         const QString group = crystal ? QStringLiteral("group.extinction") : QStringLiteral("group.peak_profile");
         // A scan's Experiments group lists its datasets, which can push the group below the sidebar's fold.
         steps_.push_back({QStringLiteral("ex-") + id,
-                          theme + start + open_example(id) + QStringList{experiment, basic, "uncover:" + group, group}});
+                          theme + start + open_example(id) + QStringList{experiment, basic, "wait:" + group, "uncover:" + group, group}});
     }
-    // ... and the anisotropic ADP draft on the Structure page: the Atomic displacement group, a site shown as Uani,
+    // ... and the anisotropic ADP draft on the Structure page: the Atomic displacement group, a site shown as Uani (silicon:
+    // Co2's value is set by a constraint, which refuses the change),
     // the ADP atom view with its probability, and the space-group name picker with its search field.
     steps_.push_back({"c13-01-atomic-displacement", open_example("pd-neut-cwl_cosio-d20")
                                                         + QStringList{"appBar.tab.structure", basic,
                                                                       "group.atom_site_aniso"}});
-    steps_.push_back({"c13-02-adp-uani", {"atomSiteAdp.type.1", "choose:Uani"}});
+    steps_.push_back({"c13-02-adp-uani", {"atomSiteAdp.type.2", "choose:U<sub>ani</sub>"}});
     steps_.push_back({"c13-03-adp-view", {"structure.toolbar.atomView", "choose:Displacement"}});
     steps_.push_back({"c13-04-space-group-name", {basic, "group.space_group", "spaceGroup.nameHM"}});
     // A name typed into the search field: red while it matches nothing, then a whole space group, whose
@@ -345,11 +349,9 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                                    + QStringList{experiment, basic, "expand:group.experiments"}});
     steps_.push_back({"t4-02-measured-data-uniform", {info, "group.data"}});
     // ... and the messages (ideas 24-26; §14): the example that always has three, counted in the status bar
-    // before they are viewed, listed in the dialog, and counted again after it closes; then a refused
-    // calculation's error in the list, below a loader warning and over its neutral chart placeholder. No
-    // bundled project is refused, so another project's experiment is loaded: its preferred orientation
-    // names a structure this project does not have. The project is not a scan, which keeps its one
-    // template experiment and refuses a second.
+    // before they are viewed, listed in the dialog, and counted again after it closes; then the notice
+    // of a load that is taken back, as its pattern cannot be calculated: another project's experiment with a negative
+    // Gaussian width. The project is not a scan, which keeps its one template experiment and refuses a second.
     // The example that always has messages is a verification project, which the app does not bundle (ADR-0031).
     steps_.push_back({"t4-03-messages-not-viewed", {"appBar.tab.project", "open-cli-project:pd-neut-tof_fe_pseudo-voigt"}});
     steps_.push_back({"t4-04-messages-list", {"statusBar.warnings"}});
@@ -357,10 +359,11 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"t4-06-messages-error",
                       open_example("pd-neut-cwl_cosio-d20")
                           + QStringList{experiment, basic,
-                                        "load-experiments:pd-neut-cwl_lbco-hrpt/project/experiments/hrpt.edi",
-                                        "statusBar.warnings"}});
+                                        // NOLINTNEXTLINE(bugprone-suspicious-missing-comma): one step over two lines.
+                                        "load-experiments:pd-neut-cwl_lbco-hrpt/project/experiments/hrpt.edi|lbco 9()=cosio 9()"
+                                        "|_instrument_profile.broad_gauss_w 0.1()=_instrument_profile.broad_gauss_w -50"}});
     // ... and the About dialog, last: it stays open.
-    steps_.push_back({"28-home-about", {"choose:OK",  // close the Messages dialog
+    steps_.push_back({"28-home-about", {"choose:OK",  // close the notice
                                         "appBar.tab.home", "home.about"}});
     // ... and the fit area, the fitting buttons, the block selector in the main view's tab bar, the Experiments
     // explorer with its Fit column, type selectors and Create experiment, and a searchable combo box. Each
@@ -373,7 +376,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     // (`--demo-only parameters-fitted`).
     steps_.push_back({"parameters-fitted", QStringList{"resize:1760x1000"} + start + open_example("pd-neut-cwl_cosio-d20") +
                                                QStringList{analysis, basic, "statusBar.fit.button", "wait-fit", "choose:OK"}});
-    steps_.push_back({"t16-05-experiments", {"choose:OK", experiment, basic, "expand:group.experiments"}});
+    steps_.push_back({"t16-05-experiments", {"key:Escape", experiment, basic, "expand:group.experiments"}});
     steps_.push_back({"t16-06-structure", {"appBar.tab.structure", basic}});
     steps_.push_back({"t16-07-narrow", {"resize:900x768", experiment}});
     steps_.push_back({"t16-08-lif", QStringList{"resize:1280x768"} + start + open_cli_project("pd-xray-cwl_lif_single")
@@ -387,17 +390,18 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                                                "alias.parameter.0"}});
     steps_.push_back({"t16-12-alias-search-filtered", {"type:scale"}});
     // The owner's review of the first look (2026-10-05): the selector row at the top of the main area, its
-    // list and the outcome icons, on a project with two structures and two experiments and on one with one each.
+    // list and the outcome icons, on a project with two structures and one experiment of two banks and on one with one each.
     const QString structure = QStringLiteral("appBar.tab.structure");
     const QString blocks = QStringLiteral("mainArea.blocks.box");
+    const QString banks = QStringLiteral("mainArea.series.bank.box");
     const QString close = QStringLiteral("key:Escape");
     steps_.push_back({"t16-20-beer-structure", start + open_example("pd-neut-tof_ferrite-austenite-beer")
                                                    + QStringList{structure, basic}});
     steps_.push_back({"t16-21-beer-structure-list", {blocks}});
     steps_.push_back({"t16-22-beer-experiment", {close, experiment, basic}});
-    steps_.push_back({"t16-23-beer-experiment-list", {blocks}});
+    steps_.push_back({"t16-23-beer-experiment-list", {banks}});
     steps_.push_back({"t16-24-beer-analysis-fitted", {close, analysis, basic, "statusBar.fit.button", "wait-fit", "choose:OK"}});
-    steps_.push_back({"t16-25-beer-analysis-list", {blocks}});
+    steps_.push_back({"t16-25-beer-analysis-list", {banks}});
     steps_.push_back({"t16-26-beer-experiment-fitted", {close, experiment, basic}});
     steps_.push_back({"t16-27-cosio-structure", start + open_example("pd-neut-cwl_cosio-d20")
                                                     + QStringList{structure, basic}});
@@ -578,15 +582,15 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                               QStringList{analysis, extras, "expand:group.fitting_mode", "expand:group.sequential_fit",
                                           "expand:group.sequential_fit_extract"}});
     }
-    // The Examples list filtered by the structure tag: only the magnetic examples.
+    // The Examples list searched for a tag: only the magnetic examples.
     steps_.push_back({"magnetic-02-examples-filter",
-                      start + QStringList{"appBar.tab.project", "sideBar.tab.basic", "examples.property",
-                                          "choose:Structure", "examples.value", "choose:Magnetic structure (2)"}});
-    // A scan's datasets as experiments: the bundled 162-file example, before any scan has been fitted.
+                      start + QStringList{"appBar.tab.project", "sideBar.tab.basic", "examples.search", "type:magnetic"}});
+    // A scan and its datasets, each in its own list: the 162-file example, before any scan has been fitted.
+    const QString datasets = QStringLiteral("mainArea.datasets.box");
     steps_.push_back({"t16-50-scan-experiment", start + open_cli_project("pd-neut-cwl_cosio-d20_scan-162f")
                                                     + QStringList{experiment, basic, "expand:group.experiments"}});
-    steps_.push_back({"t16-51-scan-list", {blocks}});
-    steps_.push_back({"t16-52-scan-dataset-5", {"key:Escape", "show:experiments.list:4", "experiments.row.4"}});
+    steps_.push_back({"t16-51-scan-list", {datasets}});
+    steps_.push_back({"t16-52-scan-dataset-5", {"choose:01_005_496p5900"}});
     // A scan run from the app on the 162-file example: running (the S3 bar, Follow on), stopped part way,
     // continued to the end, and the Evolution tab after it.
     steps_.push_back({"t16-60-scan-ready", QStringList{"resize:1280x960"} + start
@@ -627,7 +631,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"t16-76-home", {QStringLiteral("appBar.tab.home")}});
     steps_.push_back({"t16-77-evolution-mid-scan", start
                                                        + open_cli_project("pd-neut-cwl_cosio-d20_scan-324f")
-                                                       + QStringList{analysis, basic,
+                                                       + QStringList{analysis, basic, "wait-enabled:mainArea.tab.evolution",
                                                                      "mainArea.tab.evolution", "statusBar.fit.button",
                                                                      "wait-files:200", "capture-now"}});
     steps_.push_back({"t16-78-evolution-stopped", {"statusBar.fit.button", "wait-fit", "choose:OK"}});
@@ -664,7 +668,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                                 "chart.toolbar.zoom"}});
     // The report of the fit: its chart and reflections on the Report page, then saved as HTML and PDF where
     // EDI_DEMO_REPORT_DIR names, else in the run's own folder.
-    steps_.push_back({"sc-07r1-pr2nio4-report-chart", {QStringLiteral("appBar.tab.report"), "reveal:report.singleCrystal"}});
+    steps_.push_back({"sc-07r1-pr2nio4-report-chart", {QStringLiteral("appBar.tab.report"), "wait-report", "reveal:report.singleCrystal"}});
     const QString sc_report = qEnvironmentVariable("EDI_DEMO_REPORT_DIR");
     steps_.push_back({"sc-07r2-pr2nio4-report-saved",
                       {"save-as:" + (sc_report.isEmpty() ? QStringLiteral("report-sc") : sc_report),
@@ -673,12 +677,12 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"sc-07e-pr2nio4-created-single-crystal", {"experiments.createDialog.type.sampleForm", "choose:single crystal", "choose:Create"}});
     steps_.push_back({"sc-07f-pr2nio4-created-loaded", {"load-reflections"}});
     steps_.push_back({"sc-08-pr2nio4-messages", {"statusBar.warnings"}});
-    steps_.push_back({"sc-09-pr2nio4-hover", {"choose:OK", "hover:singleCrystal.pointer:0.003,0.997"}});
+    steps_.push_back({"sc-09-pr2nio4-hover", {"choose:OK", "mainArea.tab.measCalc", "hover:singleCrystal.pointer:0.003,0.997"}});
     // Both single-crystal fitting examples' report charts after loading and after a fit; then the extinction's s.u.
     // after it is fixed and fitted again, and the reflection table filling the Extras sidebar. Run only when asked
     // (`--demo-only sccheck-`).
     const QStringList fit_sc{analysis, basic, "statusBar.fit.button", "wait-fit", "choose:OK"};
-    const QStringList sc_report_steps{QStringLiteral("appBar.tab.report"), "reveal:report.singleCrystal"};
+    const QStringList sc_report_steps{QStringLiteral("appBar.tab.report"), "wait-report", "reveal:report.singleCrystal"};
     steps_.push_back({"sccheck-01-tb2ti2o7-report-loaded",
                       QStringList{"resize:1280x768", "theme:light"} + start + open_example("sc-neut-cwl_tb2ti2o7-heidi")
                           + sc_report_steps});
@@ -700,38 +704,39 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                       QStringList{"resize:1280x768"} + start + open_example("sc-neut-cwl_pr2nio4-5c2")
                           + QStringList{experiment, basic, "expand:group.experiments", "experiments.create",
                                         "experiments.createDialog.type.sampleForm", "choose:single crystal", "choose:Create"}});
-    steps_.push_back({"sccheck-09b-created-back-to-powder", {"experiments.type.1", "experiments.typeDialog.type.sampleForm", "choose:powder"}});
-    // A single crystal saved in another project, loaded where its structure is missing: the message, the link in
-    // red, the structure's own text, then the link pointed at the project's structure.
-    steps_.push_back({"sccheck-09c-loaded-missing-link",
+    steps_.push_back({"sccheck-09b-created-back-to-powder", {"experiments.type.1", "experiments.typeDialog.type.sampleForm", "choose:powder", "choose:OK"}});
+    // A single crystal saved in another project, its link pointed at this project's structure: without it the load is
+    // refused.
+    steps_.push_back({"sccheck-09c-loaded-relinked",
                       start + open_example("sc-neut-cwl_tb2ti2o7-heidi")
                           + QStringList{experiment, basic, "expand:group.experiments",
-                                        "load-experiments:sc-neut-cwl_pr2nio4-5c2/project/experiments/llb_5c2.edi"}});
-    steps_.push_back({"sccheck-09d-missing-link-message", {"statusBar.warnings"}});
-    steps_.push_back({"sccheck-09e-missing-link-red", {"choose:OK", "expand:group.linked_structure"}});
-    steps_.push_back({"sccheck-09f-structure-text", {"appBar.tab.structure", text}});
-    steps_.push_back({"sccheck-09g-relinked", {experiment, basic, "linkedStructure.structureId.0", "choose:tb2ti2o7"}});
+                                        "load-experiments:sc-neut-cwl_pr2nio4-5c2/project/experiments/llb_5c2.edi"
+                                        "|pr2nio4 4.8()=tb2ti2o7 4.8()",
+                                        "expand:group.linked_structure"}});
     // A time-of-flight single crystal's Instrument group: its reflections' wavelength band, read-only.
     steps_.push_back({"sccheck-14-taurine-instrument",
                       start + open_example("sc-neut-tof_taurine-senju") + QStringList{experiment, basic, "group.instrument"}});
     // A single crystal's reflections through the row's Load data: FullProf's .int (its wavelength taken), a plain
     // h k l F² su file, then a malformed one; each into a created experiment linked to the project's structure.
-    // The files are named by EDI_DEMO_SC_FILES, a folder holding prnio.int, tbti.dat and malformed.dat.
+    // The files are named by EDI_DEMO_SC_FILES, a folder holding prnio.int, tbti.dat and malformed.dat;
+    // without it these steps are left out.
     const QString sc_files = qEnvironmentVariable("EDI_DEMO_SC_FILES");
     const QStringList create_sc{experiment, basic, "expand:group.experiments", "experiments.create",
                                 "experiments.createDialog.type.sampleForm", "choose:single crystal", "choose:Create"};
-    steps_.push_back({"sccheck-10a-int-loaded", QStringList{"resize:1280x768"} + start + open_example("sc-neut-cwl_pr2nio4-5c2")
-                                                    + create_sc + QStringList{"load-reflections:" + sc_files + "/prnio.int"}});
-    steps_.push_back({"sccheck-10b-int-message", {"statusBar.warnings"}});
-    steps_.push_back({"sccheck-10c-int-wavelength", {"choose:OK", "expand:group.instrument"}});
-    steps_.push_back({"sccheck-10d-int-reflections", {extras, "expand:group.refln"}});
-    // The two single crystals fit together, each with its own scale.
-    steps_.push_back({"sccheck-10e-int-joint-fitted", {analysis, basic, "statusBar.fit.button", "wait-fit"}});
-    steps_.push_back({"sccheck-10f-dat-loaded", QStringList{"choose:OK"} + start + open_example("sc-neut-cwl_tb2ti2o7-heidi")
-                                                    + create_sc + QStringList{"load-reflections:" + sc_files + "/tbti.dat"}});
-    steps_.push_back({"sccheck-10g-dat-message", {"statusBar.warnings"}});
-    steps_.push_back({"sccheck-10h-malformed", {"choose:OK", experiment, basic, "experiments.create", "experiments.createDialog.type.sampleForm",
-                                                "choose:single crystal", "choose:Create", "load-reflections:" + sc_files + "/malformed.dat"}});
+    if (!sc_files.isEmpty()) {
+        steps_.push_back({"sccheck-10a-int-loaded", QStringList{"resize:1280x768"} + start + open_example("sc-neut-cwl_pr2nio4-5c2")
+                                                        + create_sc + QStringList{"load-reflections:" + sc_files + "/prnio.int"}});
+        steps_.push_back({"sccheck-10b-int-message", {"statusBar.warnings"}});
+        steps_.push_back({"sccheck-10c-int-wavelength", {"choose:OK", "expand:group.instrument"}});
+        steps_.push_back({"sccheck-10d-int-reflections", {extras, "expand:group.refln"}});
+        // The two single crystals fit together, each with its own scale.
+        steps_.push_back({"sccheck-10e-int-joint-fitted", {analysis, basic, "statusBar.fit.button", "wait-fit"}});
+        steps_.push_back({"sccheck-10f-dat-loaded", QStringList{"choose:OK"} + start + open_example("sc-neut-cwl_tb2ti2o7-heidi")
+                                                        + create_sc + QStringList{"load-reflections:" + sc_files + "/tbti.dat"}});
+        steps_.push_back({"sccheck-10g-dat-message", {"statusBar.warnings"}});
+        steps_.push_back({"sccheck-10h-malformed", {"choose:OK", experiment, basic, "experiments.create", "experiments.createDialog.type.sampleForm",
+                                                    "choose:single crystal", "choose:Create", "load-reflections:" + sc_files + "/malformed.dat"}});
+    }
     // The extinction type selector: the Tb2Ti2O7 example's mixed type with its three fields, the type choices, and
     // type II with the domain radius alone.
     // Taurine's six datasets: every experiment on one chart on the Stacked tabs, its legend shown, and the Pattern
@@ -739,7 +744,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"sccheck-15a-taurine-stacked-experiment", QStringList{"resize:1280x768"} + start + open_example("sc-neut-tof_taurine-senju")
                                                                     + QStringList{experiment, basic, "mainArea.tab.stacked"}});
     steps_.push_back({"sccheck-15b-taurine-stacked-analysis", {analysis, basic, "mainArea.tab.stacked"}});
-    steps_.push_back({"sccheck-15c-taurine-pattern-legend", {"mainArea.tab.pattern", "chart.toolbar.legend"}});
+    steps_.push_back({"sccheck-15c-taurine-pattern-legend", {"mainArea.tab.pattern", "chart.toolbar.more", "chart.toolbar.legend.overflow"}});
     steps_.push_back({"sccheck-11-extinction-mixed", QStringList{"resize:1280x768"} + start + open_example("sc-neut-cwl_tb2ti2o7-heidi")
                                                          + QStringList{experiment, basic, "expand:group.extinction"}});
     steps_.push_back({"sccheck-11b-extinction-types", {"extinction.type"}});
@@ -791,21 +796,21 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                       QStringList{"resize:1280x768"} + start
                           + QStringList{"appBar.tab.project", "open-cli-project:pd-xray-cwl_lif_single", experiment, basic, "expand:group.experiments",
                       "experiments.create", "choose:Create", "save-as:created", "open-project:created", experiment, "mainArea.blocks.box",
-                       "choose:experiment1 · experiment1.edi", text, "scroll-to:text.view:_data_range"}});
-    // The Correlations tab: empty before a fit, the fitted matrix, a correlation level and a parameter
-    // count typed into the toolbar, and a joint fit's two experiments.
+                       "choose:experiment1", text, "scroll-to:text.view:_data_range"}});
+    // The Correlations tab: closed before a fit, the fitted matrix, a correlation level and a parameter
+    // count typed into the toolbar, and a fit of two banks.
     const QString correlations = QStringLiteral("mainArea.tab.correlations");
     steps_.push_back({"t17-01-correlations-empty",
                       QStringList{"resize:1280x768"} + start + open_example("pd-neut-cwl_cosio-d20")
-                          + QStringList{analysis, basic, correlations}});
-    steps_.push_back({"t17-02-correlations-fitted", {"statusBar.fit.button", "wait-fit", "choose:OK"}});
+                          + QStringList{analysis, basic}});
+    steps_.push_back({"t17-02-correlations-fitted", {"statusBar.fit.button", "wait-fit", "choose:OK", correlations}});
     steps_.push_back({"t17-03-correlations-ten", {"correlations.toolbar.parameters.number", "key:Ctrl+A", "type:10", "key:Return"}});
     steps_.push_back({"t17-04-correlations-level", {"correlations.toolbar.level.number", "key:Ctrl+A", "type:0.5", "key:Return"}});
     steps_.push_back({"t17-07-correlations-all", {"correlations.toolbar.parameters.number", "key:Ctrl+A", "type:43", "key:Return"}});
     steps_.push_back({"t17-05-beer-correlations", start + open_example("pd-neut-tof_ferrite-austenite-beer")
                                                       + QStringList{analysis, basic, "statusBar.fit.button", "wait-fit",
                                                                     "choose:OK", correlations}});
-    steps_.push_back({"t17-06-beer-second-experiment", {"mainArea.blocks.down"}});
+    steps_.push_back({"t17-06-beer-second-experiment", {"mainArea.series.bank.down"}});
     // The main-view chart toolbars centred in one line (owner, 2026-10-11): the structure view and the pattern chart.
     steps_.push_back({"t17-08-structure-toolbar", {"appBar.tab.structure", basic}});
     steps_.push_back({"t17-09-pattern-toolbar", {analysis, "mainArea.tab.pattern"}});
@@ -815,11 +820,12 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"t17-21-experiment-type", QStringList{"key:Escape"} + start + open_example("pd-neut-cwl_cosio-d20")
                                                     + QStringList{experiment, basic, "expand:group.experiments"}});
     // 5 and 6: without an experiment Analysis and Summary are disabled; without a structure Experiment too.
-    steps_.push_back({"t17-22-no-experiment", {"experiments.remove.0", "key:Return"}});
+    steps_.push_back({"t17-22-no-experiment", {"experiments.remove.0", "choose:OK"}});
     steps_.push_back({"t17-23-no-structure", {"appBar.tab.structure", basic, "expand:group.structures", "structures.remove.0"}});
     // 1: Create project's location, one separator between the folder and the name (not accepted: the demo writes
     // no project into the user's documents).
-    steps_.push_back({"t17-25-create-project", {"key:Escape", "appBar.tab.project", basic, "expand:group.getStarted", "project.create", "createProject.name", "type:Corr"}});
+    steps_.push_back({"t17-25-create-project", {"key:Escape", "appBar.tab.project", basic, "expand:group.getStarted", "project.create",
+                                                "unsavedChanges.discard", "createProject.name", "type:Corr"}});
     // 3 and 4: the Wyckoff position column and its list; a new atom on position a, and the structure's Text with no
     // error.
     steps_.push_back({"t17-27-wyckoff-column", QStringList{"key:Escape"} + start + open_example("pd-neut-cwl_lbco-hrpt")
@@ -833,12 +839,12 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                                       + open_cli_project("pd-neut-cwl_cosio-d20_scan-3f")
                                                       + QStringList{analysis, basic, "statusBar.fit.button", "wait-fit",
                                                                     "choose:OK", "mainArea.tab.correlations"}});
-    steps_.push_back({"t17-41-scan-second-dataset", {"mainArea.blocks.up"}});
-    steps_.push_back({"t17-42-scan-first-dataset", {"mainArea.blocks.up"}});
+    steps_.push_back({"t17-41-scan-second-dataset", {"mainArea.datasets.up"}});
+    steps_.push_back({"t17-42-scan-first-dataset", {"mainArea.datasets.up"}});
     // A save keeps every dataset's correlations in analysis.edi, and the reopened project shows them.
     steps_.push_back({"t17-43-scan-reopened", {"save-as:scan", "open-project:scan", analysis,
                                                "mainArea.tab.correlations"}});
-    steps_.push_back({"t17-44-scan-reopened-other-dataset", {"mainArea.blocks.down"}});
+    steps_.push_back({"t17-44-scan-reopened-other-dataset", {"mainArea.datasets.down"}});
     // Large intensities on the y axes in NumberText's scientific form, clear of the titles (owner, 2026-10-11): the
     // example's experiment loaded again with its scale raised, so the calculated pattern reaches about 1e9.
     steps_.push_back({"t17-50-axis-scientific",
@@ -6930,18 +6936,6 @@ bool DemoDriver::perform(const QString& action) {
         }
         return true;  // nothing around it scrolls: it shows as it is
     }
-    // `hover:<objectName>`: the pointer rests on the item, for its hover state (a card's lineage, a tooltip).
-    if (action.startsWith(QLatin1String("hover:"))) {
-        QQuickItem* item = locate(action.mid(6), true);
-        if (item == nullptr) {
-            fail(QStringLiteral("step %1: cannot hover '%2'").arg(steps_[current_].image, action.mid(6)));
-            return false;
-        }
-        const QPointF at = item->mapToScene(QPointF(item->width() / 2, item->height() / 2));
-        QMouseEvent move(QEvent::MouseMove, at, window_.mapToGlobal(at), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
-        QCoreApplication::sendEvent(&window_, &move);
-        return true;
-    }
     if (action.startsWith(QLatin1String("key:"))) {
         const QKeyCombination key = QKeySequence::fromString(action.mid(4))[0];
         QKeyEvent press(QEvent::KeyPress, key.key(), key.keyboardModifiers());
@@ -7507,7 +7501,8 @@ bool DemoDriver::perform(const QString& action) {
         return true;
     }
     if (action.startsWith(QLatin1String("hover:"))) {
-        // hover:<name>:<x>,<y> moves the pointer over the item, at fractions of its size, with no button down.
+        // hover:<name>[:<x>,<y>] moves the pointer over the item, at fractions of its size or to its centre, with no
+        // button down, for its hover state (a card's lineage, a tooltip).
         const QStringList parts = action.mid(6).split(QLatin1Char(':'));
         QQuickItem* item = find(parts.value(0), true);
         const QStringList at = parts.value(1, QStringLiteral("0.5,0.5")).split(QLatin1Char(','));
