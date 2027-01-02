@@ -78,7 +78,7 @@
   "static_shards": {"Linux": 7, "macOS": 2, "WebAssembly": 1},
   "core_tests": {"Linux": 1024, "macOS": 1362, "Windows": 80},
   "app_python": {"Linux": 8588, "macOS": 4488},
-  "night_app_python": {"Linux": 12700},
+  "night_app_python": {"Linux": 15100},
   "units": {
     "cpp_unit": {"seconds": {"Linux": 83, "macOS": 84, "Windows": 532}},
     "fit_agree": {"seconds": {"Linux": 3, "macOS": 3, "Windows": 3}},
@@ -87,7 +87,7 @@
     "cli_projects": {"seconds": {"Linux": 393, "macOS": 284, "Windows": 390}},
     "assistant": {"app": true, "seconds": {"Linux": 280, "macOS": 380}, "night_seconds": {"Linux": 440}},
     "assistant_load": {"app": true, "when": "push", "seconds": {"macOS": 3480}},
-    "assistant_load_night": {"app": true, "when": "night", "seconds": {"Linux": 470}},
+    "assistant_load_night": {"app": true, "when": "night", "seconds": {"Linux": 825}},
     "assistant_ui": {"app": true, "seconds": {"Linux": 1300, "macOS": 6120}, "night_seconds": {"Linux": 720}},
     "assistant_ui_long": {"app": true, "when": "push", "seconds": {"macOS": 6800}},
     "assistant_ui_slow": {"app": true, "when": "night", "seconds": {"Linux": 750}},
@@ -153,7 +153,7 @@
     "tst_structure_bonds_and_types.qml",
     "tst_uncertainty_overflow.qml"
   ],
-  "night_about": "The Linux night parts from the times of run 52799493175 and of the full run of 1 January 2027, whose 77 parts were planned to 21 minutes each and 13 of them cut at 25 (ADR-0147). A part needs about 475 s before its first test and 100 s to collect its core tests (night_start). night_more is the number of general parts added to night_shards. scan_save took its night_seconds in the later run. The estimates of qt_function_limits are the seconds planned for functions, or for each data row of one, that no run has finished. The files of night_together build one set-up that all their tests read, 723 s and 557 s long, so each file stays in one part.",
+  "night_about": "The Linux night parts from the times of run 52799493175 and of the full run of 1 January 2027, whose 77 parts were planned to 21 minutes each and 13 of them cut at 25 (ADR-0147). A part needs about 475 s before its first test and 100 s to collect its core tests (night_start). night_more is the number of general parts added to night_shards. scan_save took its night_seconds in the later run. The estimates of qt_function_limits are the seconds planned for functions, or for each data row of one, that no run has finished. The files of night_together build one set-up that all their tests read, 723 s and 557 s long, so each file stays in one part. night_app_python and the seconds of assistant_load_night are the sums of the times of runs 53195509592 and 53236199245 in app-durations.json and assistant-seconds.json.",
   "night_start": {"Linux": {"part": 475, "core": 100}},
   "set_up_about": "The seconds before the first test of a part, the longest of the full run of 1 January 2027, for the check of each part's end (ci_shape.py). The browser parts wait for the native build in them, the macOS parts take the onboarding capture. Linux counts night_start.",
   "set_up": {"macOS": 1040, "Windows": 465, "WebAssembly": 820},
