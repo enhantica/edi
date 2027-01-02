@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from tests.fixtures.native_process import environment_bash
-from tests.fixtures.node_runtime import environment_node
+from tests.fixtures.node_runtime import NODE_SECONDS, environment_node
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -22,7 +22,7 @@ def test_actual_web_loader_requires_isolation_and_refuses_removed_or_invalid_tar
         text=True,
         capture_output=True,
         check=False,
-        timeout=5,
+        timeout=NODE_SECONDS,
     )
     assert result.returncode == 0, (
         'The sole-kit page must preserve direct/shim startup and every refusal boundary: '

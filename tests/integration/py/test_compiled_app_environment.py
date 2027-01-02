@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.fixtures.node_runtime import NODE_SECONDS
 from tests.fixtures.scan_app import harness as scan
 from tests.fixtures.scan_screen import harness as screen
 from tests.fixtures.thread_selector import harness as selector
@@ -104,7 +105,7 @@ def test_browser_live_progress_refuses_terminal_only_and_idle_reports():
         capture_output=True,
         text=True,
         check=False,
-        timeout=5,
+        timeout=NODE_SECONDS,
     )
     assert run.returncode == 0, (
         'the progress observer reaches intermediate-count and state refusals: '

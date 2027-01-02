@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.fixtures.node_runtime import NODE_SECONDS
 from tools.installer import package
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -189,7 +190,7 @@ def install_linux_tool_runtime(packages, target):
         ['node', '-e', REGISTER_OPERATIONS, script],
         capture_output=True,
         text=True,
-        timeout=4,
+        timeout=NODE_SECONDS,
         check=False,
     )
     assert result.returncode == 0, 'The shipped Linux component registers its install operations'
@@ -301,7 +302,7 @@ def test_failed_first_linux_update_preserves_the_released_tools_runtime(tmp_path
             APP.as_posix(), package.APP_COMPONENT, 'org.easydiffraction.app.maintenancetool',
         ],
         capture_output=True,
-        timeout=4,
+        timeout=NODE_SECONDS,
         check=False,
     )  # fmt: skip
     assert (result.returncode, result.stdout) == (0, b'26.18'), (

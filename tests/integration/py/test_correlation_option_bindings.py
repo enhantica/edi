@@ -45,7 +45,7 @@ def source_and_options():
 
 
 def evaluate(script):
-    result = run_javascript(script, timeout=3)
+    result = run_javascript(script)
     assert result.returncode == 0, 'The real correlation bindings must execute: ' + result.stderr
     return json.loads(result.stdout)
 

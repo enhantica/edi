@@ -102,7 +102,7 @@ def test_workflow_pages_follow_structure_and_experiment_presence(property_name, 
         visit(pending[0])
         script += ''.join('const ' + name + '=' + definitions[name] + ';' for name in ordered)
         script += 'process.stdout.write(JSON.stringify(Boolean(' + property_name + ')));'
-        outcome = run_javascript(script, timeout=3)
+        outcome = run_javascript(script)
         assert outcome.returncode == 0, (
             'The production enabled predicate must evaluate with the declared project counts'
         )
@@ -143,7 +143,7 @@ def test_create_project_passes_the_chosen_location_to_the_session():
       flagAfterCreate:EaGlobals.Vars.showProjectDescriptionDialog}));""".replace(
         'BODY', accepted
     ).replace('CHOOSE', body(source, 'function chooseCreate('))
-    result = run_javascript(script, timeout=3)
+    result = run_javascript(script)
     assert result.returncode == 0, (
         'The actual Create acceptance handler must execute with its captured dialog values: '
         + result.stderr
@@ -401,7 +401,6 @@ return observed;
         + widths_check
         + '};'
         'process.stdout.write(JSON.stringify([menu(),empty(),widths()]));',
-        timeout=5,
     )
     assert result.returncode == 0, (
         'The real dataset menu and Datasets column declarations evaluate: ' + result.stderr
@@ -504,7 +503,7 @@ def test_create_location_joins_folder_and_edited_name_once(folder, name, expecte
     script += (
         'process.stdout.write(joinedPath(' + json.dumps(folder) + ',' + json.dumps(name) + '));'
     )
-    result = run_javascript(script, timeout=3)
+    result = run_javascript(script)
     assert result.returncode == 0, 'The actual create-dialog path join must execute'
     assert result.stdout == expected, (
         'A chosen folder and an edited project name must join with exactly one native separator'
@@ -576,7 +575,7 @@ def test_save_asks_once_then_uses_the_existing_location():
         .replace('ACCEPT_ARCHIVE', picker)
         .replace('CONFIRM_REPLACE', replace)
     )
-    outcome = run_javascript(script, timeout=3)
+    outcome = run_javascript(script)
     assert outcome.returncode == 0, (
         'The actual Save actions must execute both lifecycle states and all destinations: '
         + outcome.stderr
@@ -667,7 +666,7 @@ def test_background_switch_requires_confirmation_before_discarding_rows():
         'typeQuestion.opened,typeQuestion.token ?? null,typeQuestion.rows ?? null];});'
         'process.stdout.write(JSON.stringify(outcomes));'
     )
-    outcome = run_javascript(script, timeout=3)
+    outcome = run_javascript(script)
     assert outcome.returncode == 0, 'The production switch must evaluate before any mutation'
     assert json.loads(outcome.stdout) == [
         ['polynomial', True, 'chebyshev', 3],

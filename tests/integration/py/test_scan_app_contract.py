@@ -245,7 +245,7 @@ def control_type(text, name):
 def javascript(program):
     node = environment_node()
     assert node.is_file(), 'Scan wiring: the declared Python environment supplies Node'
-    result = run_javascript(program, timeout=5)
+    result = run_javascript(program)
     assert result.returncode == 0, (
         'Scan wiring: the actual expression must execute: ' + result.stderr
     )

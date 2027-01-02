@@ -38,7 +38,6 @@ def browser_model(document):
         '__nativeOutput.push(__nativeFixture.reportDocument('
         + json.dumps(json.dumps(document, ensure_ascii=False, allow_nan=False))
         + '));',
-        timeout=10,
     )
     if result.returncode:
         raise AssertionError('The actual public report HTML writer must execute: ' + result.stderr)

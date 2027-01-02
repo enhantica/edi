@@ -11,6 +11,8 @@ import numpy as np
 from jupyter_client import AsyncKernelManager
 from nbclient import NotebookClient
 
+from tests.fixtures.node_runtime import NODE_SECONDS
+
 LAB6 = 'pd-neut-cwl_LaB6_combined'
 YAP = 'pd-neut-cwl_YAP-Al2O3_combined'
 SILICON = 'pd-neut-tof_Si_combined'
@@ -117,7 +119,7 @@ def comparison_states(root, tmp_path, data):
         text=True,
         capture_output=True,
         check=False,
-        timeout=5,
+        timeout=NODE_SECONDS,
     )
     assert result.returncode == 0, (
         'Observe the delivered Plotly chart and Reset button: ' + result.stderr

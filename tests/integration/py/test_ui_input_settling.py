@@ -4,6 +4,8 @@ import json
 import subprocess
 from pathlib import Path
 
+from tests.fixtures.node_runtime import NODE_SECONDS
+
 ROOT = Path(__file__).resolve().parents[3]
 
 
@@ -47,7 +49,11 @@ function scenario(kind) {
 process.stdout.write(JSON.stringify([scenario("delayed"),scenario("stuck")]));
 """
     outcome = subprocess.run(
-        ['node', '-e', source + driver], capture_output=True, text=True, timeout=3, check=False
+        ['node', '-e', source + driver],
+        capture_output=True,
+        text=True,
+        timeout=NODE_SECONDS,
+        check=False,
     )
     assert outcome.returncode == 0, (
         'The real input actor must execute in the delayed-motion control'

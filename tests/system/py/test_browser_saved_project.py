@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from tests.fixtures.e04_t11_wasm.reopen import archive_files, assert_documents
+from tests.fixtures.node_runtime import NODE_SECONDS
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -24,7 +25,7 @@ def test_saved_browser_reference_and_real_row_refuse_wrong_operands(script):
         cwd=ROOT,
         capture_output=True,
         text=True,
-        timeout=4,
+        timeout=NODE_SECONDS,
         check=False,
     )
     assert run.returncode == 0, (
