@@ -139,7 +139,7 @@ def _saved_and_opened(folder, copy, capfd):
     return _said(copy, capfd)
 
 
-@pytest.mark.parametrize('part', range(4))
+@pytest.mark.parametrize('part', range(12))
 def test_a_saved_project_of_every_kind_opens_without_the_message(tmp_path, capfd, part):
     projects = {
         record.parent: _items(
@@ -151,7 +151,7 @@ def test_a_saved_project_of_every_kind_opens_without_the_message(tmp_path, capfd
     }
     taken = _small_ones_with_every_item(projects)
     assert len(taken) > 10
-    for number, folder in enumerate(taken[part::4]):
+    for number, folder in enumerate(taken[part::12]):
         said = _saved_and_opened(folder, tmp_path / str(number), capfd)
         assert said == {}, folder.parent.name
 
