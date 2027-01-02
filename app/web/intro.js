@@ -79,13 +79,16 @@
   // both start in this one step, so the same frame starts them. A mark that stands still throws none.
   let frontSnow = null;
   let thrown = [];
+  function dropFlakes() {
+    thrown.forEach((flake) => flake.remove());
+    thrown = [];
+  }
   function turnMark() {
     const mark = splash.querySelector(".mark");
     mark.style.animation = "none";
     void mark.offsetWidth;  // the turn starts again
     mark.style.animation = "";
-    thrown.forEach((flake) => flake.remove());
-    thrown = [];
+    dropFlakes();
     const turn = mark.getAnimations()[0];
     if (frontSnow === null || !turn || (navigator.webdriver && asked !== "1")) return;
     const duration = turn.effect.getTiming().duration;
@@ -109,7 +112,7 @@
       const { offset, transform } = steps.at(-1);
       frontSnow.before(flake);
       flake.animate([...steps, { offset, opacity: 0, transform }, { offset: 1, opacity: 0, transform }],
-        { duration, delay: start - duration, iterations: Infinity });
+        { duration, delay: start, iterations: Infinity });
       thrown.push(flake);
     }
   }
@@ -206,7 +209,9 @@
     fade = loading.animate([{ opacity: getComputedStyle(loading).opacity }, { opacity: 0 }],
       { duration: 1000, easing: outExpo, fill: "forwards" });
     fade.onfinish = () => {
-      if (turn === handoff) loading.style.display = "none";
+      if (turn !== handoff) return;
+      loading.style.display = "none";
+      dropFlakes();
     };
   }
 
@@ -250,6 +255,7 @@
       // Without the intro, or after Disable, the splash just goes; after the intro it glides to Home and fades.
       if (!wanted || (layer === null && !ended)) {
         loading.style.display = "none";
+        dropFlakes();
         return;
       }
       if (skip !== null) skip.disabled = false;
@@ -273,7 +279,10 @@
       loading.style.opacity = "";
       loading.style.pointerEvents = "";
       if (layer !== null) toSplash();
+      dropFlakes();
     },
+    // The splash is shown again after a message.
+    turnMark,
     // Settles once the intro's animations are running and a frame has been drawn (at once without the intro), so
     // the app's start, which keeps the page busy, cannot hold them on their first frame.
     ready: Promise.resolve(),
@@ -312,15 +321,14 @@
     element.style.top = `calc(50% + ${y - (page.top + page.height / 2)}px)`;
   }
 
-  // A word as an outline, its baseline at (x, y) in the page.
-  function word(key, x, y) {
+  // A word as an outline.
+  function word(key) {
     const shape = data.words[key];
     const height = data.ascent + data.descent;
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("viewBox", `0 ${-data.ascent} ${shape.advance} ${height}`);
     svg.setAttribute("width", shape.advance * scale);
     svg.setAttribute("height", height * scale);
-    position(svg, x, y - data.ascent * scale);
     svg.style.opacity = "0";
     svg.dataset.word = key;
     const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
@@ -413,22 +421,33 @@
   const w = data.words;
   const firstWidth = (w.making.advance + w.diffraction.advance) * scale;
   const secondWidth = (w.middle.advance + w.easyBold.advance) * scale;
-  const twoLines = firstWidth + secondWidth + 2 * 16 > page.width;
-  const space = twoLines ? data.space * scale : 0;  // before "data", nothing at a line's start
-  const halfStep = twoLines ? 0.275 * markSize : 0;
-  const centred = (width) => page.left + (page.width - width) / 2;
-  const middleY = page.top + page.height / 2;
-  const diffractionY = middleY - halfStep;
-  const easyY = middleY + halfStep;
-  const makingX = centred(twoLines ? firstWidth : firstWidth + secondWidth);
-  const diffractionX = makingX + w.making.advance * scale;
-  const middleX = twoLines ? centred(secondWidth - space) - space : makingX + firstWidth;
-  const easyX = middleX + w.middle.advance * scale;
-  const making = word("making", makingX, diffractionY);
-  const diffraction = word("diffraction", diffractionX, diffractionY);
-  const middle = word("middle", middleX, easyY);
-  const easyBold = word("easyBold", easyX, easyY);
-  const easy = word("easy", easyX, easyY);
+  const [making, diffraction, middle, easyBold, easy] = ["making", "diffraction", "middle", "easyBold", "easy"].map(word);
+  const breaks = () => firstWidth + secondWidth + 2 * 16 > loading.clientWidth;
+  let twoLines = breaks();
+  // Puts the words in their places and returns their ways to the logo.
+  function layWords() {
+    const space = twoLines ? data.space * scale : 0;  // before "data", nothing at a line's start
+    const halfStep = twoLines ? 0.275 * markSize : 0;
+    const centred = (width) => page.left + (page.width - width) / 2;
+    const middleY = page.top + page.height / 2;
+    const makingX = centred(twoLines ? firstWidth : firstWidth + secondWidth);
+    const diffractionX = makingX + w.making.advance * scale;
+    const middleX = twoLines ? centred(secondWidth - space) - space : makingX + firstWidth;
+    const easyX = middleX + w.middle.advance * scale;
+    const ways = [];
+    for (const [element, x, y, baseline] of [
+      [making, makingX, -halfStep], [middle, middleX, halfStep],
+      [diffraction, diffractionX, -halfStep, data.baselines.diffraction],
+      [easyBold, easyX, halfStep, data.baselines.easy], [easy, easyX, halfStep, data.baselines.easy],
+    ]) {
+      position(element, x, middleY + y - data.ascent * scale);
+      if (baseline === undefined) continue;
+      const wayX = end.left + data.nameX * scale - x;
+      const wayY = end.top + baseline * scale - middleY - y;
+      ways.push([element, [{ transform: "translate(0, 0)" }, { transform: `translate(${wayX}px, ${wayY}px)` }]]);
+    }
+    return ways;
+  }
 
   // The timing of HomeIntro.qml: a 1 s pause, a 1.5 s fade-in, a 2.5 s hold, a 2 s fade of the other
   // words, then the 1 s move with the mark's 1.2 s roll starting with it.
@@ -441,15 +460,13 @@
   const fadeIn = [[1000, 0], [2500, 1]];
   fadeThrough(diffraction, fadeIn);
   for (const element of [making, middle]) fadeThrough(element, [...fadeIn, [5000, 1], [7000, 0]]);
-  const moveTo = (fromX, fromY, toX, toY) => [
-    { transform: "translate(0, 0)" },
-    { transform: `translate(${toX - fromX}px, ${toY - fromY}px)` },
-  ];
-  const easyEnd = [end.left + data.nameX * scale, end.top + data.baselines.easy * scale];
-  const diffractionEnd = [end.left + data.nameX * scale, end.top + data.baselines.diffraction * scale];
-  play(diffraction, moveTo(diffractionX, diffractionY, ...diffractionEnd), 7000, 1000, outExpo);
-  play(easyBold, moveTo(easyX, easyY, ...easyEnd), 7000, 1000, outExpo);
-  play(easy, moveTo(easyX, easyY, ...easyEnd), 7000, 1000, outExpo);
+  const moves = layWords().map(([element, way]) => play(element, way, 7000, 1000, outExpo));
+  // A phone turned during the intro.
+  window.addEventListener("resize", () => {
+    if (layer === null || breaks() === twoLines) return;
+    twoLines = !twoLines;
+    layWords().forEach(([, way], i) => moves[i].effect.setKeyframes(way));
+  });
   // "easy" turns Regular over the middle of the move, as on the desktop: from 0.2 to 0.8 of the move's out-expo
   // progress, which it reaches 32 ms and 232 ms after the move starts.
   const lightAt = (t) => Math.min(1, Math.max(0, (1 - Math.pow(2, -10 * t) - 0.2) / 0.6));
