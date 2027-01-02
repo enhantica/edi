@@ -15,6 +15,7 @@ import pytest
 from tests.fixtures.e04_t11_wasm import iteration_domains, solver_vehicles
 from tests.fixtures.e04_t11_wasm.cli_domains import compare_current, vehicle
 from tests.fixtures.e04_t11_wasm.compare import compare
+from tests.fixtures.node_runtime import NODE_SECONDS
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = ROOT / 'tests/fixtures/e04_t11_wasm'
@@ -34,7 +35,7 @@ def test_wasm_cli_fit_matches_the_native_cli(tmp_path, mode):
         capture_output=True,
         text=True,
         check=False,
-        timeout=20,
+        timeout=NODE_SECONDS,
     )
     assert run.returncode == 0, (
         'wasm fit must complete successfully before numeric parity is claimed: '

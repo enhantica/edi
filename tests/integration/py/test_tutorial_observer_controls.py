@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from tests.fixtures.node_runtime import environment_node
+from tests.fixtures.node_runtime import NODE_SECONDS, environment_node
 from tests.fixtures.tutorial_cases.command_line import (
     actions,
     edit_project,
@@ -434,7 +434,7 @@ def test_native_turn_uses_the_actual_log_path_on_posix_and_windows():
         capture_output=True,
         text=True,
         check=False,
-        timeout=10,
+        timeout=NODE_SECONDS,
     )
     assert run.returncode == 0, (
         'The original native turn parser executes with the test environment Node: ' + run.stderr

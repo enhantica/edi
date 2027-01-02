@@ -160,7 +160,7 @@ writeFileSync(join(output, `${mode}-${fitCase}-measurement.json`), JSON.stringif
             text=True,
             capture_output=True,
             check=False,
-            timeout=10,
+            timeout=NODE_SECONDS,
         )
         label = phase[0] if phase else 'standalone'
         assert result.returncode == 0, (
@@ -193,7 +193,7 @@ writeFileSync(join(output, `${mode}-${fitCase}-measurement.json`), JSON.stringif
             text=True,
             capture_output=True,
             check=False,
-            timeout=10,
+            timeout=NODE_SECONDS,
         )
         assert result.returncode != 0 and 'independent native capture' in result.stderr, (
             f'The one-worker {case} phase must fail when its child omits native parity: '

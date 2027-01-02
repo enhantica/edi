@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.fixtures.node_runtime import NODE_SECONDS
 from tests.integration.app import native_actor
 from tests.integration.py.test_tutorial_docs_presentation import site_module
 
@@ -87,7 +88,7 @@ def website_completion(change, outcome, dialog_api='native', repeat='once', conf
         capture_output=True,
         text=True,
         check=False,
-        timeout=10,
+        timeout=NODE_SECONDS,
     )
     assert result.returncode == 0, (
         'ADR-0063 F1: website completion preserves later edits and ordinary outcomes: '

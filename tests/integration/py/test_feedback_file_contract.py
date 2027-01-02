@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.fixtures.node_runtime import NODE_SECONDS
+
 ROOT = Path(__file__).resolve().parents[3]
 CONTACT = {'name': 'Ada User', 'email': 'ada@example.invalid', 'affiliation': 'Institute'}
 
@@ -23,7 +25,7 @@ def probe(operation, args):
         input=json.dumps(request),
         capture_output=True,
         text=True,
-        timeout=10,
+        timeout=NODE_SECONDS,
         check=False,
     )
     assert result.returncode == 0, 'ADR-0063: the production payload builder runs without network'
@@ -128,7 +130,7 @@ def test_attachment_preflight_accepts_the_declared_boundary(sizes):
         input=json.dumps(request),
         capture_output=True,
         text=True,
-        timeout=10,
+        timeout=NODE_SECONDS,
         check=False,
     )
     assert run.returncode == 0, 'ADR-0063: attachment preflight executes offline'

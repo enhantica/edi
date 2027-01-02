@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.fixtures.node_runtime import NODE_SECONDS
+
 ROOT = Path(__file__).resolve().parents[3]
 START = datetime(2026, 1, 1, tzinfo=UTC)
 
@@ -59,7 +61,7 @@ def test_prompt_eligibility_uses_sessions_age_and_activity(changes, days, expect
         text=True,
         capture_output=True,
         check=False,
-        timeout=10,
+        timeout=NODE_SECONDS,
     )
     assert run.returncode == 0, 'ADR-0063: eligibility runs with a synthetic clock and no network'
     result = json.loads(run.stdout)
