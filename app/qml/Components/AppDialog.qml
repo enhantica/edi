@@ -39,6 +39,18 @@ EaElements.Dialog {
             PopupRetirement.followFocus(dialog);
         }
     }
+    // Its buttons have done their work once it closes: a second quick press on OK would do it again.
+    readonly property Item closingCover: MouseArea {
+        parent: dialog.background?.parent ?? null
+        anchors.fill: parent
+        z: 1e6
+        visible: dialog.closing
+        acceptedButtons: Qt.AllButtons
+    }
+    Shortcut {
+        sequences: ["Return", "Enter", "Space"]
+        enabled: dialog.closing && dialog.activeFocus
+    }
     // Modal without the base's veil: the window behind stays as it is (the owner, 2026-12-08).
     T.Overlay.modal: Item {}
 
