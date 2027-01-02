@@ -69,7 +69,7 @@ _scattering_source.neutron_scattering_length sears1992
 
 _calculator.type crysta
 
-_edi.schema_version 8
+_edi.schema_version 6
 
 _data_source.file_name lamn_3t2.dat
 
