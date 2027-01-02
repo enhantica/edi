@@ -465,6 +465,7 @@ class WatchedChart : public QObject {
     // What should have been observed and was not: a filled layout of every area shown afterwards, an empty one of every
     // area no longer shown, and each area on every axis named ("main axisX, residual axisY") as the axis changed.
     // The areas laid out have to be the very ones the chart then has.
+    // A pane "kept" ("residual kept") has an area whose points the change leaves as they are: it is not laid out at all.
     QStringList unseen(const Shown& before, const Shown& after, const QString& axes, int phase = 0) const {
         QStringList out;
         const QList<Area> now = areas();
@@ -477,11 +478,21 @@ class WatchedChart : public QObject {
         };
         if (taken_late_ > 0) out.append(QStringLiteral("%1 paths were laid out before they were watched").arg(taken_late_));
         const QStringList later = after.areas();
-        for (const QString& area : later)
+        const bool residual_kept = axes == QLatin1String("residual kept");
+        for (const QString& area : later) {
+            if (residual_kept && area == kResidual) {
+                const auto again = std::count_if(records_.begin(), records_.end(), [phase, &area](const Record& record) {
+                    return record.layout && record.phase == phase && record.area == area;
+                });
+                if (again > 0) out.append(QStringLiteral("%1 was laid out %2 times though its points did not change").arg(area).arg(again));
+                continue;
+            }
             if (!seenLayout(area, false)) out.append(QStringLiteral("no filled layout of %1 was seen").arg(area));
+        }
         for (const QString& area : before.areas()) {
             const bool visible = (area == kResidual ? residual_ : main_)->isVisible();
             if (visible && !later.contains(area) && !seenLayout(area, true)) out.append(QStringLiteral("no empty layout of %1 was seen").arg(area));
+            if (residual_kept) continue;
             for (const QString& axis : axes.split(QStringLiteral(", "), Qt::SkipEmptyParts)) {
                 const QStringList words = axis.split(u' ');
                 if ((words.first() == QLatin1String("residual")) != (area == kResidual)) continue;
@@ -979,10 +990,10 @@ class ChartAreaTests : public QObject {
         QStringList wrong;
         chart.start();
         chart.controller()->toggleSeries(QStringLiteral("meas"));
-        CHECK_CHANGE("hidden", chart, shown, hidden, "");
+        CHECK_CHANGE("hidden", chart, shown, hidden, "residual kept");
         chart.start();
         chart.controller()->toggleSeries(QStringLiteral("meas"));
-        CHECK_CHANGE("shown", chart, hidden, shown, "");
+        CHECK_CHANGE("shown", chart, hidden, shown, "residual kept");
         VERIFY_NOTHING_WRONG();
     }
 
