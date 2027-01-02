@@ -19,7 +19,7 @@ The notes in the app name the main changes. This page has all of them, the newes
 - Stephens, platelet, needle and harmonics coefficients, and those of FullProf's quadratic form, have plain units, such as Å⁻⁴. Older projects are converted when they open, with their uncertainties, constraints and results, and their fits stay the same. The spheroid and the ellipsoid in µm are as before.
 - Once saved in 27.1, a project with such a coefficient does not open in 26.21 or older; those versions name the file. Keep a copy if you still need it there.
 - A constraint can no longer tie a B to a U. A project that has one opens with a warning, and is not calculated, fitted or saved until you change the constraint, switch it off or remove it.
-- Points at or below zero count in the fit when they have an uncertainty, in scans too. Without one they are left out, as before. Results can move when you load data again; data already in a project stay as they are.
+- Points at or below zero count in the fit when they have an uncertainty, in scans too. Without one they are left out, as before. Results can move when you load data again or run a scan.
 - Reset a scan begun in 26.21 or older before you go on with it, so that all its files are fitted with the same points.
 - Auto fit ties the scale of a magnetic phase to the nuclear one only where χ² rises by no more than 2 %, and names the datasets where it does not.
 - A fit result also reads Outdated after you exclude other points, change a weight of a joint fit or remove a fitted experiment, also after the project is opened again. After a change of a fixed value or the model it does so while the project is open.
