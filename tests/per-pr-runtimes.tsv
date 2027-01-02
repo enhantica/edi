@@ -4764,6 +4764,9 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_platform_shards.py::t
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_platform_shards.py::test_edi_shard_fanout_follows_changed_counts_in_the_one_table[WebAssembly]
 0.740	tests/integration/py/test_ci_platform_shards.py::test_edi_shard_fanout_follows_changed_counts_in_the_one_table[Windows]
 0.670	tests/integration/py/test_ci_platform_shards.py::test_edi_shard_fanout_follows_changed_counts_in_the_one_table[macOS]
+UNMEASURED:awaiting-ci	tests/integration/py/test_ci_platform_shards.py::test_every_step_a_platform_report_asks_for_runs_on_one_of_its_parts[Linux-night]
+UNMEASURED:awaiting-ci	tests/integration/py/test_ci_platform_shards.py::test_every_step_a_platform_report_asks_for_runs_on_one_of_its_parts[Windows-night]
+UNMEASURED:awaiting-ci	tests/integration/py/test_ci_platform_shards.py::test_every_step_a_platform_report_asks_for_runs_on_one_of_its_parts[macOS-platform]
 0.008	tests/integration/py/test_ci_platform_shards.py::test_linux_core_plan_routes_every_test_to_one_outer_part[night]
 0.002	tests/integration/py/test_ci_platform_shards.py::test_linux_core_plan_routes_every_test_to_one_outer_part[pr]
 0.755	tests/integration/py/test_ci_platform_shards.py::test_linux_night_app_plan_keeps_each_case_in_one_part

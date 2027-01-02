@@ -1104,6 +1104,64 @@ def _run_report(step, row, environment, jobs, summary, monkeypatch, *, test_part
     return result.value.code
 
 
+@pytest.mark.parametrize(
+    ('platform', 'cadence'), [('Linux', 'night'), ('macOS', 'platform'), ('Windows', 'night')]
+)
+def test_every_step_a_platform_report_asks_for_runs_on_one_of_its_parts(platform, cadence):
+    jobs = _workflow('ci.yml')
+    event = 'workflow_dispatch'
+    route = ci_route(jobs, event, bindings={'inputs.release': True, 'inputs.core_only': False})
+    route['bindings'] |= {
+        'env.APP_PLATFORM': platform,
+        'env.CI_CADENCE': cadence,
+        'runner.os': platform,
+        'steps.inputs.outputs.run': 'true',
+    }
+    ready = {
+        (step, 'outcome'): 'success'
+        for step in ('build', 'apphost', 'windows-build', 'onboarding', 'app-artifact')
+    }
+    count = ci_shard.count(ci_shard.table(), platform, cadence)
+    parts = [f'{k}/{count}' for k in range(1, count + 1)]
+    planned = []
+    for part in parts:
+        written = io.StringIO()
+        with redirect_stdout(written):
+            assert ci_shard.main(['steps', platform, part, cadence]) == 0, (
+                f'The plan must name the steps of {platform} part {part}'
+            )
+        lines = [line for line in written.getvalue().splitlines() if '=' in line]
+        planned.append({
+            ('shard', key): value for key, _, value in (x.partition('=') for x in lines)
+        })
+
+    key = platform.lower()
+    asked = {
+        shlex.split(line)[shlex.split(line).index('--ran') + 1]
+        for step in jobs[f'report-{key}']['steps']
+        if '--ran' in step.get('run', '') and active(step, event, **route)
+        for line in step['run'].splitlines()
+        if '--ran' in line
+    }
+    assert len(asked) >= 5, f'The {platform} report must ask for its test steps by name'
+    elsewhere = {
+        step.get('name')
+        for job in jobs.values()
+        if job.get('name') in {f'build · {platform}', f'two threads · {platform}'}
+        for step in job['steps']
+    }
+    lost = {
+        name
+        for name in asked - elsewhere
+        if not any(
+            step.get('name') == name and active(step, event, outputs=ready | part, **route)
+            for step in jobs[f'test-{key}']['steps']
+            for part in planned
+        )
+    }
+    assert not lost, f'No {platform} part of a full run runs what its report asks for: {lost}'
+
+
 def _require_report_route(jobs, platform, report, checks):
     deps = _needs(report)
     assert any(jobs[key].get('name') == f'build · {platform}' for key in deps), (

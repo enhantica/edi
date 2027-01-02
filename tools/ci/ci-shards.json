@@ -10,7 +10,7 @@
     "macOS": 3
   },
   "platform_units": {
-    "macOS": ["cpp_unit", "consumer", "surface_checks"]
+    "macOS": ["cpp_unit", "consumer", "surface_checks", "fit_agree", "cli_projects", "wiring", "qml"]
   },
   "full_shards": {"Linux": 32, "macOS": 7, "WebAssembly": 3},
   "night_shards": {"Linux": 100},
