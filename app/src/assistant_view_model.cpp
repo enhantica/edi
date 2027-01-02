@@ -3276,8 +3276,14 @@ struct AssistantViewModel::State {
     // The one place that ends a loading state nothing will answer: an answer for another project, conversation or account
     // is dropped (session_request_current). A list is then asked for again.
     void check_sessions() {
-        if(sessions_wait) {
-            if(sessions_unreachable()){refuse_session_request();return;}
+        // A conversation being opened is watched also while the list waits for it.
+        if(sessions_wait && (sessions_unreachable() || !(sessions_loading && sessions_watch))) {
+            if(sessions_unreachable()) {
+                // The wait began without a reason; one given since says more than that nothing is connected.
+                if(sessions_error.isEmpty())refuse_session_request();
+                else {sessions_wait.reset();emit owner.sessionsChanged();}
+                return;
+            }
             if(sessions_loading || !session_ready())return;
             const bool nextPage=std::exchange(sessions_wait,std::nullopt).value_or(false);
             if(nextPage && !sessions_more)emit owner.sessionsChanged();

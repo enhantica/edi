@@ -228,11 +228,8 @@ private slots:
          QUrl::fromLocalFile(root + "/tests/fixtures/online_sources/easydiffraction/").toString();
      qputenv("EDI_ONLINE_SOURCES", ("cod=" + cod + ";easydiffraction=" + edb).toUtf8());
  }
- // A file handed over while the pattern chart was hidden is still being read when the chart is shown again, and a newer
- // one has finished: the chart takes the newest file, asked for once, never the older one (ADR-0029).
- void aChartShownAgainTakesTheNewestFile() {
-     QTemporaryDir root;
-     QVERIFY(root.isValid());
+ // A scan of three files, the third like the second, in `root`: what could not be copied, else nothing.
+ static QString threeFileScan(const QTemporaryDir& root) {
      const QDir source(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/correlations/scan-sequential"));
      const auto copy = [&](const QString& from, const QString& to) {
          const QString target = root.filePath(to);
@@ -240,8 +237,15 @@ private slots:
      };
      for (const QString name : {"project.edi", "structures/phase.edi", "experiments/bank.edi", "analysis/analysis.edi",
                                 "experiments/scan/01.xy", "experiments/scan/02.xy"})
-         QVERIFY2(copy(name, name), qPrintable(name));
-     QVERIFY(copy("experiments/scan/02.xy", "experiments/scan/03.xy"));
+         if (!copy(name, name)) return name;
+     return copy("experiments/scan/02.xy", "experiments/scan/03.xy") ? QString() : QStringLiteral("03.xy");
+ }
+ // A file handed over while the pattern chart was hidden is still being read when the chart is shown again, and a newer
+ // one has finished: the chart takes the newest file, asked for once, never the older one (ADR-0029).
+ void aChartShownAgainTakesTheNewestFile() {
+     QTemporaryDir root;
+     QVERIFY(root.isValid());
+     QCOMPARE(threeFileScan(root), QString());
      Session session(nullptr);
      QVERIFY2(session.openProject(QUrl::fromLocalFile(root.path())), qPrintable(session.lastError()));
      ProjectViewModel& project = *session.project();
@@ -284,6 +288,120 @@ private slots:
      project.currentExperiment()->setChartShown(&chart, false);
      if (report) fit->ended(*report);
      QTRY_VERIFY_WITH_TIMEOUT(!fit->running() && !fit->scanning() && !project.calculating(), 30000);
+ }
+ // While a scan is fitted and followed, the next file's pattern comes before its calculation: the reflections of the
+ // file before never stand under its name.
+ void aFollowedScanShowsNoEarlierReflections() {
+     QTemporaryDir root;
+     QCOMPARE(threeFileScan(root), QString());
+     Session session(nullptr);
+     QVERIFY2(session.openProject(QUrl::fromLocalFile(root.path())), qPrintable(session.lastError()));
+     ProjectViewModel& project = *session.project();
+     FitViewModel* const fit = project.fit();
+     QTRY_VERIFY_WITH_TIMEOUT(!project.calculating() && fit->available(), 30000);
+     const QObject chart;
+     project.currentExperiment()->setChartShown(&chart, true);
+     std::vector<edi::ScanFileRecord> files;
+     std::optional<edi::FitReport> report;
+     edi::FitJob::Hooks hooks;
+     hooks.started = [&](const edi::FitPreamble& preamble) { fit->started(preamble); };
+     hooks.scan_started = [&](const edi::ScanPreamble& preamble) { fit->scanStarted(preamble); };
+     hooks.files_completed = [&](const std::vector<edi::ScanFileRecord>& records) {
+         files.insert(files.end(), records.begin(), records.end());
+     };
+     hooks.finished = [&](const edi::FitReport& ended) { report = ended; };
+     fit->job_ = std::make_unique<edi::FitJob>(*project.assistantProject(), *project.worker_, std::move(hooks));
+     fit->start();
+     QTRY_VERIFY_WITH_TIMEOUT(report.has_value(), 60000);
+     QCOMPARE(files.size(), std::size_t(3));
+     QVERIFY(fit->scanning());
+     const QAbstractItemModel* rows = project.currentExperiment()->reflections();
+     const edi::FitFrame frame{edi::capture_pattern(*project.assistantProject(), 0)};
+     QList<int> shown, uncalculated;
+     connect(project.currentExperiment(), &ExperimentViewModel::patternSourceChanged, &project, [&] {
+         const int at = project.projected_dataset_;
+         if (shown.isEmpty() || shown.last() != at) shown << at;
+         if (!edi::detail::holds_calculation(*project.project().experiments[0]) && rows->rowCount() > 0) uncalculated << at;
+     });
+     for (const int file : {0, 1, 2}) {
+         project.followScanFrame(files[static_cast<std::size_t>(file)].file_name, frame, 0);
+         QTRY_COMPARE_WITH_TIMEOUT(project.projected_dataset_, file, 30000);
+         QTRY_VERIFY_WITH_TIMEOUT(project.viewSettled() && !project.calculating() && rows->rowCount() > 0, 30000);
+     }
+     QVERIFY(shown.contains(1) && shown.contains(2));
+     QVERIFY2(uncalculated.isEmpty(), "An earlier file's reflections stand under the next file's name");
+     project.currentExperiment()->setChartShown(&chart, false);
+     fit->filesCompleted(files);
+     fit->ended(*report);
+     QTRY_VERIFY_WITH_TIMEOUT(!fit->running() && !fit->scanning() && !project.calculating(), 30000);
+ }
+ // Another file as the scan's template, and its Undo, are edits too, but put other data into the experiment.
+ void anotherTemplateKeepsNoReflections() {
+     QTemporaryDir root;
+     QCOMPARE(threeFileScan(root), QString());
+     Session session(nullptr);
+     QVERIFY2(session.openProject(QUrl::fromLocalFile(root.path())), qPrintable(session.lastError()));
+     ProjectViewModel& project = *session.project();
+     const auto rows = [&] { return project.currentExperiment()->reflections()->rowCount(); };
+     const auto calculated = [&] { return project.viewSettled() && !project.calculating() && project.readyForEdit() && rows() > 0; };
+     QTRY_VERIFY_WITH_TIMEOUT(calculated(), 30000);
+     const int other = project.templateIndex() == 1 ? 0 : 1;
+     QVERIFY2(project.useAsTemplate(other), qPrintable(session.lastError()));
+     QVERIFY(project.calculating());
+     QCOMPARE(rows(), 0);
+     QTRY_VERIFY_WITH_TIMEOUT(calculated(), 30000);
+     project.undo();
+     QVERIFY(project.calculating());
+     QCOMPARE(rows(), 0);
+     QTRY_VERIFY_WITH_TIMEOUT(calculated(), 30000);
+ }
+ // Undo is an edit: the reflections stay until the calculation of the state it brings back, which are those of before.
+ // So do those of an edit that the calculation refuses, and no other is left once it is taken back.
+ void undoAndARefusedEditKeepTheReflections_data() {
+     QTest::addColumn<bool>("refused");
+     QTest::newRow("undo") << false;
+     QTest::newRow("refused") << true;
+ }
+ void undoAndARefusedEditKeepTheReflections() {
+     QFETCH(bool, refused);
+     QTemporaryDir copy;
+     QVERIFY(!lbcoCopy(copy).isEmpty());
+     Session session(nullptr);
+     QVERIFY2(session.openProject(QUrl::fromLocalFile(copy.path())), qPrintable(session.lastError()));
+     ProjectViewModel& project = *session.project();
+     const QAbstractItemModel* rows = project.experimentModels().constFirst()->reflections();
+     const int position = rows->roleNames().key("position");
+     const auto positions = [&] {
+         QList<double> all;
+         for (int row = 0; row < rows->rowCount(); ++row) all << rows->data(rows->index(row, 0), position).toDouble();
+         return all;
+     };
+     const auto settled = [&] { return !project.calculating() && project.readyForEdit(); };
+     QTRY_VERIFY_WITH_TIMEOUT(settled() && rows->rowCount() > 0, 60000);
+     const auto before = positions();
+     int fewest = rows->rowCount();
+     const auto note = [&] { fewest = std::min(fewest, rows->rowCount()); };
+     connect(rows, &QAbstractItemModel::rowsRemoved, &project, note);
+     connect(rows, &QAbstractItemModel::modelReset, &project, note);
+     edi::BraggPdExperiment& experiment = *project.project().experiments[0];
+     if (refused) {
+         QSignalSpy told(&project, &ProjectViewModel::refused);
+         QVERIFY(project.assign_parameter_value(*experiment.peak.broad_gauss_w, -10.0).isEmpty());
+         QCOMPARE(positions(), before);
+         QTRY_COMPARE_WITH_TIMEOUT(told.size(), 1, 60000);
+     } else {
+         auto& length = project.project().structures[0]->cell.length_a;
+         QVERIFY(project.assign_parameter_value(length, length.value.get() * 1.00001).isEmpty());
+         QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+         const auto edited = positions();
+         QVERIFY(edited != before);
+         project.undo();
+         QVERIFY(project.calculating());
+         QCOMPARE(positions(), edited);
+         QCOMPARE(fewest, static_cast<int>(before.size()));
+     }
+     QTRY_VERIFY_WITH_TIMEOUT(settled() && rows->rowCount() > 0, 60000);
+     QCOMPARE(positions(), before);
  }
  void replacementOnlyDeletesItsOwnRetiredProject() {
      Session session(nullptr);
