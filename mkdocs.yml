@@ -194,12 +194,14 @@ nav:
           - "ADR-0154 Surface roughness of a flat specimen": dev/adrs/0154-surface-roughness-group.md
           - "ADR-0171 Auto fit": dev/adrs/0171-auto-fit.md
           - "Annex to ADR-0171: Auto fit in numbers": dev/adrs/annex/0171.md
+          - "ADR-0173 Limits of a parameter": dev/adrs/0173-limits-of-a-parameter.md
           - dev/adrs/template.md
       - Design:
           - dev/design/api-types.md
           - "App design inventory": dev/design/app-design-inventory.md
           - "Architecture": dev/design/architecture-and-upstreams.md
           - "diffraction-lib parity": dev/design/diffraction-lib-parity.md
+          - "Limits of every parameter": dev/design/parameter-limits.md
           - "Qt and QML guidelines": dev/design/modern-qt-guidelines.md
           - "Loading a scan folder": dev/design/scan-folder-loading.md
           - dev/design/scan-view-timings.md

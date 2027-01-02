@@ -248,6 +248,9 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
 - **[0171](0171-auto-fit.md) Auto fit** (Accepted; built: yes)
     - Read when you change what Auto fit frees, in which order, what it keeps, holds or gives up, or how it ends
     - Rule: Auto fit decides what the data can decide.
+- **[0173](0173-limits-of-a-parameter.md) Limits of a parameter: what may be typed, and what the fit may reach** (Proposed; built: no)
+    - Read when you add a fit parameter, change a limit, or change how a fit ends, is shown or is saved
+    - Rule: Every parameter that a fit can free has a physical range, which says what a user may type, a fit range, which says what a fit may reach, and a largest step, the most it changes in one step of a fit.
 
 ## Scans and joint fits
 
@@ -416,6 +419,9 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
 - **[0151](0151-atom-type-dialog.md) The Atom type dialog** (Accepted; built: yes)
     - Read when you change how a site's atom type is chosen, or show isotopes and their abundances or scattering values
     - Rule: a site's atom type is chosen in this one dialog, which offers only the types every linked experiment computes with; scattering values come from the table the structure reads, never from the file of abundances.
+- **[0173](0173-limits-of-a-parameter.md) Limits of a parameter: what may be typed, and what the fit may reach** (Proposed; built: no)
+    - Read when you add a fit parameter, change a limit, or change how a fit ends, is shown or is saved
+    - Rule: Every parameter that a fit can free has a physical range, which says what a user may type, a fit range, which says what a fit may reach, and a largest step, the most it changes in one step of a fit.
 
 ## Plots
 
