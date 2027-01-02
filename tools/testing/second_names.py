@@ -32,6 +32,19 @@ def second_names() -> Iterator[Callable]:
             target.unlink(missing_ok=True)
 
 
+def named(path: Path) -> Path:
+    """Give the full name of a file, which may itself be a symbolic link."""
+    return Path(os.path.realpath(path.parent)) / path.name
+
+
+def same(source: Path, target: Path) -> bool:
+    """Whether both names are still there and stand for one file."""
+    try:
+        return os.path.samestat(source.lstat(), target.lstat())
+    except FileNotFoundError:
+        return False
+
+
 def tracked(files: list[Path]) -> set[Path]:
     """Those of the files that Git keeps in this checkout."""
     inside = [str(file.relative_to(ROOT)) for file in files if file.is_relative_to(ROOT)]
@@ -52,11 +65,14 @@ class SecondNames:
         link = os.link
 
         @functools.wraps(link)
-        def remembered(source: str | Path, target: str | Path, **options: object) -> None:
-            link(source, target, **options)
-            if not options:
-                names = [Path(os.path.realpath(os.fsdecode(name))) for name in (source, target)]
-                self.made.append((names[0], names[1]))
+        def remembered(src: str | Path, dst: str | Path, **options: object) -> None:
+            link(src, dst, **options)
+            # A path that starts at an open folder (the two dir_fd options) has no full name here.
+            if options.get('src_dir_fd') is None and options.get('dst_dir_fd') is None:
+                source, target = (named(Path(os.fsdecode(name))) for name in (src, dst))
+                if not same(source, target):  # the link went to the file behind a symbolic link
+                    source = Path(os.path.realpath(source))
+                self.made.append((source, target))
 
         self.patch.setattr(os, 'link', remembered)
 
@@ -69,7 +85,7 @@ class SecondNames:
         still = [
             (source, target)
             for source, target in made
-            if source.is_relative_to(ROOT) and target.exists() and target.samefile(source)
+            if source.is_relative_to(ROOT) and same(source, target)
         ]
         kept = tracked(sorted({source for source, _ in still}))
         return [

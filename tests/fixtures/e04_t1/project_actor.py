@@ -173,7 +173,10 @@ def progress(session, cases):
     return ended
 
 
-def _run_project_cases(binary, reference, cases, collection, ended):
+EXISTING = ('tests/fixtures/app_cases/tst_e04_t1_projects.qml', 'E04T1ExistingProjects')
+
+
+def run_project_cases(binary, reference, cases, collection, ended, actor=EXISTING):
     collection_url = collection.as_uri()
     environment = {
         **os.environ,
@@ -185,11 +188,8 @@ def _run_project_cases(binary, reference, cases, collection, ended):
         'OPENBLAS_NUM_THREADS': '1',
     }
     environment.pop('PYTEST_CURRENT_TEST', None)
-    script = str(ROOT / 'tests/fixtures/app_cases/tst_e04_t1_projects.qml')
-    commands = [
-        [binary, '-input', script, 'E04T1ExistingProjects::' + case, '-o', '-,txt']
-        for case in cases
-    ]
+    script, suite = str(ROOT / actor[0]), actor[1]
+    commands = [[binary, '-input', script, f'{suite}::{case}', '-o', '-,txt'] for case in cases]
     # The cases run side by side, so each has its own cache and settings folder.
     environments = [
         environment
@@ -214,11 +214,11 @@ def _run_project_cases(binary, reference, cases, collection, ended):
     return whole
 
 
-def assert_case_passed(whole, case):
+def assert_case_passed(whole, case, suite=EXISTING[1]):
     """The case ran and passed, its program ended well and it wrote no unexpected warning."""
     run = whole.cases[case]
     name, _, identity = case.partition(':')
-    assert f'PASS   : edi_app::E04T1ExistingProjects::{name}({identity})' in run.stdout, (
+    assert f'PASS   : edi_app::{suite}::{name}({identity})' in run.stdout, (
         f'{case} passes its population checks in the app: {run.stdout}{run.stderr}'
     )
     assert run.returncode == 0, f'The program that ran {case} ends without an error: {run.stderr}'
@@ -239,7 +239,7 @@ def _projects_result(session, binary, reference, cases):
     with TemporaryDirectory(prefix='edi-project-acceptance-') as scratch:
         # The expected values are read from the fixed copies, so the app opens those.
         collection = project_collection(Path(scratch), cases)
-        return _run_project_cases(binary, reference, cases, collection, progress(session, cases))
+        return run_project_cases(binary, reference, cases, collection, progress(session, cases))
 
 
 def run_projects(session, binary, reference):
