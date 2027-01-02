@@ -688,9 +688,16 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"sc-07f-pr2nio4-created-loaded", {"load-reflections"}});
     steps_.push_back({"sc-08-pr2nio4-messages", {"statusBar.warnings"}});
     steps_.push_back({"sc-09-pr2nio4-hover", {"choose:OK", "mainArea.blocks.up", "mainArea.tab.measCalc", "hover:singleCrystal.pointer:0.003,0.997"}});
+    // A single crystal of another project whose structure this project does not have: the load is taken back, with its
+    // notice; then the project as it was.
+    steps_.push_back({"sc-10-load-without-structure",
+                      QStringList{"theme:light"} + start + open_example("sc-neut-cwl_tb2ti2o7-heidi")
+                          + QStringList{experiment, basic, "expand:group.experiments",
+                                        "refuse-experiments:sc-neut-cwl_pr2nio4-5c2/project/experiments/llb_5c2.edi"}});
+    steps_.push_back({"sc-11-load-taken-back", {"choose:OK"}});
     // Both single-crystal fitting examples' report charts after loading and after a fit; then the extinction's s.u.
     // after it is fixed and fitted again, and the reflection table filling the Extras sidebar. Run only when asked
-    // (`--demo-only sccheck-`).
+    // (`--demo-only sccheck-`), but for sccheck-02, whose report line is the longest.
     const QStringList fit_sc{analysis, basic, "statusBar.fit.button", "wait-fit", "choose:OK"};
     const QStringList sc_report_steps{QStringLiteral("appBar.tab.report"), "wait-report", "wait-settled", "reveal:report.experiments.0.0",
                                       "wait:report.singleCrystal", "reveal:report.singleCrystal"};
@@ -8378,7 +8385,8 @@ bool DemoDriver::perform(const QString& action) {
             Q_ARG(QVariant, QVariant::fromValue(project->instrumentBlocks(project->currentExperimentGroup()))),
             Q_ARG(QString, QDir::isAbsolutePath(file) ? file : QString::fromUtf8(EDI_CLI_PROJECTS_DIR) + u'/' + file));
     }
-    if (action.startsWith(QLatin1String("load-experiments:"))) {
+    const bool refused = action.startsWith(QLatin1String("refuse-experiments:"));
+    if (refused || action.startsWith(QLatin1String("load-experiments:"))) {
         QQmlEngine* engine = qmlEngine(window_.contentItem());
         auto* session = engine ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
         QList<QUrl> files;
@@ -8389,7 +8397,7 @@ bool DemoDriver::perform(const QString& action) {
         }
         // `<files>|<find>=<replace>|...`: each copy's text edited as a user would edit the file ("\n" in a
         // replacement is a line break), so a declared state no bundled file carries can be shown.
-        const QStringList parts = action.mid(17).split(QLatin1Char('|'));
+        const QStringList parts = action.section(QLatin1Char(':'), 1).split(QLatin1Char('|'));
         for (const QString& resource : parts.first().split(QLatin1Char(','))) {
             const QString target = loaded_files_.filePath(resource.section(QLatin1Char('/'), -1));
             QFile source(QString::fromUtf8(EDI_CLI_PROJECTS_DIR) + u'/' + resource);
@@ -8413,7 +8421,12 @@ bool DemoDriver::perform(const QString& action) {
             }
             files.append(QUrl::fromLocalFile(target));
         }
-        if (session == nullptr || session->project() == nullptr || !session->project()->loadExperiments(files)) {
+        const bool loaded = session != nullptr && session->project() != nullptr && session->project()->loadExperiments(files);
+        if (loaded && refused) {
+            fail(QStringLiteral("step %1: the load was not refused").arg(steps_[current_].image));
+            return false;
+        }
+        if (!loaded && !(refused && session != nullptr && session->project() != nullptr)) {
             fail(QStringLiteral("step %1: the load was refused: %2")
                      .arg(steps_[current_].image, session ? session->lastError() : QStringLiteral("no session")));
             return false;
