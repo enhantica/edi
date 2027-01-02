@@ -388,7 +388,8 @@ Popup {
             panel.perform(panel.current.check);
             panel.ask(panel.step);
             const done = panel.holds(panel.current.check);
-            if (!done && !panel.takenAway()) {
+            const passed = done ? "" : panel.takenAway();
+            if (!done && passed === "") {
                 panel.waitStep = panel.step;
                 panel.updateWait();
                 panel.place();
@@ -396,7 +397,7 @@ Popup {
                 return;
             }
             if (!done)
-                RunLog.note(`tutorial ${panel.tutorial.id}: step ${panel.step + 1 - panel.firstStep} passed without ${panel.current.check}, its control is gone`);
+                RunLog.note(`tutorial ${panel.tutorial.id}: step ${panel.step + 1 - panel.firstStep} passed without ${panel.current.check}, ${passed}`);
         } else if (panel.current && (panel.current.check ?? "").startsWith("free-choice")) {
             // A Free · all (Fixed · all) already in effect: the menu closes as the choice would have closed it.
             panel.closesFreeMenu = true;
@@ -2092,20 +2093,20 @@ Popup {
     function usedFor(check): bool {
         return panel.followingUsed || !panel.ownValue(check);
     }
-    // Whether the step was done before and its control has gone since, with nothing left to do on it: a later choice took
-    // the control away (Size L, once the size model is a shape), or the next step that asks for something is done, as
-    // after the OK of the dialog it stood in. Any other control gone leaves the step undone, and Next waits.
-    function takenAway(): bool {
+    // Why a step done before has nothing left to do, its control gone since: a later choice took the control away (Size L,
+    // once the size model is a shape), or the next step that asks for something is done, as after the OK of the dialog it
+    // stood in. Empty where the step is still to be done, and Next waits.
+    function takenAway(): string {
         if (panel.step >= panel.foundUpTo || !panel.valueGone(panel.current))
-            return false;
+            return "";
         // A choice on another page cannot be read from here.
         if (panel.laterChoices().some(one => panel.locate(one.target, false) === null || panel.holds(one.check)))
-            return true;
+            return "a later choice took its control away";
         // A parameter no later choice took left the model by the user's own change, and a later fit would miss it.
         if (panel.current.target.startsWith("parameters.") && panel.current.target.includes("@"))
-            return false;
+            return "";
         const next = panel.steps.slice(panel.step + 1).find(one => one.check && !panel.valueGone(one));
-        return next !== undefined && panel.holds(next.check);
+        return next !== undefined && panel.holds(next.check) ? "its control is gone and the next step is done" : "";
     }
     // Whether a step sets a value, or searches the online database for one, and its control is gone.
     function valueGone(step): bool {
@@ -2113,7 +2114,9 @@ Popup {
         return (panel.ownValue(check) || /^(text|web-search):/.test(check)) && panel.isGone(Overlay.overlay.Window.window, step.target);
     }
     // The choices of later steps that can take this step's control away: the selectors in its group or, for a row of the
-    // Parameters table, those of the parameter's category. The table's own filter only hides rows.
+    // Parameters table, those whose name begins with the parameter's category. That finds the size and strain models of
+    // the microstructure, not the peak function, whose parameters are in another category than its own. The table's own
+    // filter only hides rows.
     function laterChoices() {
         const group = panel.groupsFound[panel.step] ?? "";
         const category = panel.current.target.split("@")[1]?.split(".")[1];

@@ -80,7 +80,7 @@ the app's emulated actions; the step scripts written now are what that player wi
   step's choice has removed, it points at that choice, and Next goes on, since the field is not part of the model any more. Next also goes on where the
   control is gone for another reason, such as a closed dialog, if the next step that asks for something is already done. A search
   of the online database counts as done in the same way, once its dialog is closed. Where the user's own change has removed a
-  parameter, or the next step is not done, Next waits. The log names a step passed this way. For a button that the app bar of a
+  parameter, or the next step is not done, Next waits. The log names a step passed this way, and the reason. For a button that the app bar of a
   small window leaves out it says "Make the window larger to see this." A callout that is not shown takes no presses.
 - The callout is fully opaque, with a 1 px border; its amber colours are in ADR-0120, point 3. Step n of N in the strip
   is in the app's accent colour, the one of unfolded group names and selected tabs; the callout's padding is the same on all four sides, measured from what
