@@ -12,7 +12,8 @@ of MORE.
 
 A process for each file means a crash or a hang costs that file alone. Qt Test's own report gives
 the outcome of each data row; a function has the worst outcome of its rows (ADR-0147).
-Files that schedule named data rows list and record each selected row separately.
+Files that schedule named data rows list and record each selected row separately. A function
+that names no row there has all its rows in the system tests, which play them one at a time.
 """
 
 from __future__ import annotations
@@ -163,10 +164,10 @@ def selectors(runner: str, case: Path) -> list[str]:
     expanded = []
     for function in listed:
         tags = rows.get(function.partition('::')[2])
-        if tags:
-            expanded.extend(f'{function}:{tag}' for tag in tags)
-        else:
+        if tags is None:
             expanded.append(function)
+        else:
+            expanded.extend(f'{function}:{tag}' for tag in tags)
     return expanded
 
 
@@ -266,7 +267,9 @@ def roster(case: Path, known: dict[str, float]) -> list[str]:
     allowed = settings.get('long_functions', {}) | settings.get('estimates', {})
     named = [*known, *(f'{suite}::{function}' for function in allowed)]
     named += [f'{suite}::{function}:{tag}' for function, tags in rows.items() for tag in tags]
-    named = list(dict.fromkeys(named))
+    # A function with a list of rows is not run whole.
+    whole = {f'{suite}::{function}' for function in rows}
+    named = [one for one in dict.fromkeys(named) if one not in whole]
     total = settings.get('functions', 0) + sum(len(tags) - 1 for tags in rows.values())
     return [*named, *[''] * (total - len(named))]
 

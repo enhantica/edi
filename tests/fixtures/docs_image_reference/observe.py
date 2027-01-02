@@ -64,6 +64,8 @@ OBSERVE = r"""async () => {
     const selector = 'main img, article img, main svg image, article svg image';
     return await Promise.all([...document.querySelectorAll(selector)]
         .filter((element, index, all) => all.indexOf(element) === index)
+        // The site's own logo can carry a seasonal picture (seasonal-wordmark.js).
+        .filter(element => !element.closest('svg.ed-wordmark'))
         .map(async element => {
             let visible = true;
             for (let p = element; p; p = p.parentElement) {
