@@ -69,7 +69,9 @@ file is written, and follows crysta's results publication, which already writes 
 5. **A set may take files away.** `change_files` replaces some files and removes others in one journalled set.
    The app's scan Reset fits removes the result files and writes their copies into a set-aside folder in one set,
    and its Undo writes the wanted files and removes the others and those copies in one set, so a stop leaves the
-   results before or after, never a mix; the run record's swap and its restore are sets too. What versions up to 26.20
+   results before or after, never a mix; the run record's swap and its restore are sets too. A folder of set-aside
+   results is named `results-…` while they may come back. Once the project has results of its own beside them it is
+   renamed to `kept-…`: edi then never puts them back and never deletes them in that project. What versions up to 26.20
    set aside for an Undo and left behind (`taken-`, `replaced-`) goes when the project opens with results of its own in
    as many rows; otherwise, or when a folder is a link or holds any other file, it stays and the app says where it is.
    A copy of the project elsewhere (Save as, Save a copy) leaves the set-aside folder out, also when a link or a file

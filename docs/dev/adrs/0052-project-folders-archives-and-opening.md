@@ -86,7 +86,9 @@ not the project being read (measured with the app's software renderer, as on the
    chat names it (ADR-0057). Each
    temporary folder (an unpacked archive, a zip-saved project's working folder, a copy on its way into an archive)
    carries its process's id. The app releases a project's folder when the project is replaced, saved elsewhere or
-   closed, and a process removes the rest of its own when it ends.
+   closed, and a process removes the rest of its own when it ends. A project whose own place is in a temporary folder,
+   the system's included, is never listed in Recent projects nor remembered as the last open one (the owner,
+   2026-11-16): its folder can be gone at the next start.
 
    The folder an open archive's project is worked on in is in the user's own state folder,
    `EasyDiffraction/EasyDiffraction/projects` under `XDG_STATE_HOME` (`~/.local/state`), `~/Library/Application Support`

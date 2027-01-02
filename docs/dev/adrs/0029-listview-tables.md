@@ -155,8 +155,9 @@ Alignment and gaps (the owner, 2026-10-27 and 2026-10-31). Numbers and check box
 right-aligned headers, text left-aligned, icons centred; each takes one table spacing more on the side it aligns to.
 A number followed by a combo box or by the row buttons keeps a font size more after it. A combo box sits in a
 `ComboCell`, padded as a text cell, so its shown value starts at its header's left edge; in a table its arrow sits
-in the box's own right padding, never over the text. The row-number column fits the widest row number in the bold
-of the current row. A row button is checkable, so the table tells it from a check box by its icon.
+in the box's own right padding, never over the text. The Wyckoff position stands at the right instead, with its title
+and its arrow ([ADR-0103](0103-adaptive-layout-by-window-width.md) T9). The row-number column fits the widest row
+number in the bold of the current row. A row button is checkable, so the table tells it from a check box by its icon.
 
 The shared `DataTable.autoColumnPadding` is three table spacings, including for
 inheriting atom/ADP tables. That declared column margin is additional to a cell's
