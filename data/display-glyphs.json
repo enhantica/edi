@@ -324,7 +324,6 @@
     "core/src/fit_notes.cpp",
     "core/src/fullprof_import.cpp",
     "core/src/fullprof_irf.cpp",
-    "core/src/io.cpp",
     "core/src/nexus_read.cpp"
    ],
    "drawn_by": "Edi Sans",
@@ -342,7 +341,6 @@
     "core/src/fit_notes.cpp",
     "core/src/fullprof_import.cpp",
     "core/src/fullprof_irf.cpp",
-    "core/src/io.cpp",
     "core/src/nexus_read.cpp",
     "crysta:src/core/microstructure_units.cpp"
    ],

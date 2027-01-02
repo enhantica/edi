@@ -52,6 +52,7 @@
 #include "edi/presentation.hpp"
 #include "edi/project_files.hpp"
 #include "edi/project_archive.hpp"
+#include "edi/project_import.hpp"
 #include "edi/scan.hpp"
 #include "edi/scan_demand.hpp"
 #include "adapter_test_access.hpp"  // edi::detail conversion seam (core/src only; test-only, not installed)
@@ -1675,11 +1676,11 @@ std::map<std::string, long> incomplete_neutron_lengths(const Project& project, c
             if (!link->enabled.get()) continue;
             for (const auto& structure : project.structures) {
                 if (structure->name.value() != link->structure_id.value()) continue;
-                // A length the structure gives itself is a real number: nothing of it is left out.
-                const auto& own = structure->scattering_lengths_fm.get();
+                if (extracts_intensities(*structure)) continue;
+                // A structure that gives lengths is calculated with those alone, and they are real numbers.
+                if (!structure->scattering_lengths_fm.empty()) continue;
                 for (const auto& atom : structure->atom_sites) {
                     const std::string type = atom->type_symbol.value();
-                    if (own.contains(type)) continue;
                     const auto [symbol, mass_number] = type_element(type);
                     const auto found = shares.find(mass_number > 0 ? std::to_string(mass_number) + symbol : symbol);
                     if (found != shares.end()) out.emplace(type, found->second);
@@ -1698,13 +1699,28 @@ std::string incomplete_neutron_lengths_note(const Project& project) {
         names += (names.empty() ? "" : ", ") + type;
         shares += (shares.empty() ? "" : ", ") + std::to_string(share) + " % for " + type;
     }
-    return "The neutron scattering of " + names +
-           " is calculated too weak: only the real part of the scattering length is used. The imaginary part left out is "
-           "this share of |b|²: " +
-           shares + ". Occupancies and displacement parameters fitted for these atoms can be wrong.";
+    return "The neutron scattering of each atom of type " + names +
+           " is calculated too weak: the imaginary part of the scattering length is not used (in the table for thermal "
+           "neutrons, its share of |b|² is " +
+           shares + "). The fitted scale, occupancies, displacement parameters and magnetic moments can be wrong.";
 }
 
-bool first_told_lengths(const Project& project, const std::string& note) {
+std::vector<std::string> new_reciprocal_notes(const Project& project) {
+    std::vector<std::string> notes;
+    for (const auto& experiment : project.experiments) {
+        if (experiment->reflections || experiment->effective_beam_mode() != BeamModeEnum::TIME_OF_FLIGHT) continue;
+        const double value = experiment->instrument.calib_d_to_tof_reciprocal.value.get();
+        if (value == 0.0 || !first_told(project, "1/d " + experiment->name.value())) continue;
+        notes.push_back(detail::joined(
+            {"Experiment '", experiment->name.value(), "' holds the time-of-flight term ",
+             shown_label("instrument.calib_d_to_tof_reciprocal"), " = ", detail::relation_number(value),
+             ". EasyDiffraction does not use it: each peak is calculated ", detail::relation_number(std::abs(value)),
+             "/d µs ", value > 0.0 ? "earlier" : "later", " than with it (d in Å). Check the peak positions at small d."}));
+    }
+    return notes;
+}
+
+bool first_told(const Project& project, const std::string& note) {
     static std::mutex mutex;
     static std::set<std::pair<std::uint64_t, std::string>> told;
     const std::lock_guard<std::mutex> lock(mutex);
@@ -13522,7 +13538,7 @@ namespace {
 std::atomic<std::uint64_t> messages_of{0};
 // The same on this thread, as two projects can calculate at once; 0 on a thread that started neither.
 thread_local std::uint64_t messages_here = 0;
-void warn_of_incomplete_lengths(const Project& project);
+void warn_of_parts_not_used(const Project& project);
 }  // namespace
 
 void Project::calculate(DueEstimates due) {
@@ -13533,7 +13549,7 @@ void Project::calculate(DueEstimates due) {
         throw std::invalid_argument(why);
     }
     detail::require_shared_names(*this);
-    warn_of_incomplete_lengths(*this);
+    warn_of_parts_not_used(*this);
     if (due == DueEstimates::Run) {
         refresh_background_estimates(*this);  // ADR-0040: auto background mode re-estimates first
     }
@@ -19478,6 +19494,17 @@ std::optional<ScanPreamble> scan_start_facts(const Project& project, const cryst
     return std::nullopt;
 }
 
+// A Joint fit keeps the results a file has, so it refuses one that the excluded regions leave without a point since.
+// What the user can do then, in words; empty for any other refusal.
+std::string emptied_fitted_file(const std::string& refusal) {
+    constexpr std::string_view kReason = " has no measured point outside the excluded regions";
+    const std::size_t reason = refusal.find(kReason);
+    const std::size_t file = refusal.rfind("('", reason);
+    if (reason == std::string::npos || file == std::string::npos) return {};
+    return refusal.substr(file + 1, reason + kReason.size() - file - 1) +
+           " but has saved fit results, which were kept. To fit without it, use Reset fits in the app and fit again.";
+}
+
 // Takes the start values a scan used out of the project when the run ends, however it ends.
 struct ReturnStarts {
     ReturnStarts(Project& model_in, const crysta::Project& engine_in)
@@ -19799,9 +19826,15 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         // remove them from their copy as the point's row is written. Whatever this run leaves pending comes back to
         // this project, however the run ends.
         const ReturnStarts return_starts(*this, cproject);
-        const crysta::FitResultBase result = crysta::fit_project(
-            cproject, engine_callback, should_cancel, crysta::FileCompleteCallback{}, engine_file_fitted,
-            engine_file_result, engine_point_end);
+        const crysta::FitResultBase result = [&] {
+            try {
+                return crysta::fit_project(cproject, engine_callback, should_cancel, crysta::FileCompleteCallback{},
+                                           engine_file_fitted, engine_file_result, engine_point_end);
+            } catch (const std::invalid_argument& error) {
+                if (const std::string why = emptied_fitted_file(error.what()); !why.empty()) throw std::invalid_argument(why);
+                throw;
+            }
+        }();
         const double elapsed_ms = std::chrono::duration<double, std::milli>(
                                       std::chrono::steady_clock::now() - fit_start)
                                       .count();
@@ -21171,12 +21204,16 @@ const bool peak_shapes_ready = [] {
     return true;
 }();
 
-// Said once for each such set of atoms of a project: by its loading, else by the first calculation or fit that has them.
-void warn_of_incomplete_lengths(const Project& project) {
-    const std::string note = incomplete_neutron_lengths_note(project);
-    if (note.empty() || !first_told_lengths(project, note)) return;
-    messages_of = messages_here = project.message_scope;
-    say_warning("edi.scattering.real_part_only", note);
+// What the calculation leaves out, said once for each such set of atoms and each such experiment of a project: by its
+// loading, else by the first calculation or fit that has them.
+void warn_of_parts_not_used(const Project& project) {
+    const auto say = [&project](const std::string& code, const std::string& note) {
+        messages_of = messages_here = project.message_scope;
+        say_warning(code, note);
+    };
+    if (const std::string note = incomplete_neutron_lengths_note(project); !note.empty() && first_told(project, note))
+        say("edi.scattering.real_part_only", note);
+    for (const std::string& note : new_reciprocal_notes(project)) say("edi.instrument.reciprocal_not_used", note);
 }
 
 // An automatic background of data with only zero counts stays as it was. Said once for each such data of a project,
@@ -21205,7 +21242,7 @@ void warn_of_zero_counts(const Project& project) {
 
 bool refresh_background_estimates(Project& project, std::vector<std::pair<std::string, std::string>>* reasons) {
     warn_of_zero_counts(project);
-    warn_of_incomplete_lengths(project);
+    warn_of_parts_not_used(project);
     if (!background_estimates_due(project)) {
         return false;
     }

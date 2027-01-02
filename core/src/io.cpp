@@ -8265,20 +8265,6 @@ static void read_report_settings(Project& project, const fs::path& root, bool as
 
 // Each value outside its admissible range — a fit may leave one there — is loaded and named in one
 // warning; the app marks it red. Its source is the file of the datablock that holds it.
-// The time-of-flight calibration's term in 1/d, which the calculation leaves out.
-static void warn_reciprocal_not_used(const Project& project, const WarningSink& warn) {
-    for (const auto& experiment : project.experiments) {
-        if (experiment->reflections || experiment->effective_beam_mode() != BeamModeEnum::TIME_OF_FLIGHT) continue;
-        const double value = experiment->instrument.calib_d_to_tof_reciprocal.value.get();
-        if (value == 0.0) continue;
-        warn(detail::joined({"Experiment '", experiment->name.value(), "' holds the time-of-flight term ",
-                             shown_label("instrument.calib_d_to_tof_reciprocal"), " = ", detail::relation_number(value),
-                             ". EasyDiffraction does not use it: each peak is calculated ",
-                             detail::relation_number(std::abs(value)), "/d µs ", value > 0.0 ? "earlier" : "later",
-                             " than with it (d in Å). Check the peak positions at small d."}));
-    }
-}
-
 static void warn_values_outside_range(Project& project, const std::map<std::string, std::string>& structure_source,
                                       const std::map<std::string, std::string>& experiment_source,
                                       std::string& source, const WarningSink& warn) {
@@ -8597,11 +8583,13 @@ static Project load_project_folder(const std::string& given, const WarningSink& 
         }
     }
     if (const std::string note = incomplete_neutron_lengths_note(project);
-        !note.empty() && first_told_lengths(project, note)) {
+        !note.empty() && first_told(project, note)) {
         warn(note);
     }
     // The opening of a project only: an import says it of its own file.
-    if (as_read) warn_reciprocal_not_used(project, warn);
+    if (as_read) {
+        for (const std::string& note : new_reciprocal_notes(project)) warn(note);
+    }
     rename_for_saving(project, on_warning);
     if (relations_hold) {
         remember_saved_scan_names(project);

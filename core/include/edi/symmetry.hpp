@@ -212,14 +212,18 @@ std::vector<IsotopeRow> atom_type_isotopes(const Project& project, const Structu
 // The atom types, each with the share of |b|² left out in whole percent, whose neutron scattering length has an imaginary part that the
 // calculation leaves out and that matters: 1 % of |b|² or more, as |b|² is the atom's own intensity. In practice the
 // strong absorbers (Sm, Gd, Eu, Cd) and some isotopes. Of the structures `experiment` links, or of every neutron
-// experiment's.
+// experiment's; not of one whose intensities are extracted (Le Bail, Pawley), which uses no scattering length.
 std::map<std::string, long> incomplete_neutron_lengths(const Project& project, const ExperimentBase* experiment = nullptr);
 
 // What they mean for the results, in words; empty without such an atom.
 std::string incomplete_neutron_lengths_note(const Project& project);
 
 // Whether `note` is said of this project for the first time; its loading and its calculations share the answer.
-bool first_told_lengths(const Project& project, const std::string& note);
+bool first_told(const Project& project, const std::string& note);
+
+// What the time-of-flight calibration's term in 1/d, which the calculation leaves out, means for each experiment that
+// has one: only for those not named yet in this project, which are then named.
+std::vector<std::string> new_reciprocal_notes(const Project& project);
 
 // The atom types of sites with a moment whose europium names no ion: crysta takes them as Eu2+, where an older project
 // or another program may mean Eu3+.

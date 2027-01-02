@@ -5463,6 +5463,7 @@ Project import_fullprof_project(const std::string& path, const WarningSink& on_w
         refresh_relations(project);
         refinement_flags(pcr, project, refine, pcr.refinement_enabled);
         check_reflection_lists(pcr, project, patterns, lists);
+        (void)new_reciprocal_notes(project);  // named above, in FullProf's words
         return project;
     } catch (const IoError&) {
         throw;
