@@ -2079,6 +2079,8 @@ TestCase {
     // A field in a window that an earlier step opened, measured where the whole walk of the lesson brings the learner to it.
     function measureWalkedField(tutorial, step, control, index) {
         const table = tutorial === "lesson-5.5" && step.target === "generated.space_group_symop_magn_centering.list";
+        // The choices that make up a new structure's or experiment's type: the card points at the group, not at one box.
+        const choices = /\.createDialog\.type$/.test(step.target);
         const anchoredCell = tutorial === "lesson-3.5" && /^(parameters\.[^@]+@|correlations\.)/.test(step.target);
         if (!table && /^(appBar|workflow|mainArea|statusBar|group|sideBar)\.|(\.list|freeHeader)$/.test(step.target))
             return;
@@ -2096,10 +2098,10 @@ TestCase {
                 inputs = inputFields(liveTarget(step.target), true);
                 return inputs.length === 1;
             }, 5000, "A walked text or choice field shows its input: " + step.target);
-        const measureInput = !table && inputs.length > 0;
-        const surface = measureInput ? inputs[0].background : table || anchoredCell ? Ui.target(control) : null;
-        if (table || anchoredCell)
-            verify(Ui.rendered(surface), "The authored card reaches its rendered table, cell or tool: " + step.target);
+        const measureInput = !table && !choices && inputs.length > 0;
+        const surface = measureInput ? inputs[0].background : table || choices || anchoredCell ? Ui.target(control) : null;
+        if (table || choices || anchoredCell)
+            verify(Ui.rendered(surface), "The authored card reaches its rendered table, choices, cell or tool: " + step.target);
         if (surface !== null) {
             let before = "";
             tryVerify(() => {

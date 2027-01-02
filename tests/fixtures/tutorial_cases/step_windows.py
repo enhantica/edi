@@ -56,6 +56,8 @@ NO_FIELD = re.compile(
 )
 # Text and choice fields of those windows, whose pointer must be measured at the input itself.
 FIELD = re.compile(r'(^onlineLoad\.field\..*|\.(name|source|address|radiationProbe))$')
+# The choices of a new structure's or experiment's type: the pointer is measured at the group.
+CHOICES = re.compile(r'\.createDialog\.type$')
 # Buttons, which have no input field to point at.
 BUTTONS = re.compile(r'\.(create|append|estimate|clearFilters|apply)$')
 
