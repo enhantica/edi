@@ -13,6 +13,9 @@ without a separate code path per holiday.
 
 ## Decision
 
+The intro's sentence, in any season, stands in one line; where that does not fit with its margins it stands in two
+centred lines, "Making diffraction" and "data analysis easy", with letters of the same size and the same course in time.
+
 1. **Seasons are dated ranges on the Copenhagen calendar.** `HomeSeasons.js` lists each season as an inclusive
    month/day range (one may span New Year) and the first matching range applies. The day is read in
    `Europe/Copenhagen` wherever the app runs: `ApplicationInfo.copenhagenCalendarDay()` on the desktop, the browser's
@@ -66,8 +69,11 @@ The second season runs from January 1 through January 31, every year.
   the hat, pushes up a small bank on its right and stops. The bank stands between the mark and the name and leaves the
   letters free. A few flakes fly up and fall back at once; there is no cloud of dust. The patch has one straight lower edge, and the snow only rises from it.
 - **Resting picture.** Home's wordmark keeps the patch for the season, behind and in front of the mark. Its level never
-  changes once the snow has settled: nothing falls on it, and the idle spin turns the mark alone. About shows the same
-  wordmark without the snow.
+  changes once the snow has settled, and no falling snow lands on it. About shows the same wordmark without the snow.
+- **A turning logo.** Each turn of the loading logo and of Home's idle spin throws a few flakes up at the mark's foot,
+  most where the turn is fastest. They rise from behind the front snow and fall back into it at once, clear of the
+  letters. One list in `JanuarySnow.js` serves both; on the start page each flake is a compositor animation started
+  together with the mark's, as the page is busy then.
 - **Ambience: High Flakes**, the same as in December.
 - **Browser start page.** Every moment of the snow is drawn into a canvas before the intro starts, and the compositor
   steps from tile to tile while Wasm starts. The loading logo lies in the settled snow.

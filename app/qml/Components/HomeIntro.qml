@@ -80,9 +80,19 @@ Item {
     readonly property var seasonalWheel: seasonal && markSize > 0 ? seasonal.wheelPose(seasonalElapsed, markSize, seasonalDistance, wordmark.nameX - markSize) : null
 
     readonly property real pixelSize: wordmark ? wordmark.namePixelSize : 40
-    readonly property real lineBaseline: height / 2
-    // The line is laid out with "easy" in SemiBold, so nothing shifts when it turns Regular during the move.
-    readonly property real lineWidth: making.implicitWidth + diffraction.implicitWidth + middle.implicitWidth + boldEasy.advanceWidth
+    // The line is laid out with "easy" in SemiBold, so nothing shifts when it turns Regular during the move. Where it
+    // does not fit with its margins it stands in two lines (the owner, 2027-01-02), as on the browser's start page.
+    readonly property real firstWidth: making.implicitWidth + diffraction.implicitWidth
+    readonly property real secondWidth: middle.implicitWidth + boldEasy.advanceWidth
+    readonly property bool twoLines: firstWidth + secondWidth + 2 * 16 > width
+    readonly property real halfStep: twoLines ? 0.275 * markSize : 0
+    readonly property real firstBaseline: height / 2 - halfStep
+    readonly property real secondBaseline: height / 2 + halfStep
+    // The space before "data", which nothing precedes at a line's start.
+    readonly property real space: twoLines ? regularFace.advanceWidth(" ") : 0
+    readonly property FontMetrics regularFace: FontMetrics {
+        font: making.font
+    }
     TextMetrics {
         id: boldEasy
         font.family: EaStyle.Fonts.baloo2SemiBold.name
@@ -90,7 +100,8 @@ Item {
         font.pixelSize: intro.pixelSize
         text: easy.text
     }
-    readonly property real lineX: (width - lineWidth) / 2
+    readonly property real firstX: (width - firstWidth - (twoLines ? 0 : secondWidth)) / 2
+    readonly property real secondX: twoLines ? (width - secondWidth - space) / 2 : firstX + firstWidth
 
     // Where the words and the mark land, read from the Home wordmark just before they move.
     property point easyEnd
@@ -188,24 +199,24 @@ Item {
 
     Word {
         id: making
-        x: intro.lineX
-        y: intro.lineBaseline - baselineOffset
+        x: intro.firstX
+        y: intro.firstBaseline - baselineOffset
         opacity: intro.wordsIn * intro.othersOut
         text: qsTr("Making ")
     }
     Word {
         id: diffraction
-        readonly property real startX: intro.lineX + making.implicitWidth
+        readonly property real startX: intro.firstX + making.implicitWidth
         x: startX + (intro.diffractionEnd.x - startX) * intro.move
-        y: intro.lineBaseline - baselineOffset + (intro.diffractionEnd.y - intro.lineBaseline + baselineOffset) * intro.move
+        y: intro.firstBaseline - baselineOffset + (intro.diffractionEnd.y - intro.firstBaseline + baselineOffset) * intro.move
         opacity: intro.wordsIn
         bold: true
         text: ApplicationInfo.nameSuffixForLogo
     }
     Word {
         id: middle
-        x: diffraction.startX + diffraction.implicitWidth
-        y: intro.lineBaseline - baselineOffset
+        x: intro.secondX
+        y: intro.secondBaseline - baselineOffset
         opacity: intro.wordsIn * intro.othersOut
         text: qsTr(" data analysis ")
     }
@@ -215,14 +226,14 @@ Item {
         id: easy
         readonly property real startX: middle.x + middle.implicitWidth
         x: startX + (intro.easyEnd.x - startX) * intro.move
-        y: intro.lineBaseline - baselineOffset + (intro.easyEnd.y - intro.lineBaseline + baselineOffset) * intro.move
+        y: intro.secondBaseline - baselineOffset + (intro.easyEnd.y - intro.secondBaseline + baselineOffset) * intro.move
         opacity: intro.wordsIn * (1 - intro.easyLight)
         bold: true
         text: ApplicationInfo.namePrefixForLogo
     }
     Word {
         x: easy.x
-        y: intro.lineBaseline - baselineOffset + (intro.easyEnd.y - intro.lineBaseline + baselineOffset) * intro.move
+        y: intro.secondBaseline - baselineOffset + (intro.easyEnd.y - intro.secondBaseline + baselineOffset) * intro.move
         opacity: intro.wordsIn * intro.easyLight
         text: ApplicationInfo.namePrefixForLogo
     }

@@ -150,6 +150,8 @@ Item {
             diameter: home.wordmark.markDiameter
             snow: home.januarySnow
             front: true
+            turnElapsed: home.wordmark.idleCycleElapsed
+            turnDuration: home.wordmark.idleCycleDuration
         }
     }
 

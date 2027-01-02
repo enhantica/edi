@@ -155,6 +155,7 @@
               retry.style.display = "none";
               document.getElementById("still").style.display = "none";
               document.getElementById("splash").style.display = "";
+              window.ediIntro?.turnMark();
               statusLine.textContent = "Loading...";
               resolve();
             }
