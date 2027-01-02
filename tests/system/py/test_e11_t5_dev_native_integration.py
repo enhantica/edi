@@ -9750,6 +9750,13 @@ def test_session_notification_retirement_stops_original_metadata_continuation(
         while qml(actor, 'Session.assistant.sessionsHaveMore'):
             qml(actor, 'Session.assistant.refreshSessions(true)')
             _session_wait(actor)
+    # The connection asks for the account's limits by itself: that one is over before this starts.
+    actor.until(
+        lambda _value: (
+            bool(_session_wire(actor, 'account/rateLimits/read'))
+            and not _original_usage_value(actor)['loading']
+        )
+    )
     before = _session_wire(actor)
     assert actor.command('arm_session_notification', signal='sessions', action=retirement)[
         'reply'
@@ -9777,17 +9784,20 @@ def test_session_notification_retirement_stops_original_metadata_continuation(
     )
     if asks_again:
         shown = {row['id'] for row in _session_wait(actor)}
-        asked = [row.get('method') for row in _session_wire(actor)[len(before) :]]
-        assert 'account/rateLimits/read' in asked, (
-            f'The request that marks the end of the call is on the wire: {asked}'
+        sent = _session_wire(actor)[len(before) :]
+        asked = [(row.get('method'), row.get('params', {}).get('cursor')) for row in sent]
+        limits = ('account/rateLimits/read', None)
+        assert asked.count(limits) == 1, (
+            f'The request that marks the end of the call is on the wire once: {asked}'
         )
-        end = asked.index('account/rateLimits/read')
-        assert 'thread/list' in asked[end:], (
-            f'The list is asked for again once its project is closed: {asked}'
+        end = asked.index(limits)
+        # An old list going on late would be a second one.
+        assert asked[end:].count(('thread/list', None)) == 1, (
+            f'One new list is asked for once its project is closed: {asked}'
         )
         listed = set(fixture['thread_list']['expected_owned_ids'])
         assert shown and shown <= listed, f'The new list shows its sessions: {shown}'
-        after = _session_wire(actor)[len(before) :][:end]
+        after = sent[:end]
     else:
         after = _session_wire(actor)[len(before) :]
     assert not any(
