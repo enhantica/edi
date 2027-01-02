@@ -110,11 +110,9 @@
   "qt_function_limits": {
     "tst_tutorial_navigation.qml": {
       "limit": 30,
-      "functions": 77,
+      "functions": 89,
       "estimates": {
-        "test_back_never_replays_an_already_satisfied_action": 400,
-        "test_field_has_an_explicit_group_and_tab_predecessor": 400,
-        "test_status_strip_stays_fixed_and_drives_the_same_tutorial": 145
+        "test_back_never_replays_an_already_satisfied_action": 400
       },
       "long_functions": {
         "test_all_lesson_pointers_keep_one_size_and_touch_the_target": 240,
@@ -128,7 +126,6 @@
         "test_named_parameter_rows_survive_view_changes": 180,
         "test_next_advances_after_each_stated_state": 240,
         "test_pointer_directions_have_one_size_and_never_enter_the_target": 360,
-        "test_status_strip_stays_fixed_and_drives_the_same_tutorial": 120,
         "test_tour_groups_and_tabs_follow_live_layout_order": 180,
         "test_tour_preserves_the_set_aside_project": 120,
         "test_tour_table_lifecycle_emits_no_qml_runtime_errors": 240,

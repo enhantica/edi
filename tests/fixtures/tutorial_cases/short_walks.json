@@ -100,5 +100,8 @@
     "apply-keyboard",
     "discard-mouse",
     "discard-keyboard"
-  ]
+  ],
+  "test_field_has_an_explicit_group_and_tab_predecessor": [],
+  "test_field_pointer_aims_at_the_input_center": [],
+  "test_status_strip_stays_fixed_and_drives_the_same_tutorial": []
 }
