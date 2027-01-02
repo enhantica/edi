@@ -1020,9 +1020,19 @@ def assert_full_mac_assistant_part(jobs, ui):
         'These parts use the app artifact and leave general app tests to the other parts'
     )
     job = jobs['test-macos']
-    assert job['timeout-minutes'] == int(job['env']['JOB_MINUTES']) == 240, (
-        'The Mac app parts give the job and outcome recorder the same 240-minute budget'
+    assert job['timeout-minutes'] == job['env']['JOB_MINUTES'], (
+        'The Mac app parts give the job and outcome recorder the same budget'
     )
+    for selected, minutes in (('push', 240), ('platform', 30)):
+        limit = expression_value(
+            job['timeout-minutes'],
+            'workflow_dispatch',
+            bindings={**bindings, 'needs.changes.outputs.macos_cadence': selected},
+        )
+        assert int(limit) == minutes, (
+            f'A Mac part of the {selected} cadence has {minutes} minutes: only the parts of a '
+            'full Mac run, with the assistant, may take longer than 30'
+        )
     switches = {
         **bindings,
         'runner.os': 'macOS',

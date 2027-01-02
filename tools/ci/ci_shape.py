@@ -487,6 +487,11 @@ NIGHT_LIMIT = re.compile(
     r"\$\{\{ needs\.changes\.outputs\.test_cadence == 'night' && (\d+) \|\| (\d+) }}"
 )
 
+# The macOS tests' limit: the longer one is for a full Mac run, with the assistant's interface.
+FULL_MAC_LIMIT = re.compile(
+    r"\$\{\{ needs\.changes\.outputs\.macos_cadence == 'push' && (\d+) \|\| (\d+) }}"
+)
+
 
 def runner_timeouts(filename: str, workflow: dict) -> list[str]:
     """Every runner job's timeout is at most 1.5 times its longest measured successful duration."""
@@ -502,6 +507,13 @@ def runner_timeouts(filename: str, workflow: dict) -> list[str]:
         ):
             limits = {
                 f'{filename}/{key} · night': int(match[1]),
+                f'{filename}/{key}': int(match[2]),
+            }
+        if (filename, key) == ('ci.yml', 'test-macos') and (
+            match := FULL_MAC_LIMIT.fullmatch(str(timeout))
+        ):
+            limits = {
+                f'{filename}/{key} · full': int(match[1]),
                 f'{filename}/{key}': int(match[2]),
             }
         for name, limit in limits.items():
@@ -530,6 +542,8 @@ def problems(workflow: dict, table: dict) -> list[str]:  # noqa: PLR0915
     def bounded(key: str) -> None:
         timeout = jobs.get(key, {}).get('timeout-minutes')
         if key == 'test-linux' and (match := NIGHT_LIMIT.fullmatch(str(timeout))):
+            timeout = max(int(match[1]), int(match[2]))
+        if key == 'test-macos' and (match := FULL_MAC_LIMIT.fullmatch(str(timeout))):
             timeout = max(int(match[1]), int(match[2]))
         if not isinstance(timeout, int) or isinstance(timeout, bool) or not 0 < timeout < 360:
             found.append(f'{key} needs an explicit timeout below the hosted runner limit')
@@ -620,6 +634,9 @@ def late_parts(workflow: dict, table: dict) -> list[str]:
     for platform in table['shards']:
         job = workflow['jobs'].get(f'test-{platform.lower()}', {})
         minutes = (job.get('env') or {}).get('JOB_MINUTES')
+        longest = minutes
+        if platform == 'macOS' and (match := FULL_MAC_LIMIT.fullmatch(str(minutes))):
+            longest, minutes = int(match[1]), int(match[2])
         if type(minutes) is not int:
             found.append(f'test-{platform.lower()} gives no JOB_MINUTES to stop its tests by')
             continue
@@ -628,7 +645,7 @@ def late_parts(workflow: dict, table: dict) -> list[str]:
             shards = ci_shard.plan(table, platform, cadence)
             for k, (shard, end) in enumerate(zip(shards, ends, strict=True), 1):
                 # A part with one pytest case alone may end it in the minutes of grace.
-                stop = minutes - outcomes.RESERVE
+                stop = (longest if cadence == 'push' else minutes) - outcomes.RESERVE
                 stop += outcomes.GRACE if shard.get('long_app_node') else 0
                 if end / 60 > stop - LATE_MARGIN:
                     runs = ', '.join(ci_shard.test_units(shard)) or 'core'

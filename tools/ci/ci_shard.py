@@ -274,7 +274,8 @@ def ends(data: dict, platform: str, cadence: str) -> list[float]:
     """
     shards = plan(data, platform, cadence)
     counted = bool(night_table(data, 'night_start', platform, cadence))
-    before = 0 if counted else data.get('set_up', {}).get(platform, 0)
+    set_up = data.get('platform_set_up' if cadence == PLATFORM else 'set_up', {})
+    before = 0 if counted else set_up.get(platform, 0)
     loads = [before + shard['seconds'] - shard.get('app_share', 0) for shard in shards]
     left = sum(shard.get('app_share', 0) for shard in shards)
     filled: list[int] = []
@@ -308,9 +309,13 @@ def platform_plan(data: dict, platform: str) -> list[dict]:
     names = data['platform_units'][platform]
     if unknown := set(names) - set(data['units']):
         raise SystemExit(f'ci_shard: {platform} platform units {sorted(unknown)} are not units')
+    n = count(data, platform, PLATFORM)
+    shared = data['platform_seconds'][platform]
+    app = shared['app_python'] / n
+    each = app + (shared['qt'] + shared['core']) / n
     shards = [
-        {'units': [], 'app': True, 'app_python': True, 'seconds': 0.0}
-        for _ in range(count(data, platform, PLATFORM))
+        {'units': [], 'app': True, 'app_python': True, 'seconds': each, 'app_share': app}
+        for _ in range(n)
     ]
     units = sorted((-float(data['units'][name]['seconds'][platform]), name) for name in names)
     for seconds, name in units:

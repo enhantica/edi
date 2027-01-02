@@ -16,6 +16,13 @@ from tools.ci import ci_shard, core_durations, qt_tier
 
 APP_GROUP = ['tests/integration/app', 'tests/system/app']
 CI = Path(__file__).resolve().parent
+# Both files open every project. Tests of one pytest run share the opened projects, so the
+# macOS platform parts keep the two tests of a project together and open it once.
+SAME_PROJECTS = {
+    'tests/integration/app/test_e04_t1_runtime_escapes.py': (
+        'tests/integration/app/test_e04_t1_projects.py'
+    )
+}
 
 
 def app_weights(platform: str, cadence: str = 'push') -> dict[str, float]:
@@ -32,6 +39,30 @@ def app_weights(platform: str, cadence: str = 'push') -> dict[str, float]:
 def chosen(node: str, group: set[str] | None) -> bool:
     """Whether the run's app group, if it has one, names this test's file."""
     return group is None or node.partition('::')[0] in group
+
+
+def paired(
+    nodes: list[str], weights: dict[str, float]
+) -> tuple[list[str], dict[str, float], dict[str, list[str]]]:
+    """The nodes with one for each project, its longest time, and the tests it stands for."""
+    weights = dict(weights)
+    firsts: dict[str, str] = {}
+    stands: dict[str, list[str]] = {}
+    kept = []
+    for node in nodes:
+        path, _, test = node.partition('::')
+        if path not in SAME_PROJECTS and path not in SAME_PROJECTS.values():
+            kept.append(node)
+            continue
+        # A project's first test speaks for the others, under a name in the first file.
+        name = f'{SAME_PROJECTS.get(path, path)}::{test}'
+        first = firsts.setdefault(test.partition('[')[2] or test, name)
+        if first not in stands:
+            kept.append(first)
+        stands.setdefault(first, []).append(node)
+        if took := max(weights.get(node, 0), weights.get(first, 0)):
+            weights[first] = took
+    return kept, weights, stands
 
 
 def plan_files(
@@ -104,6 +135,26 @@ def part_starts(table: dict, platform: str, cadence: str) -> tuple[list[float], 
     return [load - share for load, share in zip(loads, placed, strict=True)], pinned
 
 
+def plan_parts(nodes: list[str], table: dict, platform: str, cadence: str) -> list[set[str]]:
+    """The app files and tests of each part.
+
+    The macOS platform parts divide a file of SAME_PROJECTS with the file it names: each pair of
+    tests with one parameter runs in the same part, and its time counts once.
+    """
+    start, pinned = part_starts(table, platform, cadence)
+    weights = app_weights(platform, cadence)
+    if cadence != ci_shard.PLATFORM:
+        return plan_files(nodes, weights, len(start), start, pinned)
+    nodes, weights, stands = paired(nodes, weights)
+    groups = plan_files(nodes, weights, len(start), start, pinned)
+    return [
+        group
+        | {second for second, first in SAME_PROJECTS.items() if first in group}
+        | {twin for node in group for twin in stands.get(node, ())}
+        for group in groups
+    ]
+
+
 def keep(items: list[pytest.Item], selected: set[str], long_nodes: set[str]) -> list[pytest.Item]:
     """Leave this part's tests in `items`, and return the others."""
     kept, deselected = [], []
@@ -135,8 +186,8 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     long_nodes = set(ci_shard.long_app_group()['nodes'])
     nodes = [i.nodeid for i in items if i.nodeid not in long_nodes and chosen(i.nodeid, group)]
     # Each part already runs its Qt Quick files and its units (tools/ci/ci_shard.py).
-    start, pinned = part_starts(table, platform, cadence)
+    start, _ = part_starts(table, platform, cadence)
     if not math.isfinite(start[index]):
         raise pytest.UsageError(f'app test shard: {name} has a dedicated unit')
-    selected = plan_files(nodes, app_weights(platform, cadence), count, start, pinned)[index]
+    selected = plan_parts(nodes, table, platform, cadence)[index]
     config.hook.pytest_deselected(items=keep(items, selected, long_nodes))
